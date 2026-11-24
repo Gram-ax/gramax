@@ -31,7 +31,7 @@ export const FloatingAction = ({ onDock, isMaximized, onMaximize, onRestore, onR
 			<TooltipProvider>
 				<Tooltip>
 					<TooltipTrigger asChild>
-						<FloatingIconButton icon="minimize" onClick={onRestore} size="xs" />
+						<FloatingIconButton className="order-1" icon="minimize" onClick={onRestore} size="xs" />
 					</TooltipTrigger>
 					<TooltipContent side="bottom" style={{ zIndex: MAXIMIZED_PANEL_Z_INDEX }}>
 						{t("floating-panel.restore")}
@@ -47,7 +47,11 @@ export const FloatingAction = ({ onDock, isMaximized, onMaximize, onRestore, onR
 					<Tooltip>
 						<TooltipTrigger asChild>
 							<DropdownMenuTrigger asChild>
-								<FloatingTriggerButton aria-label={t("floating-panel.actions")} size="xs">
+								<FloatingTriggerButton
+									aria-label={t("floating-panel.actions")}
+									className="order-1"
+									size="xs"
+								>
 									<Icon className="stroke-[2.34px]" icon="maximize" size="sm" />
 								</FloatingTriggerButton>
 							</DropdownMenuTrigger>

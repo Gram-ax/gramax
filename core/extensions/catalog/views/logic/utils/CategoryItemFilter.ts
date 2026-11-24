@@ -2,6 +2,9 @@ import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
+import type { PropertyValue } from "@ext/properties/models";
+
+export type FilterableItem = { props?: { properties?: PropertyValue[] } };
 
 export default class CategoryItemFilter {
 	filter(items: Item[], view: CatalogView, getChildren: (category: Category) => Item[] = (c) => c.items): Item[] {
@@ -17,7 +20,7 @@ export default class CategoryItemFilter {
 		});
 	}
 
-	matchesFilter(item: Item, view: CatalogView): boolean {
+	matchesFilter(item: FilterableItem, view: CatalogView): boolean {
 		if (!view.filters || view.filters.length === 0) return true;
 
 		return view.filters.every((filter) => {

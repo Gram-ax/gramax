@@ -6,12 +6,13 @@ import TopMenuWrapper, {
 	TopMenuLeftSideActions,
 	TopMenuRightSide,
 } from "@components/HomePage/TopMenu/Components/TopMenuWrapper";
+import { HomeStatusIndicator } from "@components/HomePage/TopMenu/HomeStatusIndicator";
 import type { Section } from "@core/SitePresenter/SitePresenter";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import AddCatalogMenu from "@ext/catalog/actions/AddCatalogMenu";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
-import { editCatalogPermission, readPermission } from "@ext/security/logic/Permission/Permissions";
+import { editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import UserMenu from "@ext/settings/components/UserMenu";
 import SwitchWorkspace from "@ext/workspace/components/SwitchWorkspace";
 import { HomeLogo } from "../../../../../apps/web/src/components/Atoms/HomeLogo";
@@ -22,10 +23,8 @@ const GesWebTopMenu = ({ section }: { section?: Section }) => {
 		editCatalogPermission,
 		WorkspaceService.current().path,
 	);
-	const hasReadCatalogContentPermission = PermissionService.useCheckAnyCatalogPermission(readPermission);
 	const isEnterprise = PageDataContextService.value.conf.activeGesUrl;
 	const canEditCatalogContent = !isEnterprise || hasEditCatalogPermission;
-	const canCloneCatalog = !isEnterprise || hasReadCatalogContentPermission;
 	const isLogged = PageDataContextService.value.isLogged;
 
 	let isWorkWithCatalogAllowed = hasWorkspace;
@@ -38,17 +37,12 @@ const GesWebTopMenu = ({ section }: { section?: Section }) => {
 				{isWorkWithCatalogAllowed && (
 					<TopMenuLeftSideActions>
 						<SwitchWorkspace />
-						{(canEditCatalogContent || canCloneCatalog) && (
-							<AddCatalogMenu
-								canCloneCatalog={canCloneCatalog}
-								canCreateCatalog={canEditCatalogContent}
-								canImportCatalog={canEditCatalogContent}
-							/>
-						)}
+						{canEditCatalogContent && <AddCatalogMenu canCloneCatalog={!isEnterprise} />}
 					</TopMenuLeftSideActions>
 				)}
 			</TopMenuLeftSide>
 			<TopMenuRightSide>
+				{hasWorkspace && <HomeStatusIndicator />}
 				{hasWorkspace && <TopMenuSearch section={section} />}
 				<TopMenuSwitchUiLanguageButton />
 				<TopMenuThemeToggle />

@@ -4,7 +4,9 @@ import HotKey from "@components/GetHotKey";
 import { classNames } from "@components/libs/classNames";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import type { NodeValues } from "@core-ui/ContextServices/ButtonStateService/hooks/types";
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
+import t from "@ext/localization/locale/translate";
 import { type CSSProperties, type ForwardedRef, forwardRef, type HTMLAttributes } from "react";
 
 export interface ButtonProps extends HTMLAttributes<HTMLDivElement> {
@@ -64,7 +66,9 @@ const Button = forwardRef((props: ButtonProps, ref: ForwardedRef<HTMLDivElement>
 	);
 
 	const ButtonWithTooltip = () => (
-		<Tooltip content={<ButtonTooltipContent hotKey={hotKey} tooltipText={tooltipText} />}>{ButtonContent}</Tooltip>
+		<Tooltip content={<ButtonTooltipContent disabled={disabled} hotKey={hotKey} tooltipText={tooltipText} />}>
+			{ButtonContent}
+		</Tooltip>
 	);
 
 	return (
@@ -76,19 +80,36 @@ const Button = forwardRef((props: ButtonProps, ref: ForwardedRef<HTMLDivElement>
 	);
 });
 
-const ButtonTooltipContent = styled((props: { tooltipText?: string; hotKey?: string; className?: string }) => {
-	const { tooltipText, hotKey, className } = props;
+const ButtonTooltipContent = styled(
+	(props: { tooltipText?: string; hotKey?: string; disabled?: boolean; className?: string }) => {
+		const { tooltipText, hotKey, disabled, className } = props;
 
-	return (
-		<div className={className}>
-			{tooltipText}
-			{hotKey && <HotKey hotKey={hotKey} />}
-		</div>
-	);
-})`
-	gap: 8px;
+		return (
+			<div className={className}>
+				<div className="action">
+					{tooltipText}
+					{hotKey && <HotKey hotKey={hotKey} />}
+				</div>
+				{/* The button says what it does; when it is off, it has to say why. */}
+				{disabled && <div className="reason">{t("disabled-reason.editor-not-applicable")}</div>}
+			</div>
+		);
+	},
+)`
+	gap: 4px;
 	display: flex;
-	align-items: center;
+	flex-direction: column;
+	align-items: flex-start;
+
+	.action {
+		gap: 8px;
+		display: flex;
+		align-items: center;
+	}
+
+	.reason {
+		opacity: 0.75;
+	}
 
 	span.cmd {
 		border-radius: var(--radius-x-small);

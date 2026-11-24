@@ -1,3 +1,4 @@
+import DateUtils from "@core-ui/utils/dateUtils";
 import t from "@ext/localization/locale/translate";
 import { PropertyTypes } from "@ext/properties/models";
 import { Calendar } from "@ui-kit/Calendar";
@@ -111,7 +112,7 @@ const DateInput = ({ value = new Date().toISOString(), onChange }: DateInputProp
 				variant="outline"
 			>
 				<Icon icon="calendar" />
-				{!value ? t("enter-value") : selectedValue.toLocaleDateString()}
+				{!value ? t("enter-value") : DateUtils.formatDate(selectedValue)}
 				<Icon className="ml-auto text-muted" icon="chevron-down" />
 			</PopoverTriggerButton>
 			<PopoverContent className="p-0 w-auto">

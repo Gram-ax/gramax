@@ -1,11 +1,18 @@
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { canAddToGallery } from "@ext/markdown/elements/gallery/edit/logic/addToGallery";
+import { addImagesToGallery } from "@ext/markdown/elements/gallery/edit/logic/createGallery";
 import createImages from "@ext/markdown/elements/image/edit/logic/createImages";
-import imageHandlePaste from "@ext/markdown/elements/image/edit/logic/imageHandlePaste";
+import imageHandlePaste, { getFigureCaption } from "@ext/markdown/elements/image/edit/logic/imageHandlePaste";
+import { NodeSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
 jest.mock("@ext/markdown/elements/image/edit/logic/createImages");
+jest.mock("@ext/markdown/elements/gallery/edit/logic/addToGallery");
+jest.mock("@ext/markdown/elements/gallery/edit/logic/createGallery");
 
 const mockCreateImages = createImages as jest.Mock;
+const mockCanAddToGallery = canAddToGallery as jest.Mock;
+const mockAddImagesToGallery = addImagesToGallery as jest.Mock;
 
 type ClipboardShape = { files: File[]; plain?: string; html?: string };
 
@@ -19,11 +26,16 @@ const pasteEvent = ({ files, plain = "", html = "" }: ClipboardShape) =>
 	}) as unknown as ClipboardEvent;
 
 describe("imageHandlePaste", () => {
-	const view = {} as EditorView;
+	const doc = {};
+	const view = { state: { selection: {}, doc } } as unknown as EditorView;
 	const resourceService = {} as ResourceServiceType;
 	const gif = () => new File([new Uint8Array([71, 73, 70])], "cat.gif", { type: "image/gif" });
 
-	beforeEach(() => mockCreateImages.mockClear());
+	beforeEach(() => {
+		mockCreateImages.mockClear();
+		mockCanAddToGallery.mockReset();
+		mockAddImagesToGallery.mockClear();
+	});
 
 	test("inserts an image copied from a web page, where the clipboard also carries the img tag and its url", () => {
 		const file = gif();
@@ -38,7 +50,7 @@ describe("imageHandlePaste", () => {
 			resourceService,
 		);
 
-		expect(mockCreateImages).toHaveBeenCalledWith([file], view, "article", resourceService);
+		expect(mockCreateImages).toHaveBeenCalledWith([file], view, "article", resourceService, undefined);
 		expect(result).toBe(true);
 	});
 
@@ -46,7 +58,25 @@ describe("imageHandlePaste", () => {
 		const file = gif();
 		const result = imageHandlePaste(view, pasteEvent({ files: [file] }), "article", resourceService);
 
-		expect(mockCreateImages).toHaveBeenCalledWith([file], view, "article", resourceService);
+		expect(mockCreateImages).toHaveBeenCalledWith([file], view, "article", resourceService, undefined);
+		expect(result).toBe(true);
+	});
+
+	test("adds the image to the selected gallery instead of creating a standalone one", () => {
+		const file = gif();
+		const node = {};
+		const selection = Object.defineProperties(Object.create(NodeSelection.prototype), {
+			from: { value: 3 },
+			node: { value: node },
+		});
+		const galleryView = { state: { selection, doc } } as unknown as EditorView;
+		mockCanAddToGallery.mockReturnValue(true);
+
+		const result = imageHandlePaste(galleryView, pasteEvent({ files: [file] }), "article", resourceService);
+
+		expect(mockCanAddToGallery).toHaveBeenCalledWith(doc, 3);
+		expect(mockAddImagesToGallery).toHaveBeenCalledWith([file], galleryView, node, "article", resourceService);
+		expect(mockCreateImages).not.toHaveBeenCalled();
 		expect(result).toBe(true);
 	});
 
@@ -66,6 +96,23 @@ describe("imageHandlePaste", () => {
 		expect(result).toBe(false);
 	});
 
+	test("inserts a captioned image copied from Gramax with its caption", () => {
+		const file = gif();
+		const result = imageHandlePaste(
+			view,
+			pasteEvent({
+				files: [file],
+				plain: "A cat",
+				html: '<figure><img src="data:image/png;base64,AA=="><figcaption>A cat</figcaption></figure>',
+			}),
+			"article",
+			resourceService,
+		);
+
+		expect(mockCreateImages).toHaveBeenCalledWith([file], view, "article", resourceService, "A cat");
+		expect(result).toBe(true);
+	});
+
 	test("does nothing when the clipboard carries no files at all", () => {
 		const result = imageHandlePaste(
 			view,
@@ -76,5 +123,21 @@ describe("imageHandlePaste", () => {
 
 		expect(mockCreateImages).not.toHaveBeenCalled();
 		expect(result).toBe(false);
+	});
+});
+
+describe("getFigureCaption", () => {
+	test("reads the caption of a lone figure with an image", () => {
+		expect(getFigureCaption('<figure><img src="a.png"><figcaption> A cat </figcaption></figure>')).toBe("A cat");
+	});
+
+	test("ignores a figure surrounded by other text", () => {
+		expect(
+			getFigureCaption('<p>Intro</p><figure><img src="a.png"><figcaption>A cat</figcaption></figure>'),
+		).toBeUndefined();
+	});
+
+	test("ignores a figure without an image", () => {
+		expect(getFigureCaption("<figure><figcaption>A quote</figcaption></figure>")).toBeUndefined();
 	});
 });

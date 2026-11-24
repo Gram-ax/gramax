@@ -10,6 +10,7 @@ use crate::error::Result;
 use crate::ext::lfs::Lfs;
 use crate::prelude::*;
 use crate::remote_callback::*;
+use crate::remote_message::RemoteMessages;
 use crate::remote_progress::CreateRemoteTransferCallbacks;
 use crate::remote_progress::RemoteProgressCallback;
 use crate::ShortPathExt;
@@ -77,7 +78,8 @@ impl<C: ActualCreds> RemoteConnect for Repo<'_, C> {
 
 	fn push<'c>(&self, opts: RemoteOptions<'c>, on_progress: RemoteProgressCallback<'c>) -> Result<()> {
 		let RemoteOptions { force, cancel_token } = opts;
-		let cbs = self.create_remote_transfer_callbacks(cancel_token.clone(), on_progress.clone());
+		let remote_messages = RemoteMessages::new();
+		let cbs = self.create_remote_transfer_callbacks(cancel_token.clone(), remote_messages.capture(on_progress.clone()));
 
 		if force {
 			warn!(target: TAG, "`force` option is ignored for push");
@@ -106,7 +108,7 @@ impl<C: ActualCreds> RemoteConnect for Repo<'_, C> {
 		let refspec = head.name().or_utf8_err()?;
 
 		info!(target: TAG, "pushing refspecs: {refspec}");
-		remote.push(&[refspec], Some(&mut push_opts))?;
+		remote.push(&[refspec], Some(&mut push_opts)).map_err(|err| remote_messages.attach(err))?;
 
 		self.track_remote_branch_of_same_name(&mut local_branch)?;
 
@@ -116,8 +118,8 @@ impl<C: ActualCreds> RemoteConnect for Repo<'_, C> {
 
 	fn fetch<'c>(&self, opts: RemoteOptions<'c>, on_progress: RemoteProgressCallback<'c>) -> Result<()> {
 		let RemoteOptions { force, cancel_token } = opts;
-
-		let cbs = self.create_remote_transfer_callbacks(cancel_token.clone(), on_progress.clone());
+		let remote_messages = RemoteMessages::new();
+		let cbs = self.create_remote_transfer_callbacks(cancel_token.clone(), remote_messages.capture(on_progress.clone()));
 
 		let mut opts = FetchOptions::new();
 		opts.remote_callbacks(cbs);
@@ -139,7 +141,7 @@ impl<C: ActualCreds> RemoteConnect for Repo<'_, C> {
 
 		info!(target: TAG, "fetching refspec: {refspec:?} ({repo_path})");
 
-		remote.fetch(&refspec, Some(&mut opts), None)?;
+		remote.fetch(&refspec, Some(&mut opts), None).map_err(|err| remote_messages.attach(err))?;
 
 		let head = self.0.head().ok().filter(|head| head.is_branch());
 		if let Some(head_name) = head.as_ref().and_then(|head| head.shorthand()) {

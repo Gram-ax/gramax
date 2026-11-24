@@ -94,6 +94,48 @@ const PlusMenu = (props: PlusMenuProps) => {
 			.run();
 	};
 
+	const columnWidth = (cell?.attrs?.colwidth as number[] | null)?.[0] ?? null;
+
+	const widthElsewhere = useMemo(() => {
+		let count = 0;
+		node.firstChild?.forEach((headerCell) => {
+			if (headerCell.attrs.colwidth) count++;
+		});
+		return count > (cell?.attrs?.colwidth ? 1 : 0);
+	}, [node, cell]);
+
+	const resetColumnWidth = () => {
+		editor
+			.chain()
+			.command(({ tr }) => {
+				const positions = tableSheet.getColumn(tableSheet.getLogicalColumnIndex(index));
+				if (!positions) return false;
+
+				positions.forEach((position) => {
+					tr.setNodeAttribute(position, "colwidth", null);
+				});
+
+				return true;
+			})
+			.setMeta("removeDecoration", true)
+			.run();
+	};
+
+	const resetTableWidths = () => {
+		editor
+			.chain()
+			.command(({ tr }) => {
+				node.descendants((child, childPos) => {
+					if (child.type.name !== "tableCell" || !child.attrs.colwidth) return;
+					tr.setNodeAttribute(pos + 1 + childPos, "colwidth", null);
+				});
+
+				return true;
+			})
+			.setMeta("removeDecoration", true)
+			.run();
+	};
+
 	const setHeader = (header: TableHeaderTypes) => {
 		editor
 			.chain()
@@ -133,7 +175,9 @@ const PlusMenu = (props: PlusMenuProps) => {
 	};
 
 	const onMouseEnter = () => {
-		if (!tableSheet) return;
+		// Only while the menu is open, as with leaving: a closed menu has nothing left to unpaint the
+		// column, and one hover arrives after the close -- from the menu collapsing under the pointer.
+		if (!tableSheet || !openRef.current) return;
 
 		let tr = editor.state.tr;
 		tr.setMeta("removeDecoration", true);
@@ -169,12 +213,14 @@ const PlusMenu = (props: PlusMenuProps) => {
 	};
 
 	const onClose = () => {
-		let position = null;
-		if (vertical) position = getRowPosition(node, index + 1, pos);
-		else position = getFirstTdPosition(node, index + 1, pos);
+		const position = vertical ? getRowPosition(node, index + 1, pos) : getFirstTdPosition(node, index + 1, pos);
 
-		if (!position) return;
-		editor.chain().focus(position).setMeta("removeDecoration", true).run();
+		// The decoration goes whether or not a cell to focus is found. A hover paints the column and
+		// relies on this to unpaint it -- and one hover fires with no pointer moving at all: an item
+		// that disappears once used collapses the menu, and the item below slides under the pointer.
+		const chain = editor.chain();
+		if (position) chain.focus(position);
+		chain.setMeta("removeDecoration", true).run();
 	};
 
 	const onOpenChange = (open: boolean) => {
@@ -270,6 +316,19 @@ const PlusMenu = (props: PlusMenuProps) => {
 								</DropdownMenuRadioGroup>
 							</DropdownMenuSubContent>
 						</DropdownMenuSub>
+						{(columnWidth !== null || widthElsewhere) && <DropdownMenuSeparator />}
+						{columnWidth !== null && (
+							<DropdownMenuItem onSelect={resetColumnWidth}>
+								<Icon icon="unfold-horizontal" />
+								{t("editor.table.width.reset-column")}
+							</DropdownMenuItem>
+						)}
+						{widthElsewhere && (
+							<DropdownMenuItem onSelect={resetTableWidths}>
+								<Icon icon="table" />
+								{t("editor.table.width.reset-all")}
+							</DropdownMenuItem>
+						)}
 						<DropdownMenuSeparator />
 						<DropdownMenuItem
 							onMouseEnter={onMouseEnter}

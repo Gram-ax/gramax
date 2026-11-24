@@ -8,16 +8,20 @@ import EditMarkdown from "@ext/article/actions/EditMarkdown";
 import DuplicateArticleDialog from "@ext/article/actions/move/DuplicateArticleDialog";
 import BugsnagModal from "@ext/bugsnag/components/BugsnagModal";
 import DuplicateCatalogDialog from "@ext/catalog/actions/move/components/DuplicateCatalogDialog";
+import ReformatCatalogConfirm from "@ext/catalog/actions/reformat/ReformatCatalogConfirm";
+import ReformatCatalogReport from "@ext/catalog/actions/reformat/ReformatCatalogReport";
 import ShareModal from "@ext/catalog/actions/share/components/ShareModal";
 import NotificationSettingsModal from "@ext/enterprise/components/NotificationSettingsModal";
 import { SignInEnterpriseTauriForm } from "@ext/enterprise/components/SingInOut/SignInEnterpriseTauriForm";
 import SignOutEnterprise from "@ext/enterprise/components/SingInOut/SignOutEnterprise";
 import { GesCloudInitCatalog } from "@ext/enterprise-cloud/components/Catalog/GesCloudInitCatalog";
+import GesCloudLinkOrganizationSwitch from "@ext/enterprise-cloud/components/GesCloudLinkOrganizationSwitch";
 import { GesCloudSignInFormModal } from "@ext/enterprise-cloud/components/GesCloudSignInFormModal";
 import { InviteMismatchModal } from "@ext/enterprise-cloud/components/InviteMismatchModal";
+import { OrganizationAccessDeniedModal } from "@ext/enterprise-cloud/components/OrganizationAccessDeniedModal";
+import { OrganizationSwitchRefusalModal } from "@ext/enterprise-cloud/components/OrganizationSwitchRefusalModal";
 import { GesCloudOrganizationSettingsModal } from "@ext/enterprise-cloud/components/organizationSettings/OrganizationSettings";
 import { LegalEntitySwitchModal } from "@ext/enterprise-cloud/components/organizationSettings/settings/billing/LegalEntitySwitchModal";
-import { InviteMemberModal } from "@ext/enterprise-cloud/components/organizationSettings/settings/components/InviteMemberModal";
 import { PayerTypeChooseModal } from "@ext/enterprise-cloud/components/organizationSettings/settings/components/PayerTypeChooseModal";
 import { TariffChooseModal } from "@ext/enterprise-cloud/components/organizationSettings/settings/components/TariffChooseModal";
 import { ChangePeriodPayModal } from "@ext/enterprise-cloud/components/payModals/ChangePeriodPayModal";
@@ -33,15 +37,16 @@ import MergeConflictConfirm from "@ext/git/actions/MergeConflictHandler/componen
 import MergeResolver from "@ext/git/actions/MergeConflictHandler/components/MergeResolver";
 import LfsAutoAttachmentsDialog from "@ext/git/actions/Sync/components/LfsAutoAttachmentsDialog";
 import LfsMigrationDialog from "@ext/git/actions/Sync/components/LfsMigrationDialog";
-import MergeRequestConfirm from "@ext/git/core/GitMergeRequest/components/MergeRequestConfirm";
 import CheckoutHandler from "@ext/git/core/GitPathnameHandler/checkout/components/CheckoutHandler";
 import CloneHandler from "@ext/git/core/GitPathnameHandler/clone/components/CloneHandler";
+import OtherStorageHandler from "@ext/git/core/GitPathnameHandler/clone/components/OtherStorageHandler";
 import PullHandler from "@ext/git/core/GitPathnameHandler/pull/components/PullHandler";
 import Healthcheck from "@ext/healthcheck/components/Healthcheck";
 import CommonUnsupportedElementsModal from "@ext/import/components/CommonUnsupportedElementsModal";
 import ImportModal from "@ext/import/components/ImportModal";
 import PropsEditor from "@ext/item/actions/propsEditor/components/PropsEditor";
 import OtherLanguagesPresentWarning from "@ext/localization/actions/OtherLanguagesPresentWarning";
+import BpmnEditor from "@ext/markdown/elements/diagrams/diagrams/bpmn/BpmnEditor";
 import DiagramsEditor from "@ext/markdown/elements/diagrams/edit/components/DiagramsEditor";
 import FilePreviewModal from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewModal";
 import FragmentAlreadyUseWarn from "@ext/markdown/elements/fragment/edit/components/FragmentAlreadyUseWarn";
@@ -65,12 +70,15 @@ const getModalComponentToRender: {
 } = {
 	[ModalToOpen.DuplicateCatalogDialog]: DuplicateCatalogDialog,
 	[ModalToOpen.DuplicateArticleDialog]: DuplicateArticleDialog,
+	[ModalToOpen.ReformatCatalogConfirm]: ReformatCatalogConfirm,
+	[ModalToOpen.ReformatCatalogReport]: ReformatCatalogReport,
 	[ModalToOpen.MergeConfirm]: MergeConflictConfirm,
 	[ModalToOpen.MergeResolver]: MergeResolver,
 
 	[ModalToOpen.CheckoutHandler]: CheckoutHandler,
 	[ModalToOpen.PullHandler]: PullHandler,
 	[ModalToOpen.CloneHandler]: CloneHandler,
+	[ModalToOpen.OtherStorageHandler]: OtherStorageHandler,
 	[ModalToOpen.Clone]: CloneModal,
 
 	[ModalToOpen.ImportModal]: ImportModal,
@@ -82,11 +90,11 @@ const getModalComponentToRender: {
 	[ModalToOpen.MultilangActionConfirm]: OtherLanguagesPresentWarning,
 
 	[ModalToOpen.DiagramEditor]: DiagramsEditor,
+	[ModalToOpen.BpmnEditor]: BpmnEditor,
 	[ModalToOpen.HTMLEditor]: HTMLEditor,
 
 	[ModalToOpen.Merge]: MergeModal,
 	[ModalToOpen.CreateMergeRequest]: CreateMergeRequestModal,
-	[ModalToOpen.MergeRequestConfirm]: MergeRequestConfirm,
 
 	[ModalToOpen.CreateStorage]: CreateStorageModal,
 
@@ -133,18 +141,23 @@ const getModalComponentToRender: {
 
 	[ModalToOpen.GesCloudInitCatalog]: GesCloudInitCatalog,
 	[ModalToOpen.GesCloudSignIn]: GesCloudSignInFormModal,
-	[ModalToOpen.GesCloudInviteMember]: InviteMemberModal,
 	[ModalToOpen.TariffChoose]: TariffChooseModal,
 	[ModalToOpen.GesCloudPurchaseSeatPayModal]: PurchaseSeatPayModal,
 	[ModalToOpen.GesCloudPayerTypeChoose]: PayerTypeChooseModal,
 	[ModalToOpen.GesCloudChangePeriod]: ChangePeriodPayModal,
 	[ModalToOpen.GesCloudLegalEntitySwitch]: LegalEntitySwitchModal,
 	[ModalToOpen.GesCloudInviteMismatch]: InviteMismatchModal,
+	[ModalToOpen.GesCloudOrganizationAccessDenied]: OrganizationAccessDeniedModal,
+	[ModalToOpen.GesCloudLinkOrganizationSwitch]: GesCloudLinkOrganizationSwitch,
+	[ModalToOpen.GesCloudOrganizationSwitchRefusal]: OrganizationSwitchRefusalModal,
 	[ModalToOpen.GesCloudOrganizationSettings]: GesCloudOrganizationSettingsModal,
 	[ModalToOpen.GesCloudSignOut]: GesCloudSignOutModal,
 	[ModalToOpen.GesAppSettings]: GesCloudAppSettingsEditor,
 	[ModalToOpen.GesCloudRecoverPaymentInfo]: RecoverPayModal,
 	[ModalToOpen.CancelSubscription]: CancelSubscriptionModal,
+	[ModalToOpen.GesCloudRepositoryPermission]: lazy(
+		() => import("@ext/enterprise-cloud/components/Catalog/GesCloudRepositoryPermission"),
+	),
 
 	[ModalToOpen.AlertConfirm]: AlertConfirm,
 	[ModalToOpen.LfsMigration]: LfsMigrationDialog,

@@ -7,7 +7,7 @@ import type { LicenseInfo } from "@ext/enterprise/EnterpriseService";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
-import t, { getCurrentLanguage } from "@ext/localization/locale/translate";
+import t from "@ext/localization/locale/translate";
 import { useCallback, useEffect, useState } from "react";
 import { formatLicenseExpirationDate, getLicenseLimit, isPerpetualLicense } from "./licenseInfo";
 
@@ -43,7 +43,7 @@ const LicenseComponent = () => {
 	const expirationDate = info.expirationDate
 		? isPerpetualLicense(info.expirationDate)
 			? t("enterprise.admin.license.perpetual")
-			: formatLicenseExpirationDate(info.expirationDate, getCurrentLanguage())
+			: formatLicenseExpirationDate(info.expirationDate)
 		: null;
 	const limitLabel =
 		limit === null

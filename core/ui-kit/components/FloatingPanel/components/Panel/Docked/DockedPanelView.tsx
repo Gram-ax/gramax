@@ -1,4 +1,5 @@
 import { CSS } from "@dnd-kit/utilities";
+import { GlassPanel } from "@ui-kit/GlassPanel";
 import { cn } from "ics-ui-kit/lib/utils";
 import type { PanelDragState } from "../../../hooks/usePanelDrag";
 import type { PanelId } from "../../../types/FloatingPanelTypes";
@@ -31,17 +32,16 @@ export const DockedPanelView = ({
 
 	return (
 		<>
-			<div
-				aria-label={title}
+			<GlassPanel
 				className={cn(
-					"backdrop-glass-regular flex flex-col overflow-hidden rounded-2xl border border-transparent bg-alpha-40 shadow-glass-lg",
+					"border border-transparent",
 					interactionDisabled && "pointer-events-none [&_*]:!pointer-events-none",
-					isFloatingWhileDragging ? "bg-alpha-40" : "relative h-full w-full",
+					!isFloatingWhileDragging && "relative h-full w-full",
 				)}
 				data-floating-panel-id={id}
+				elevation="lg"
 				onMouseDown={onDragStart}
 				ref={setNodeRef}
-				role="dialog"
 				style={
 					isFloatingWhileDragging
 						? {
@@ -63,7 +63,7 @@ export const DockedPanelView = ({
 					onClose={onClose}
 					title={title}
 				/>
-			</div>
+			</GlassPanel>
 		</>
 	);
 };

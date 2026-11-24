@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { addRootArticleButton, catalogNav, navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
+import { caretInTitle } from "@web/utils/caret";
 
 // Creating an article must not depend on a pointer: the tree ends with a standing "Add article"
 // row, and every row carries a sub-article button. Both are what a keyboard, a screen reader and an
@@ -31,17 +32,6 @@ const tabUntil = async (page: Page, name: string, limit = 40) => {
 	throw new Error(`Tab never reached "${name}" within ${limit} presses`);
 };
 
-const caretInTitle = (page: Page) =>
-	page.evaluate(() => {
-		const editor = document.querySelector('[data-testid="article-editor"]');
-		const first = editor?.querySelector(".ProseMirror > *");
-		const anchor = window.getSelection()?.anchorNode;
-		return {
-			inEditor: !!editor && editor.contains(document.activeElement),
-			inTitle: !!first && !!anchor && first.contains(anchor),
-		};
-	});
-
 catalogTest(
 	"the root button is on screen without hover, and the keyboard creates a root article",
 	async ({ basePage, sharedPage }) => {
@@ -54,13 +44,9 @@ catalogTest(
 		await tabUntil(sharedPage, "Add article");
 		await sharedPage.keyboard.press("Enter");
 
-		await expect(async () => expect(sharedPage.url()).toContain("/untitled")).toPass({ timeout: 10_000 });
+		await expect(sharedPage).toHaveURL(/\/untitled/);
 		await basePage.waitForLoad();
-		await expect(async () =>
-			expect(await caretInTitle(sharedPage)).toEqual({ inEditor: true, inTitle: true }),
-		).toPass({
-			timeout: 5_000,
-		});
+		await expect.poll(() => caretInTitle(sharedPage)).toEqual({ inEditor: true, inTitle: true });
 
 		// The new article is the last root row.
 		const rows = catalogNav(sharedPage).getByRole("button", { name: /^(Start|Untitled)$/ });
@@ -75,6 +61,6 @@ catalogTest("the row offers a sub-article button, reachable by keyboard", async 
 	await tabUntil(sharedPage, "Add a sub-article");
 	await sharedPage.keyboard.press("Enter");
 
-	await expect(async () => expect(sharedPage.url()).toContain("/start/untitled")).toPass({ timeout: 10_000 });
+	await expect(sharedPage).toHaveURL(/\/start\/untitled/);
 	await expect(navItem(sharedPage, "Untitled")).toBeVisible();
 });

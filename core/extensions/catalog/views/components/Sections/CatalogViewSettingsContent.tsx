@@ -4,15 +4,16 @@ import { CatalogViewFooter } from "@ext/catalog/views/components/Sections/Catalo
 import { CatalogViewSavedSection } from "@ext/catalog/views/components/Sections/CatalogViewSavedSection";
 import { EditCatalogView } from "@ext/catalog/views/components/Sections/EditCatalogView/EditCatalogView";
 import { useCatalogViewSettings } from "@ext/catalog/views/logic/hooks/useCatalogViewSettings";
+import { isHierarchyGrouping, resolveGroupBy } from "@ext/catalog/views/logic/utils/resolveGroupBy";
 import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { Divider } from "@ui-kit/Divider";
 import { Form } from "@ui-kit/Form";
 import { Label } from "@ui-kit/Label";
-import { PopoverContent } from "@ui-kit/Popover";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
-import { type ComponentProps, type RefObject, useMemo } from "react";
+import type { RefObject } from "react";
+import { useMemo } from "react";
 
 interface CatalogViewSettingsContentProps {
 	items: CatalogView[];
@@ -26,15 +27,6 @@ interface CatalogViewSettingsContentProps {
 	onUpdateDocportalVisible?: (view: CatalogView, checked: boolean) => void;
 	onDeleteClick?: (view: CatalogView) => void;
 }
-
-const keepOpenForNestedDropdown: NonNullable<ComponentProps<typeof PopoverContent>["onInteractOutside"]> = (event) => {
-	const target = event.target;
-	if (target instanceof Element && target.closest("[data-dropdown-menu-content]")) event.preventDefault();
-};
-
-const keepOpenOnFocusOutside: NonNullable<ComponentProps<typeof PopoverContent>["onFocusOutside"]> = (event) => {
-	event.preventDefault();
-};
 
 export const CatalogViewSettingsContent = (props: CatalogViewSettingsContentProps) => {
 	const {
@@ -55,10 +47,11 @@ export const CatalogViewSettingsContent = (props: CatalogViewSettingsContentProp
 
 	const filters = form.watch("filters");
 	const properties = form.watch("properties");
+	const hasGrouping = !isHierarchyGrouping(resolveGroupBy(form.watch("groupBy")));
 
 	const showFooter = useMemo(() => {
-		return (!isEditingOrSaving && (filters.length > 0 || properties.length > 0)) || isEditingOrSaving;
-	}, [isEditingOrSaving, filters.length, properties.length]);
+		return isEditingOrSaving || filters.length > 0 || properties.length > 0 || hasGrouping;
+	}, [isEditingOrSaving, filters.length, properties.length, hasGrouping]);
 
 	return (
 		<CatalogViewSettingsContext.Provider
@@ -83,13 +76,7 @@ export const CatalogViewSettingsContent = (props: CatalogViewSettingsContentProp
 				onChange,
 			}}
 		>
-			<PopoverContent
-				align="start"
-				className="p-0 w-60"
-				onFocusOutside={keepOpenOnFocusOutside}
-				onInteractOutside={keepOpenForNestedDropdown}
-				onOpenAutoFocus={(e) => e.preventDefault()}
-			>
+			<div className="flex min-h-0 flex-1 flex-col">
 				{state === "editing" && (
 					<>
 						<CatalogViewSection className="flex items-center gap-2 pb-3">
@@ -100,16 +87,18 @@ export const CatalogViewSettingsContent = (props: CatalogViewSettingsContentProp
 				)}
 				<Form asChild {...form}>
 					<form className="contents ui-kit" onSubmit={onSubmit}>
-						<ScrollShadowContainer className="max-h-[min(75dvh,var(--radix-popover-content-available-height))]">
+						<ScrollShadowContainer className="min-h-0 flex-1">
 							<CatalogViewSavedSection editable={editable} />
 							{editable && (
 								<EditCatalogView disabled={state === "saving"} form={form} onChange={onChange} />
 							)}
-							{showFooter && (
-								<>
-									<Divider />
-									<CatalogViewSection className="flex items-center gap-2 pb-3 mb-2">
-										{!isEditingOrSaving && (filters.length > 0 || properties.length > 0) && (
+						</ScrollShadowContainer>
+						{showFooter && (
+							<div className="shrink-0">
+								<Divider />
+								<CatalogViewSection className="flex items-center gap-2 pb-3 mb-2">
+									{!isEditingOrSaving &&
+										(filters.length > 0 || properties.length > 0 || hasGrouping) && (
 											<Button
 												className="w-full"
 												onClick={onStartSaving}
@@ -120,14 +109,13 @@ export const CatalogViewSettingsContent = (props: CatalogViewSettingsContentProp
 												{t("save")}
 											</Button>
 										)}
-										{isEditingOrSaving && <CatalogViewFooter onCancel={onCancel} />}
-									</CatalogViewSection>
-								</>
-							)}
-						</ScrollShadowContainer>
+									{isEditingOrSaving && <CatalogViewFooter onCancel={onCancel} />}
+								</CatalogViewSection>
+							</div>
+						)}
 					</form>
 				</Form>
-			</PopoverContent>
+			</div>
 		</CatalogViewSettingsContext.Provider>
 	);
 };

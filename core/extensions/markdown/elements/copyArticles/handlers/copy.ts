@@ -9,6 +9,7 @@ import {
 } from "@ext/markdown/elements/comment/edit/logic/clipboardComments";
 import createPlainText from "@ext/markdown/elements/copyArticles/createPlainText";
 import type { ClipboardOrigin } from "@ext/markdown/elements/copyArticles/handlers/clipboardOrigin";
+import { tableToTsv } from "@ext/markdown/elements/table/logic/tableTsv";
 import type { JSONContent } from "@tiptap/core";
 import { type Attrs, DOMSerializer, Fragment, type Node, type Schema } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
@@ -19,7 +20,6 @@ interface CreatedFragment {
 	deleteRange?: { from: number; to: number };
 }
 
-/** Where the copied nodes came from — lets paste re-fetch resources the clipboard payload could not carry. */
 export interface ClipboardSource {
 	catalogName?: string;
 	articlePath?: string;
@@ -33,7 +33,6 @@ export interface GramaxClipboardData {
 	source?: ClipboardSource;
 	range: { from: number; to: number };
 	data: JSONContent;
-	/** Bodies of the comments the copied nodes point at — the marks themselves only carry an id. */
 	comments?: ClipboardComments;
 }
 
@@ -43,9 +42,6 @@ export interface CopyOptions {
 	source?: ClipboardSource;
 }
 
-// The async Clipboard API writes only image/png among raster images: a gif, jpeg or webp item makes
-// navigator.clipboard.write reject, and since the regular copy is skipped for a lone image, nothing
-// lands on the clipboard. Other formats go the regular way, carrying the file in text/gramax.
 const CLIPBOARD_IMAGE_MIME_TYPE = "image/png";
 
 const isTitle = (view: EditorView, fragment: Fragment): boolean => {
@@ -67,9 +63,6 @@ const createTitleHTML = (view: EditorView, fragment: Fragment) => {
 };
 
 const getImageFromFragment = (fragment: Fragment, resourceService: ResourceServiceType): boolean => {
-	// Only a lone image is handed off to the OS clipboard as a raw image. A wider selection that merely
-	// happens to start with one must keep flowing to the internal "text/gramax" payload, otherwise every
-	// node past the first image is silently dropped (e.g. pasting a multi-image article copies one image).
 	const singleImage =
 		fragment.childCount === 1 &&
 		(fragment.firstChild?.type?.name === "image" || fragment.firstChild?.type?.name === "inlineImage")
@@ -83,14 +76,28 @@ const getImageFromFragment = (fragment: Fragment, resourceService: ResourceServi
 	const mimeType = resolveFileKind(buffer);
 	if (mimeType !== CLIPBOARD_IMAGE_MIME_TYPE) return false;
 
+	const caption: string = singleImage.attrs.title;
 	void navigator.clipboard.write([
 		new ClipboardItem({
 			// biome-ignore lint/suspicious/noExplicitAny: it's ok
 			[mimeType]: new Blob([buffer as any], { type: mimeType }),
+			...(caption && {
+				"text/html": new Blob([createCaptionedImageHtml(buffer, mimeType, caption)], { type: "text/html" }),
+			}),
 		}),
 	]);
 
 	return true;
+};
+
+const createCaptionedImageHtml = (buffer: Buffer, mimeType: string, caption: string): string => {
+	const figure = document.createElement("figure");
+	const image = document.createElement("img");
+	image.src = `data:${mimeType};base64,${Buffer.from(buffer).toString("base64")}`;
+	const figcaption = document.createElement("figcaption");
+	figcaption.textContent = caption;
+	figure.append(image, figcaption);
+	return figure.outerHTML;
 };
 
 const createNodesJSON = (editor: EditorView, fragment: Fragment, getBuffer: (src: string) => Buffer): string[] => {
@@ -163,7 +170,7 @@ const createTableFragment = (content: Fragment, schema: Schema<any, any>): Creat
 			: Fragment.empty.addToStart(schema.nodes.table.create(null, content));
 	return {
 		fragment: tableFragment,
-		plainText: tableFragment.textBetween(0, tableFragment.size, "\n"),
+		plainText: tableToTsv(tableFragment.firstChild),
 	};
 };
 

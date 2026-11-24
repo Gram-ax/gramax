@@ -7,11 +7,18 @@ export type NavigationEvents = Event<"item-click", { path: string; mutable: { pr
 	/**
 	 * The open article moved: emitted before the url is replaced, so listeners update in place.
 	 * `view` is the article view the rename was started in — the path in `from` may already belong
-	 * to another article by the time the response lands.
+	 * to another article by the time the response lands. `shownTitle` is what the tree shows for it
+	 * now — the title, or the name the server falls back to when the title is empty.
 	 */
 	Event<
 		"item-rename",
-		{ from: ClientItemRef; patch: ItemRenamePatch; view: string | null; mutable: { preventGoto?: boolean } }
+		{
+			from: ClientItemRef;
+			patch: ItemRenamePatch;
+			shownTitle?: string;
+			view: string | null;
+			mutable: { preventGoto?: boolean };
+		}
 	>;
 
 /** What the article became. Listeners merge it — substituting would roll back whatever was typed since. */

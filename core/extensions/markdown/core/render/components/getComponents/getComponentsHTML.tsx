@@ -7,11 +7,13 @@ import HTMLBr from "@ext/markdown/elements/br/render/components/HTMLBr";
 import HTMLCode from "@ext/markdown/elements/code/render/components/HTMLCode";
 import HTMLColor from "@ext/markdown/elements/color/render/components/HTMLColor";
 import HTMLCut from "@ext/markdown/elements/cut/render/components/HTMLCut";
+import HTMLBpmn from "@ext/markdown/elements/diagrams/diagrams/bpmn/render/HTMLBpmn";
 import HTMLDrawio from "@ext/markdown/elements/drawio/render/components/HTMLDrawio";
 import HTMLError from "@ext/markdown/elements/error/render/HTMLError";
 import HTMLFence from "@ext/markdown/elements/fence/render/components/HTMLFence";
 import HTMLFragment from "@ext/markdown/elements/fragment/render/components/HTMLFragment";
 import HTMLFragmentLink from "@ext/markdown/elements/fragment-link/render/components/HTMLFragmentLink";
+import HTMLGallery from "@ext/markdown/elements/gallery/render/components/HTMLGallery";
 import HTMLHeading from "@ext/markdown/elements/heading/render/components/HTMLHeading";
 import HTMLHighlight from "@ext/markdown/elements/highlight/render/components/HTMLHighlight";
 import HtmlBlock from "@ext/markdown/elements/html/render/components/HTML";
@@ -64,6 +66,9 @@ const getComponentsHTML = (
 		Cut: HTMLCut,
 		icon: HTMLIcon(html),
 		"inline-property": HTMLInlineProperty,
+		"source-comment": () => null,
+		"inline-source-comment": () => null,
+		"Source-comment": () => null,
 		"block-field": HTMLBlockField,
 		"block-property": HTMLBlockProperty,
 		inlineImage: HTMLImage(html),
@@ -86,10 +91,12 @@ const getComponentsHTML = (
 		Alert: HTMLAlert(html),
 		Unsupported: (props) => <div data-component="unsupported">{props.children}</div>,
 		tabs: HTMLTabs,
+		gallery: HTMLGallery,
 		tab: html.getNullComponent(unSupportedElements.tab),
 		Video: HTMLVideo,
 		Heading: HTMLHeading,
 		drawio: HTMLDrawio(html),
+		Bpmn: HTMLBpmn,
 		Error: HTMLError,
 		table: HTMLTable,
 		tableCell: HTMLTableCell,

@@ -54,7 +54,7 @@ test.describe("a checkout whose stash cannot be replayed", () => {
 		const editor = new ArticleEditorPom(catalogPage);
 		await editor.rewrite(MASTER_TEXT);
 		await editor.assertMarkdownContains(MASTER_TEXT);
-		await waitForIndexed(sharedPage, catalogName, [ARTICLE]);
+		await waitForIndexed(sharedPage, path());
 
 		const git = catalogPage.git();
 		await measure(testInfo, "checkout-conflict-ui", () => git.switchBranch(BRANCH));

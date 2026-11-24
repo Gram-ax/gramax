@@ -4,6 +4,7 @@ import type { AppliedCatalogsView } from "@ext/catalog/views/models/CatalogViews
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 import type Cookie from "../../extensions/cookie/Cookie";
 import UiLanguage, {
+	acceptLanguageToUiLanguage,
 	ContentLanguage,
 	overriddenLanguage,
 	resolveLanguage,
@@ -47,7 +48,7 @@ export class ContextFactory {
 		query.ui =
 			(headerUiLang && UiLanguage[headerUiLang]) ||
 			overriddenLanguage ||
-			UiLanguage[req.headers["accept-language"]?.split(",")?.[0]];
+			acceptLanguageToUiLanguage(req.headers["accept-language"]);
 		if (!query.l) query.l = ContentLanguage[req.headers["x-gramax-language"]];
 
 		const user = await this._amp.current().getUser(cookie, query, req.headers);

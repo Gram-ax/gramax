@@ -20,8 +20,6 @@ catalogTest.use({
 
 catalogTest.describe("Broken plugin", () => {
 	catalogTest("shows error toast when plugin script is missing", async ({ catalogPage }) => {
-		await expect(catalogPage.raw.getByText("Failed to load broken-plugin module")).toBeVisible({
-			timeout: 10_000,
-		});
+		await expect(catalogPage.raw.getByText("Failed to load broken-plugin module")).toBeVisible();
 	});
 });

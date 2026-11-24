@@ -138,8 +138,9 @@ export const commitCount = await (async () => {
 
 export const artifactsDir = join(project, "apps-build-artifacts");
 
-export const version = (postfix?: string) => {
-	return `${buildDate}-${postfix ? `${postfix}.` : ""}${commitCount}`;
+/** `-` starts a semver pre-release, `+` its build metadata; the latter is what a Linux bundle can carry, see `LinuxBuilder`. */
+export const version = (postfix?: string, separator: "-" | "+" = "-") => {
+	return `${buildDate}${separator}${postfix ? `${postfix}.` : ""}${commitCount}`;
 };
 
 export const versionShort = (postfix?: string) => {

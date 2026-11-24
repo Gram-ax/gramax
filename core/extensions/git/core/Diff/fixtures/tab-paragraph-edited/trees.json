@@ -1,0 +1,243 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Войти можно через облако или локально."
+					}
+				]
+			},
+			{
+				"type": "tabs",
+				"attrs": {
+					"childAttrs": [
+						{
+							"name": "Cloud",
+							"idx": 0
+						},
+						{
+							"name": "Open Source",
+							"idx": 1
+						},
+						{
+							"name": "Enterprise Server",
+							"idx": 2
+						}
+					]
+				},
+				"content": [
+					{
+						"type": "tab",
+						"attrs": {
+							"name": "Cloud",
+							"icon": null,
+							"tag": null,
+							"idx": 0,
+							"property": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Откройте app.gram.ax."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Нажмите «Войти» и подтвердите доступ."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "При первом входе Gramax создаст организацию."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tab",
+						"attrs": {
+							"name": "Open Source",
+							"icon": null,
+							"tag": null,
+							"idx": 1,
+							"property": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Скачайте приложение со страницы релизов."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tab",
+						"attrs": {
+							"name": "Enterprise Server",
+							"icon": null,
+							"tag": null,
+							"idx": 2,
+							"property": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Введите URL сервера."
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Следующий шаг: создайте каталог."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Войти можно через облако или локально."
+					}
+				]
+			},
+			{
+				"type": "tabs",
+				"attrs": {
+					"childAttrs": [
+						{
+							"name": "Cloud",
+							"idx": 0
+						},
+						{
+							"name": "Open Source",
+							"idx": 1
+						},
+						{
+							"name": "Enterprise Server",
+							"idx": 2
+						}
+					]
+				},
+				"content": [
+					{
+						"type": "tab",
+						"attrs": {
+							"name": "Cloud",
+							"icon": null,
+							"tag": null,
+							"idx": 0,
+							"property": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Откройте app.gram.ax или скачайте десктопное приложение."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "При первом входе Gramax создаст организацию."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tab",
+						"attrs": {
+							"name": "Open Source",
+							"icon": null,
+							"tag": null,
+							"idx": 1,
+							"property": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Скачайте приложение со страницы релизов."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tab",
+						"attrs": {
+							"name": "Enterprise Server",
+							"icon": null,
+							"tag": null,
+							"idx": 2,
+							"property": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Введите URL сервера."
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Следующий шаг: создайте каталог."
+					}
+				]
+			}
+		]
+	}
+}

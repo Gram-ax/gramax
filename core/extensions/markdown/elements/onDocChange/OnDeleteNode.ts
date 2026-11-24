@@ -37,7 +37,7 @@ const OnDeleteNode = Extension.create({
 										const removedNodes = [];
 										const addedNodes = [];
 
-										if (prevDoc && prevDoc.content) {
+										if (prevDoc?.content) {
 											const docSize = prevDoc.content.size;
 											const oldFrom = Math.max(Math.min(from, docSize), 0);
 											const oldTo = Math.max(Math.min(to, docSize), 0);
@@ -47,7 +47,7 @@ const OnDeleteNode = Extension.create({
 											});
 										}
 
-										if (postDoc && postDoc.content) {
+										if (postDoc?.content) {
 											const docSize = postDoc.content.size;
 											const newFrom = Math.max(Math.min(gapFrom ?? from, docSize), 0);
 											const maxGapTo = Math.max(newFrom + step.slice.size, gapTo);
@@ -64,7 +64,7 @@ const OnDeleteNode = Extension.create({
 													return addedNode.attrs.src === node.attrs.src;
 												});
 
-												return !addedNodes.includes(node) || !hasSameAttrs;
+												return !addedNodes.includes(node) && !hasSameAttrs;
 											});
 											this.options.onDeleteNodes(nodeNeedRemove);
 										}

@@ -6,13 +6,14 @@ import { TruncatedText } from "@ext/enterprise/components/admin/settings/metrics
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import type { NotificationItemFromAPI } from "@ext/enterprise/EnterpriseService";
 import EnterpriseService from "@ext/enterprise/EnterpriseService";
+import { getNotificationArticlePathname } from "@ext/enterprise/notifications/getNotificationArticlePathname";
 import {
 	markNotificationAsRead,
 	setNotifications,
 	useNotifications,
 	useUnreadCount,
 } from "@ext/enterprise/notifications/NotificationStore";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import t from "@ext/localization/locale/translate";
 import { Level, traced } from "@ext/loggers/opentelemetry";
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
@@ -139,7 +140,7 @@ const NewsFeed = () => {
 				{allNotifications.map((notification) => (
 					<Link
 						className="block"
-						href={Url.from({ pathname: notification.article_url })}
+						href={Url.from({ pathname: getNotificationArticlePathname(notification.article_url) })}
 						key={notification.id}
 						onClick={() => !notification.is_read && handleMarkAsRead(notification.id)}
 					>

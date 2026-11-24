@@ -1,3 +1,4 @@
+import { type Environment, getExecutingEnvironment } from "@app/resolveModule/env";
 import type { JSONContent } from "@tiptap/core";
 import MarkdownIt from "markdown-it";
 import React from "react";
@@ -9,7 +10,9 @@ import type Tag from "../ast/tag";
 import type { RenderableTreeNodes } from "../types";
 
 const { escapeHtml } = MarkdownIt().utils;
-const isWeb = typeof window !== "undefined";
+const BROWSER_ENVIRONMENTS: Environment[] = ["web", "tauri", "static"];
+/** Не `typeof window`: сервер, который рисует диаграммы, поднимает себе DOM и стал бы браузером. */
+const isWeb = BROWSER_ENVIRONMENTS.includes(getExecutingEnvironment());
 
 // HTML elements that do not have a matching close tag
 // Defined in the HTML standard: https://html.spec.whatwg.org/#void-elements

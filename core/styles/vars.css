@@ -39,10 +39,13 @@
 
 	--color-article-bg: hsl(var(--secondary-bg));
 
+	--color-selection-bg: color-mix(in srgb, var(--color-focus) 30%, var(--color-article-bg));
 	--color-comment-border: #facc15;
 	--color-comment-bg: #ffd9b7;
 	--color-comment-fg: #0f172a;
 	--color-comment-hover-bg: #ffc999;
+	--color-comment-tint: color-mix(in srgb, #ffc087 60%, transparent);
+	--color-comment-hover-tint: color-mix(in srgb, #ffa555 60%, transparent);
 	--color-comment-block-border: #fed531;
 	--color-comment-block-hover-border: #ffb700;
 	--color-removed-text: rgb(255 82 82);
@@ -90,6 +93,7 @@
 	--z-index-top-menu-dragable-area: 46;
 	--z-index-header-navigation: 48;
 	--z-index-forward-backward: 51;
+	--z-index-swipe-navigation: 1000;
 	--z-index-base: 100;
 	--z-index-popover: 150;
 	--z-index-article-modal: 200;
@@ -297,9 +301,12 @@
 		--shadows-deeplight: 0 0 10px rgba(0, 0, 0, 0.15);
 		--shadows-changeable-deeplight: 0 0 10px rgba(255, 255, 255, 0.15);
 
+		--color-selection-bg: color-mix(in srgb, var(--color-focus) 50%, var(--color-article-bg));
 		--color-comment-bg: #866241;
 		--color-comment-fg: #f8fafc;
 		--color-comment-hover-bg: #a1764e;
+		--color-comment-tint: color-mix(in srgb, #d39760 60%, transparent);
+		--color-comment-hover-tint: color-mix(in srgb, #ffb976 60%, transparent);
 		--color-body-text: var(--color-text-main);
 		--color-btn-bg: #252833;
 		--color-text-accent: #ffa800;

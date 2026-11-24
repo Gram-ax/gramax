@@ -1,8 +1,14 @@
+import { refreshAgentAvailabilityOnErrors } from "@ext/agent/components/utils/agentErrorAvailability";
 import type { AgentTimelineEntry } from "@ext/agent/components/utils/agentTimeline";
-import { hasAgentResponseEvent, reduceTimeline } from "@ext/agent/components/utils/agentTimelineReducer";
-import { AgentErrorType } from "@ext/agent/core/agentError";
+import {
+	dismissAgentErrors,
+	hasAgentResponseEvent,
+	reduceTimeline,
+} from "@ext/agent/components/utils/agentTimelineReducer";
+import type { AgentErrorType } from "@ext/agent/core/agentError";
 import type { AgentEvent } from "@ext/agent/core/events";
 import { useCallback, useState } from "react";
+import type { AgentErrorRetryWith } from "../types/chat";
 
 export const useAgentTimeline = () => {
 	const [timeline, setTimeline] = useState<AgentTimelineEntry[]>([]);
@@ -12,6 +18,7 @@ export const useAgentTimeline = () => {
 		if (!incoming.length) return;
 		if (hasAgentResponseEvent(incoming)) setAwaitingAgentEvent(false);
 		setTimeline((prev) => reduceTimeline(prev, incoming));
+		refreshAgentAvailabilityOnErrors(incoming);
 	}, []);
 
 	const replaceEvents = useCallback((incoming: AgentEvent[]) => {
@@ -19,12 +26,11 @@ export const useAgentTimeline = () => {
 		setTimeline(reduceTimeline([], incoming));
 	}, []);
 
-	const appendError = useCallback((message: string) => {
-		setTimeline((prev) => [
-			...prev,
-			{ kind: "error", ts: Date.now(), message, errorType: AgentErrorType.Unexpected },
-		]);
+	const appendError = useCallback((errorType: AgentErrorType, retryWith: AgentErrorRetryWith) => {
+		setTimeline((prev) => [...prev, { kind: "error", ts: Date.now(), errorType, retryWith }]);
 	}, []);
+
+	const dismissErrors = useCallback(() => setTimeline(dismissAgentErrors), []);
 
 	const reset = useCallback(() => {
 		setTimeline([]);
@@ -38,6 +44,7 @@ export const useAgentTimeline = () => {
 		applyEvents,
 		replaceEvents,
 		appendError,
+		dismissErrors,
 		reset,
 	};
 };

@@ -17,7 +17,6 @@ const isCatalogReadOnly = async (
 
 	return Boolean(
 		app.conf.isReadOnly ||
-			!!catalog?.props?.resolvedView ||
 			(catalog?.basePath && workspace.getFileProvider().at(catalog.basePath).isReadOnly) ||
 			(workspaceGesUrl && (await isReadOnlyEnterprise(ctx.user, catalog))) ||
 			(workspaceConfig.enterpriseCloud?.url && (await isReadOnlyGesCloud(ctx.user, catalog))),

@@ -11,6 +11,7 @@ import {
 } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import type { RoleRules } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
 import { AddRepoSheet } from "@ext/enterprise/components/admin/settings/resources/dialog/AddRepoSheet";
+import { useResourceCatalogs } from "@ext/enterprise/components/admin/settings/resources/hooks/useResourceCatalogs";
 import { repoColumn, repoColumnId } from "@ext/enterprise/components/admin/settings/resources/model/repoColumn";
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import t from "@ext/localization/locale/translate";
@@ -29,6 +30,7 @@ export interface UseRepoAccessPickerDialogContentArgs {
 }
 
 export const useRepoAccessPickerDialogContent = (args: UseRepoAccessPickerDialogContentArgs) => {
+	const catalogs = useResourceCatalogs();
 	const { aggregate, preselected, roleRules, selection, selectedIds, rowsMap, setRowsMap, setSelection } = args;
 	const { global, searchBranches } = useSettings();
 
@@ -82,6 +84,7 @@ export const useRepoAccessPickerDialogContent = (args: UseRepoAccessPickerDialog
 	const columns = useMemo<ColumnDef<MemberAccess>[]>(
 		() => [
 			repoColumn({
+				catalogs,
 				getValue: (row) => row.resourceId,
 			}),
 			roleColumn({
@@ -94,11 +97,11 @@ export const useRepoAccessPickerDialogContent = (args: UseRepoAccessPickerDialog
 				getValue: (row) => row.branches,
 				showPicker: (row) => row.role === "reviewer",
 				onChange: (row, branches) => access.setBranches(row.resourceId, branches, row.role),
-				loadBranches: (row) => searchBranches(row.resourceId),
+				loadBranches: (row, params) => searchBranches(row.resourceId, params),
 				getError: (row) => access.branchErrors?.get(row.resourceId),
 			}),
 		],
-		[access.branchErrors, access.setBranches, access.setRole, roleRules, searchBranches, selection],
+		[access.branchErrors, access.setBranches, access.setRole, catalogs, roleRules, searchBranches, selection],
 	);
 
 	const createNew = useCallback(

@@ -144,12 +144,14 @@ export const useConfigLoaders = (args: UseConfigLoadersArgs) => {
 			queriesDetailsTable,
 			articleRatingTable,
 			selectedCatalogs,
+			selectedUserEmails,
 		} = filters.search;
 		const { sortBy, sortOrder } = queriesTable;
 		const catalogFilter = selectedCatalogs?.length ? selectedCatalogs : undefined;
+		const userEmails = selectedUserEmails?.length ? selectedUserEmails : undefined;
 		await withLoad("metrics", Boolean(settingsRef.current?.searchMetrics), async () => {
 			const [chartData, tableData, articleRatingsData] = await Promise.all([
-				enterpriseService.getSearchMetricsChartData(token, startDate, endDate, catalogFilter),
+				enterpriseService.getSearchMetricsChartData(token, startDate, endDate, catalogFilter, userEmails),
 				enterpriseService.getSearchMetricsTableData(
 					token,
 					startDate,
@@ -159,6 +161,7 @@ export const useConfigLoaders = (args: UseConfigLoadersArgs) => {
 					sortOrder,
 					25,
 					catalogFilter,
+					userEmails,
 				),
 				enterpriseService.getArticleRatings(
 					token,
@@ -169,6 +172,7 @@ export const useConfigLoaders = (args: UseConfigLoadersArgs) => {
 					articleRatingTable.sortOrder,
 					undefined,
 					catalogFilter,
+					userEmails,
 				),
 			]);
 
@@ -184,6 +188,8 @@ export const useConfigLoaders = (args: UseConfigLoadersArgs) => {
 					undefined,
 					queriesDetailsTable.sortBy,
 					queriesDetailsTable.sortOrder,
+					undefined,
+					userEmails,
 				);
 			}
 			if (chartData && tableData) {

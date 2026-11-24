@@ -30,9 +30,7 @@ editorTest.describe("Note", () => {
 		await editor.type("text");
 		await editor.assertMarkdown(md`
 			<note type="quote">
-
-			text
-
+			  text
 			</note>
 
 			text
@@ -52,15 +50,14 @@ editorTest.describe("Note", () => {
 			</note>
 		`);
 		await editor.clickToolbar("code");
+		await editor.assertMarkdownContains("  ```\n  a\n  ```");
 		await editor.press("Backspace Backspace");
 		await editor.assertMarkdown(
 			md`
 			<note>
+			  eljhrkjeqr
 
-			eljhrkjeqr
-
-			eqjhrkjeqlr
-
+			  eqjhrkjeqlr
 			</note>
 		`,
 			{ ignoreTabs: true },
@@ -78,9 +75,6 @@ editorTest.describe("Note", () => {
 		await editor.press("Enter");
 		await editor.assertMarkdown(md`
 			<note>
-
-
-
 			</note>
 		`);
 	});
@@ -101,7 +95,10 @@ editorTest.describe("Note", () => {
 
 			</note>
 		`);
-		await sharedPage.getByTestId("action-delete").click();
+		await sharedPage
+			.locator('[role="article-inline-toolbar"]')
+			.getByRole("button", { name: "Delete", exact: true })
+			.click();
 
 		await editor.assertMarkdown(md``);
 	});
@@ -118,9 +115,7 @@ editorTest.describe("Note", () => {
 		await sharedPage.getByRole("menuitemradio", { name: "Quote" }).click();
 		await editor.assertMarkdown(md`
 			<note type="quote">
-
-			text123
-
+			  text123
 			</note>
 		`);
 	});
@@ -139,15 +134,12 @@ editorTest.describe("Note", () => {
 		`);
 		await editor.press("Delete");
 		await editor.assertMarkdown(md`
-			-  gerger
+			- gerger
+			- ergerr
 
-			-  ergerr
-
-			   <note type="lab">
-
-			   ergregrg
-
-			   </note>
+			  <note type="lab">
+			    ergregrg
+			  </note>
 		`);
 	});
 
@@ -163,7 +155,7 @@ editorTest.describe("Note", () => {
 		`);
 		await editor.press("Backspace");
 		await editor.assertMarkdown(md`
-			-  list item
+			- list item
 
 			text
 		`);
@@ -190,17 +182,13 @@ editorTest.describe("Note", () => {
 			await editor.press("Backspace");
 			await editor.assertMarkdown(md`
 			<note>
+			  text123
 
-			text123
-
-			text
-
+			  text
 			</note>
 
 			<note>
-
-			text456
-
+			  text456
 			</note>
 		`);
 		},

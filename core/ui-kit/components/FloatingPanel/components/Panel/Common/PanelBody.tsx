@@ -1,3 +1,4 @@
+import { GlassPanelFrame } from "@ui-kit/GlassPanel";
 import type { PanelId } from "../../../types/FloatingPanelTypes";
 import { PanelContent } from "./PanelContent";
 import { PanelHeader, type PanelHeaderDragProps } from "./PanelHeader";
@@ -12,10 +13,13 @@ type PanelBodyProps = {
 
 export const PanelBody = ({ id, title, onClose, drag, action }: PanelBodyProps) => {
 	return (
-		<>
-			<div className="h-[46px] shrink-0" />
+		<GlassPanelFrame
+			aria-label={title}
+			className="absolute inset-0"
+			header={<PanelHeader action={action} drag={drag} id={id} onClose={onClose} title={title} />}
+			role="dialog"
+		>
 			<PanelContent id={id} />
-			<PanelHeader action={action} drag={drag} id={id} onClose={onClose} title={title} />
-		</>
+		</GlassPanelFrame>
 	);
 };

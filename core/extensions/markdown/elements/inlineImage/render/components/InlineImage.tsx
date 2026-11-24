@@ -1,6 +1,7 @@
 import Skeleton from "@components/Atoms/ImageSkeleton";
 import { ResourceError } from "@core-ui/ContextServices/ResourceService/errors";
 import { useGetResource } from "@core-ui/ContextServices/ResourceService/hooks/useGetResource";
+import useObjectUrl from "@core-ui/hooks/useObjectUrl";
 import { resolveFileKind } from "@core-ui/utils/resolveFileKind";
 // biome-ignore lint/style/noRestrictedImports: expected
 import styled from "@emotion/styled";
@@ -78,7 +79,8 @@ const InlineImage = (props: InlineImageProps) => {
 	const renderSrc = isPrint ? null : propRenderSrc;
 	const [isLoaded, setIsLoaded] = useState(false);
 	const [error, setError] = useState<ResourceError | null>(null);
-	const [src, setSrc] = useState(renderSrc || null);
+	const { url: objectUrl, setBlob } = useObjectUrl();
+	const src = objectUrl ?? renderSrc ?? null;
 
 	const onLoad = () => {
 		setIsLoaded(true);
@@ -93,11 +95,10 @@ const InlineImage = (props: InlineImageProps) => {
 		(buffer, resourceError) => {
 			if (resourceError || !buffer || !buffer.byteLength)
 				return setError(resourceError ?? new ResourceError("Image error", initialSrc));
+			setError(null);
 			if (isLoaded) setIsLoaded(false);
 
-			if (src) URL.revokeObjectURL(src);
-			const url = URL.createObjectURL(new Blob([buffer as BlobPart], { type: resolveFileKind(buffer) }));
-			setSrc(url);
+			setBlob(new Blob([buffer as BlobPart], { type: resolveFileKind(buffer) }));
 		},
 		initialSrc,
 		undefined,

@@ -1,7 +1,7 @@
 import DateComponent from "@components/Atoms/Date";
-import useSetArticleDiffView from "@core-ui/hooks/diff/useSetArticleDiffView";
 import RevisionOidCopy from "@ext/git/actions/Revisions/components/RevisionsTab/Helpers/RevisionOidCopy";
 import { RevisionsDiffTree } from "@ext/git/actions/Revisions/components/RevisionsTab/RevisionsDiffTree";
+import { useOpenRevisionEntry } from "@ext/git/actions/Revisions/logic/hooks/useOpenRevisionEntry";
 import ScrollableDiffEntriesLayout from "@ext/git/core/Diff/components/Changes/ScrollableDiffEntriesLayout";
 import { DiffCount } from "@ext/git/core/Diff/components/helpers/DiffCount";
 import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
@@ -25,8 +25,7 @@ const RevisionsDiffView = (props: RevisionsDiffViewProps) => {
 	const scrollableRef = useRef<HTMLDivElement>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
 
-	const parentOid = commitData?.parents?.[0];
-	const setArticleDiffView = useSetArticleDiffView({ commit: revision }, parentOid ? { commit: parentOid } : "HEAD");
+	const openEntry = useOpenRevisionEntry(revision, commitData?.parents?.[0]);
 
 	const filesCount = pluralize(
 		diffTree?.data?.length ?? 0,
@@ -76,7 +75,7 @@ const RevisionsDiffView = (props: RevisionsDiffViewProps) => {
 			<div className="text-xs">
 				<ScrollableDiffEntriesLayout maxHeight="20vh" ref={scrollableRef}>
 					{!isDiffTreeLoading ? (
-						<RevisionsDiffTree entries={diffTree?.data ?? []} onOpen={setArticleDiffView} />
+						<RevisionsDiffTree entries={diffTree?.data ?? []} onOpen={openEntry} />
 					) : (
 						<Loader className="p-6" size="md">
 							{t("loading")}

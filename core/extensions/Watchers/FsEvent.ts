@@ -11,4 +11,10 @@ export interface FsEventDto {
 	kind: FsEventKind;
 }
 
+/** `root`: absolute path the event paths are relative to — every disk file provider broadcasts, not only the workspace one. */
+export interface FsEventBroadcast {
+	root: string;
+	events: FsEventDto[];
+}
+
 export const BROADCAST_CHANNEL_NAME = "gramax-fs-events";

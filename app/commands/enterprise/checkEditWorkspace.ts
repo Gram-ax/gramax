@@ -3,7 +3,7 @@ import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import { EnterpriseAuthResult } from "@ext/enterprise/types/EnterpriseAuthResult";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 
 const editWorkspace: Command<{ ctx: Context; workspaceId: WorkspacePath }, { status: EnterpriseAuthResult }> =

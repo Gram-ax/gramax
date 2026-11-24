@@ -78,19 +78,6 @@ describe("getMissingSecretsFromToolResult", () => {
 		expect(getMissingSecretsFromToolResult(baseToolResult)).toBeNull();
 	});
 
-	test("extracts the missing secret from a transcribe_audio tool result", () => {
-		const message: ToolResultMessage = {
-			...baseToolResult,
-			toolName: "transcribe_audio",
-			toolResultContent: JSON.stringify({
-				error: "Missing secret: NEXARA_API_KEY",
-				data: { secrets: ["NEXARA_API_KEY"] },
-			}),
-		};
-
-		expect(getMissingSecretsFromToolResult(message)).toEqual({ secrets: ["NEXARA_API_KEY"] });
-	});
-
 	test("returns null for a tool other than http_request, even with a missing-secret-shaped error", () => {
 		const message: ToolResultMessage = {
 			...baseToolResult,

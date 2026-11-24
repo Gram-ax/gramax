@@ -197,13 +197,5 @@ function envToSettings(config: AppConfig): StoredSettings<AppSettingsSchema> {
 
 	if (Object.keys(services).length > 0) result.services = services;
 
-	const enterprise: StoredSettings<AppSettingsSchema>["enterprise"] = {};
-	if (config.enterprise?.gesUrl) enterprise.endpoint = config.enterprise.gesUrl;
-	if (config.enterprise?.refreshInterval) {
-		enterprise["refresh-interval"] = Math.round(config.enterprise.refreshInterval / 1000);
-	}
-
-	if (Object.keys(enterprise).length > 0) result.enterprise = enterprise;
-
 	return result;
 }

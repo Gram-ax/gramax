@@ -2,7 +2,8 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import EditMarkdownTrigger from "@ext/article/actions/EditMarkdownTrigger";
 import t from "@ext/localization/locale/translate";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { FloatingTriggerButton } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
 import { useCallback } from "react";
@@ -33,12 +34,6 @@ export const AgentSkillActions = ({ id, onDelete, onMarkdownChange, className }:
 		[id, onMarkdownChange],
 	);
 
-	const handleDelete = useCallback(async () => {
-		if (!confirm(t("confirm-agent-skills-delete"))) return;
-		const response = await FetchService.fetch(apiUrlCreator.removeFileInGramaxDir(id, "agentSkill"));
-		if (response.ok) onDelete(id);
-	}, [id, onDelete]);
-
 	return (
 		<DropdownMenu modal={false}>
 			<DropdownMenuTrigger asChild>
@@ -57,11 +52,28 @@ export const AgentSkillActions = ({ id, onDelete, onMarkdownChange, className }:
 					loadContent={loadContent}
 					saveContent={saveContent}
 				/>
-				<DropdownMenuItem onSelect={() => void handleDelete()} type="danger">
-					<Icon icon="trash-2" />
-					{t("delete")}
-				</DropdownMenuItem>
+				<DeleteSkillItem id={id} onDelete={onDelete} />
 			</DropdownMenuContent>
 		</DropdownMenu>
+	);
+};
+
+const DeleteSkillItem = ({ id, onDelete }: Pick<AgentSkillActionsProps, "id" | "onDelete">) => {
+	const apiUrlCreator = ApiUrlCreatorService.value;
+
+	const deleteSkill = async () => {
+		const response = await FetchService.fetch(apiUrlCreator.removeFileInGramaxDir(id, "agentSkill"));
+		if (response.ok) onDelete(id);
+	};
+
+	return (
+		<ConfirmMenuItem
+			confirm={{ title: t("confirm-agent-skills-delete"), confirmText: t("delete"), icon: "trash-2" }}
+			onConfirm={deleteSkill}
+			type="danger"
+		>
+			<Icon icon="trash-2" />
+			{t("delete")}
+		</ConfirmMenuItem>
 	);
 };

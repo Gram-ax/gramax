@@ -34,17 +34,19 @@ class ParserContextFactory {
 		this._getDiagramRendererServerUrl = getDiagramRendererServerUrl;
 	}
 
-	async fromArticle(article: Article, catalog: ReadonlyCatalog, language: UiLanguage): Promise<ParserContext> {
-		const diagramRendererServerUrl = this._getDiagramRendererServerUrl
+	async getDiagramRendererServerUrl(): Promise<string | undefined> {
+		return this._getDiagramRendererServerUrl
 			? await this._getDiagramRendererServerUrl()
 			: (await this._wm.current().config()).services?.diagramRenderer?.url;
+	}
 
+	async fromArticle(article: Article, catalog: ReadonlyCatalog, language: UiLanguage): Promise<ParserContext> {
 		return new ArticleParserContext(
 			article,
 			catalog,
 			this._basePath,
 			language,
-			diagramRendererServerUrl,
+			await this.getDiagramRendererServerUrl(),
 			this._tablesManager,
 			this._ur ? this._ur.getUser.bind(this._ur) : (m) => ({ name: m }),
 			this._wm,

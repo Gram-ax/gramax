@@ -9,6 +9,7 @@ import { createParagraph } from "@ext/wordExport/createParagraph";
 import type DocumentTree from "@ext/wordExport/DocumentTree/DocumentTree";
 import { ExportType } from "@ext/wordExport/ExportType";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
+import { OrderedListStarts } from "@ext/wordExport/lists/orderedListStarts";
 import { styles } from "@ext/wordExport/options/mainStyles";
 import type { TitleInfo } from "@ext/wordExport/options/WordTypes";
 import { createContent } from "@ext/wordExport/TextWordGenerator";
@@ -22,6 +23,8 @@ import { WordSerializerState } from "./WordExportState";
 const MAX_HEADING_LEVEL = 9;
 
 abstract class WordExport {
+	private readonly _orderedListStarts = new OrderedListStarts();
+
 	constructor(
 		private _exportType: ExportType,
 		private readonly _titlesMap: Map<string, TitleInfo>,
@@ -34,7 +37,7 @@ abstract class WordExport {
 
 		return new Document({
 			sections: await this.getSections(documentTree),
-			...(await getWordDocumentStyles()),
+			...(await getWordDocumentStyles(this._orderedListStarts.entries())),
 			externalStyles: styles,
 		});
 	}
@@ -120,6 +123,7 @@ abstract class WordExport {
 			article.language,
 			this._exportType,
 			this._titlesMap,
+			this._orderedListStarts,
 			article.name,
 			article.number,
 			this._catalog,

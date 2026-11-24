@@ -1,3 +1,4 @@
+import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import { getAliasRedirect } from "./aliasRedirect";
 
 const aliased = { aliasedFrom: "docs/old", pathname: "docs/guide/install" };
@@ -21,6 +22,17 @@ describe("getAliasRedirect", () => {
 		const search = new URLSearchParams("from=newsletter&tags=a&tags=b");
 		expect(getAliasRedirect(aliased, search)?.destination).toBe(
 			"/docs/guide/install?from=newsletter&tags=a&tags=b",
+		);
+	});
+
+	test("a read-only catalog's pathname already starts with a slash — no protocol-relative `//` redirect", () => {
+		// The docportal serves read-only catalogs: `BaseCatalog.getPathname` returns
+		// `getReadOnlyPathname(logicPath)`, i.e. "/docs/guide/install". A `//docs/...`
+		// destination is a protocol-relative URL: the browser goes to host `docs`,
+		// and the Next router throws "invariant: invalid relative URL".
+		const pathname = RouterPathProvider.getReadOnlyPathname("docs/guide/install");
+		expect(getAliasRedirect({ aliasedFrom: "docs/old", pathname }, { path: ["docs", "old"] })?.destination).toBe(
+			"/docs/guide/install",
 		);
 	});
 

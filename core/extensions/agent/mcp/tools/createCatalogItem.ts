@@ -48,6 +48,7 @@ export async function runCreateCatalogItem({
 	ctx,
 	commands,
 	input,
+	sessionId,
 }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { catalogName, itemPath, title } = input as CreateCatalogItemInput;
 	if (AgentResourcesProvider.isSystemCatalog(catalogName)) {
@@ -88,7 +89,7 @@ export async function runCreateCatalogItem({
 		} else {
 			const resolved = resolveItemPath(catalog, parentAgentItemPath, fileName, isCategory);
 			targetItemPath = resolved.targetItemPath;
-			const existing = catalog.findItemByItemPath(new Path(Path.join(catalog.name, targetItemPath)));
+			const existing = catalog.findItemByItemPath(catalog.getItemRefPath(new Path(targetItemPath)));
 			if (existing) {
 				return fail(`Item already exists. itemPath: ${targetItemPath}`);
 			}
@@ -110,8 +111,12 @@ export async function runCreateCatalogItem({
 				);
 			}
 
+			const keepsFileName =
+				!isCategory && (catalog.behavior.lockedArticleUrl || !!catalog.behavior.newArticleFileName);
 			const ru = app.resourceUpdaterFactory.withContext(catalog.ctx)(catalog);
-			await createdItem.updateProps({ ...createdItem.props, fileName, title }, ru, catalog.deref);
+			const props = keepsFileName ? { ...createdItem.props, title } : { ...createdItem.props, fileName, title };
+			await createdItem.updateProps(props, ru, catalog.deref);
+			if (keepsFileName) targetItemPath = catalog.getRepositoryRelativePath(createdItem.ref).value;
 			lookup = CatalogItemLookup.fromCatalogItem(catalog, createdItem);
 		}
 
@@ -119,7 +124,7 @@ export async function runCreateCatalogItem({
 		const refreshedCatalog = await app.wm.current().getCatalog(catalogName, ctx);
 		const refreshedItem = isSkill
 			? await refreshedCatalog.customProviders.agentResourcesProvider.getSkillArticleByItemPath(targetItemPath)
-			: refreshedCatalog.findItemByItemPath(new Path(Path.join(catalog.name, targetItemPath)));
+			: refreshedCatalog.findItemByItemPath(refreshedCatalog.getItemRefPath(new Path(targetItemPath)));
 		if (!refreshedItem) {
 			return fail(`Created item not found after refresh. itemPath: ${targetItemPath}`);
 		}
@@ -130,6 +135,7 @@ export async function runCreateCatalogItem({
 			commands,
 			refreshedCatalog,
 			refreshedItem as Article | Category,
+			sessionId,
 		);
 		const content = await parser.getMarkdownForAgent();
 
@@ -140,6 +146,7 @@ export async function runCreateCatalogItem({
 					? lookup.asAgentJSON()
 					: CatalogItemLookup.fromCatalogItem(refreshedCatalog, refreshedItem).asAgentJSON()),
 				content,
+				...parser.fileHandles?.filesIn(content),
 			},
 			{ refreshPage: true },
 		);

@@ -2,19 +2,28 @@ import { useArticleWidthStyle } from "@components/Layouts/CatalogLayout/ArticleL
 import ShadowBox from "@components/WidthWrapper/ShadowBox";
 import useShowMainLangContentPreview from "@core-ui/hooks/useShowMainLangContentPreview";
 import { cn } from "@core-ui/utils/cn";
-import { useIsDoublePanel } from "@ext/git/core/Diff/components/store/DiffViewModeStore";
-import { useIsDiffView } from "@ext/git/core/Diff/logic/hooks/useIsDiffView";
 import { VERTICAL_TOP_OFFSET } from "@ext/markdown/elements/table/edit/components/Helpers/consts";
 import { CELL_MIN_WIDTH, PADDING_TOP_BOTTOM } from "@ext/markdown/elements/table/render/components/TableWrapper";
 import {
 	type ComponentProps,
 	type CSSProperties,
+	createContext,
+	type ReactNode,
 	type RefObject,
 	useCallback,
+	useContext,
 	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
+
+const WidthWrapperDisabledContext = createContext(false);
+
+export const useIsWidthWrapperDisabled = () => useContext(WidthWrapperDisabledContext);
+
+export const WidthWrapperDisabledProvider = ({ children }: { children: ReactNode }) => (
+	<WidthWrapperDisabledContext.Provider value={true}>{children}</WidthWrapperDisabledContext.Provider>
+);
 
 export interface WidthWrapperProps {
 	children: JSX.Element;
@@ -24,6 +33,12 @@ export interface WidthWrapperProps {
 	disableWrapper?: boolean;
 	shadowBoxLeftProps?: ComponentProps<typeof ShadowBox>;
 }
+
+const articleBleedClassName = cn(
+	"[.article-layout_&]:ml-[calc((max(var(--article-content-wrapper-width)_+_3em,_100%)_-_100%)_/_-2_-_var(--article-free-left-space,_0px))]",
+	"[.article-layout_&]:mr-[calc((max(var(--article-content-wrapper-width)_+_3em,_100%)_-_100%)_/_-2)]",
+	"[.article-layout_&]:before:content-[''] [.article-layout_&]:before:basis-[var(--article-free-left-space,_0px)] [.article-layout_&]:before:shrink-[10000]",
+);
 
 const WidthWrapper = (props: WidthWrapperProps) => {
 	const articleWidthStyle = useArticleWidthStyle();
@@ -39,9 +54,8 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 	const [height, setHeight] = useState(0);
 
 	const isShowMainLangContentPreview = useShowMainLangContentPreview();
-	const isDoublePanel = useIsDoublePanel();
-	const isDiffView = useIsDiffView();
-	const disableWrapper = disableWrapperProp || isShowMainLangContentPreview || (isDiffView && isDoublePanel);
+	const isDisabledByContext = useIsWidthWrapperDisabled();
+	const disableWrapper = disableWrapperProp || isDisabledByContext || isShowMainLangContentPreview;
 	const isTable = Boolean(props.tableRef);
 
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -90,7 +104,15 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 	}, [scheduleMeasure]);
 
 	return (
-		<div className={cn("width-wrapper-container", "flex justify-center", "print:justify-start print:ml-0")}>
+		<div
+			className={cn(
+				"width-wrapper-container",
+				"flex justify-center",
+				!disableWrapper && articleBleedClassName,
+				"print:justify-start print:!mx-0 print:before:!hidden",
+			)}
+			style={articleWidthStyle}
+		>
 			<div
 				className={cn(
 					"width-wrapper",
@@ -103,7 +125,6 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 				data-wrapper={dataWrapper}
 				style={
 					{
-						...articleWidthStyle,
 						"--padding-top-bottom": PADDING_TOP_BOTTOM,
 						"--vertical-top-offset": VERTICAL_TOP_OFFSET,
 						"--cell-min-width": CELL_MIN_WIDTH,

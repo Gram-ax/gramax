@@ -13,7 +13,6 @@ import type {
 	Size,
 	Viewport,
 } from "../types/FloatingPanelTypes";
-import { clampPosition } from "../utils/clampPosition";
 import { clampPositionIntoViewport } from "../utils/clampPositionIntoViewport";
 import { orderPanelsByZIndex } from "../utils/orderPanelsByZIndex";
 
@@ -56,6 +55,7 @@ const createPanelState = (definition: PanelDefinition): PanelState => ({
 	preferredPosition: null,
 	isUserPositioned: false,
 	size: { width: PANEL_DEFAULT_WIDTH, height: PANEL_DEFAULT_HEIGHT },
+	preferredSize: null,
 	isOpen: false,
 	zIndex: INITIAL_Z_INDEX,
 	dockedSide: null,
@@ -63,11 +63,20 @@ const createPanelState = (definition: PanelDefinition): PanelState => ({
 	animationOrigin: "bottom-left",
 });
 
+const fitSizeIntoViewport = (size: Size, viewport: Viewport): Size => ({
+	width: Math.min(size.width, viewport.width),
+	height: Math.min(size.height, viewport.height),
+});
+
 const clampPanelIntoViewport = (panel: PanelState, viewport: Viewport): PanelState => {
 	const preferredPosition = panel.preferredPosition ?? panel.position ?? { x: 0, y: 0 };
+	const preferredSize = panel.preferredSize ?? panel.size;
+	const size = fitSizeIntoViewport(preferredSize, viewport);
 	return {
 		...panel,
-		position: clampPositionIntoViewport(preferredPosition, panel.size, viewport),
+		size,
+		preferredSize,
+		position: clampPositionIntoViewport(preferredPosition, size, viewport),
 		preferredPosition,
 	};
 };
@@ -158,6 +167,7 @@ export const useFloatingPanelStore = create<FloatingPanelState>()(
 						[id]: {
 							...state.panels[id],
 							size,
+							preferredSize: size,
 							position,
 							preferredPosition: position,
 							isUserPositioned: true,
@@ -171,6 +181,7 @@ export const useFloatingPanelStore = create<FloatingPanelState>()(
 						[id]: {
 							...state.panels[id],
 							size: { width: PANEL_DEFAULT_WIDTH, height: PANEL_DEFAULT_HEIGHT },
+							preferredSize: null,
 							preferredPosition: null,
 							isUserPositioned: false,
 						},
@@ -181,13 +192,13 @@ export const useFloatingPanelStore = create<FloatingPanelState>()(
 					const panel = state.panels[id];
 					if (!panel) return state;
 					const preferredPosition = panel.preferredPosition ?? panel.position;
-					const position =
+					const placedPanel =
 						isOpen && !panel.dockedSide
-							? clampPosition(preferredPosition ?? { x: 0, y: 0 }, panel.size)
-							: panel.position;
+							? clampPanelIntoViewport(panel, { width: window.innerWidth, height: window.innerHeight })
+							: panel;
 					const panels = {
 						...state.panels,
-						[id]: { ...panel, isOpen, position, preferredPosition },
+						[id]: { ...placedPanel, isOpen, preferredPosition },
 					};
 					return {
 						panels: isOpen ? orderPanelsByZIndex(panels, id) : panels,

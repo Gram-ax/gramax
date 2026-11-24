@@ -3,40 +3,47 @@ import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
+import type { Article } from "@core/FileStructue/Article/Article";
 import { Command } from "../../../types/Command";
 
-const checkout: Command<{ ctx: Context; catalogName: string; branch: string; articlePath: Path }, string> =
-	Command.create({
-		path: "versionControl/branch/checkout",
+const checkout: Command<
+	{ ctx: Context; catalogName: string; branch: string; articlePath: Path; transferChanges: boolean },
+	string
+> = Command.create({
+	path: "versionControl/branch/checkout",
 
-		kind: ResponseKind.plain,
+	kind: ResponseKind.plain,
 
-		middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+	middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
 
-		async do({ ctx, catalogName, branch, articlePath }) {
-			const { rp, logger, wm } = this._app;
-			const workspace = wm.current();
+	async do({ ctx, catalogName, branch, articlePath, transferChanges }) {
+		const { rp, logger, wm } = this._app;
+		const workspace = wm.current();
 
-			const catalog = await workspace.getContextlessCatalog(catalogName);
-			if (!catalog) return;
-			const source = rp.getSourceData(ctx, await catalog.repo.storage.getSourceName());
-			await catalog.repo.checkout({
-				data: source,
-				branch,
-				onCheckout: (branch) => logger.logInfo(`Checkout to "${branch}".`),
-				onPull: () => logger.logInfo(`Pulled in "${catalogName}", branch: ${branch}.`),
-			});
+		const catalog = await workspace.getContextlessCatalog(catalogName);
+		if (!catalog) return;
+		const source = rp.getSourceData(ctx, await catalog.repo.storage.getSourceName());
+		await catalog.repo.checkout({
+			data: source,
+			branch,
+			transferChanges,
+			onCheckout: (branch) => logger.logInfo(`Checkout to "${branch}".`),
+			onPull: () => logger.logInfo(`Pulled in "${catalogName}", branch: ${branch}.`),
+		});
 
-			const currentArticle = catalog.findItemByItemPath(articlePath);
-			return await catalog.getPathname(currentArticle);
-		},
+		const currentArticle = catalog.findItemByItemPath<Article>(articlePath);
+		if (currentArticle && (await workspace.getFileProvider().exists(currentArticle.ref.path)))
+			await currentArticle.reloadFromDisk(catalog);
+		return await catalog.getPathname(currentArticle);
+	},
 
-		params(ctx, q) {
-			const branch = q.branch;
-			const catalogName = q.catalogName;
-			const articlePath = new Path(q.articlePath);
-			return { ctx, branch, catalogName, articlePath };
-		},
-	});
+	params(ctx, q) {
+		const branch = decodeURIComponent(q.branch);
+		const catalogName = q.catalogName;
+		const articlePath = new Path(q.articlePath);
+		const transferChanges = q.transferChanges !== "false";
+		return { ctx, branch, catalogName, articlePath, transferChanges };
+	},
+});
 
 export default checkout;

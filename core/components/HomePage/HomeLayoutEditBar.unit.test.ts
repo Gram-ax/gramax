@@ -23,7 +23,7 @@ describe("HomeLayoutEditBar", () => {
 				isSaving: true,
 				onCancel: jest.fn(),
 				onSave: jest.fn(),
-				scope: "global",
+				editScope: "global",
 			} as never),
 		);
 

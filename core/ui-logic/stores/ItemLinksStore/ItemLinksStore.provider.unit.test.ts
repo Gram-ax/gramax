@@ -70,4 +70,25 @@ describe("ItemLinksStoreProvider", () => {
 		});
 		expect(seen[0].title).toBe("Old title");
 	});
+
+	test("an emptied title shows what the tree falls back to, not an empty row", async () => {
+		render(tree([link("cat/a.md", "Old title")]));
+
+		await act(async () => {
+			await NavigationEvents.emit("item-rename", {
+				from: { path: "cat/a.md", storageId: "s" },
+				patch: {
+					ref: { path: "cat/a.md", storageId: "s" },
+					pathname: "/cat/a.md",
+					fileName: "a",
+					logicPath: "cat/a",
+					title: "",
+				},
+				shownTitle: "a",
+				view: null,
+				mutable: {},
+			});
+		});
+		expect(seen[0].title).toBe("a");
+	});
 });

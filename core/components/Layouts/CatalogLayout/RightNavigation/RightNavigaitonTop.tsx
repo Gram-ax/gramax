@@ -1,4 +1,6 @@
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
+import { GesCloudSignInOut } from "@ext/enterprise-cloud/components/SignInOut/GesCloudSignInOut";
+import { useIsGesCloudMode } from "@ext/enterprise-cloud/utils/useIsGesCloudMode";
 import UserMenu from "@ext/settings/components/UserMenu";
 import { GlassToolbar } from "@ui-kit/GlassToolbar";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
@@ -11,9 +13,16 @@ import { ThemeButton } from "./ThemeButton";
 
 interface RightNavigationTopContentProps {
 	isEnterprise: boolean;
+	isGesCloudMode: boolean;
 }
 
-export const RightNavigationTopContent = ({ isEnterprise }: RightNavigationTopContentProps) => (
+const AccountControl = ({ isEnterprise, isGesCloudMode }: RightNavigationTopContentProps) => {
+	if (isGesCloudMode) return <GesCloudSignInOut showThemeToggle triggerVariant="glass" />;
+	if (isEnterprise) return <UserMenu showThemeToggle triggerVariant="glass" />;
+	return <ThemeButton />;
+};
+
+export const RightNavigationTopContent = ({ isEnterprise, isGesCloudMode }: RightNavigationTopContentProps) => (
 	<div
 		className="pointer-events-auto absolute z-[var(--z-index-header-navigation)]"
 		style={{ right: VIEWPORT_PADDING, top: VIEWPORT_PADDING }}
@@ -28,7 +37,7 @@ export const RightNavigationTopContent = ({ isEnterprise }: RightNavigationTopCo
 				<ContentLanguageToolbar />
 			</div>
 			<GlassToolbar className="shrink-0" variant="single">
-				{isEnterprise ? <UserMenu showThemeToggle triggerVariant="glass" /> : <ThemeButton />}
+				<AccountControl isEnterprise={isEnterprise} isGesCloudMode={isGesCloudMode} />
 			</GlassToolbar>
 		</div>
 	</div>
@@ -36,10 +45,11 @@ export const RightNavigationTopContent = ({ isEnterprise }: RightNavigationTopCo
 
 export const RightNavigationTop = () => {
 	const isEnterprise = useIsEnterprise();
+	const isGesCloudMode = useIsGesCloudMode();
 
 	return (
 		<ComponentVariantProvider variant="glass">
-			<RightNavigationTopContent isEnterprise={isEnterprise} />
+			<RightNavigationTopContent isEnterprise={isEnterprise} isGesCloudMode={isGesCloudMode} />
 		</ComponentVariantProvider>
 	);
 };

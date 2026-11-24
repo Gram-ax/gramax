@@ -1,7 +1,8 @@
 import type Query from "@core/Api/Query";
 import { parserQuery } from "@core/Api/Query";
-import { Router, type RouterRule } from "@core/Api/Router";
+import { type PushPathOptions, Router, type RouterRule, type SetUrlOptions } from "@core/Api/Router";
 import Url from "@core-ui/ApiServices/Types/Url";
+import { catalogOfPath, getStickyParams } from "@core-ui/utils/stickyQueryParams";
 import { useRouter } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import useLocation from "./useLocation";
@@ -41,20 +42,31 @@ export default class WebRouter extends Router {
 		return this;
 	}
 
-	async pushPath(path: string, query?: Query, options?: { replace?: boolean }) {
+	async pushPath(path: string, query?: Query, options?: PushPathOptions) {
 		const transformed = this._transform(path);
-		this._setPath(Url.fromBasePath("", transformed, query).toString(), options);
+		const sticky =
+			options?.keepSticky && !transformed.includes("?")
+				? getStickyParams(transformed, catalogOfPath(this._route))
+				: {};
+		this._setPath(Url.fromBasePath("", transformed, { ...sticky, ...query }).toString(), {
+			replace: options?.replace,
+		});
 	}
 
-	setUrl(url: Url): this {
-		const path = this._transform(url.toString());
-		this._setPath(path);
+	setUrl(url: Url, options?: SetUrlOptions): this {
+		const target = options?.keepSticky
+			? Url.from({
+					...url,
+					query: { ...getStickyParams(url.pathname, catalogOfPath(this._route)), ...url.query },
+				})
+			: url;
+		this._setPath(this._transform(target.toString()));
 		return this;
 	}
 
-	static use(rules: RouterRule[]): Router {
+	static use(rules: RouterRule[], setPath: (path: string, opts?: { replace?: boolean }) => void = navigate): Router {
 		const [path, , query] = useLocation();
 		const router = useRouter();
-		return new WebRouter(path, parserQuery(query), navigate, rules, router.base);
+		return new WebRouter(path, parserQuery(query), setPath, rules, router.base);
 	}
 }

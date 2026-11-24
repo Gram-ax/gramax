@@ -63,6 +63,7 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 	const [showDiff, setShowDiff] = useState(false);
 	const catalogName = useCatalogPropsStore((state) => state?.data?.name?.split(":")?.[0]?.split("~")?.[0]);
 	const abortControllerRef = useRef<AbortController>(null);
+	const diffTreeOidRef = useRef<string>(null);
 
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
@@ -75,6 +76,7 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 		async (oid: string, parentOid?: string) => {
 			if (abortControllerRef.current) abortControllerRef.current.abort();
 			abortControllerRef.current = new AbortController();
+			diffTreeOidRef.current = oid;
 
 			setIsDiffTreeLoading(true);
 			const oldScope = parentOid ? { commit: parentOid } : "HEAD";
@@ -94,7 +96,10 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 				new Promise((resolve) => setTimeout(resolve, 250)),
 			]);
 			setIsDiffTreeLoading(false);
-			if (!res.ok) return;
+			if (!res.ok) {
+				diffTreeOidRef.current = null;
+				return;
+			}
 			const data = await res.json();
 			setDiffTree(data);
 		},
@@ -162,7 +167,7 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 			const isSameRevision = revision?.oid === oid;
 			setRevision(oid);
 			setShowDiff(true);
-			if (isSameRevision) {
+			if (isSameRevision && diffTreeOidRef.current !== oid) {
 				const revisionData = revisions?.find((r) => r.oid === oid);
 				if (revisionData) void requestDiffTree(revisionData.oid, revisionData.parents?.[0]);
 			}
@@ -185,7 +190,7 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 	const loadRevisions = useCallback(
 		async (selectFirstRevision: boolean) => {
 			const [newRevisions, headOid] = await Promise.all([getRevisions(), fetchHeadCommitOid()]);
-			if (!latestCommitOid) setLatestCommitOid(headOid);
+			if (selectFirstRevision || !latestCommitOid) setLatestCommitOid(headOid);
 
 			if ((selectFirstRevision || !revision) && newRevisions?.[0]) {
 				const path = router.path;
@@ -204,6 +209,7 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 	}, [loadRevisions, revisions]);
 
 	const onClose = useCallback(async () => {
+		diffTreeOidRef.current = null;
 		setRevision(null);
 		setDiffTree(null);
 		setCompareDiffTree(null);
@@ -216,6 +222,7 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 	const reset = useCallback(
 		(closePanel = true) => {
 			if (closePanel) setShow(false);
+			diffTreeOidRef.current = null;
 			resetStore();
 			setIsDiffTreeLoading(false);
 			setShowDiff(false);
@@ -316,9 +323,11 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 
 	const selectedCommitOid = useMemo(() => {
 		const pathnameData = RouterPathProvider.parsePath(router.path);
-		const commitOid = getNewCommitOidFromPathname(pathnameData.catalogName);
+		const commitOid =
+			getNewCommitOidFromPathname(router.query?.scope ?? "") ??
+			getNewCommitOidFromPathname(pathnameData.catalogName);
 		return commitOid ?? latestCommitOid;
-	}, [latestCommitOid, router.path]);
+	}, [latestCommitOid, router.path, router.query?.scope]);
 
 	return {
 		revision,

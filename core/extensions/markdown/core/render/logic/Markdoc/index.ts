@@ -42,11 +42,14 @@ export function parse(content: string | Token[], file?: string): Node {
 	const tokens = typeof content === "string" ? tokenizer.tokenize(content) : content;
 	return parser(tokens, file);
 }
-export function renderMarkdownItHtml(content: string): string {
-	return tokenizer.renderToHtml(content);
-}
-export function renderMarkdownItInlineHtml(content: string): string {
-	return tokenizer.renderToHtmlInline(content);
+/**
+ * Одна функция, а не пара, потому что единственный вызывающий уже держал этот булев и ветвился им сам:
+ * `inline ? renderMarkdownItInlineHtml(md) : renderMarkdownItHtml(md)`. Флаг здесь не заводится — он
+ * убирается с места вызова. Пара в `src/tokenizer` остаётся парой: там это API токенайзера, повторяющее
+ * два метода markdown-it, и у `renderToHtml` есть свой вызывающий помимо этого файла.
+ */
+export function renderMarkdownItHtml(content: string, inline = false): string {
+	return inline ? tokenizer.renderToHtmlInline(content) : tokenizer.renderToHtml(content);
 }
 
 export function resolve<C extends Config = Config>(content: Node, config: C): Node;

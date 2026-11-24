@@ -17,7 +17,7 @@ export const useSyncableWorkspaces = (): UseSyncableWorkspacesReturn => {
 	const context = GlobalSyncableWorkspacesService.context();
 	const syncCounts = useGlobalSyncCount()?.syncCounts || {};
 
-	const syncCountsLen = Object.values(syncCounts).filter((count) => count.hasChanges).length;
+	const syncCountsLen = Object.values(syncCounts).filter((count) => count.hasChanges && !count.unlisted).length;
 	const currentWorkspace = Workspace.current();
 
 	const { hasSyncableWorkspaces, syncableWorkspacesCount, syncableWorkspaces } = useMemo(() => {
@@ -32,7 +32,7 @@ export const useSyncableWorkspaces = (): UseSyncableWorkspacesReturn => {
 						}
 					: context.syncableWorkspaces,
 		};
-	}, [context.syncableWorkspaces, syncCounts, syncCountsLen, currentWorkspace]);
+	}, [context.syncableWorkspaces, syncCountsLen, currentWorkspace]);
 
 	return {
 		syncableWorkspaces: syncableWorkspaces,

@@ -17,6 +17,7 @@ import type {
 	SearchWorkerInMessage,
 	SearchWorkerOutMessage,
 } from "@ext/serach/modulith/search/worker/types";
+import { releaseBuffer } from "@ext/serach/modulith/utils/releaseBuffer";
 import { createSimpleError } from "@ext/serach/modulith/utils/SimpleError";
 
 type PendingRequest<T> = {
@@ -172,6 +173,8 @@ export abstract class WorkerModulithSearchClientBase implements ModulithSearchCl
 						new Path(data.args.path as string),
 						data.args.data as string | Buffer,
 					);
+					// The worker moved the buffer here for this write alone; the next collection may be far off
+					if (data.args.transferred) releaseBuffer((data.args.data as Uint8Array).buffer);
 					break;
 				case "read":
 					result = await provider.read(new Path(data.args.path as string));

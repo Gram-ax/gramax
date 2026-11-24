@@ -18,7 +18,7 @@ export const MergeRequestChanges = ({
 	targetRef: string;
 	onPathnamesChange: (pathnames: string[]) => void;
 }) => {
-	const { changes } = useDiffEntries();
+	const { changes, sourceScope } = useDiffEntries();
 	const extendedMode = useDiffExtendedMode();
 	const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 	const mergeBase = changes?.mergeBase;
@@ -26,7 +26,7 @@ export const MergeRequestChanges = ({
 		() => (mergeBase ? { commit: mergeBase } : { reference: targetRef }),
 		[mergeBase, targetRef],
 	);
-	const openDiff = useSetArticleDiffView(null, deleteScope);
+	const openDiff = useSetArticleDiffView(sourceScope, deleteScope);
 	const entries = useMemo(
 		() => (changes?.data ?? []).filter((entry) => isDiffEntryVisible(entry, extendedMode)),
 		[changes?.data, extendedMode],
@@ -35,7 +35,8 @@ export const MergeRequestChanges = ({
 	useEffect(() => {
 		onPathnamesChange(
 			(changes?.data ?? []).reduce<string[]>((pathnames, entry) => {
-				if (entry.type === "item") pathnames.push(entry.pathname);
+				// Comments are keyed by the live article; the entries are read from the source branch commit
+				if (entry.type === "item") pathnames.push(entry.livePathname ?? entry.pathname);
 				return pathnames;
 			}, []),
 		);

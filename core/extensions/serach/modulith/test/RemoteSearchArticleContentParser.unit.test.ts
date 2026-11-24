@@ -1,7 +1,9 @@
 import { initBackendModules } from "@app/resolveModule/backend";
 import DiagramType from "@core/components/Diagram/DiagramType";
+import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
+import type { FragmentReference } from "@ext/markdown/elements/fragment/edit/model/types";
 import RemoteSearchArticleContentParser from "@ext/serach/modulith/parsing/RemoteSearchArticleContentParser";
-import { beforeAll, describe, expect, it } from "@jest/globals";
+import { beforeAll, describe, expect, it, jest } from "@jest/globals";
 import type { JSONContent } from "@tiptap/core";
 import { SemVer } from "semver";
 
@@ -9,7 +11,7 @@ beforeAll(async () => {
 	await initBackendModules();
 });
 
-const getFragmentItems = (id: string) => {
+const getFragmentItems = ({ id }: FragmentReference) => {
 	throw new Error(`getFragmentItems attempt, id: ${id}`);
 };
 
@@ -208,6 +210,67 @@ describe("RemoteSearchArticleContentParser", () => {
 	});
 
 	describe("table", () => {
+		it("looks a fragment in a table cell of a scope fragment up in that fragment's owner", async () => {
+			const owner = {} as ReadonlyCatalog;
+			const calls: [FragmentReference, ReadonlyCatalog | undefined][] = [];
+			const cell = (content: JSONContent[]): JSONContent => ({
+				type: "tableCell",
+				attrs: { colspan: 1, rowspan: 1 },
+				content,
+			});
+			const fragments: Record<string, JSONContent[]> = {
+				deep: [
+					{
+						type: "table",
+						content: [
+							{ type: "tableRow", content: [cell([{ type: "fragment", attrs: { id: "inner" } }])] },
+						],
+					},
+				],
+				inner: [{ type: "paragraph", content: [{ type: "text", text: "Owner inner" }] }],
+			};
+
+			await new RemoteSearchArticleContentParser({
+				items: [{ type: "fragment", attrs: { id: "deep", type: "workspace" } }],
+				getFragmentItems: async (fragment, within) => {
+					calls.push([fragment, within]);
+					return { items: fragments[fragment.id], owner, path: fragment.id };
+				},
+				getPropertyValue,
+				lang: "none",
+				remoteVersion: new SemVer("0.0.7"),
+			}).parse();
+
+			expect(calls).toEqual([
+				[{ id: "deep", type: "workspace" }, undefined],
+				[{ id: "inner", type: undefined }, owner],
+			]);
+		});
+
+		it("stops expanding a fragment that includes itself from inside a table cell", async () => {
+			const self: JSONContent = { type: "fragment", attrs: { id: "self", type: "workspace" } };
+			const cell: JSONContent = { type: "tableCell", attrs: { colspan: 1, rowspan: 1 }, content: [self] };
+			const items: JSONContent[] = [
+				{ type: "paragraph", content: [{ type: "text", text: "Self text" }] },
+				{ type: "table", content: [{ type: "tableRow", content: [cell] }] },
+			];
+			const getFragmentItems = jest.fn(async () => ({
+				items,
+				owner: {} as ReadonlyCatalog,
+				path: "fragments/self.md",
+			}));
+
+			await new RemoteSearchArticleContentParser({
+				items: [self],
+				getFragmentItems,
+				getPropertyValue,
+				lang: "none",
+				remoteVersion: new SemVer("0.0.7"),
+			}).parse();
+
+			expect(getFragmentItems).toHaveBeenCalledTimes(2);
+		});
+
 		it("indexes table cells as a table item preserving colspan and rowspan", async () => {
 			const content: JSONContent[] = [
 				{

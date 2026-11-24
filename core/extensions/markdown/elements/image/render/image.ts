@@ -18,6 +18,7 @@ export function image(context: PrivateParserContext): Schema {
 			width: { type: String },
 			height: { type: String },
 			float: { type: String },
+			href: { type: String },
 			renderSrc: { type: String },
 		},
 		type: SchemaType.block,

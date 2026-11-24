@@ -1,6 +1,6 @@
 import type { ResourceType } from "@ext/git/actions/Publish/logic/ExactResourceViewWithContent";
-import { DIAGRAM_FILE_TYPES } from "@ext/git/actions/Publish/model/consts";
 import DiagramData from "@ext/markdown/elements/diagrams/component/DiagramData";
+import { getDiagramTypeByExtension } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 import Image from "@ext/markdown/elements/image/render/components/Image";
 import type { DiffFilePaths } from "@ext/VersionControl/model/Diff";
 import { useMemo } from "react";
@@ -22,7 +22,7 @@ export const useResourceViewResolver = (props: ResourceViewResolverProps) => {
 	const { type, src, oldSrc, extension, parentPath, filePath, isDeleteOrAdded } = props;
 
 	return useMemo(() => {
-		const maybeDiagramType = DIAGRAM_FILE_TYPES[extension];
+		const maybeDiagramType = getDiagramTypeByExtension(extension);
 		let element: JSX.Element = null;
 		let oldElement: JSX.Element = null;
 

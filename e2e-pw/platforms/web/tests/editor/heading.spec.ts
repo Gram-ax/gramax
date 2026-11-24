@@ -47,11 +47,10 @@ editorTest.describe("Headings", () => {
 		await editor.press("Space");
 		await editor.type("after");
 		await editor.assertMarkdown(md`
-			-  first
+			- first
+			  - second
 
-			   -  second
-
-			      \\## after
+			    \\## after
 		`);
 	});
 

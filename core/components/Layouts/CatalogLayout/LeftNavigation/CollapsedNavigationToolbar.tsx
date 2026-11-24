@@ -1,68 +1,46 @@
 import Link from "@components/Atoms/Link";
-import { useRouter } from "@core/Api/useRouter";
-import Url from "@core-ui/ApiServices/Types/Url";
-import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useHomeLink } from "@components/HomePage/hooks/useHomeLink";
+import type Url from "@core-ui/ApiServices/Types/Url";
 import { SIDEBAR_TRIGGER_ATTR } from "@core-ui/hooks/useSidebarFloating";
 import t from "@ext/localization/locale/translate";
-import { IconButton } from "@ui-kit/Button";
-import { SidebarTrigger } from "@ui-kit/Sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { GlassToolbar, GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
+import { useSidebar } from "@ui-kit/Sidebar";
 import { VIEWPORT_PADDING } from "../../../../ui-kit/lib/floating";
 
 const sidebarTriggerProps = { [SIDEBAR_TRIGGER_ATTR]: true };
 
-const BUTTON_CLASS = "shrink-0 rounded-full p-2 hover:!bg-secondary-border";
+const HomePageButton = ({ href }: { href: Url }) => (
+	<GlassToolbarButton asChild focusable tooltipText={t("home")}>
+		<Link dataQa="home-page-button" href={href}>
+			<GlassToolbarIcon icon="grip" />
+		</Link>
+	</GlassToolbarButton>
+);
 
 export const CollapsedNavigationToolbar = () => {
-	const router = useRouter();
-	const { logo, cloudServiceUrl } = PageDataContextService.value.conf;
-	const { isStatic, isStaticCli } = usePlatform();
-	const showHomePageButton = (!(isStatic || isStaticCli) || cloudServiceUrl) && !logo.imageUrl;
+	const { toggleSidebar } = useSidebar();
+	const home = useHomeLink();
 
 	return (
-		<div
-			className="fixed flex flex-row gap-0.5 rounded-full bg-alpha-50 px-1.5 py-1 shadow-glass-sm"
+		<GlassToolbar
+			className="fixed"
 			style={{
 				left: VIEWPORT_PADDING,
 				top: `calc(var(--catalog-titlebar-offset,0rem) + ${VIEWPORT_PADDING}px)`,
 				zIndex: "var(--z-index-toolbar)",
 			}}
+			variant={home ? "default" : "single"}
 		>
-			{showHomePageButton && (
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<Link
-							className="flex"
-							dataQa="home-page-button"
-							href={Url.fromRouter(router, { pathname: "/" })}
-						>
-							<IconButton
-								className={BUTTON_CLASS}
-								icon="grip"
-								iconClassName="size-4"
-								size="sm"
-								variant="ghost"
-							/>
-						</Link>
-					</TooltipTrigger>
-					<TooltipContent focus="high">{t("home")}</TooltipContent>
-				</Tooltip>
-			)}
-			<Tooltip>
-				<TooltipTrigger asChild>
-					<SidebarTrigger
-						className={BUTTON_CLASS}
-						iconClassName="size-4"
-						size="sm"
-						{...sidebarTriggerProps}
-					/>
-				</TooltipTrigger>
-				<TooltipContent focus="high" side="right">
-					{t("left-navigation.expand")}
-				</TooltipContent>
-			</Tooltip>
-		</div>
+			{home && <HomePageButton href={home} />}
+			<GlassToolbarButton
+				onClick={toggleSidebar}
+				tooltipSide="right"
+				tooltipText={t("left-navigation.expand")}
+				{...sidebarTriggerProps}
+			>
+				<GlassToolbarIcon icon="panel-left" />
+			</GlassToolbarButton>
+		</GlassToolbar>
 	);
 };
 

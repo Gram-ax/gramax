@@ -72,6 +72,8 @@ export interface WorkspaceConfig {
 	enterpriseCloud?: {
 		url?: string;
 	};
+	/** GitLab path `<group>/<subgroup>/<repo>` of the repository GES assigns to the workspace's tools. */
+	toolsRepository?: string;
 	git?: {
 		lfs?: WorkspaceLfsConfig;
 	};

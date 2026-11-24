@@ -1,6 +1,6 @@
-import BlockActionPanel from "@components/BlockActionPanel";
 import { cn } from "@core-ui/utils/cn";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
+import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
 import CodeBlockActions from "@ext/markdown/elements/codeBlockLowlight/edit/component/CodeBlockActions";
 import { checkLanguage, loadLanguage } from "@ext/markdown/elements/codeBlockLowlight/edit/logic/Lowlight";
 import {
@@ -9,10 +9,12 @@ import {
 	getStandardCaseByLower,
 } from "@ext/markdown/elements/codeBlockLowlight/edit/logic/LowlightLangs";
 import StyledCodeBlock from "@ext/markdown/elements/codeBlockLowlight/render/component/StyledCodeBlock";
+import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import type { Editor, NodeViewProps } from "@tiptap/core";
 import type { Attrs } from "@tiptap/pm/model";
 import { NodeViewContent } from "@tiptap/react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { CodeBlockCopyButton } from "../../render/component/CodeBlockCopyButton";
 
 export const useLowlightActions = (props: {
 	language?: string;
@@ -56,7 +58,7 @@ export const useLowlightActions = (props: {
 };
 
 const CodeBlockComponent = (props: NodeViewProps) => {
-	const { node, editor, getPos, updateAttributes } = props;
+	const { node, editor, updateAttributes } = props;
 	const viewWrapperRef = useRef<HTMLDivElement>(null);
 	const isEditable = editor.isEditable;
 
@@ -66,15 +68,16 @@ const CodeBlockComponent = (props: NodeViewProps) => {
 		editor,
 	});
 
+	useBlockToolbar(props, isEditable && <CodeBlockActions node={node} onChange={onChange} />, {
+		discuss: true,
+		comment: true,
+	});
+
 	return (
 		<NodeViewContextableWrapper props={props} ref={viewWrapperRef}>
-			<BlockActionPanel
-				getPos={getPos}
-				hoverElementRef={viewWrapperRef}
-				rightActions={isEditable && <CodeBlockActions node={node} onChange={onChange} />}
-				updateAttributes={updateAttributes}
-			>
-				<StyledCodeBlock spellCheck={false}>
+			<BlockCommentView className="rounded-lg" commentId={node.attrs?.comment?.id}>
+				<StyledCodeBlock className="group/code" spellCheck={false}>
+					<CodeBlockCopyButton text={node.textContent} />
 					<NodeViewContent
 						className={cn(
 							"[white-space:unset!important]",
@@ -84,7 +87,7 @@ const CodeBlockComponent = (props: NodeViewProps) => {
 						)}
 					/>
 				</StyledCodeBlock>
-			</BlockActionPanel>
+			</BlockCommentView>
 		</NodeViewContextableWrapper>
 	);
 };

@@ -605,3 +605,106 @@ describe("callback registration", () => {
 		expect(state().onCreateArticle).toBeNull();
 	});
 });
+
+describe("grouped tree", () => {
+	test("moveToGroup reparents an item without waiting for the server", () => {
+		state().setNavItems([link("wip", [link("a")]), link("done", [link("b")])], "grouped");
+
+		state().moveToGroup("a", "done");
+
+		expect(state().parentMap.a).toBe("done");
+		expect(state().childrenMap.wip).toEqual([]);
+		expect(state().childrenMap.done).toEqual(["b", "a"]);
+	});
+
+	test("moveToGroup lifts a root item into a group", () => {
+		state().setNavItems([link("a"), link("wip", [])], "grouped");
+
+		state().moveToGroup("a", "wip");
+
+		expect(state().rootIds).toEqual(["wip"]);
+		expect(state().childrenMap.wip).toEqual(["a"]);
+	});
+
+	test("moveToGroup ignores an unknown target", () => {
+		state().setNavItems([link("wip", [link("a")])], "grouped");
+
+		state().moveToGroup("a", "nowhere");
+
+		expect(state().childrenMap.wip).toEqual(["a"]);
+	});
+
+	test("markFilteredOut flags the item the current view no longer matches", () => {
+		state().setNavItems([link("wip", [link("a")])], "grouped");
+
+		state().markFilteredOut("a", true);
+		expect(state().filteredOutIds.has("a")).toBe(true);
+
+		state().markFilteredOut("a", false);
+		expect(state().filteredOutIds.has("a")).toBe(false);
+	});
+
+	test("a new scope clears what the previous view filtered out", () => {
+		state().setNavItems([link("wip", [link("a")])], "grouped");
+		state().markFilteredOut("a", true);
+
+		state().setNavItems([link("wip", [link("a")])], "other");
+
+		expect(state().filteredOutIds.size).toBe(0);
+	});
+});
+
+describe("duplicated occurrences", () => {
+	const occurrence = (treeId: string, path: string): ItemLink =>
+		({ ref: { path }, treeId, title: path }) as unknown as ItemLink;
+
+	test("an article listed under two groups keeps a row in each", () => {
+		state().setNavItems(
+			[
+				link("front", [occurrence("#group/front/a.md", "a.md")]),
+				link("back", [occurrence("#group/back/a.md", "a.md")]),
+			],
+			"duplicated",
+		);
+
+		expect(state().childrenMap.front).toEqual(["#group/front/a.md"]);
+		expect(state().childrenMap.back).toEqual(["#group/back/a.md"]);
+		expect(state().flatIndex["#group/front/a.md"].ref.path).toBe("a.md");
+		expect(state().flatIndex["#group/back/a.md"].ref.path).toBe("a.md");
+	});
+
+	test("dropping an occurrence onto a group that already holds the article removes the row", () => {
+		state().setNavItems(
+			[
+				link("front", [occurrence("#group/front/a.md", "a.md")]),
+				link("back", [occurrence("#group/back/a.md", "a.md")]),
+			],
+			"duplicated",
+		);
+
+		state().moveToGroup("#group/front/a.md", "back");
+
+		expect(state().childrenMap.front).toEqual([]);
+		expect(state().childrenMap.back).toEqual(["#group/back/a.md"]);
+		expect(state().flatIndex["#group/front/a.md"]).toBeUndefined();
+	});
+
+	test("restoreTree brings back a row that moveToGroup dropped as a duplicate", () => {
+		state().setNavItems(
+			[
+				link("front", [occurrence("#group/front/a.md", "a.md")]),
+				link("back", [occurrence("#group/back/a.md", "a.md")]),
+			],
+			"duplicated",
+		);
+
+		const snapshot = state().snapshotTree();
+		state().moveToGroup("#group/front/a.md", "back");
+		state().restoreTree(snapshot);
+
+		expect(state().childrenMap.front).toEqual(["#group/front/a.md"]);
+		expect(state().childrenMap.back).toEqual(["#group/back/a.md"]);
+		expect(state().parentMap["#group/front/a.md"]).toBe("front");
+		expect(state().flatIndex["#group/front/a.md"].ref.path).toBe("a.md");
+	});
+});

@@ -9,23 +9,13 @@ import type { StorageStats } from "@ext/git/core/GitCommands/model/GitCommandsMo
 import t from "@ext/localization/locale/translate";
 import SectionHeader from "@ext/settings/components/SectionHeader";
 import { useSetting } from "@ext/settings/logic/hooks";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogIcon,
-	AlertDialogTitle,
-} from "@ui-kit/AlertDialog";
 import { Button } from "@ui-kit/Button";
+import { ConfirmPopover, confirmSkipHotKey } from "@ui-kit/ConfirmPopover";
 import { Counter } from "@ui-kit/Counter";
 import { Loader } from "@ui-kit/Loader";
 import { Skeleton } from "@ui-kit/Skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import { type ReactNode, useState } from "react";
+import { DisabledReason, Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@ui-kit/Tooltip";
+import type { ReactNode } from "react";
 
 type HelpIconProps = {
 	content: ReactNode;
@@ -47,10 +37,12 @@ type ChildRowProps = {
 };
 
 type CleanupButtonProps = {
-	onClick: () => void;
+	onConfirm: () => unknown;
+	confirmDescription: string;
 	disabled: boolean;
 	loading: boolean;
-	tooltip?: string;
+	tooltip: string;
+	disabledReason?: string;
 };
 
 const TreeLabel = styled.span<{ isLast?: boolean }>`
@@ -123,27 +115,62 @@ const ChildRow = ({ label, tooltip, count, size, muted, isLast }: ChildRowProps)
 	);
 };
 
-const CleanupButton = ({ onClick, disabled, loading, tooltip }: CleanupButtonProps) => {
-	const content = (
-		<Button disabled={disabled || loading} onClick={onClick} size="xs" type="button" variant="outline">
-			{loading ? <Loader size="sm" /> : <Icon code="eraser" size="0.9em" />}
-			{t("storage-stats.cleanup")}
-		</Button>
-	);
+const cleanupDisabledReason = (isLoading: boolean, isError: boolean, cleanableCount: number) => {
+	if (isLoading) return t("disabled-reason.storage-counting");
+	if (isError) return undefined;
+	return cleanableCount === 0 ? t("disabled-reason.storage-nothing-to-clean") : undefined;
+};
 
-	if (!tooltip) return content;
+const CleanupButton = ({
+	onConfirm,
+	confirmDescription,
+	disabled,
+	loading,
+	tooltip,
+	disabledReason,
+}: CleanupButtonProps) => {
+	// While cleaning, the button carries a spinner and needs no words; otherwise the reason replaces
+	// the description of an action that cannot be taken.
+	if (disabled && !loading && disabledReason)
+		return (
+			<DisabledReason reason={disabledReason}>
+				<Button size="xs" type="button" variant="outline">
+					<Icon code="eraser" size="0.9em" />
+					{t("storage-stats.cleanup")}
+				</Button>
+			</DisabledReason>
+		);
 
 	return (
 		<Tooltip>
-			<TooltipTrigger asChild>{content}</TooltipTrigger>
-			<TooltipContent>{tooltip}</TooltipContent>
+			<ConfirmPopover
+				confirmText={t("storage-stats.cleanup")}
+				description={confirmDescription}
+				disabled={disabled || loading}
+				icon="alert-circle"
+				onConfirm={onConfirm}
+				status="warning"
+				title={t("storage-stats.confirm.title")}
+			>
+				<TooltipTrigger asChild>
+					<Button disabled={disabled || loading} size="xs" type="button" variant="outline">
+						{loading ? <Loader size="sm" /> : <Icon code="eraser" size="0.9em" />}
+						{t("storage-stats.cleanup")}
+					</Button>
+				</TooltipTrigger>
+			</ConfirmPopover>
+			<TooltipContent>
+				<div className="flex items-center gap-2">
+					{tooltip}
+					<TooltipShortcut className="p-0" inverse value={confirmSkipHotKey()} />
+				</div>
+			</TooltipContent>
 		</Tooltip>
 	);
 };
 
 export const StorageUsage = () => {
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
-	const [confirmAction, setConfirmAction] = useState<"gc" | "lfs" | null>(null);
 
 	const {
 		call: fetchStats,
@@ -200,22 +227,17 @@ export const StorageUsage = () => {
 		);
 	}
 
-	const handleConfirm = () => {
-		const action = confirmAction;
-		setConfirmAction(null);
-		if (action === "gc") void runGc();
-		else if (action === "lfs") void lfsPrune();
-	};
-
 	return (
 		<SectionContainer header={<SectionHeader title={t("forms.catalog-edit-props.tabs.storageUsage")} />}>
 			<div className="flex flex-col">
 				<GroupRow
 					action={
 						<CleanupButton
+							confirmDescription={t("storage-stats.confirm.git")}
 							disabled={isLoading || isError || gitCleanableCount === 0}
+							disabledReason={cleanupDisabledReason(isLoading, isError, gitCleanableCount)}
 							loading={isGitRunning}
-							onClick={() => setConfirmAction("gc")}
+							onConfirm={runGc}
 							tooltip={t("storage-stats.tooltips.git-clear")}
 						/>
 					}
@@ -247,9 +269,11 @@ export const StorageUsage = () => {
 				<GroupRow
 					action={
 						<CleanupButton
+							confirmDescription={t("storage-stats.confirm.lfs")}
 							disabled={isLoading || isError || lfsCleanableCount === 0}
+							disabledReason={cleanupDisabledReason(isLoading, isError, lfsCleanableCount)}
 							loading={isLfsRunning}
-							onClick={() => setConfirmAction("lfs")}
+							onConfirm={lfsPrune}
 							tooltip={t("storage-stats.tooltips.lfs-clear")}
 						/>
 					}
@@ -270,24 +294,6 @@ export const StorageUsage = () => {
 					tooltip={t("storage-stats.tooltips.lfs")}
 				/>
 			</div>
-
-			<AlertDialog onOpenChange={(open) => !open && setConfirmAction(null)} open={confirmAction !== null}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogIcon icon="alert-circle" />
-						<AlertDialogTitle>{t("storage-stats.confirm.title")}</AlertDialogTitle>
-						<AlertDialogDescription>
-							{confirmAction === "gc" ? t("storage-stats.confirm.git") : t("storage-stats.confirm.lfs")}
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel variant="outline">{t("cancel")}</AlertDialogCancel>
-						<AlertDialogAction onClick={handleConfirm} variant="primary">
-							{t("storage-stats.cleanup")}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
 		</SectionContainer>
 	);
 };

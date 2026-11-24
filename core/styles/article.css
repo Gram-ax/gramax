@@ -69,6 +69,7 @@
 	font-weight: var(--font-weight-article-heading);
 	margin-top: 1em;
 	margin-bottom: 0.5em;
+	scroll-margin-top: 1em;
 	color: var(--color-article-heading-text);
 }
 
@@ -243,7 +244,7 @@ article a.external-link {
 	background-color: hsl(var(--primary-accent-hover));
 }
 
-.article ul[data-type="taskList"]>li[data-checked="true"] label::after {
+.article ul[data-type="taskList"]>li[data-checked="true"]>label::after {
 	position: absolute;
 	top: 50%;
 	left: 0.0625em;
@@ -415,11 +416,6 @@ article a.external-link {
 	content: counter(listitem, lower-roman);
 }
 
-.article .article-body ol>li.diff-deleted-block::before,
-.article .article-body ul>li.diff-deleted-block::before {
-	content: none;
-}
-
 .article .article-body ul>li::before,
 .article .article-body ul ul ul ul>li::before,
 .article .article-body ul ul ul ul ul ul ul>li::before {
@@ -573,6 +569,11 @@ article a.external-link {
 	color: var(--color-image-title);
 }
 
+/* The image block holds its caption inside, right under the image, so -4px would overlap it. */
+.article [data-component="image"]>em {
+	margin-top: 4px;
+}
+
 .article .lightbox .__react_modal_image__large_img {
 	max-width: none;
 	max-height: none;
@@ -633,7 +634,8 @@ article a.external-link {
 
 .swagger-ui a,
 .article .article-body a,
-.article .article-body button.link {
+.article .article-body button.link,
+.article-links a {
 	text-wrap: wrap;
 	color: var(--color-link);
 	font-weight: inherit;
@@ -667,7 +669,8 @@ article a.external-link {
 @media (pointer: fine) {
 
 	.article .article-body a:hover,
-	.article .article-body button.link:hover {
+	.article .article-body button.link:hover,
+	.article-links a:hover {
 		text-decoration: underline;
 	}
 }
@@ -975,12 +978,18 @@ article a.external-link {
 	z-index: 1;
 }
 
-.ProseMirror gr-file::before,
+.ProseMirror gr-file .file-link-icon::before,
 .article .article-body button.link::before {
 	content: var(--content-file-plus);
 	vertical-align: text-bottom;
 	line-height: 1;
 	padding-right: 0.3rem;
+}
+
+/* Native selection paints the whole line box, an inline background only the font box */
+.ProseMirror.ProseMirror-focused:not(.ProseMirror-hideselection) gr-file .file-link-icon-selected {
+	padding-block: calc((1lh - 1.2em) / 2);
+	background: var(--color-selection-bg);
 }
 
 .tippy-box[data-animation="article-popover"] {

@@ -5,10 +5,13 @@ import { classNames } from "@components/libs/classNames";
 import ButtonLink from "@components/Molecules/ButtonLink";
 import CloudStateService from "@core-ui/ContextServices/CloudState";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import DateUtils from "@core-ui/utils/dateUtils";
+// biome-ignore lint/style/noRestrictedImports: sorry, but not now
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import openCloudModal from "@ext/static/components/openCloudModal";
 import useGetCatalogCloudUrl from "@ext/static/utils/cloudUrl";
+import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { useState } from "react";
 
@@ -19,7 +22,7 @@ const PublishStatusPanel = ({ className }: { className?: string }) => {
 	const [modalOpen, setModalOpen] = useState(false);
 	const url = useGetCatalogCloudUrl();
 
-	const date = new Date(catalogVersion).toLocaleDateString();
+	const date = DateUtils.formatDate(catalogVersion);
 
 	const openCloudModalWhenReady = () => {
 		const check = () => {
@@ -61,19 +64,26 @@ const PublishStatusPanel = ({ className }: { className?: string }) => {
 const DeleteButton = ({ className }: { className?: string }) => {
 	const { cloudApi, checkCatalogVersion } = CloudStateService.value;
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
-
-	const onClick = async () => {
-		// eslint-disable-next-line @typescript-eslint/await-thenable
-		if (!(await confirm(t("cloud.delete-catalog")))) return;
+	const deleteCatalog = async () => {
 		await cloudApi.deleteCatalog(catalogName);
 		checkCatalogVersion();
 	};
 
 	return (
-		<DropdownMenuItem className={className} onClick={onClick}>
+		<ConfirmMenuItem
+			className={className}
+			confirm={{
+				title: `${t("cloud.publish-status-panel.delete")}?`,
+				description: t("cloud.delete-catalog"),
+				confirmText: t("delete"),
+				icon: "trash-2",
+				status: "error",
+			}}
+			onConfirm={deleteCatalog}
+		>
 			<Icon code="trash-2"></Icon>
 			<span>{t("cloud.publish-status-panel.delete")}</span>
-		</DropdownMenuItem>
+		</ConfirmMenuItem>
 	);
 };
 

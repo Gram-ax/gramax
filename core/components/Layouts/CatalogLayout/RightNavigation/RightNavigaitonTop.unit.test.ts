@@ -19,10 +19,14 @@ jest.mock("@ext/settings/components/UserMenu", () => ({
 	__esModule: true,
 	default: () => jest.requireActual<typeof import("react")>("react").createElement("div", null, "user"),
 }));
+jest.mock("@ext/enterprise-cloud/components/SignInOut/GesCloudSignInOut", () => ({
+	GesCloudSignInOut: () =>
+		jest.requireActual<typeof import("react")>("react").createElement("div", null, "ges-cloud-user"),
+}));
 
 describe("RightNavigationTopContent", () => {
 	it("renders controls for both CSS-responsive presentations", () => {
-		render(createElement(RightNavigationTopContent, { isEnterprise: false }));
+		render(createElement(RightNavigationTopContent, { isEnterprise: false, isGesCloudMode: false }));
 
 		const controls = screen.getByTestId("right-navigation-top-controls");
 		expect(controls.parentElement?.style.top).toBe(`${VIEWPORT_PADDING}px`);
@@ -46,7 +50,7 @@ describe("RightNavigationTopContent", () => {
 	});
 
 	it("replaces theme with the user menu for enterprise", () => {
-		render(createElement(RightNavigationTopContent, { isEnterprise: true }));
+		render(createElement(RightNavigationTopContent, { isEnterprise: true, isGesCloudMode: false }));
 
 		expect(screen.getByText("search")).toBeTruthy();
 		expect(screen.getByText("user")).toBeTruthy();
@@ -56,5 +60,13 @@ describe("RightNavigationTopContent", () => {
 		expect(screen.getByTestId("right-navigation-top-controls").parentElement?.style.top).toBe(
 			`${VIEWPORT_PADDING}px`,
 		);
+	});
+
+	it("replaces theme with the GES Cloud user menu in GES Cloud mode", () => {
+		render(createElement(RightNavigationTopContent, { isEnterprise: false, isGesCloudMode: true }));
+
+		expect(screen.getByText("ges-cloud-user")).toBeTruthy();
+		expect(screen.queryByText("user")).toBeNull();
+		expect(screen.queryByText("theme")).toBeNull();
 	});
 });

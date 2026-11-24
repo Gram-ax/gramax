@@ -30,3 +30,21 @@ export const tryCopyToClipboard = async (
 		}
 	});
 };
+
+export const canCopyImageToClipboard = (): boolean =>
+	typeof ClipboardItem !== "undefined" && typeof navigator !== "undefined" && !!navigator.clipboard?.write;
+
+export const tryCopyImageToClipboard = async (png: Promise<Blob>): Promise<boolean> => {
+	return await traced("tryCopyImageToClipboard", { level: Level.Commands }, async () => {
+		try {
+			// Safari drops the user activation across an await, so the blob goes in as a pending promise.
+			await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+			showPopover(t("image-copied"));
+			return true;
+		} catch (error) {
+			span()?.recordException(error);
+			showPopover(t("share.error.failed-to-copy"));
+			return false;
+		}
+	});
+};

@@ -4,13 +4,12 @@ import { TypeFilterDropdown } from "@ext/enterprise/components/admin/settings/us
 import { useUsersViewModel } from "@ext/enterprise/components/admin/settings/users/hooks/useUsersViewModel";
 import { UserCard } from "@ext/enterprise/components/admin/settings/users/UserCard";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
-import { DeleteConfirmationDialog } from "@ext/enterprise/components/admin/ui-kit/DeleteConfirmationDialog";
 import { EditSelectedButton } from "@ext/enterprise/components/admin/ui-kit/EditSelectedButton";
 import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import {
-	DeleteDropdownItem,
+	BulkDeleteDropdownItem,
 	EditDropdownItem,
 	SelectionDropdown,
 } from "@ext/enterprise/components/admin/ui-kit/table/SelectionDropdown";
@@ -49,7 +48,7 @@ const UsersComponent = () => {
 				data={data.rows}
 				getRowId={data.getId}
 				isLoading={data.isLoading}
-				onRowClick={card.single.openWith}
+				onRowClick={(row) => !row.isGuest && card.single.openWith(row)}
 				onRowSelectionChange={data.setSelection}
 				onSearchChange={data.filter.query.set}
 				rowSelection={data.selection}
@@ -61,16 +60,23 @@ const UsersComponent = () => {
 						{data.ssoEnabled ? (
 							<EditSelectedButton count={data.selected.length} onClick={card.bulk.openSelected} />
 						) : (
-							<SelectionDropdown selectedCount={data.selected.length}>
+							<SelectionDropdown isLoading={data.delete.isDeleting} selectedCount={data.selected.length}>
 								<EditDropdownItem onSelect={card.bulk.openSelected} />
-								<DeleteDropdownItem onSelect={data.delete.open} />
+								<BulkDeleteDropdownItem
+									onConfirm={() => void data.delete.confirm()}
+									selectedCount={data.selected.length}
+								/>
 							</SelectionDropdown>
 						)}
 						{!data.ssoEnabled && <AddButton onClick={() => card.single.openWith(null)} />}
 					</>
 				}
 				toolbarLeftActions={
-					<TypeFilterDropdown onSelectType={data.filter.type.set} selectedType={data.filter.type.selected} />
+					<TypeFilterDropdown
+						onSelectType={data.filter.type.set}
+						selectedType={data.filter.type.selected}
+						types={data.filterTypes}
+					/>
 				}
 			/>
 
@@ -93,14 +99,6 @@ const UsersComponent = () => {
 					users={card.bulk.data}
 				/>
 			)}
-
-			<DeleteConfirmationDialog
-				isOpen={data.delete.isOpen}
-				loading={data.delete.isDeleting}
-				onConfirm={data.delete.confirm}
-				onOpenChange={data.delete.setIsOpen}
-				selectedCount={data.selected.length}
-			/>
 		</div>
 	);
 };

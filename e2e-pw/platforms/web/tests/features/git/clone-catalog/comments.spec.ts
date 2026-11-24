@@ -11,6 +11,7 @@ const repo = getTestRepoInfoFromEnv();
 const CATALOG = repo.testRepo;
 // Cloned catalogs use the long git URL form: /<host>/<group>/<repo>/<branch>/-/<article>.
 // The group is one path segment, so its own slashes have to be escaped.
+
 const CATALOG_BASE = `/${repo.host}/${encodeURIComponent(repo.group)}/${CATALOG}/master/-`;
 const COMMENT_ARTICLE = `${CATALOG_BASE}/comments/local`;
 const COMMENT_BODY = "Комментарий тест.";
@@ -44,7 +45,6 @@ const openArticle = async (sharedPage: Page, baseURL: string, path: string) => {
 	const editor = new ArticleEditorPom(catalogPage);
 
 	await catalogPage.goto(path);
-	await catalogPage.waitForLoad();
 	await expect(editor.body).toBeVisible();
 
 	return { catalogPage, editor };
@@ -60,7 +60,6 @@ test.describe
 			await clone.openCatalog(CATALOG_TITLE);
 
 			await sharedPage.getByRole("link", { name: CATALOG_TITLE }).click();
-			await homePage.waitForLoad();
 		});
 
 		test("opens the comment popover", async ({ sharedPage, baseURL }) => {
@@ -108,7 +107,7 @@ test.describe
 			await expect(commentPopover(sharedPage).getByText(COMMENT_BODY)).toBeVisible();
 		});
 
-		test("adds a comment to a text selection", async ({ basePage, sharedPage, baseURL }) => {
+		test("adds a comment to a text selection", async ({ sharedPage, baseURL }) => {
 			const { catalogPage, editor } = await openArticle(
 				sharedPage,
 				baseURL!,
@@ -119,8 +118,7 @@ test.describe
 
 			// The row's "+" only fades in while the row is hovered, so go through the nav item.
 			await catalogPage.createChildArticle(SECTION_TITLE);
-			await sharedPage.waitForURL((url) => url.toString() !== urlBeforeCreate, { timeout: 15_000 });
-			await basePage.waitForLoad();
+			await expect(sharedPage).toHaveURL((url) => url.toString() !== urlBeforeCreate);
 			await editor.setMarkdown(`${SELECTION_TEXT}(*)`);
 			await editor.focus();
 			await editor.press("ControlOrMeta+A");
@@ -137,20 +135,17 @@ test.describe
 			await expect(commentPopover(sharedPage).getByText("комментарий")).toBeVisible();
 		});
 
-		test("adds a comment to a diagram block", async ({ basePage, sharedPage, baseURL }) => {
+		test("adds a comment to a diagram block", async ({ sharedPage, baseURL }) => {
 			const { editor } = await openArticle(sharedPage, baseURL!, `${CATALOG_BASE}/content/block-nodes`);
 			await editor.setMarkdown("(*)");
 			await editor.focus();
 
 			await editor.clickToolbar("semiBlocks");
 			await sharedPage.getByRole("menuitemradio", { name: "Mermaid" }).click();
-			await basePage.waitForLoad();
 
 			const block = sharedPage.getByRole("figure", { name: "Diagram" }).first();
-			await block.hover();
-			const nodeActions = sharedPage.getByRole("toolbar", { name: "Actions" });
-			await nodeActions.hover();
-			await nodeActions.getByRole("button", { name: "Leave a comment" }).click();
+			await block.click();
+			await sharedPage.getByRole("button", { name: "Leave a comment", exact: true }).click();
 
 			await commentEditorInput(sharedPage).click();
 			await sharedPage.keyboard.type("комментарий");
@@ -165,10 +160,8 @@ test.describe
 			const reviewPanel = sharedPage.locator('[data-floating-panel-id="review"]');
 			if (await reviewPanel.isVisible()) await reviewPanel.getByTestId("floating-panel-close").click();
 
-			await block.hover();
-			const newNodeActions = sharedPage.getByRole("toolbar", { name: "Actions" });
-			await newNodeActions.hover();
-			await newNodeActions.getByRole("button", { name: "Show comment" }).click();
+			await block.click();
+			await sharedPage.getByRole("button", { name: "Show comment", exact: true }).click();
 			await expect(commentPopover(sharedPage).getByText("комментарий")).toBeVisible();
 		});
 	});

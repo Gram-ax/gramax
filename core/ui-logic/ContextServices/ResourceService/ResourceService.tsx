@@ -1,24 +1,27 @@
+import type { ResourceArticle } from "@core-ui/ContextServices/ResourceService/store/ResourceStore";
 import {
 	ResourceServiceContext,
 	type ResourceServiceType,
 	ResourceStoreProvider,
 } from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
-import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import { type ReactElement, useContext } from "react";
 
-interface ResourceServiceProps {
+interface ResourceServiceProps extends ResourceArticle {
 	children: ReactElement;
-	id?: string;
-	provider?: ArticleProviderType;
 }
 
 // biome-ignore lint/complexity/noStaticOnlyClass: kk
 abstract class ResourceService {
-	static _loadingPromises = new Set<Promise<void>>();
+	static pendingLoads = new Set<Promise<void>>();
 
-	static Provider({ children, provider, id }: ResourceServiceProps) {
+	static Provider({ children, provider, id, articleScope, articleCatalog }: ResourceServiceProps) {
 		return (
-			<ResourceStoreProvider id={id} provider={provider}>
+			<ResourceStoreProvider
+				articleCatalog={articleCatalog}
+				articleScope={articleScope}
+				id={id}
+				provider={provider}
+			>
 				{children}
 			</ResourceStoreProvider>
 		);
@@ -34,9 +37,9 @@ abstract class ResourceService {
 				setTimeout(resolve, 0);
 			});
 
-		while (ResourceService._loadingPromises.size) {
+		while (ResourceService.pendingLoads.size) {
 			if (signal?.aborted) return;
-			const pending = Array.from(ResourceService._loadingPromises);
+			const pending = Array.from(ResourceService.pendingLoads);
 			await Promise.race([Promise.allSettled(pending), yieldThread()]);
 		}
 	}

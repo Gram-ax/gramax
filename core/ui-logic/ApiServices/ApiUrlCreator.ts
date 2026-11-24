@@ -34,6 +34,10 @@ export default class ApiUrlCreator {
 		return this._articlePath;
 	}
 
+	get catalogName() {
+		return this._catalogName;
+	}
+
 	fromArticle(articlePath: string) {
 		return this.fromNewArticlePath(`${this._catalogName}/${articlePath}`);
 	}
@@ -119,13 +123,19 @@ export default class ApiUrlCreator {
 		catalogName?: string,
 		itemId?: string,
 		providerType?: ArticleProviderType,
+		scope?: string,
 	) {
+		const isFragment = providerType === "fragment";
 		return Url.fromBasePath(`/api/article/resource/get`, this._basePath, {
 			catalogName: catalogName ?? this._catalogName,
 			articlePath: itemId || this._articlePath,
 			mimeType,
 			src,
 			providerType,
+			scope,
+			// A reader of this article may read the files of a fragment it shows, though not the catalog they come from.
+			hostCatalogName: isFragment ? this._catalogName : undefined,
+			hostArticlePath: isFragment ? this._articlePath : undefined,
 		});
 	}
 
@@ -340,6 +350,10 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`api/enterprise/saveSections`, this._basePath);
 	}
 
+	public saveEnterpriseCloudWorkspaceSections() {
+		return Url.fromBasePath(`api/enterpriseCloud/saveSections`, this._basePath);
+	}
+
 	public getAddEnterpriseWorkspaceUrl(oneTimeCode: string) {
 		return Url.fromBasePath(`api/enterprise/addWorkspace`, this._basePath, { oneTimeCode });
 	}
@@ -389,12 +403,24 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`api/enterpriseCloud/logout`, this._basePath, { id });
 	}
 
+	public getGesCloudUnpublishedCatalogsUrl() {
+		return Url.fromBasePath(`api/enterpriseCloud/getUnpublishedCatalogs`, this._basePath);
+	}
+
+	public getSyncGesCloudWorkspaceUrl() {
+		return Url.fromBasePath(`api/enterpriseCloud/syncWorkspace`, this._basePath);
+	}
+
 	public getCloneEnterpriseCatalogsUrl() {
 		return Url.fromBasePath(`api/enterprise/cloneCatalogs`, this._basePath);
 	}
 
 	public getCheckEditEnterpriseWorkspaceUrl(workspaceId: WorkspacePath) {
 		return Url.fromBasePath(`api/enterprise/checkEditWorkspace`, this._basePath, { workspaceId });
+	}
+
+	public refreshAvailableCatalogs() {
+		return Url.fromBasePath(`api/enterprise/refreshAvailableCatalogs`, this._basePath);
 	}
 
 	public refreshEnterpriseWorkspace() {
@@ -409,8 +435,11 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`api/enterpriseCloud/setGesCloudUrl`, this._basePath, { gesCloudUrl });
 	}
 
-	public switchGesCloudOrganization(apiUrl: string, redirectUrl: string) {
-		return Url.fromBasePath(`api/enterpriseCloud/switchOrganization`, this._basePath, { apiUrl, redirectUrl });
+	public switchGesCloudOrganization(redirectUrl: string, organizationId: string) {
+		return Url.fromBasePath(`api/enterpriseCloud/switchOrganization`, this._basePath, {
+			redirectUrl,
+			organizationId,
+		});
 	}
 
 	public getAuthSsoUrl(data: string, sign: string, from: string) {
@@ -535,6 +564,15 @@ export default class ApiUrlCreator {
 		});
 	}
 
+	public getArticleDiffUrl(scope?: string, oldScope?: string) {
+		return Url.fromBasePath(`/api/versionControl/diff/getArticleDiff`, this._basePath, {
+			catalogName: this._catalogName,
+			articlePath: this._articlePath,
+			scope,
+			oldScope,
+		});
+	}
+
 	public getVersionControlDiffItemContentUrl(scope: DiffItemContentScope, filePath: string, isResource?: boolean) {
 		return Url.fromBasePath(`/api/versionControl/diff/getDiffItemContent`, this._basePath, {
 			catalogName: this._catalogName,
@@ -544,10 +582,10 @@ export default class ApiUrlCreator {
 		});
 	}
 
-	public getVersionControlStatuses() {
+	public getVersionControlStatuses(includeCommitOid = true) {
 		return Url.fromBasePath(`/api/versionControl/statuses`, this._basePath, {
 			catalogName: this._catalogName,
-			commitOid: getNewCommitOidFromPathname(this._catalogName),
+			commitOid: includeCommitOid ? getNewCommitOidFromPathname(this._catalogName) : undefined,
 		});
 	}
 
@@ -597,7 +635,6 @@ export default class ApiUrlCreator {
 	public startClone(
 		path: string,
 		isBare = false,
-		redirectOnClone = null,
 		skipCheck?: boolean,
 		branch?: string,
 		deleteIfExists?: boolean,
@@ -608,7 +645,6 @@ export default class ApiUrlCreator {
 			skipCheck: skipCheck?.toString(),
 			path,
 			isBare: isBare?.toString(),
-			redirectOnClone,
 			deleteIfExists: deleteIfExists?.toString(),
 			skipLfsPull: skipLfsPull?.toString(),
 		});
@@ -722,9 +758,10 @@ export default class ApiUrlCreator {
 		});
 	}
 
-	public getVersionControlCheckoutBranchUrl(branch: string) {
+	public getVersionControlCheckoutBranchUrl(branch: string, transferChanges = true) {
 		return Url.fromBasePath(`/api/versionControl/branch/checkout`, this._basePath, {
 			branch: encodeURIComponent(branch),
+			transferChanges: String(transferChanges),
 			catalogName: this._catalogName,
 			articlePath: this._articlePath,
 		});
@@ -816,6 +853,18 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`/api/agent/session/state`, this._basePath, { sessionId });
 	}
 
+	public getAgentSessionAttachmentUrl(sessionId: string, storagePath: string) {
+		return Url.fromBasePath(`/api/agent/session/attachment`, this._basePath, { sessionId, storagePath });
+	}
+
+	public getAgentSessionUploadAttachmentUrl(sessionId: string, name: string, mime: string) {
+		return Url.fromBasePath(`/api/agent/session/uploadAttachment`, this._basePath, { sessionId, name, mime });
+	}
+
+	public getAgentSessionDeleteAttachmentUrl(sessionId: string, storagePath: string) {
+		return Url.fromBasePath(`/api/agent/session/deleteAttachment`, this._basePath, { sessionId, storagePath });
+	}
+
 	public getAgentSessionContextUrl(sessionId: string) {
 		return Url.fromBasePath(`/api/agent/session/context`, this._basePath, { sessionId });
 	}
@@ -852,8 +901,8 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`/api/agent/message/send`, this._basePath, {});
 	}
 
-	public getAgentMessageTranscribeAudioUrl() {
-		return Url.fromBasePath(`/api/agent/message/transcribeAudio`, this._basePath, {});
+	public getAgentMessageRetryUrl() {
+		return Url.fromBasePath(`/api/agent/message/retry`, this._basePath, {});
 	}
 
 	public getAgentBrowserRevealUrl(sessionId: string) {
@@ -862,6 +911,10 @@ export default class ApiUrlCreator {
 
 	public getAgentBrowserSetAllowedUrl() {
 		return Url.fromBasePath(`/api/agent/browser/setBrowserAllowed`, this._basePath, {});
+	}
+
+	public getAgentDocportalHealthcheckUrl() {
+		return Url.fromBasePath(`/api/agent/docportal/healthcheck`, this._basePath, {});
 	}
 
 	public getAgentSkillsListUrl(catalogName: string | null) {
@@ -952,8 +1005,8 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath("/api/lang/set", this._basePath, { language });
 	}
 
-	public getUpdateSettingURL(level: LevelName = "app") {
-		return Url.fromBasePath("/api/settings/update", this._basePath, { level });
+	public getUpdateSettingURL(level: LevelName = "app", workspacePath?: string) {
+		return Url.fromBasePath("/api/settings/update", this._basePath, { level, workspacePath });
 	}
 
 	public getResetSettingURL(level: LevelName = "app") {
@@ -1019,6 +1072,13 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`/api/catalog/language/add`, this._basePath, {
 			catalogName: this._catalogName,
 			code,
+		});
+	}
+
+	public removeCatalogFromSpace(name?: string, repo?: string) {
+		return Url.fromBasePath(`/api/enterprise/removeFromSpace`, this._basePath, {
+			catalogName: name || this._catalogName,
+			repo,
 		});
 	}
 
@@ -1205,10 +1265,11 @@ export default class ApiUrlCreator {
 		});
 	}
 
-	public getFragmentRenderData(fragmentId: string) {
+	public getFragmentRenderData(fragmentId: string, scope?: string) {
 		return Url.fromBasePath(`/api/elements/fragment/getRenderData`, this._basePath, {
 			catalogName: this._catalogName,
 			fragmentId,
+			scope,
 		});
 	}
 
@@ -1263,6 +1324,22 @@ export default class ApiUrlCreator {
 			propertyName,
 			newValue,
 			isDelete,
+		});
+	}
+
+	public setArticleProperty(articlePath: string, propertyName: string) {
+		return Url.fromBasePath(`/api/article/property/set`, this._basePath, {
+			catalogName: this._catalogName,
+			articlePath,
+			propertyName,
+		});
+	}
+
+	public moveArticleProperty(articlePath: string, propertyName: string) {
+		return Url.fromBasePath(`/api/article/property/move`, this._basePath, {
+			catalogName: this._catalogName,
+			articlePath,
+			propertyName,
 		});
 	}
 
@@ -1408,6 +1485,12 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`api/catalog/setSyntax`, this._basePath, {
 			catalogName: this._catalogName,
 			syntax,
+		});
+	}
+
+	public reformatCatalog() {
+		return Url.fromBasePath(`api/catalog/reformat`, this._basePath, {
+			catalogName: this._catalogName,
 		});
 	}
 
@@ -1626,10 +1709,11 @@ export default class ApiUrlCreator {
 		});
 	}
 
-	public applyCatalogView(viewId: string) {
+	public applyCatalogView(viewId: string, articleLogicPath?: string) {
 		return Url.fromBasePath(`/api/catalog/views/apply`, this._basePath, {
 			viewId,
 			catalogName: this._catalogName,
+			articleLogicPath,
 		});
 	}
 

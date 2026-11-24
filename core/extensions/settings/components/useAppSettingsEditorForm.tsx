@@ -1,4 +1,5 @@
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
+import { useAgentSecrets } from "@ext/agent/components/settings/useAgentSecrets";
 import t from "@ext/localization/locale/translate";
 import { applyLoggingPatch } from "@ext/loggers/opentelemetry/logLevel";
 import { extractDefaults, getByPath } from "@ext/settings/logic/schemaUtils";
@@ -46,7 +47,7 @@ export const normalizeServices = (services: Record<string, unknown>): AppSetting
 		]),
 	) as AppSettingsFormData["services"];
 
-const buildDefaults = (values: Record<string, unknown>): AppSettingsFormData => {
+export const buildDefaults = (values: Record<string, unknown>): AppSettingsFormData => {
 	// AI is configured at the workspace level (EditWorkspaceFormBody), so its
 	// keys never reach the app-level form.
 	const { ai: _ai, ...services } = (values.services ?? {}) as Record<string, unknown>;
@@ -88,6 +89,7 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 	const [childDirty, setChildDirty] = useState(false);
 	const pendingResetKeys = useRef(new Set<string>());
 
+	const agentSecrets = useAgentSecrets();
 	const update = useUpdateSettings("app");
 	const reset = useResetSettings("app");
 	const schema = useMemo(() => createAppSettingsFormSchema(), []);
@@ -150,6 +152,11 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 					setSubmitError(null);
 					setIsSaving(true);
 					try {
+						const secretsSaved = await agentSecrets.save();
+						if (!secretsSaved) {
+							setSubmitError(t("app-settings.keys-passwords.save-error"));
+							return;
+						}
 						await persistFormData(data);
 						refreshPage();
 						setOpen(false);
@@ -160,12 +167,12 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 				(errors) => setSubmitError(firstErrorPath(errors) ?? t("error")),
 			)(e);
 		},
-		[form, persistFormData],
+		[form, persistFormData, agentSecrets.save],
 	);
 
 	// Workspace/catalog level bodies own their own form; they report dirtiness
 	// so the guard covers them too, not just the app-level form.
-	const isDirty = form.formState.isDirty || childDirty;
+	const isDirty = form.formState.isDirty || childDirty || agentSecrets.isDirty;
 
 	const dirtyContextValue = useMemo(() => ({ reportDirty: setChildDirty }), []);
 
@@ -254,6 +261,7 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 
 	return {
 		form,
+		agentSecrets,
 		isDirty,
 		open,
 		setOpen,

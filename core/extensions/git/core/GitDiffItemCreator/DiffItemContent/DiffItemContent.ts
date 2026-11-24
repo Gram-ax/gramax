@@ -40,19 +40,24 @@ export default class DiffItemContent {
 		filePath: Path,
 		articleParser: ArticleParser,
 		isResource: boolean,
+		workdirCatalog: Catalog,
 	): Promise<DiffItemContentData> {
 		const resolvedScope = scope === "workdir" ? scope : await convertScopeToCommitScope(scope, this._repo.gvc);
 
-		const content = await this._getCachedContent(resolvedScope, filePath);
-		const editTree = isResource ? null : await this._getEditTree(resolvedScope, filePath, articleParser);
+		// Catalog.update() puts a new catalog object into the workspace while this one keeps the first, so the
+		// caller passes the current one — otherwise the workdir tree stays at whatever that first object read.
+		const content = await this._getCachedContent(resolvedScope, filePath, workdirCatalog);
+		const editTree = isResource
+			? null
+			: await this._getEditTree(resolvedScope, filePath, articleParser, workdirCatalog);
 
 		return { content, editTree };
 	}
 
-	private async _getCatalog(scope: CommitOrWorkdir) {
+	private async _getCatalog(scope: CommitOrWorkdir, workdirCatalog: Catalog) {
 		if (scope === "workdir") {
-			assert(this._workdirCatalog, "Workdir catalog is missing");
-			return this._workdirCatalog;
+			assert(workdirCatalog, "Workdir catalog is missing");
+			return workdirCatalog;
 		}
 
 		const catalog = await this._repo.scopedCatalogs.getScopedCatalog(
@@ -63,23 +68,23 @@ export default class DiffItemContent {
 		return catalog;
 	}
 
-	private async _getCachedContent(scope: CommitOrWorkdir, filePath: Path): Promise<string> {
-		if (scope === "workdir") return this._getContent(scope, filePath);
+	private async _getCachedContent(scope: CommitOrWorkdir, filePath: Path, workdirCatalog: Catalog): Promise<string> {
+		if (scope === "workdir") return this._getContent(scope, filePath, workdirCatalog);
 
 		const key = this._getCacheKey(scope, filePath);
 		const cacheHit = this._contentCache.has(key);
 
 		if (!cacheHit) {
-			const content = await this._getContent(scope, filePath);
+			const content = await this._getContent(scope, filePath, workdirCatalog);
 			this._contentCache.set(key, content);
 		}
 
 		return this._contentCache.get(key);
 	}
 
-	private async _getContent(scope: CommitOrWorkdir, filePath: Path) {
+	private async _getContent(scope: CommitOrWorkdir, filePath: Path, workdirCatalog: Catalog) {
 		if (scope === "workdir") {
-			const itemRefPath = this._workdirCatalog.getItemRefPath(filePath);
+			const itemRefPath = workdirCatalog.getItemRefPath(filePath);
 			try {
 				return await this._fp.read(itemRefPath);
 			} catch (error) {
@@ -98,8 +103,9 @@ export default class DiffItemContent {
 		scope: CommitOrWorkdir,
 		filePath: Path,
 		articleParser: ArticleParser,
+		workdirCatalog: Catalog,
 	): Promise<JSONContent> {
-		const catalog = await this._getCatalog(scope);
+		const catalog = await this._getCatalog(scope, workdirCatalog);
 
 		const itemRefPath = catalog.getItemRefPath(filePath);
 		const itemRef = this._fp.getItemRef(itemRefPath);
@@ -117,7 +123,7 @@ export default class DiffItemContent {
 			return null;
 		}
 
-		const shouldParse = await article.parsedContent.isNull();
+		const shouldParse = (await article.parsedContent.isNull()) || article.isParseStale();
 		if (shouldParse) {
 			try {
 				await articleParser.parse(article, catalog);

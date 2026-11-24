@@ -5,6 +5,9 @@ import { parseCookies, setCookie } from "nookies";
 import type DocportalApiRequest from "./DocportalApiRequest";
 import type DocportalApiResponse from "./DocportalApiResponse";
 
+// The cookie `AuthManager` keeps the signed-in user in.
+const USER_COOKIE_NAME = "user";
+
 export default class DocportalCookie extends Cookie {
 	constructor(
 		secret: string,
@@ -19,7 +22,17 @@ export default class DocportalCookie extends Cookie {
 		setCookie({ res: this._res as any }, name, this.encrypt(value, !options.encrypt), {
 			maxAge: expires,
 			path: "/",
+			sameSite: "lax",
+			secure: this._isHttps(),
+			// The session is read on the server only; script on the page, a plugin among them, has no use for it.
+			httpOnly: name === USER_COOKIE_NAME,
 		});
+	}
+
+	private _isHttps(): boolean {
+		const forwarded = this._req.headers["x-forwarded-proto"];
+		if (forwarded) return forwarded.split(",")[0].trim() === "https";
+		return new URL(this._req.bunReq.url).protocol === "https:";
 	}
 
 	remove(name: string): void {

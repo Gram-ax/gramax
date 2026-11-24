@@ -1,15 +1,18 @@
 #!/usr/bin/env bun
 
 /**
- * Empties the e2e temp group of every project it holds. Meant for the scheduled `e2e-temp-cleanup`
- * job — the Playwright teardown already removes what a normal run creates, this collects the rest.
+ * Deletes stale e2e projects that a cancelled run left in the temp group. Playwright teardown
+ * already removes what a normal run creates; this collects the rest without touching active runs.
  *
  * The group is the only safety boundary, so it is checked twice: the resolved group must be exactly
  * GX_E2E_GIT_TEMP_GROUP, and every project must sit under it.
  */
 
 import assert from "node:assert";
-import { deleteProject, getGroup, listGroupProjects } from "../../e2e-pw/utils/gitlab.ts";
+import { deleteProject, getGroup, listGroupProjects, selectStaleTempProjects } from "../../e2e-pw/utils/gitlab.ts";
+
+const STALE_AGE_MS = 24 * 60 * 60 * 1000;
+const DELETE_CONCURRENCY = 3;
 
 const tempGroup = process.env.GX_E2E_GIT_TEMP_GROUP;
 
@@ -20,49 +23,35 @@ assert(tempGroup, "GX_E2E_GIT_TEMP_GROUP was not provided");
 const group = await getGroup(tempGroup);
 assert(group.full_path === tempGroup, `refusing to clean up: "${tempGroup}" resolved to group "${group.full_path}"`);
 
-const prefix = `${tempGroup}/`;
 const projects = await listGroupProjects(tempGroup);
-
-// Age is deliberately not a criterion: the schedule is meant to leave the group empty, even if a
-// pipeline is running at the time. The name is, so that anything put here by hand survives.
-const targets = projects.filter((p) => {
-	if (!p.path_with_namespace.startsWith(prefix)) {
-		console.warn(`  skipped: ${p.path_with_namespace} (outside ${prefix})`);
-		return false;
-	}
-	if (!p.name.startsWith("e2e-")) {
-		console.warn(`  skipped: ${p.path_with_namespace} (not an e2e temp repo)`);
-		return false;
-	}
-	return true;
-});
+const targets = selectStaleTempProjects(projects, tempGroup, new Date(Date.now() - STALE_AGE_MS));
 
 if (!targets.length) {
-	console.log(`No projects in ${tempGroup}.`);
+	console.log(`No e2e projects older than 24 hours in ${tempGroup}.`);
 	process.exit(0);
 }
 
-console.log(`Found ${targets.length} project(s) in ${tempGroup}:`);
-for (const p of targets) console.log(`  - ${p.path_with_namespace} (id=${p.id})`);
+console.log(`Found ${targets.length} e2e project(s) older than 24 hours in ${tempGroup}.`);
 
 if (process.argv.includes("--dry-run")) {
+	for (const p of targets) console.log(`  - ${p.path_with_namespace} (id=${p.id})`);
 	console.log("\nDry run - no deletions performed.");
 	process.exit(0);
 }
 
-console.log("\nDeleting...");
-
 let failed = 0;
-for (const p of targets) {
-	await new Promise((resolve) => setTimeout(resolve, 200));
-	try {
-		await deleteProject(p.id);
-		console.log(`  deleted: ${p.path_with_namespace} (id=${p.id})`);
-	} catch (e) {
-		failed++;
-		console.error(`  FAILED: ${p.path_with_namespace} (id=${p.id}) - ${String(e)}`);
-	}
+for (let index = 0; index < targets.length; index += DELETE_CONCURRENCY) {
+	await Promise.all(
+		targets.slice(index, index + DELETE_CONCURRENCY).map(async (project) => {
+			try {
+				await deleteProject(project.id);
+			} catch (e) {
+				failed++;
+				console.error(`  FAILED: ${project.path_with_namespace} (id=${project.id}) - ${String(e)}`);
+			}
+		}),
+	);
 }
 
-console.log("Done.");
+console.log(`Deleted ${targets.length - failed} project(s); ${failed} failed.`);
 process.exit(failed ? 1 : 0);

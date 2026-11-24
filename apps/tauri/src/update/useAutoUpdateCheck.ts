@@ -1,0 +1,47 @@
+import { cachedSettingsStore, getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
+import { getCheckSchedule, markUpdateCheck, shouldCheckOnLaunch } from "@ext/settings/logic/updateCheckPolicy";
+import { useEffect } from "react";
+import { updateCheck, updateScheduleSet } from "../window/commands";
+
+const getFrequency = () => getCachedSetting("updates.check-frequency");
+
+const checkOnLaunch = () => {
+	if (!shouldCheckOnLaunch(getFrequency())) return;
+	markUpdateCheck();
+	// The updater emits `update:error` for the failures the user should see.
+	updateCheck(false).catch(() => {});
+};
+
+const useLaunchUpdateCheck = () => {
+	useEffect(() => {
+		if (window.navigator.onLine) {
+			checkOnLaunch();
+			return;
+		}
+
+		window.addEventListener("online", checkOnLaunch, { once: true });
+		return () => window.removeEventListener("online", checkOnLaunch);
+	}, []);
+};
+
+// The timer itself runs in the Rust core: WebKit suspends the timers of a minimized window.
+const useUpdateCheckSchedule = () => {
+	useEffect(() => {
+		let frequency = getFrequency();
+		void updateScheduleSet(getCheckSchedule(frequency));
+
+		return cachedSettingsStore.subscribe(() => {
+			const next = getFrequency();
+			if (next === frequency) return;
+			frequency = next;
+			void updateScheduleSet(getCheckSchedule(frequency));
+		});
+	}, []);
+};
+
+const useAutoUpdateCheck = () => {
+	useLaunchUpdateCheck();
+	useUpdateCheckSchedule();
+};
+
+export default useAutoUpdateCheck;

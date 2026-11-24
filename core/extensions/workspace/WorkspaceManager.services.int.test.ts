@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import ApplicationCache from "@app/cache/ApplicationCache";
 import type { AppConfig } from "@app/config/AppConfig";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
@@ -14,7 +15,7 @@ const makeWm = () =>
 		(path) => MountFileProvider.fromDefault(new Path(path)),
 		(fs) => new FileStructureEventHandlers(fs).mount(),
 		() => [] as never,
-		new RepositoryProvider(),
+		new RepositoryProvider(null, new ApplicationCache()),
 		{} as AppConfig,
 		YamlFileConfig.dummy(),
 	);
@@ -70,5 +71,18 @@ describe("WorkspaceManager.addWorkspace with init config", () => {
 
 		expect(config.settings?.services?.["git-proxy"]).toEqual({ endpoint: "https://git-proxy.example" });
 		expect(config.enterprise?.gesUrl).toBe(init.enterprise.gesUrl);
+	});
+
+	test("keeps the tools repository path GES sent, in memory and on disk", async () => {
+		const wm = makeWm();
+		const path = await wm.addWorkspace(root, { ...init, toolsRepository: "gramax-test/workspace-tools" }, true);
+
+		expect(wm.getWorkspaceConfig(path).config.inner().toolsRepository).toBe("gramax-test/workspace-tools");
+
+		const rereadWm = makeWm();
+		const rereadPath = await rereadWm.addWorkspace(root);
+		expect(rereadWm.getWorkspaceConfig(rereadPath).config.inner().toolsRepository).toBe(
+			"gramax-test/workspace-tools",
+		);
 	});
 });

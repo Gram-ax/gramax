@@ -3,6 +3,7 @@ import resolveModule from "@app/resolveModule/frontend";
 import Path from "@core/FileProvider/Path/Path";
 import assert from "assert";
 import { agentConfig } from "../../core/agentConfig";
+import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
 
 export type HttpMethod = (typeof HttpRequest.METHODS)[number];
 
@@ -33,7 +34,17 @@ export type HttpRequestResult = {
 export class HttpRequest {
 	private constructor() {}
 
-	static readonly METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "REPORT"] as const;
+	static readonly METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "REPORT", "PROPFIND"] as const;
+
+	private static readonly _NETWORK_FAILURE = /failed to fetch|networkerror|load failed/i;
+
+	static describeFailure(e: unknown): string {
+		const msg = e instanceof Error ? e.message : String(e);
+		if (getExecutingEnvironment() === "web" && e instanceof TypeError && HttpRequest._NETWORK_FAILURE.test(msg)) {
+			return `HTTP request failed: ${msg}. ${MCP_PROMPT_MAP.httpRequest.browserBlocked}`;
+		}
+		return `HTTP request failed: ${msg}`;
+	}
 
 	static normalizeMethod(method?: string): HttpMethod {
 		const nextMethod = (method ?? "GET").toUpperCase();
@@ -122,16 +133,7 @@ export class HttpRequest {
 	private static async _fromResponse(url: string, response: Response): Promise<HttpRequestResult> {
 		const contentType = response.headers.get("content-type") ?? undefined;
 		const contentDisposition = response.headers.get("content-disposition") ?? undefined;
-		const contentLengthHeader = response.headers.get("content-length");
-		if (contentLengthHeader != null) {
-			const contentLength = Number(contentLengthHeader);
-			if (Number.isFinite(contentLength)) {
-				assert(
-					contentLength <= agentConfig.maxAttachmentBytes,
-					`Attachment exceeds max size: ${contentLength}`,
-				);
-			}
-		}
+		HttpRequest._assertDownloadSize(url, Number(response.headers.get("content-length")) || 0);
 		const base = {
 			status: response.status,
 			statusText: response.statusText ?? "",
@@ -139,16 +141,40 @@ export class HttpRequest {
 			filename: HttpRequest._filename(url, contentDisposition),
 			contentType,
 		};
-		const bytes = new Uint8Array(await response.arrayBuffer());
+		const bytes = await HttpRequest._readBody(url, response);
 		if (HttpRequest.isTextContentType(contentType)) {
 			return { ...base, body: new TextDecoder().decode(bytes), bytes };
 		}
 		return bytes.byteLength ? { ...base, body: "", bytes } : { ...base, body: "" };
 	}
 
+	private static async _readBody(url: string, response: Response): Promise<Uint8Array> {
+		if (!response.body) return new Uint8Array();
+		const reader = response.body.getReader();
+		const chunks: Uint8Array[] = [];
+		let size = 0;
+		for (let read = await reader.read(); !read.done; read = await reader.read()) {
+			size += read.value.byteLength;
+			if (size > agentConfig.maxDownloadBytes) await reader.cancel();
+			HttpRequest._assertDownloadSize(url, size);
+			chunks.push(read.value);
+		}
+		const bytes = new Uint8Array(size);
+		let offset = 0;
+		for (const chunk of chunks) {
+			bytes.set(chunk, offset);
+			offset += chunk.byteLength;
+		}
+		return bytes;
+	}
+
+	private static _assertDownloadSize(url: string, size: number): void {
+		assert(size <= agentConfig.maxDownloadBytes, `Response exceeds ${agentConfig.maxDownloadMb} MB: ${url}`);
+	}
+
 	private static _filename(url: string, contentDisposition?: string): string {
 		const fromHeader = /filename\*?=(?:UTF-8''|"?)([^";]+)/i.exec(contentDisposition ?? "")?.[1];
-		const fromUrl = new Path(new URL(url).pathname).nameWithExtension;
+		const fromUrl = new Path(new URL(url).pathname).nameWithExtension ?? "";
 		const name = (fromHeader ? decodeURIComponent(fromHeader.trim()) : fromUrl).replace(/[/\\]/g, "_");
 		return new Path(name).extension ? name : "download.bin";
 	}

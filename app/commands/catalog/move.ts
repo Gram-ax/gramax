@@ -5,6 +5,8 @@ import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddlewar
 import type Context from "@core/Context/Context";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import t from "@ext/localization/locale/translate";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import assert from "assert";
 import { Command } from "../../types/Command";
@@ -59,10 +61,6 @@ const move: Command<
 			`catalog ${targetCatalogName} (source: ${sourceCatalogName}) already exists in target workspace ${targetWorkspacePath}. This is an error and another name should have been picked before calling this command with '${conflictResolution}'`,
 		);
 
-		if (conflictResolution === "replace") {
-			await targetWorkspace.getFileProvider().delete(new Path(targetCatalogName));
-		}
-
 		const sourceFp = sourceWorkspace.getFileProvider().at(Path.empty);
 		const targetFp = targetWorkspace.getFileProvider().at(Path.empty);
 
@@ -77,6 +75,12 @@ const move: Command<
 		);
 
 		const sourceCatalog = await wm.current().getBaseCatalog(sourceCatalogName);
+		if (sourceWorkspace.isRegisteredCatalog(sourceCatalog))
+			throw new DefaultError(t("catalog.error.registered-move"));
+
+		if (conflictResolution === "replace") {
+			await targetWorkspace.getFileProvider().delete(new Path(targetCatalogName));
+		}
 
 		await sourceCatalog.updateProps(
 			{
@@ -86,7 +90,7 @@ const move: Command<
 		);
 
 		await wm.current().removeCatalog(sourceCatalogName, false);
-		await sourceFp.move(new Path(sourceCatalogName), new Path(targetCatalogName), targetFp);
+		await sourceFp.move(sourceCatalog.basePath, new Path(targetCatalogName), targetFp);
 	},
 
 	params(ctx, q, body) {

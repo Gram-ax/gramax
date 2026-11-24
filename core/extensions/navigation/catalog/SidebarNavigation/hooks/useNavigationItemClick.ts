@@ -5,13 +5,14 @@ import { type MouseEvent, useCallback } from "react";
 interface NavigationItemClickParams {
 	itemPath: string;
 	isSelected: boolean;
+	isGroup?: boolean;
 	onSelect: () => void;
 }
 
 const isOwnedByControl = (e: MouseEvent<HTMLElement>) =>
 	isInDropdown(e) || !!(e.target as HTMLElement).closest("[data-collapsible-trigger]");
 
-export const useNavigationItemClick = ({ itemPath, isSelected, onSelect }: NavigationItemClickParams) => {
+export const useNavigationItemClick = ({ itemPath, isSelected, isGroup, onSelect }: NavigationItemClickParams) => {
 	const handleItemClick = useHandleItemClick({
 		itemPath,
 		toggleFunction: onSelect,
@@ -25,9 +26,15 @@ export const useNavigationItemClick = ({ itemPath, isSelected, onSelect }: Navig
 				e.stopPropagation();
 				return;
 			}
+			if (isGroup) {
+				e.preventDefault();
+				onSelect();
+				return;
+			}
+
 			handleItemClick(e);
 		},
-		[handleItemClick],
+		[handleItemClick, isGroup, onSelect],
 	);
 };
 

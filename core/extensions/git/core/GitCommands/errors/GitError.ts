@@ -3,6 +3,7 @@ import type GitErrorProps from "@ext/git/core/GitCommands/errors/model/GitErrorP
 import DefaultError from "../../../../errorHandlers/logic/DefaultError";
 import ErrorType from "../../../../errorHandlers/model/ErrorTypes";
 import gitErrorLocalization from "./GitErrorLocalization";
+import { LibGit2Error } from "./LibGit2Error";
 import type { Caller } from "./model/Caller";
 import type GitErrorCode from "./model/GitErrorCode";
 import type GitErrorContextProps from "./model/GitErrorContextProps";
@@ -73,10 +74,16 @@ export default class GitError extends DefaultError {
 			caller,
 			error: {
 				data: defaultError?.data,
-				message: defaultError?.name ? `${defaultError?.name}: ${defaultError?.message}` : defaultError?.message,
+				message: defaultError?.name
+					? `${defaultError?.name}: ${GitError._getText(defaultError)}`
+					: GitError._getText(defaultError),
 				props,
 			},
 		});
+	}
+
+	private static _getText(defaultError: any): string {
+		return defaultError instanceof LibGit2Error ? defaultError.reason : defaultError?.message;
 	}
 
 	private static _getCause(defaultError: any) {

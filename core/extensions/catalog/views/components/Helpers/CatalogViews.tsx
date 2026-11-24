@@ -1,4 +1,5 @@
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import { cn } from "@core-ui/utils/cn";
 import { useCatalogViewSettingsContext } from "@ext/catalog/views/components/Context/CatalogViewSettingsContext";
 import { CatalogViewSectionEmpty } from "@ext/catalog/views/components/Helpers/CatalogViewSectionEmpty";
 import { useApplyView } from "@ext/catalog/views/logic/hooks/useApplyView";
@@ -15,8 +16,8 @@ import {
 import { Icon } from "@ui-kit/Icon";
 import { MenuItem, MenuItemIconButton } from "@ui-kit/MenuItem";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
-import { TextOverflowTooltip } from "@ui-kit/Tooltip";
-import type { HTMLAttributes } from "react";
+import { DisabledReason, TextOverflowTooltip } from "@ui-kit/Tooltip";
+import { forwardRef, type HTMLAttributes } from "react";
 
 interface CatalogViewItemProps extends HTMLAttributes<HTMLDivElement> {
 	view: CatalogView;
@@ -28,15 +29,20 @@ interface CatalogViewItemProps extends HTMLAttributes<HTMLDivElement> {
 	onDeleteClick?: (view: CatalogView) => void;
 }
 
-const CatalogViewItem = (props: CatalogViewItemProps) => {
-	const { view, editable, onEditClick, onItemClick, onUpdateDocportalVisible, onDeleteClick, ...rest } = props;
+export const CatalogViewItem = forwardRef<HTMLDivElement, CatalogViewItemProps>((props, ref) => {
+	const { view, editable, onEditClick, onItemClick, onUpdateDocportalVisible, onDeleteClick, className, ...rest } =
+		props;
 
 	return (
 		<ComponentVariantProvider variant="glass">
 			<MenuItem
-				className="[&>span:first-child]:shrink-0 py-1 -ml-2 w-[calc(100%+1rem)] pr-1 aria-selected:bg-secondary-border"
+				className={cn(
+					"[&>span:first-child]:shrink-0 py-1 -ml-2 w-[calc(100%+1rem)] pr-1 aria-selected:bg-secondary-border",
+					className,
+				)}
 				data-testid="catalog-view-item"
 				onClick={() => onItemClick(view.id)}
+				ref={ref}
 				{...rest}
 			>
 				<TextOverflowTooltip className="min-w-0 flex-1 truncate">{view.name}</TextOverflowTooltip>
@@ -94,7 +100,7 @@ const CatalogViewItem = (props: CatalogViewItemProps) => {
 			</MenuItem>
 		</ComponentVariantProvider>
 	);
-};
+});
 
 export const CatalogViews = () => {
 	const {
@@ -119,19 +125,25 @@ export const CatalogViews = () => {
 		.map((view) => {
 			if (isEditingOrSaving && editingId === view.id) return null;
 
+			const blockedByOtherEdit = isEditingOrSaving && editingId !== view.id;
+
 			return (
-				<CatalogViewItem
-					aria-disabled={isEditingOrSaving && editingId !== view.id}
-					aria-selected={view.id === resolvedViewId}
-					disabled={isEditingOrSaving && editingId !== view.id}
-					editable={editable}
+				<DisabledReason
+					disabled={blockedByOtherEdit}
 					key={view.id}
-					onDeleteClick={onDeleteClick}
-					onEditClick={onEditClick}
-					onItemClick={onItemClick}
-					onUpdateDocportalVisible={onUpdateDocportalVisible}
-					view={view}
-				/>
+					reason={t("disabled-reason.view-editing-other")}
+				>
+					<CatalogViewItem
+						aria-selected={view.id === resolvedViewId}
+						disabled={blockedByOtherEdit}
+						editable={editable}
+						onDeleteClick={onDeleteClick}
+						onEditClick={onEditClick}
+						onItemClick={onItemClick}
+						onUpdateDocportalVisible={onUpdateDocportalVisible}
+						view={view}
+					/>
+				</DisabledReason>
 			);
 		});
 };

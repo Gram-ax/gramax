@@ -3,6 +3,7 @@ import {
 	REPOSITORY_USER_ROLES,
 	type RoleId,
 } from "@ext/enterprise/components/admin/settings/components/roles/Access";
+import type { MemberAccess } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import type { ClientAccessUser } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import type { GroupSource } from "@ext/enterprise/components/admin/settings/workspace/components/access/components/group/types/GroupTypes";
 import t from "@ext/localization/locale/translate";
@@ -66,18 +67,26 @@ export const getBulkRepoUserRules = (): RoleRules => {
 	};
 };
 
+const REPOSITORY_EDITOR_ROLES: readonly RoleId[] = ["catalogOwner", "editor"];
+
+const requiresWorkspaceEditor = (role: RoleId) => REPOSITORY_EDITOR_ROLES.includes(role);
+
+export const limitRepositoryEditorRoles = (rules: RoleRules, isWorkspaceEditor: boolean): RoleRules => {
+	if (isWorkspaceEditor) return rules;
+	return {
+		...rules,
+		disabledReason: (role) =>
+			requiresWorkspaceEditor(role)
+				? t("enterprise.admin.users.workspace-editor-only-hint")
+				: rules.disabledReason(role),
+	};
+};
+
+export const getRepositoryEditorAccesses = (accesses: MemberAccess[]): MemberAccess[] =>
+	accesses.filter((access) => requiresWorkspaceEditor(access.role));
+
 export const useGroupRoleRules = (source?: GroupSource) => {
 	const roleRules = useMemo(() => getGroupRules(source), [source]);
-	return { roleRules };
-};
-
-export const useUserRoleRules = () => {
-	const roleRules = useMemo(() => getUserRules(), []);
-	return { roleRules };
-};
-
-export const useBulkRepoUserRoleRules = () => {
-	const roleRules = useMemo<RoleRules>(() => getBulkRepoUserRules(), []);
 	return { roleRules };
 };
 

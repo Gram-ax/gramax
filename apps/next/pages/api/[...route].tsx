@@ -10,9 +10,11 @@ import { apiUtils } from "@core/Api/apiUtils";
 import ApiMiddleware from "@core/Api/middleware/ApiMiddleware";
 import buildMiddleware from "@core/Api/middleware/buildMiddleware";
 import type Middleware from "@core/Api/middleware/Middleware";
+import { parseBody } from "@core/Api/middleware/utils";
 import type Query from "@core/Api/Query";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import type { NextApiResponse } from "next";
+import { isPortalCommandAllowed, isPortalRequestWithinLimit, resolveClientAddress } from "@ext/agent/core/portalAccess";
+import type { NextApiRequest, NextApiResponse } from "next";
 import { withContext } from "../../logic/Context/ContextHook";
 
 export default async (req: ApiRequest, res: ApiResponse) => {
@@ -26,7 +28,7 @@ export default async (req: ApiRequest, res: ApiResponse) => {
 
 	const app = await getApp();
 	const commands = getCommands(app);
-	const command = findCommand(commands, path);
+	const command = isPortalCommandAllowed(path) ? findCommand(commands, path) : null;
 	if (!command) {
 		console.error(`Command ${path} not found`);
 		res.statusCode = 404;
@@ -35,6 +37,12 @@ export default async (req: ApiRequest, res: ApiResponse) => {
 
 	const process: Middleware = new ApiMiddleware(async (req, res) => {
 		const ctx = await app.contextFactory.fromNode({ req, res });
+		const remoteAddress = (req as unknown as NextApiRequest).socket.remoteAddress ?? null;
+		const clientAddress = resolveClientAddress(req.headers["x-forwarded-for"] ?? null, remoteAddress);
+		if (!isPortalRequestWithinLimit(path, ctx.user, clientAddress)) {
+			res.statusCode = 429;
+			return res.end();
+		}
 		// Next has already percent-decoded the query. Decoding it a second time here ate the escaping of
 		// any value that legitimately contains a percent sign: a versioned catalog name arrives as
 		// `test-docs:releases%2Fv1.0` and became `test-docs:releases/v1.0`, which matches no version, so
@@ -48,17 +56,6 @@ export default async (req: ApiRequest, res: ApiResponse) => {
 	});
 
 	await buildMiddleware(app, commands, command.middlewares, process).Process(req, res);
-};
-
-const parseBody = (body: BodyInit) => {
-	if (body === "") return body;
-	if (!body) return;
-	if (typeof body !== "string") return body;
-	try {
-		return JSON.parse(body);
-	} catch {
-		return body;
-	}
 };
 
 // biome-ignore lint/suspicious/noExplicitAny: expected

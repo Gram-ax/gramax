@@ -1,7 +1,7 @@
-import Style from "@components/HomePage/Cards/model/Style";
 import moveCardInKanban from "@ext/markdown/elements/view/render/logic/kanbanMoveCard";
 import type { Property, ViewRenderData, ViewRenderGroup } from "@ext/properties/models";
 import { PropertyTypes } from "@ext/properties/models";
+import PropertyColor from "@ext/properties/models/PropertyColor";
 
 const createArticle = (itemPath: string, status: string): ViewRenderData => ({
 	title: `Article ${itemPath}`,
@@ -12,7 +12,7 @@ const createArticle = (itemPath: string, status: string): ViewRenderData => ({
 		{
 			name: "status",
 			type: PropertyTypes.enum,
-			style: Style.blue,
+			style: PropertyColor.blue,
 			value: [status],
 		} as Property,
 	],
@@ -182,5 +182,73 @@ describe("moveCardInKanban", () => {
 		});
 
 		expect(result.data).toEqual(initialData);
+	});
+
+	test("writes the raw group key into the property, not its display form", () => {
+		const dated = (itemPath: string, due: string): ViewRenderData => ({
+			title: itemPath,
+			linkPath: `/${itemPath}`,
+			itemPath,
+			resourcePath: `/res/${itemPath}`,
+			otherProps: [
+				{ name: "due", type: PropertyTypes.date, style: PropertyColor.blue, value: [due] } as Property,
+			],
+		});
+		const data: ViewRenderGroup[] = [
+			createColumn("2026-09-22", [dated("article-1", "2026-09-22")]),
+			createColumn("2026-10-01", []),
+		];
+
+		const result = moveCardInKanban({ data, columnID: 0, cardID: 0, newColumnID: 1, groupbyProperty: "due" });
+
+		expect(result.newValue).toBe("2026-10-01");
+		expect(result.data[1].subgroups?.[0].articles[0].otherProps[0].value).toEqual(["2026-10-01"]);
+	});
+
+	test("creates the property when the article does not carry it yet", () => {
+		const bare: ViewRenderData = {
+			title: "bare",
+			linkPath: "/bare",
+			itemPath: "bare",
+			resourcePath: "/res/bare",
+			otherProps: [],
+		};
+		const data: ViewRenderGroup[] = [createColumn(null, [bare]), createColumn("wip", [])];
+
+		const result = moveCardInKanban({ data, columnID: 0, cardID: 0, newColumnID: 1, groupbyProperty: "status" });
+
+		expect(result.data[1].subgroups?.[0].articles[0].otherProps).toEqual([
+			{ id: "status", name: "status", value: ["wip"] },
+		]);
+	});
+
+	test("a column created for a new value knows which property it groups by", () => {
+		const data: ViewRenderGroup[] = [createColumn("A", [createArticle("article-1", "A")])];
+
+		const result = moveCardInKanban({
+			data,
+			columnID: 0,
+			cardID: 0,
+			newColumnID: -1,
+			groupbyProperty: "status",
+			selectedValue: "C",
+		});
+
+		const created = result.data[result.data.length - 1];
+		expect(created.group).toEqual(["C"]);
+		expect(created.groupBy).toBe("status");
+		expect(created.subgroups?.[0].groupBy).toBe("status");
+	});
+
+	test("dropping into the empty column removes the property instead of writing a blank value", () => {
+		const data: ViewRenderGroup[] = [
+			createColumn("A", [createArticle("article-1", "A")]),
+			{ group: [null], articles: [], subgroups: [{ group: [null], articles: [] }] },
+		];
+
+		const result = moveCardInKanban({ data, columnID: 0, cardID: 0, newColumnID: 1, groupbyProperty: "status" });
+
+		expect(result.isDelete).toBe(true);
+		expect(result.data[1].subgroups?.[0].articles[0].otherProps[0].value).toEqual([]);
 	});
 });

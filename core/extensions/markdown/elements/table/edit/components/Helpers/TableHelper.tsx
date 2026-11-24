@@ -1,6 +1,6 @@
 import Tooltip from "@components/Atoms/Tooltip";
-import HoverableActions from "@components/controls/HoverController/HoverableActions";
 import StickyTableWrapper from "@components/StickyWrapper/StickyTableWrapper";
+import useHover from "@core-ui/hooks/useHover";
 import t from "@ext/localization/locale/translate";
 import { HELPERS_LEFT, HELPERS_TOP } from "@ext/markdown/elements/table/edit/components/Helpers/consts";
 import TablePlusActions from "@ext/markdown/elements/table/edit/components/Helpers/TablePlusActions";
@@ -17,7 +17,6 @@ import {
 	useCallback,
 	useEffect,
 	useRef,
-	useState,
 } from "react";
 
 interface TableHelperProps {
@@ -59,7 +58,7 @@ const getVisibleControls = (container: HTMLElement, cellIndex: number, rowIndex:
 const TableHelper = (props: TableHelperProps) => {
 	const { tableRef, hoverElementRef, children, node, pos, editor, sorted, disableWrapper, tableSheet } = props;
 
-	const [isHovered, setIsHovered] = useState(false);
+	const isHovered = useHover(hoverElementRef);
 
 	const rafId = useRef<number>(null);
 	const lastEvent = useRef<ReactMouseEvent | null>(null);
@@ -172,22 +171,14 @@ const TableHelper = (props: TableHelperProps) => {
 		</>
 	);
 
+	// Chrome unwraps a <div> without attributes when deleting text inside an editable; React would keep
+	// this ref and its handler on the detached node, and the controls would never show again.
 	return (
-		<HoverableActions
-			actionsOptions={{
-				delete: false,
-			}}
-			hideOnClick={false}
-			hoverElementRef={hoverElementRef}
-			isHovered={isHovered}
-			setIsHovered={setIsHovered}
-		>
-			<div onMouseMove={onMouseMove} ref={hoverControlsRef}>
-				<StickyTableWrapper disableWrapper={disableWrapper} tableRef={tableRef}>
-					{WrapperChildren}
-				</StickyTableWrapper>
-			</div>
-		</HoverableActions>
+		<div className="relative" onMouseMove={onMouseMove} ref={hoverControlsRef}>
+			<StickyTableWrapper disableWrapper={disableWrapper} tableRef={tableRef}>
+				{WrapperChildren}
+			</StickyTableWrapper>
+		</div>
 	);
 };
 

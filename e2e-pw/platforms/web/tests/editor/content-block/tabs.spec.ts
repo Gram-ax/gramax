@@ -10,13 +10,9 @@ editorTest.describe("Tabs", () => {
 			await editor.assertMarkdown(
 				md`
 			<tabs>
-
-				<tab name="Tab">
-
-					first
-
-				</tab>
-
+			  <tab name="Tab">
+			    first
+			  </tab>
 			</tabs>
 		`,
 				{ ignoreTabs: true },
@@ -28,22 +24,15 @@ editorTest.describe("Tabs", () => {
 			await editor.type("second");
 			await editor.assertMarkdown(
 				md`
-				<tabs>
-
-					<tab name="Tab">
-
-						first
-
-						</tab>
-
-					<tab name="Tab">
-
-						second
-
-						</tab>
-
-				</tabs>
-			`,
+			<tabs>
+			  <tab name="Tab">
+			    first
+			  </tab>
+			  <tab name="Tab">
+			    second
+			  </tab>
+			</tabs>
+		`,
 				{ ignoreTabs: true },
 			);
 		});
@@ -91,7 +80,7 @@ editorTest.describe("Tabs", () => {
 		`);
 		await editor.press("ControlOrMeta+Shift+8");
 		await editor.type("text");
-		await editor.assertMarkdownContains("-  text");
+		await editor.assertMarkdownContains("- text");
 	});
 
 	editorTest("paste html tabs", async ({ editor }) => {
@@ -112,25 +101,15 @@ editorTest.describe("Tabs", () => {
 		test start
 
 		<tabs>
-
-			<tab name="test1">
-
-			1
-
-			</tab>
-
-			<tab name="test2">
-
-			2
-
-			</tab>
-
-			<tab name="test3">
-
-				3
-
-			</tab>
-
+		  <tab name="test1">
+		    1
+		  </tab>
+		  <tab name="test2">
+		    2
+		  </tab>
+		  <tab name="test3">
+		    3
+		  </tab>
 		</tabs>
 
 		test end
@@ -157,15 +136,11 @@ editorTest.describe("Tabs", () => {
 		await editor.press("Backspace");
 		await editor.assertMarkdown(md`
 			<tabs>
+			  <tab name="Tab">
+			    123
 
-			<tab name="Tab">
-
-			123
-
-			text
-
-			</tab>
-
+			    text
+			  </tab>
 			</tabs>
 		`);
 	});

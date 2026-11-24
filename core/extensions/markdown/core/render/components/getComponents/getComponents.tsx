@@ -5,6 +5,7 @@ import BlockField from "@ext/markdown/elements/blockContentField/render/componen
 import BlockProperty from "@ext/markdown/elements/blockProperty/render/components/BlockProperty";
 import Fence from "@ext/markdown/elements/codeBlockLowlight/render/component/CodeBlock";
 import Color from "@ext/markdown/elements/color/render/components/Color";
+import Gallery from "@ext/markdown/elements/gallery/render/components/Gallery";
 import Highlight from "@ext/markdown/elements/highlight/render/components/Highlight";
 import Html from "@ext/markdown/elements/html/render/components/HTML";
 import HtmlTag from "@ext/markdown/elements/htmlTag/render/component/HtmlTag";
@@ -53,6 +54,9 @@ export default function getComponents(): { [name: string]: (props: any) => React
 		Cut,
 		icon: Icon,
 		"inline-property": InlineProperty,
+		"source-comment": () => null,
+		"inline-source-comment": () => null,
+		"Source-comment": () => null,
 		"block-field": BlockField,
 		"block-property": BlockProperty,
 		questionAnswer: Answer,
@@ -77,6 +81,7 @@ export default function getComponents(): { [name: string]: (props: any) => React
 		Alert,
 		Unsupported,
 		tabs: Tabs,
+		gallery: Gallery,
 		tab: Tab,
 		Video,
 		Heading: Header,

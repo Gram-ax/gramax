@@ -3,6 +3,7 @@ import Workspace from "@core-ui/ContextServices/Workspace";
 import useWatch from "@core-ui/hooks/useWatch";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { extractCatalogName } from "@core-ui/utils/extractCatalogName";
+import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevision";
 import { MERGE_REQUEST_PANEL_ID } from "@ext/git/core/GitMergeRequest/constants";
 import getMrStatus from "@ext/git/core/GitMergeRequest/logic/getMrStatus";
 import { useMergeRequestStore } from "@ext/git/core/GitMergeRequest/logic/store/MergeRequestStore";
@@ -38,6 +39,7 @@ const PublishButton = ({ disable, disabledReason, iconOnly, onToggle }: PublishB
 	}));
 	const mergeRequestStatus = useMemo(() => getMrStatus(mergeRequest, isDraft), [mergeRequest, isDraft]);
 
+	const isRevision = useIsRevision();
 	const overview = GitIndexService.getOverview();
 	const total = overview.added + overview.deleted + overview.modified;
 
@@ -98,11 +100,10 @@ const PublishButton = ({ disable, disabledReason, iconOnly, onToggle }: PublishB
 			data-qa="qa-publish-trigger"
 			data-testid="publish-trigger"
 			disabled={disable}
+			disabledReason={disabledReason}
 			onClick={handleClick}
 			ref={triggerRef}
-			title={disabledReason}
 			tooltipText={
-				disabledReason ||
 				(showMrStatusTooltipText && t("git.merge-requests.approval.publish-tooltip")) ||
 				(iconOnly ? t("publish-changes") : undefined)
 			}
@@ -111,7 +112,7 @@ const PublishButton = ({ disable, disabledReason, iconOnly, onToggle }: PublishB
 			{!iconOnly && (
 				<span className="text-xs font-sans font-medium leading-4">{t("git.publish.to-publish")}</span>
 			)}
-			{total > 0 && (
+			{!isRevision && total > 0 && (
 				<Badge className="h-5" focus="high" size="sm">
 					{total}
 				</Badge>

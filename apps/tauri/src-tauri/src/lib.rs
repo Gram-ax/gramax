@@ -94,9 +94,12 @@ pub fn run() {
 	#[cfg(desktop)]
 	{
 		use crate::updater::legacy::LegacyUpdaterBuilder;
+		use crate::updater::schedule::UpdateScheduleExt;
 
 		#[cfg(target_family = "unix")]
 		app.handle().setup_menu().expect("unable to setup menu");
+
+		app.handle().setup_update_schedule();
 
 		let app_updater = app.handle().clone();
 		std::thread::spawn(move || {

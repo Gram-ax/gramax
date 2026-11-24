@@ -43,11 +43,12 @@ export const callWasm = async <O>(command: string, args: any = {}): Promise<O> =
 			`git (${cmd}, ${data.res?.subset ?? "<unknown subset>"}, ${data.res?.class ?? "<unknown class>"}, ${
 				data.res?.code ?? "<unknown code>"
 			})`,
-			`${message?.trim()}\nArgs: ${JSON.stringify(args, null, 4)}`,
+			`${message?.trim()}`,
 			data.res?.subset,
 			data.res?.class,
 			data.res?.code,
 			cmd,
+			args,
 		);
 		if (libGit2Error.code === GitErrorCode.HealthcheckFailed && args?.repoPath) {
 			await healthcheckEvents.emit("healthcheck-failed", { repoPath: args.repoPath, error: libGit2Error });

@@ -2,7 +2,7 @@ import { getConfig } from "@app/config/AppConfig";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import Path from "@core/FileProvider/Path/Path";
 
-const getScopeSeparator = () => {
+export const getScopeSeparator = () => {
 	if (getExecutingEnvironment() === "cli") return "~";
 	if (getExecutingEnvironment() === "static" && !getConfig().services.cloud.url) return "~";
 	return ":";
@@ -21,6 +21,28 @@ const stripScope = (segment: string, separator: string): string => {
 		return index === -1 ? value : value.slice(0, index);
 	};
 	return cut(cut(segment, separator), encodeURIComponent(separator));
+};
+
+/** The scope goes on the folder's own segment (`.workspace/tools:master`), not on the first as in a URL. */
+export const addScopeToFolderPath = (folder: Path, scope?: string, encode = true): Path => {
+	const segments = folder.value.split("/");
+	const last = segments.findLastIndex(Boolean);
+	if (last === -1) return folder;
+	segments[last] = addScopeToPath(segments[last], scope, encode);
+	return new Path(segments.join("/"));
+};
+
+/** `folderName` is the folder's segment with its scope, if the path carries one: `tools:master`. */
+export const splitScopedFolderPath = (folder: Path, path: Path): { folderName: string; relative: Path } | null => {
+	const base = folder.removeExtraSymbols;
+	const value = path.removeExtraSymbols.value;
+	if (!base.value || !value.startsWith(base.value)) return null;
+
+	const end = value.indexOf("/", base.value.length);
+	const tail = value.slice(base.value.length, end === -1 ? undefined : end);
+	if (tail && !tail.startsWith(getScopeSeparator())) return null;
+
+	return { folderName: base.nameWithExtension + tail, relative: new Path(end === -1 ? "" : value.slice(end + 1)) };
 };
 
 export const addScopeToPath = (path: string | string[] | Path, scope?: string, encode = true): string => {

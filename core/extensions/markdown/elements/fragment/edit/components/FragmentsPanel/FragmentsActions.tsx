@@ -9,9 +9,8 @@ import FragmentUpdateService from "@ext/markdown/elements/fragment/edit/componen
 import FragmentService from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentService";
 import FragmentUsages from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentUsages";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
-import { FloatingTriggerButton } from "@ui-kit/FloatingPanel/components/FloatingTriggerButton";
+import { PanelListItemActionsTrigger } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
-import type { MouseEvent } from "react";
 import type { FragmentListItem } from "./types/constants";
 
 type FragmentsActionsProps = {
@@ -64,42 +63,33 @@ export const FragmentsActions = ({ fragment, onRefresh }: FragmentsActionsProps)
 		await onRefresh();
 	};
 
-	const stopRowClick = (event: MouseEvent<HTMLDivElement>) => event.stopPropagation();
-
 	return (
-		<div onClick={stopRowClick}>
-			<DropdownMenu modal={false}>
-				<DropdownMenuTrigger asChild>
-					<FloatingTriggerButton
-						aria-label={t("actions")}
-						className="opacity-0 transition-opacity group-hover/fragment:opacity-100 data-[state=open]:opacity-100"
-					>
-						<Icon icon="ellipsis" />
-					</FloatingTriggerButton>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="start">
-					<EditMarkdownTrigger
-						isCurrentItem
-						isTemplate={false}
-						loadContent={loadContent}
-						saveContent={saveContent}
-					/>
-					<FragmentUsages
-						fragmentId={fragment.id}
-						isSubmenu
-						trigger={
-							<>
-								<Icon icon="file-symlink" />
-								{t("view-usage")}
-							</>
-						}
-					/>
-					<DropdownMenuItem onSelect={() => void deleteFragment()} type="danger">
-						<Icon icon="trash" />
-						{t("delete")}
-					</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
-		</div>
+		<DropdownMenu modal={false}>
+			<DropdownMenuTrigger asChild>
+				<PanelListItemActionsTrigger aria-label={t("actions")} />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start">
+				<EditMarkdownTrigger
+					isCurrentItem
+					isTemplate={false}
+					loadContent={loadContent}
+					saveContent={saveContent}
+				/>
+				<FragmentUsages
+					fragmentId={fragment.id}
+					isSubmenu
+					trigger={
+						<>
+							<Icon icon="file-symlink" />
+							{t("view-usage")}
+						</>
+					}
+				/>
+				<DropdownMenuItem onSelect={() => void deleteFragment()} type="danger">
+					<Icon icon="trash" />
+					{t("delete")}
+				</DropdownMenuItem>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 };

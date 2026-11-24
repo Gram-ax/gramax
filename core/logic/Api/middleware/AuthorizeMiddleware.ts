@@ -1,7 +1,9 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import type Query from "@core/Api/Query";
+import t from "@ext/localization/locale/translate";
 import type ApiRequest from "../ApiRequest";
 import type ApiResponse from "../ApiResponse";
+import { apiUtils } from "../apiUtils";
 import Middleware from "./Middleware";
 
 export class AuthorizeMiddleware extends Middleware {
@@ -13,11 +15,7 @@ export class AuthorizeMiddleware extends Middleware {
 
 		const query = req.query as Query;
 		const ctx = await this._app.contextFactory.fromNode({ req, res, query });
-		if (!ctx.user.isLogged) {
-			res.statusCode = 401;
-			res.end();
-			return;
-		}
+		if (!ctx.user.isLogged) return apiUtils.sendRefusal(res, t("app.error.sign-in-required", ctx.ui), 401);
 		return this._next.Process(req, res);
 	}
 }

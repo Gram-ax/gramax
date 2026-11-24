@@ -14,6 +14,7 @@ import GesCloudPaymentMethodsComponent, {
 import GesCloudTokensComponent from "@ext/enterprise-cloud/components/organizationSettings/settings/tokens/GesCloudTokensComponent";
 import GesCloudOrgSettingsPage from "@ext/enterprise-cloud/types/GesCloudOrgSettingsPage";
 import type { ReactNode } from "react";
+import { OrganizationSettingsTabWrapper } from "./OrganizationSettingsTabWrapper";
 import GesCloudDocumentsComponent from "./settings/documents/GesCloudDocumentsComponent";
 import GesCloudReposComponent from "./settings/repos/GesCloudReposComponents";
 
@@ -22,18 +23,38 @@ type PageRenderer = (props: unknown) => ReactNode;
 export const PageComponents: Record<GesCloudOrgSettingsPage, PageRenderer> = {
 	[GesCloudOrgSettingsPage.ORGANIZATION]: () => <GesCloudOrganizationComponent />,
 	[GesCloudOrgSettingsPage.MEMBERS]: ({ subscription, refreshSubscription }: GesCloudUsersComponentProps) => (
-		<GesCloudUsersComponent refreshSubscription={refreshSubscription} subscription={subscription} />
+		<OrganizationSettingsTabWrapper>
+			<GesCloudUsersComponent refreshSubscription={refreshSubscription} subscription={subscription} />
+		</OrganizationSettingsTabWrapper>
 	),
-	[GesCloudOrgSettingsPage.BILLING]: ({ subscription, refreshSubscription }: GesCloudBillingComponentProps) => (
-		<GesCloudBillingComponent refreshSubscription={refreshSubscription} subscription={subscription} />
+	[GesCloudOrgSettingsPage.SUBSCRIPTION]: ({ subscription, refreshSubscription }: GesCloudBillingComponentProps) => (
+		<OrganizationSettingsTabWrapper>
+			<GesCloudBillingComponent refreshSubscription={refreshSubscription} subscription={subscription} />
+		</OrganizationSettingsTabWrapper>
 	),
 	[GesCloudOrgSettingsPage.PAYMENT_METHODS]: ({ subscription }: GesCloudPaymentMethodsComponentProps) => (
-		<GesCloudPaymentMethodsComponent subscription={subscription} />
+		<OrganizationSettingsTabWrapper>
+			<GesCloudPaymentMethodsComponent subscription={subscription} />
+		</OrganizationSettingsTabWrapper>
 	),
-	[GesCloudOrgSettingsPage.REPOS]: () => <GesCloudReposComponent />,
+	[GesCloudOrgSettingsPage.REPOS]: () => (
+		<OrganizationSettingsTabWrapper>
+			<GesCloudReposComponent />
+		</OrganizationSettingsTabWrapper>
+	),
 	[GesCloudOrgSettingsPage.AI_WALLET]: ({ subscription }: GesCloudAiWalletComponentProps) => (
-		<GesCloudAiWalletComponent subscription={subscription} />
+		<OrganizationSettingsTabWrapper>
+			<GesCloudAiWalletComponent subscription={subscription} />
+		</OrganizationSettingsTabWrapper>
 	),
-	[GesCloudOrgSettingsPage.TOKENS]: () => <GesCloudTokensComponent />,
-	[GesCloudOrgSettingsPage.DOCUMENTS]: () => <GesCloudDocumentsComponent />,
+	[GesCloudOrgSettingsPage.TOKENS]: () => (
+		<OrganizationSettingsTabWrapper>
+			<GesCloudTokensComponent />
+		</OrganizationSettingsTabWrapper>
+	),
+	[GesCloudOrgSettingsPage.DOCUMENTS]: () => (
+		<OrganizationSettingsTabWrapper>
+			<GesCloudDocumentsComponent />
+		</OrganizationSettingsTabWrapper>
+	),
 };

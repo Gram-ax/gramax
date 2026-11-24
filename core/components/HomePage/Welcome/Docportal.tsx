@@ -1,3 +1,4 @@
+import { EmptyWelcome } from "@components/HomePage/Welcome/Empty";
 import { useRouter } from "@core/Api/useRouter";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
@@ -19,7 +20,6 @@ import {
 	PageStateAction,
 	PageStateButtonGroup,
 	PageStateDescription,
-	PageStateFolderSvg,
 	PageStateTitle,
 } from "@ui-kit/PageState";
 import type { ComponentProps } from "react";
@@ -37,20 +37,6 @@ const EnterpriseSignIn = () => {
 	);
 };
 
-const EmptyWelcome = () => {
-	return (
-		<PageState>
-			<PageStateFolderSvg icon="plus" />
-			<PageStateTitle className="text-center">{t("welcome.empty.title")}</PageStateTitle>
-			<PageStateDescription>
-				{t("welcome.empty.description")}
-				<br />
-				{t("try-later")}
-			</PageStateDescription>
-		</PageState>
-	);
-};
-
 export const DocportalWelcome = () => {
 	const [theme] = useSetting("general.theme");
 	const workspacePath = WorkspaceService?.current()?.path;
@@ -60,7 +46,7 @@ export const DocportalWelcome = () => {
 		? PermissionService.useCheckPermission(configureWorkspacePermission, workspacePath)
 		: true;
 
-	if (isEnterprise && !isLogged) return <EnterpriseSignIn />;
+	if (isEnterprise) return isLogged ? <EmptyWelcome /> : <EnterpriseSignIn />;
 	if (!isLogged || !canConfigureWorkspace) return <EmptyWelcome />;
 
 	return (

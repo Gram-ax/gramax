@@ -4,9 +4,9 @@ import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
+import isCatalogListed from "@core/FileStructue/Catalog/isCatalogListed";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { Item } from "@core/FileStructue/Item/Item";
-import debounceFunction from "@core-ui/debounceFunction";
 import { resolveRootCategory } from "@ext/localization/core/catalogExt";
 import { traced } from "@ext/loggers/opentelemetry";
 import type { PropertyValue } from "@ext/properties/models";
@@ -76,6 +76,8 @@ export interface ModulithServiceOptions {
 	immediateIndexing?: boolean;
 	resourceSearchEnabled?: boolean;
 	failOnRemoteError?: boolean;
+	/** For an index that a commit serializes whole in memory: the commit and the attachment parses do not overlap */
+	pauseResourceParsingOnCommit?: boolean;
 }
 
 const PROGRESS_UPDATE_TIMEOUT_MS = 500;
@@ -83,17 +85,21 @@ const PROGRESS_UPDATE_TIMEOUT_MS = 500;
 const RESOURCE_ARTICLES_UPDATE_BUFFER_SIZE = 20;
 
 const COMMIT_DEBOUNCE_TIME_MS = 5000;
-const COMMIT_DEBOUNCE_SYMBOL = Symbol();
-const REQUIRED_COMMIT_DEBOUNCE_TIME_MS = 60 * 1000;
-const REQUIRED_COMMIT_DEBOUNCE_SYMBOL = Symbol();
+// A reload loses what was indexed since the last commit; each commit rewrites the whole index file.
+const REQUIRED_COMMIT_DEBOUNCE_TIME_MS = 15 * 1000;
+// A commit of a large index takes seconds, tens of them under load, and attachments wait for it: commits are spaced
+// out so that they take at most a tenth of the time.
+const REQUIRED_COMMIT_DURATION_FACTOR = 10;
 
 export class ModulithService {
-	private _cancelDebounceCommit: (() => void) | undefined;
-	private _cancelRequiredCommit: (() => void) | undefined;
+	private _idleCommitTimer: ReturnType<typeof setTimeout> | undefined;
+	private _requiredCommitTimer: ReturnType<typeof setTimeout> | undefined;
+	private _lastCommitDurationMs = 0;
 	private _activeUpdates = 0;
 	private _isCommitting = false;
 	private _needCommitAfterCurrent = false;
 	private readonly _stateByWorkspace = new Map<WorkspacePath, WorkspaceState>();
+	private readonly _purgedUnlisted = new Set<string>();
 
 	constructor(private readonly _options: ModulithServiceOptions) {
 		// Because of events handling cli and test process unnecessarily hangs
@@ -116,7 +122,7 @@ export class ModulithService {
 		});
 
 		if (_options.immediateIndexing) {
-			void this._readAllCatalogs();
+			void traced("search-catalogs-read", () => this._readAllCatalogs()).catch(() => {});
 		}
 	}
 
@@ -127,7 +133,7 @@ export class ModulithService {
 		const state = this._stateByWorkspace.get(workspace.path());
 		if (!state) return { phase: "no-data" };
 
-		return state.getSearchHealth(workspace.getAllCatalogs().keys());
+		return state.getSearchHealth(this._indexedCatalogNames(workspace));
 	}
 
 	async updateIndex({ force, catalogName }: UpdateIndexArgs): Promise<void> {
@@ -138,7 +144,8 @@ export class ModulithService {
 		try {
 			const catalogNames = catalogName
 				? [BaseCatalog.parseName(catalogName).name]
-				: [...curWs.getAllCatalogs().keys()];
+				: this._indexedCatalogNames(curWs);
+			if (!catalogName) await this._purgeUnlistedOnce(state, curWs);
 			await this._updateIndexImpl(state, curWs, catalogNames, force !== true);
 		} finally {
 			release();
@@ -495,14 +502,16 @@ export class ModulithService {
 	private async _onCatalogRemove(catalogName: string): Promise<void> {
 		const ws = this._options.wm.current();
 		const state = await this._getOrCreateState(ws);
-		await this._removeCatalogFromIndex(state, catalogName);
-		state.keyPhraseSearcher.removeCatalog(catalogName);
-		state.resetIndexedCatalog(catalogName);
-		state.removeCatalogHealthcheck(catalogName);
+		const release = await state.lockIndexing();
+		try {
+			await this._removeCatalogFromIndex(state, catalogName);
+		} finally {
+			release();
+		}
 	}
 
+	/** The caller holds the indexing lock or the catalog's own one. */
 	private async _removeCatalogFromIndex(state: WorkspaceState, catalogName: string): Promise<void> {
-		const release = await state.lockIndexing();
 		this._beginUpdate();
 		try {
 			await this._updateBothClients([], {
@@ -510,8 +519,23 @@ export class ModulithService {
 			});
 		} finally {
 			this._endUpdate();
-			release();
 		}
+		state.keyPhraseSearcher.removeCatalog(catalogName);
+		state.resetIndexedCatalog(catalogName);
+		state.removeCatalogHealthcheck(catalogName);
+	}
+
+	private async _purgeUnlistedOnce(state: WorkspaceState, workspace: Workspace): Promise<void> {
+		for (const catalog of workspace.getAllCatalogs().values())
+			if (!isCatalogListed(catalog)) await this._purgeUnlisted(state, workspace.path(), catalog.name);
+	}
+
+	/** An index built before a catalog was hidden still holds its articles; once is enough until it is indexed again. */
+	private async _purgeUnlisted(state: WorkspaceState, wsPath: WorkspacePath, catalogName: string): Promise<void> {
+		const key = `${wsPath}\n${catalogName}`;
+		if (this._purgedUnlisted.has(key)) return;
+		await this._removeCatalogFromIndex(state, catalogName);
+		this._purgedUnlisted.add(key);
 	}
 
 	private async _updateIndexImpl(
@@ -591,6 +615,17 @@ export class ModulithService {
 
 		const release = await state.startCatalogIndexing(catalog.name);
 		if (!release) return;
+		if (!isCatalogListed(catalog)) {
+			try {
+				await this._purgeUnlisted(state, wsPath, catalog.name);
+			} finally {
+				release();
+				progressCallback?.(1);
+				resourceProgressCallback?.(1);
+			}
+			return;
+		}
+		this._purgedUnlisted.delete(`${wsPath}\n${catalog.name}`);
 		state.startCatalogHealthcheck(catalog.name);
 
 		try {
@@ -885,7 +920,7 @@ export class ModulithService {
 				const payloads = articlePayloads[i];
 				const { searchArticles, unchangedResources } = await this._options.sap.parseResourceArticles(
 					x.resources,
-					x.parsedContent.parsedContext.getResourceManager(),
+					x.resourceManager,
 					x.fp,
 					wsPath,
 					x.article,
@@ -954,8 +989,7 @@ export class ModulithService {
 
 	private _beginUpdate(): void {
 		this._activeUpdates++;
-		this._cancelDebounceCommit?.();
-		this._cancelDebounceCommit = undefined;
+		this._cancelIdleCommit();
 	}
 
 	private _endUpdate(): void {
@@ -965,23 +999,35 @@ export class ModulithService {
 	}
 
 	private _debounceCommitClient() {
-		// Only arm idle debounce when no updates are in progress
-		if (this._activeUpdates === 0) {
-			this._cancelDebounceCommit = debounceFunction(
-				COMMIT_DEBOUNCE_SYMBOL,
-				() => this._flushCommitClient(),
-				COMMIT_DEBOUNCE_TIME_MS,
-			);
+		// Armed once the commit in progress ends: it may not hold this change
+		if (this._isCommitting) {
+			this._needCommitAfterCurrent = true;
+			return;
 		}
 
-		// Arm periodic commit once per burst; reset each burst via _cancelRequiredCommit in _flushCommitClient
-		if (this._cancelRequiredCommit == null) {
-			this._cancelRequiredCommit = debounceFunction(
-				REQUIRED_COMMIT_DEBOUNCE_SYMBOL,
-				() => this._flushCommitClient(),
-				REQUIRED_COMMIT_DEBOUNCE_TIME_MS,
-			);
+		// Only arm idle debounce when no updates are in progress
+		if (this._activeUpdates === 0) {
+			this._cancelIdleCommit();
+			this._idleCommitTimer = setTimeout(() => {
+				this._idleCommitTimer = undefined;
+				void this._flushCommitClient();
+			}, COMMIT_DEBOUNCE_TIME_MS);
 		}
+
+		// Periodic commit while updates keep coming, so that a reload mid-indexing keeps what is done.
+		// Its own timer: the shared debounceFunction cancels a timer armed again during the commit it started
+		this._requiredCommitTimer ??= setTimeout(
+			() => {
+				this._requiredCommitTimer = undefined;
+				void this._flushCommitClient();
+			},
+			Math.max(REQUIRED_COMMIT_DEBOUNCE_TIME_MS, this._lastCommitDurationMs * REQUIRED_COMMIT_DURATION_FACTOR),
+		);
+	}
+
+	private _cancelIdleCommit(): void {
+		clearTimeout(this._idleCommitTimer);
+		this._idleCommitTimer = undefined;
 	}
 
 	private async _flushCommitClient() {
@@ -990,21 +1036,33 @@ export class ModulithService {
 			return;
 		}
 
-		this._cancelDebounceCommit?.();
-		this._cancelDebounceCommit = undefined;
-		this._cancelRequiredCommit?.();
-		this._cancelRequiredCommit = undefined;
+		this._cancelIdleCommit();
+		clearTimeout(this._requiredCommitTimer);
+		this._requiredCommitTimer = undefined;
 
 		this._isCommitting = true;
 		this._needCommitAfterCurrent = false;
 		try {
-			await this._options.localClient.commit();
+			const commit = () => this._commitClient();
+			await (this._options.pauseResourceParsingOnCommit
+				? this._options.sap.withResourceParsingPaused(commit)
+				: commit());
 		} finally {
 			this._isCommitting = false;
 			if (this._needCommitAfterCurrent) {
 				this._needCommitAfterCurrent = false;
 				this._debounceCommitClient();
 			}
+		}
+	}
+
+	// Timed without the wait for attachments before it: a file takes up to a minute to parse whatever the index size
+	private async _commitClient() {
+		const start = Date.now();
+		try {
+			await this._options.localClient.commit();
+		} finally {
+			this._lastCommitDurationMs = Date.now() - start;
 		}
 	}
 
@@ -1020,8 +1078,23 @@ export class ModulithService {
 	}
 
 	private async _readAllCatalogs() {
-		const catalogNames = [...this._options.wm.current().getAllCatalogs().keys()];
+		const workspace = this._options.wm.current();
+		const state = await this._getOrCreateState(workspace);
+		const release = await state.lockIndexing();
+		try {
+			// A failed purge is recorded by `traced` and leaves the catalogs to preload.
+			await traced("search-unlisted-purge", () => this._purgeUnlistedOnce(state, workspace)).catch(() => {});
+		} finally {
+			release();
+		}
+		const catalogNames = this._indexedCatalogNames(workspace);
 		await catalogNames.mapAsync((x) => this._options.wm.current().getContextlessCatalog(x));
+	}
+
+	private _indexedCatalogNames(workspace: Workspace): string[] {
+		return Array.from(workspace.getAllCatalogs().values())
+			.filter(isCatalogListed)
+			.map((catalog) => catalog.name);
 	}
 }
 

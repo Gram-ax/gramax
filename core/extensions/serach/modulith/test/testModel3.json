@@ -351,7 +351,7 @@
 		{
 			"type": "orderedList",
 			"attrs": {
-				"order": 1,
+				"start": 1,
 				"tight": false
 			},
 			"content": [
@@ -421,7 +421,7 @@
 				{
 					"type": "orderedList",
 					"attrs": {
-						"order": 1,
+						"start": 1,
 						"tight": false
 					},
 					"content": [

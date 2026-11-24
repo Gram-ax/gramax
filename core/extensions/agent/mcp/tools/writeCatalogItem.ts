@@ -1,11 +1,13 @@
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Category } from "@core/FileStructue/Category/Category";
 import type ParseError from "@ext/markdown/core/Parser/Error/ParseError";
+import { setComments } from "@ext/markdown/elements/comment/edit/logic/stores/CommentsStore";
 import AgentResourcesProvider from "../../core/agentResourcesProvider";
 import { AgentArticleParser } from "../parser";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
-import { updateCatalogItem, updateCatalogItemInUi } from "../utils/catalogItem";
+import { updateCatalogItem, updateCatalogItemInUi, withCopiedFiles } from "../utils/catalogItem";
 import { CatalogItemLookup } from "../utils/catalogPaths";
+import { CatalogPropertiesDocument } from "../utils/catalogProperties";
 
 type WriteCatalogItemInput = {
 	catalogName: string;
@@ -21,35 +23,55 @@ export async function runWriteCatalogItem({
 	input,
 	openCatalogName,
 	openItemPath,
+	sessionId,
 }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { catalogName, itemPath, content, headingId } = input as WriteCatalogItemInput;
 	if (AgentResourcesProvider.isSystemCatalog(catalogName)) {
 		return fail("System catalog is read-only");
 	}
+	let parser: AgentArticleParser | undefined;
 	try {
 		const catalog = await app.wm.current().getCatalog(catalogName, ctx);
-		const resolved = await CatalogItemLookup.resolve(catalog, catalogName, itemPath);
-		if (!resolved) return fail(`Item not found`);
-		const { item, lookup } = resolved;
-		const parser = await AgentArticleParser.open(app, ctx, commands, catalog, item as Article | Category);
-		const parsedContent = await updateCatalogItem(app, ctx, catalog, item, parser, content, headingId);
-		if (openCatalogName === lookup.catalogName && openItemPath === lookup.itemPath) {
-			await updateCatalogItemInUi(item, parsedContent, ctx, commands, catalog);
+		if (CatalogPropertiesDocument.is(itemPath)) {
+			if (!catalog) return fail("Catalog not found");
+			if (headingId) return fail(`${itemPath} has no headings: write it without headingId`);
+			const usages = await CatalogPropertiesDocument.write(app, ctx, catalog, content);
+			return ok(
+				{ ...CatalogPropertiesDocument.lookup(catalogName).asAgentJSON(), ...usages },
+				{ refreshPage: true },
+			);
 		}
+		const resolved = await CatalogItemLookup.resolve(catalog, catalogName, itemPath);
+		if (!resolved) return fail(AgentResourcesProvider.notFoundMessage(catalogName, itemPath));
+		const { item, lookup } = resolved;
+		parser = await AgentArticleParser.open(app, ctx, commands, catalog, item as Article | Category, sessionId);
+		const parsedContent = await updateCatalogItem(app, ctx, catalog, item, parser, content, headingId);
+		setComments(
+			await catalog.customProviders.commentProvider.getCommentsByAuthors(
+				app.parser,
+				app.parserContextFactory,
+				ctx,
+			),
+		);
+		const isOpen = openCatalogName === lookup.catalogName && openItemPath === lookup.itemPath;
+		if (isOpen) await updateCatalogItemInUi(item, parsedContent);
 		return ok(
 			{
 				...lookup.asAgentJSON(),
 				...(headingId ? { headingId } : {}),
+				...(parser.copiedFiles.length ? { copiedFiles: parser.copiedFiles } : {}),
+				...(parser.deletedFiles.length ? { deletedFiles: parser.deletedFiles } : {}),
 			},
-			{ navChanged: true },
+			{ navChanged: true, refreshPage: isOpen && parser.propsChanged },
 		);
 	} catch (e) {
+		const copiedFiles = parser?.copiedFiles ?? [];
 		const cause = (e as ParseError).cause;
 		if (cause) {
 			const msg = `Parse failed: ${cause.message}`;
-			return fail(msg);
+			return fail(withCopiedFiles(msg, copiedFiles));
 		}
 		const msg = e instanceof Error ? e.message : String(e);
-		return fail(`Failed to write item: ${msg}`);
+		return fail(withCopiedFiles(`Failed to write item: ${msg}`, copiedFiles));
 	}
 }

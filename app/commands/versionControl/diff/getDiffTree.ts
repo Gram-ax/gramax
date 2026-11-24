@@ -1,8 +1,10 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import ArticleParser from "@core/FileStructue/Article/ArticleParser";
+import { addLivePathnames } from "@ext/git/core/Diff/logic/addLivePathnames";
 import DiffTreeCreator from "@ext/git/core/Diff/logic/DiffTreeCreator";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
@@ -18,7 +20,7 @@ const getDiffTree: Command<
 
 	kind: ResponseKind.json,
 
-	middlewares: [new AuthorizeMiddleware()],
+	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
 	async do({ catalogName, ctx, oldScope, newScope }) {
 		const { sitePresenterFactory, wm, parser, parserContextFactory } = this._app;
@@ -43,6 +45,7 @@ const getDiffTree: Command<
 		);
 
 		const diffTree = await diffTreeCreator.getDiffTree();
+		if (newScope) await addLivePathnames(catalog, diffTree.data);
 
 		return { ...diffTree, mergeBase: diffTreeCreator.getMergeBase() };
 	},

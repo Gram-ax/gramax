@@ -1,6 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import UserMenu from "./UserMenu";
+
+const mockPlatform = { isNext: false, isTauri: false, isWeb: true };
+const mockSession = { isCurrentEnterpriseSession: false, shouldOpenTauriGesModal: false };
+const mockOnLogoutClick = jest.fn();
+const mockRelocateToUrl = jest.fn();
 
 jest.mock("@components/HomePage/HomeLayoutControls", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
@@ -12,10 +17,12 @@ jest.mock("@components/HomePage/HomeLayoutControls", () => ({
 }));
 jest.mock("@components/HomePage/leaveEditModeGuard", () => ({ leaveEditModeGuard: jest.fn().mockResolvedValue(true) }));
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({}) }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({ value: {} }));
+jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
+	value: {
+		getAuthUrl: (_router: unknown, isLogged: boolean) => (isLogged ? "/api/auth/logout" : "/api/auth/login"),
+	},
+}));
 jest.mock("@core-ui/ContextServices/ModalToOpenService/ModalToOpenService", () => ({
-	addModal: jest.fn(),
-	removeModal: jest.fn(),
 	setValue: jest.fn(),
 }));
 jest.mock("@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen", () => ({
@@ -30,21 +37,23 @@ jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 		workspace: { current: "", workspaces: [] },
 	},
 }));
-jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isTauri: false, isWeb: true }) }));
+jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => mockPlatform }));
 jest.mock("@ext/enterprise/components/SingInOut/hooks/useDesktopEnterpriseSession", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
-	default: () => ({ isCurrentEnterpriseSession: false, shouldOpenTauriGesModal: false }),
+	default: () => mockSession,
 }));
 jest.mock("@ext/enterprise/components/SingInOut/hooks/useSignOut", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
-	default: () => ({ canLogoutEnterprise: false, onLogoutClick: jest.fn() }),
+	default: () => ({ onLogoutClick: mockOnLogoutClick }),
+}));
+jest.mock("@ext/enterprise/components/SingInOut/hooks/useSignIn", () => ({
+	relocateToUrl: (url: string) => mockRelocateToUrl(url),
 }));
 jest.mock("@ext/enterprise/components/SingInOut/SignInEnterprise", () => ({ useEnterpriseSignIn: () => jest.fn() }));
 jest.mock("@ext/enterprise-cloud/GesCloudApi", () => ({ GesCloudApi: { getCloudInstanceUrl: jest.fn() } }));
 jest.mock("@ext/localization/locale/translate", () => (key: string) => key);
-jest.mock("@ext/settings/logic/settings", () => ({ Level: { app: "app" } }));
 jest.mock("@ext/toggleFeatures/features", () => ({ feature: () => false }));
 jest.mock("@ui-kit/Avatar", () => {
 	const React = jest.requireActual<typeof import("react")>("react");
@@ -66,7 +75,8 @@ jest.mock("@ui-kit/Dropdown", () => {
 		DropdownMenu: Element,
 		DropdownMenuContent: Element,
 		DropdownMenuGroup: Element,
-		DropdownMenuItem: Element,
+		DropdownMenuItem: ({ children, onSelect }: { children?: ReactNode; onSelect?: () => void }) =>
+			React.createElement("button", { onClick: onSelect, type: "button" }, children),
 		DropdownMenuLabel: Element,
 		DropdownMenuSeparator: () => null,
 		DropdownMenuTriggerButton: Element,
@@ -82,6 +92,12 @@ jest.mock("./AppSettingsTrigger", () => ({ openAppSettings: jest.fn() }));
 jest.mock("./ThemeMenuItem", () => ({ ThemeMenuItem: () => null }));
 
 describe("UserMenu", () => {
+	afterEach(() => {
+		mockPlatform.isNext = false;
+		mockSession.isCurrentEnterpriseSession = false;
+		jest.clearAllMocks();
+	});
+
 	it("does not mount homepage controls outside the homepage", () => {
 		render(createElement(UserMenu));
 
@@ -92,5 +108,26 @@ describe("UserMenu", () => {
 		render(createElement(UserMenu, { showHomeLayoutControls: true }));
 
 		expect(screen.getByTestId("home-layout-controls")).toBeTruthy();
+	});
+
+	it("signs the portal reader out through the portal logout route", () => {
+		mockPlatform.isNext = true;
+		mockSession.isCurrentEnterpriseSession = true;
+		render(createElement(UserMenu));
+
+		fireEvent.click(screen.getByText("sing-out"));
+
+		expect(mockRelocateToUrl).toHaveBeenCalledWith("/api/auth/logout");
+		expect(mockOnLogoutClick).not.toHaveBeenCalled();
+	});
+
+	it("opens the workspace sign-out in the editor", () => {
+		mockSession.isCurrentEnterpriseSession = true;
+		render(createElement(UserMenu));
+
+		fireEvent.click(screen.getByText("sing-out"));
+
+		expect(mockOnLogoutClick).toHaveBeenCalled();
+		expect(mockRelocateToUrl).not.toHaveBeenCalled();
 	});
 });

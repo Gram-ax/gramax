@@ -42,6 +42,7 @@ describe("item/updateProps", () => {
 		await dfp.write(p("notes/.doc-root.yaml"), "title: Notes\n");
 		await dfp.write(p("notes/section/_index.md"), article("Section"));
 		await dfp.write(p("notes/section/child.md"), article("Child"));
+		await dfp.write(p("notes/plan.md"), article("Plan"));
 		delete global.app;
 		delete global.commands;
 		delete global.config;
@@ -74,5 +75,12 @@ describe("item/updateProps", () => {
 
 		expect(child.title).toBe("Child");
 		expect(card.lastVisited).toBe(child.pathname);
+	});
+
+	test("an emptied title answers with the name the tree shows instead: the file name", async () => {
+		const plan = await open("notes/plan");
+		const result = await commands.item.updateProps.do({ ctx, catalogName: "notes", props: { ...plan, title: "" } });
+
+		expect(result.shownTitle).toBe("plan");
 	});
 });

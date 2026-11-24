@@ -1,3 +1,4 @@
+import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useOpenState } from "@ext/enterprise/components/admin/hooks/useOpenState";
 import { groupBadgesColumn } from "@ext/enterprise/components/admin/settings/members/config/groupBadgesColumn";
 import { groupColumn, groupColumnId } from "@ext/enterprise/components/admin/settings/members/config/groupColumn";
@@ -25,9 +26,10 @@ import {
 } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import {
 	isMixedRole,
+	limitRepositoryEditorRoles,
 	MIXED_ROLE,
-	useBulkRepoUserRoleRules,
 } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
+import { useResourceCatalogs } from "@ext/enterprise/components/admin/settings/resources/hooks/useResourceCatalogs";
 import { repoColumn, repoColumnId } from "@ext/enterprise/components/admin/settings/resources/model/repoColumn";
 import { buildBulkUserChanges } from "@ext/enterprise/components/admin/settings/users/model/buildBulkUserChanges";
 import { useRowSelectionWithData } from "@ext/enterprise/components/admin/ui-kit/table/useRowSelection";
@@ -44,12 +46,21 @@ interface UseBulkUsersCardArgs {
 }
 
 export const useBulkUsersCard = (args: UseBulkUsersCardArgs) => {
+	const catalogs = useResourceCatalogs();
 	const { users, aggregate, onApply, onClose } = args;
 
 	const accessPickerState = useOpenState({ keyBase: "access" });
 	const groupPickerState = useOpenState({ keyBase: "group" });
 
-	const { roleRules } = useBulkRepoUserRoleRules();
+	const { getBulkRepoUserRules } = useSettings();
+	const roleRules = useMemo(
+		() =>
+			limitRepositoryEditorRoles(
+				getBulkRepoUserRules(),
+				users.every((user) => user.isEditor),
+			),
+		[getBulkRepoUserRules, users],
+	);
 
 	const accessInitial = useMemo(() => {
 		const res = new Map<string, BulkAccessRow<GesRepo, UserMember>>();
@@ -108,11 +119,12 @@ export const useBulkUsersCard = (args: UseBulkUsersCardArgs) => {
 	const accessColumns = useMemo(
 		() => [
 			repoColumn<BulkAccessRow<GesRepo, UserMember>>({
+				catalogs,
 				getValue: (row) => row.ent.id,
 			}),
 			...accessBaseColumns,
 		],
-		[accessBaseColumns],
+		[catalogs, accessBaseColumns],
 	);
 
 	const {

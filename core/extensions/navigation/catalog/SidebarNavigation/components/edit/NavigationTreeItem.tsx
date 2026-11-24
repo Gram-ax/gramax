@@ -2,6 +2,11 @@ import { useCreateArticle } from "@ext/navigation/catalog/SidebarNavigation/hook
 import { useInsertionLineState } from "@ext/navigation/catalog/SidebarNavigation/hooks/useInsertionLineState";
 import { useItemDndState } from "@ext/navigation/catalog/SidebarNavigation/hooks/useItemDndState";
 import { useNavigationItem } from "@ext/navigation/catalog/SidebarNavigation/hooks/useNavigationItem";
+import {
+	isUnnestableArticle,
+	useNavigationTreeStore,
+} from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
+import { isGroupNode } from "@ext/navigation/catalog/SidebarNavigation/utils/isGroupNode";
 import { memo, useCallback, useRef } from "react";
 import { EditArticleItem } from "./EditArticleItem";
 import { EditFolderItem } from "./EditFolderItem";
@@ -18,32 +23,32 @@ const NavigationTreeItemInner = ({ id, level, virtualized = false }: NavigationT
 	const itemRef = useRef<HTMLDivElement>(null);
 
 	const dnd = useItemDndState(id);
+	const isUnnestable = useNavigationTreeStore((s) => isUnnestableArticle(s, id));
 
-	const isFolder = childIds.length > 0;
+	const isGroup = isGroupNode(data);
+	const isFolder = isGroup || childIds.length > 0;
 	const insertionLine = useInsertionLineState(id, level, isFolder, open);
 	const dragLine = { showsDragLine: dnd.showsDragLine, isDragAnchor: dnd.isDragAnchor };
 
 	const onSelect = useCallback(() => {
-		if (isFolder && isSelected) return toggleExpanded(id, !open);
+		if (isGroup || (isFolder && isSelected)) return toggleExpanded(id, !open);
 		select(id);
-	}, [id, isFolder, isSelected, open, select, toggleExpanded]);
+	}, [id, isGroup, isFolder, isSelected, open, select, toggleExpanded]);
 
 	if (!data) return null;
 
 	const isNested = level > 1;
-	const isHighlighted = dnd.isInsertionTarget || dnd.isDragTarget;
 
 	const commonProps = {
 		data,
 		dnd,
 		dragLine,
 		insertionLine,
-		isHighlighted,
 		isNested,
 		isSelected,
 		itemRef,
 		level,
-		onAddChild: () => createArticle(id, childIds.at(-1)),
+		onAddChild: isUnnestable ? undefined : () => createArticle(id, childIds.at(-1)),
 		onSelect,
 	};
 

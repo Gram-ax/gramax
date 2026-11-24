@@ -3,7 +3,7 @@ import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import type { ArticlePreview, PdfExportProgress, PrintableContent, PrintablePage } from "@ext/print/types";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export const useGetItems = (
 	catalogName: string,
@@ -13,8 +13,11 @@ export const useGetItems = (
 	itemPath?: string,
 	titleNumber?: boolean,
 	templateName?: string,
+	onError?: (error: Error) => void,
 ) => {
 	const router = useRouter();
+	const onErrorRef = useRef(onError);
+	onErrorRef.current = onError;
 	const [printableContent, setPrintableContent] = useState<PrintableContent<ArticlePreview> & { template: string }>({
 		items: [],
 		title: "",
@@ -65,8 +68,11 @@ export const useGetItems = (
 	}, [apiUrlCreator, catalogName, isCategory, itemPath, onProgress, router.basePath, templateName, titleNumber]);
 
 	useEffect(() => {
-		void loadItems();
-	}, [loadItems]);
+		loadItems().catch((error: unknown) => {
+			onProgress({ stage: "cancelled", cliMessage: "error-data-load" });
+			onErrorRef.current?.(error instanceof Error ? error : new Error(String(error)));
+		});
+	}, [loadItems, onProgress]);
 
 	return {
 		printableContent,

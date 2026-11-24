@@ -4,6 +4,7 @@ import type { AliasEntry } from "@core/FileStructue/Alias/AliasIndex";
 import { recordMoveAlias } from "@core/FileStructue/Alias/aliasAutowrite";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import { roundedOrderAfter } from "@core/FileStructue/Item/ItemOrderUtils";
+import setItemProp, { stringifyScalarTitle } from "@core/FileStructue/Item/ItemPropsUtils";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import type { ItemType } from "@core/FileStructue/Item/ItemType";
 import type Hasher from "@core/Hash/Hasher";
@@ -36,6 +37,7 @@ declare module "@core/FileStructue/Item/Item" {
 		hidden?: boolean;
 		private?: string[];
 		external?: string;
+		expanded?: boolean;
 
 		shouldBeCreated?: boolean;
 
@@ -57,6 +59,8 @@ export const ORDERING_MAX_PRECISION = 6;
 export abstract class Item<P extends ItemProps = ItemProps> implements Hashable, ToSpan {
 	protected _events = createEventEmitter<ItemEvents>();
 	private _neededPermission: IPermission = null;
+	private _shownTitle?: () => string | undefined;
+	private _fileNameIsId = false;
 
 	constructor(
 		protected _ref: ItemRef,
@@ -64,6 +68,7 @@ export abstract class Item<P extends ItemProps = ItemProps> implements Hashable,
 		protected _props: P,
 		protected _logicPath: string,
 	) {
+		stringifyScalarTitle(this._props);
 		this._neededPermission = new Permission(this._props.private);
 	}
 
@@ -103,19 +108,31 @@ export abstract class Item<P extends ItemProps = ItemProps> implements Hashable,
 		return this._props.order;
 	}
 
+	/** `title` is asked at every read and overrides the stored title while it answers. */
+	setShownTitle(title: () => string | undefined): void {
+		this._shownTitle = title;
+	}
+
+	/** Without a title the item is then shown as untitled, never by its file name. */
+	markFileNameAsId(): void {
+		this._fileNameIsId = true;
+	}
+
 	getTitle(): string {
 		if (this.props.external) return this.props.external;
-		const isNewArticle = NEW_ARTICLE_REGEX.test(this.getFileName());
+		const shown = this._shownTitle?.();
+		if (shown) return shown;
+		const isUnnamed = this._fileNameIsId || NEW_ARTICLE_REGEX.test(this.getFileName());
 		return this.props.title?.length
 			? this.props.title
-			: isNewArticle
+			: isUnnamed
 				? t("article.no-name")
 				: this.getFileName() || t("article.no-name");
 	}
 
 	async setOrder(order: number, silent = false) {
 		if (this._props.order === order) return;
-		this._props.order = order;
+		setItemProp(this._props, "order", order);
 		if (!silent) await this.events.emit("item-order-updated", { item: this });
 		await this._save();
 	}
@@ -128,7 +145,7 @@ export abstract class Item<P extends ItemProps = ItemProps> implements Hashable,
 		if (hasInvalidOrders || hasDuplicates) await parent.sortItems("force");
 
 		const categoryItemOrders = parent.items.map((i) => i.order);
-		this._props.order = roundedOrderAfter(categoryItemOrders, item?.order ?? 0);
+		setItemProp(this._props, "order", roundedOrderAfter(categoryItemOrders, item?.order ?? 0));
 		await this.events.emit("item-order-updated", { item: this });
 		await this._save();
 	}
@@ -166,6 +183,9 @@ export abstract class Item<P extends ItemProps = ItemProps> implements Hashable,
 		catalog: Catalog,
 		fileNameOnly = false,
 	): Promise<Item<P>> {
+		// expanded is the default: it is stored as the absence of the key, never as `expanded: true`
+		if ("expanded" in props && props.expanded !== false) delete props.expanded;
+
 		!fileNameOnly && this._updateProps(props);
 		if (!fileNameOnly && catalog && "aliases" in props) await catalog.aliases.apply(this, props.aliases);
 

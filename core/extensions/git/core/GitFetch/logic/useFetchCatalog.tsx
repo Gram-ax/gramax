@@ -1,9 +1,10 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: it's ok */
+
 import FetchService from "@core-ui/ApiServices/FetchService";
+import AppBusy from "@core-ui/AppBusy";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import CatalogFetchTimersService from "@core-ui/ContextServices/CatalogFetchTimers";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import SyncIconService from "@core-ui/ContextServices/SyncIconService";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useIsRepoOk } from "@ext/storage/logic/utils/useStorage";
 import { useEffect, useRef } from "react";
@@ -24,9 +25,7 @@ const useFetchCatalog = () => {
 		)
 			return;
 
-		SyncIconService.start();
-		const res = await FetchService.fetch(apiUrlCreator.getStorageFetch());
-		SyncIconService.stop();
+		const res = await AppBusy.run("sync", () => FetchService.fetch(apiUrlCreator.getStorageFetch()));
 		if (!res) return;
 		CatalogFetchTimersService.setTimer(catalogProps.name);
 	};
@@ -38,13 +37,13 @@ const useFetchCatalog = () => {
 	useEffect(() => {
 		const interval = setInterval(() => {
 			if (document.hidden) return;
-			fetchCatalog();
+			void fetchCatalog();
 		}, CatalogFetchTimersService.fetchIntervalDelay);
 		return () => clearInterval(interval);
 	}, []);
 
 	useEffect(() => {
-		fetchCatalog();
+		void fetchCatalog();
 	}, [catalogProps]);
 
 	useEffect(() => {

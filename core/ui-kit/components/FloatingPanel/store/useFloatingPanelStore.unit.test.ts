@@ -123,6 +123,30 @@ describe("useFloatingPanelStore z-index ordering", () => {
 		expect(useFloatingPanelStore.getState().panels.first.position).toEqual({ x: 900, y: 700 });
 	});
 
+	it("fits an enlarged panel into a smaller viewport when it opens", () => {
+		useFloatingPanelStore.getState().setSizeAndPosition("first", { width: 1600, height: 1200 }, { x: 900, y: 100 });
+		window.innerWidth = 1024;
+		window.innerHeight = 768;
+
+		useFloatingPanelStore.getState().setIsOpen("first", true);
+
+		const panel = useFloatingPanelStore.getState().panels.first;
+		expect(panel.size).toEqual({ width: 1024, height: 768 });
+		expect(panel.position).toEqual({ x: 0, y: 0 });
+	});
+
+	it("restores the preferred panel size when the viewport grows after fitting", () => {
+		useFloatingPanelStore.getState().setIsOpen("first", true);
+		useFloatingPanelStore.getState().setSizeAndPosition("first", { width: 900, height: 700 }, { x: 0, y: 0 });
+
+		useFloatingPanelStore.getState().clampPositions({ width: 600, height: 500 });
+		expect(useFloatingPanelStore.getState().panels.first.size).toEqual({ width: 600, height: 500 });
+
+		useFloatingPanelStore.getState().clampPositions({ width: 1400, height: 1200 });
+
+		expect(useFloatingPanelStore.getState().panels.first.size).toEqual({ width: 900, height: 700 });
+	});
+
 	it("does not move docked, maximized, or closed panels when the viewport changes", () => {
 		useFloatingPanelStore.setState((state) => ({
 			panels: {

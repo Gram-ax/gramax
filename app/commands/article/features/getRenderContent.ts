@@ -2,17 +2,25 @@ import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
-import type { Article } from "@core/FileStructue/Article/Article";
+import type { Article, Content } from "@core/FileStructue/Article/Article";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import HiddenRules from "@core/FileStructue/Rules/HiddenRules/HiddenRule";
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
+import getArticleBreadcrumbs, { type ArticleBreadcrumbItem } from "@ext/article/utils/getArticleBreadcrumbs";
 import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import linkCreator from "@ext/markdown/elements/link/render/logic/linkCreator";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 
 const getRenderContent: Command<
 	{ ctx: Context; articlePath: Path; catalogName: string; articleRelativePath: Path },
-	{ title: string; path: string; content: RenderableTreeNodes; articleProps: ClientArticleProps }
+	{
+		title: string;
+		path: string;
+		catalogName: string;
+		content: RenderableTreeNodes;
+		articleProps: ClientArticleProps;
+		breadcrumbs: ArticleBreadcrumbItem[];
+	}
 > = Command.create({
 	path: "article/features/getRenderContent",
 	kind: ResponseKind.json,
@@ -29,11 +37,7 @@ const getRenderContent: Command<
 		if (!currentCatalog) return null;
 
 		const catalog = await workspace.getCatalog(
-			linkCreator.getCatalogNameFromPath(
-				articleRelativePath.value,
-				articlePath,
-				currentCatalog.getRootCategoryRef().path.parentDirectoryPath,
-			),
+			linkCreator.getLinkedCatalogName(articleRelativePath.value, articlePath, currentCatalog, workspace),
 			ctx,
 		);
 		if (!catalog) return null;
@@ -50,8 +54,9 @@ const getRenderContent: Command<
 
 		const sp = sitePresenterFactory.fromContext(ctx);
 
+		let parsed: Content;
 		try {
-			await parseContent(article, catalog, ctx, parser, parserContextFactory);
+			parsed = await parseContent(article, catalog, ctx, parser, parserContextFactory);
 		} catch (e) {
 			error = e;
 			errorArticleData = await this._commands.article.features.getCustomArticle.do({
@@ -66,9 +71,11 @@ const getRenderContent: Command<
 
 		return {
 			path: path.value,
+			catalogName: catalog.name,
 			title: error ? errorArticleData.title : article.getTitle(),
-			content: error ? errorArticleData.content : await article.parsedContent.read((p) => p.renderTree),
+			content: error ? errorArticleData.content : parsed.renderTree,
 			articleProps: await sp.serializeArticleProps(article, await catalog?.getPathname(article), catalog),
+			breadcrumbs: await getArticleBreadcrumbs(catalog, article),
 			error,
 		};
 	},

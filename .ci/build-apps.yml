@@ -10,6 +10,24 @@
     NDK_HOME: '/opt/homebrew/share/android-commandlinetools/ndk/25.2.9519653'
     APPLE_SIGNING_IDENTITY: 'Developer ID Application: INTELLEKTUALNYE KORPORATIVNYE RESHENIYA, OOO (V9C959AY94)'
 
+.template.build.desktop-dev:
+  extends: .template.build.apps
+  interruptible: true
+  needs: []
+  dependencies: []
+  tags:
+    - shell-macos-arm64v8
+  rules:
+    - !reference [.rules, build, merge_request]
+  when: manual
+  before_script:
+    - rm -rf ./services
+    - ./install-deps.sh
+  artifacts:
+    when: on_success
+    access: all
+    expire_in: '1 day'
+
 ################## JOBS ##################
 
 build-desktop-web:
@@ -94,24 +112,19 @@ build-mobile-android:
     - ./gx build --android --upload
 
 build-desktop-macos-dev:
-  extends: .template.build.apps
-  interruptible: true
-  needs: []
-  dependencies: []
-  tags:
-    - shell-macos-arm64v8
-  rules:
-    - !reference [.rules, build, merge_request]
-  when: manual
-  before_script:
-    - rm -rf ./services
-    - ./install-deps.sh
+  extends: .template.build.desktop-dev
   script:
     - ./gx make-icons
     - ./gx build --web --darwin-aarch64 --product-name "Gramax Test ($CI_COMMIT_REF_SLUG)"
   artifacts:
-    when: on_success
-    access: all
-    expire_in: '1 day'
     paths:
       - ./apps-build-artifacts/darwin-aarch64/*.dmg
+
+build-desktop-windows-dev:
+  extends: .template.build.desktop-dev
+  script:
+    - ./gx make-icons
+    - ./gx build --web --windows-x86_64 --product-name "Gramax Test ($CI_COMMIT_REF_SLUG)"
+  artifacts:
+    paths:
+      - ./apps-build-artifacts/windows-x86_64/*.setup.exe

@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { DRAG_AUTOSCROLL } from "@utils/budgets";
 import { baseTest as test } from "@web/fixtures/base.fixture";
 
 const articles = Object.fromEntries(
@@ -88,7 +89,7 @@ test("keeps the drag source mounted while scrolling to a distant drop target", a
 	await sharedPage.mouse.move(sourceBox.x + 20, sharedPage.viewportSize()!.height - 8, { steps: 10 });
 
 	const target = navigation.getByText("Row 0999", { exact: true });
-	await expect(target).toBeInViewport({ timeout: 45000 });
+	await expect(target).toBeInViewport({ timeout: DRAG_AUTOSCROLL });
 	await expect
 		.poll(
 			() =>
@@ -102,7 +103,7 @@ test("keeps the drag source mounted while scrolling to a distant drop target", a
 					}
 					return Infinity;
 				}),
-			{ timeout: 45000 },
+			{ timeout: DRAG_AUTOSCROLL },
 		)
 		.toBeLessThan(1);
 	await expect(source).toHaveCount(1);

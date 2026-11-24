@@ -1,6 +1,7 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import type Context from "@core/Context/Context";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 import { Command } from "../../types/Command";
 
@@ -18,6 +19,7 @@ const getSourceDataUsage: Command<{ ctx: Context; sourceName: string }, string[]
 		const res = [];
 
 		for (const catalog of workspace.getAllCatalogs().values()) {
+			if (!SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)) continue;
 			const storage = catalog.repo.storage;
 			if (!storage) continue;
 			const data = rp.getSourceData(ctx, await storage.getSourceName());

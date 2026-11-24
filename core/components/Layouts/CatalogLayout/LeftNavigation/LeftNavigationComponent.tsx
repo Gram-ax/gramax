@@ -7,7 +7,7 @@ import { getEditorStore } from "@core-ui/stores/EditorStore";
 import { useItemLinks } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import stopOpeningPanels from "@core-ui/utils/stopOpeningPanels ";
 import { useSidebar } from "@ui-kit/Sidebar";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import MobileNavigationBottom from "../MobileNavigationBottom";
 import { useCanSeeNavigationBottom } from "../useCanSeeNavigationBottom";
 import { CollapsedNavigationToolbar } from "./CollapsedNavigationToolbar";
@@ -31,8 +31,9 @@ const LeftNavigationComponent = () => {
 	const isCollapsed = !isMobile && !isPinned;
 	const { handleTransitionEnd, isCollapsedPresentation } = useCollapsedNavigationPresentation(!isPinned, isMobile);
 	const { isHoverActive } = useSidebarFloating(sidebarRef, isCollapsed && isCollapsedPresentation);
+	const [isResizing, setIsResizing] = useState(false);
 
-	const isVisible = isMobile ? openMobile : isPinned || (isCollapsedPresentation && isHoverActive);
+	const isVisible = isMobile ? openMobile : isPinned || (isCollapsedPresentation && (isHoverActive || isResizing));
 
 	useEffect(() => {
 		const onSelectionChange = () => stopOpeningPanels(navsSymbol, editor.view);
@@ -92,6 +93,7 @@ const LeftNavigationComponent = () => {
 				leftNavigationBottom={canSeeNavigationBottom ? <LeftNavigationBottom /> : undefined}
 				leftNavigationContent={leftNavigationContent}
 				leftNavigationTop={leftNavigationTop}
+				onResizingChange={setIsResizing}
 				onTransitionEnd={handleTransitionEnd}
 				sidebarRef={sidebarRef}
 			/>

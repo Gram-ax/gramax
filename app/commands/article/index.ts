@@ -1,7 +1,9 @@
 import getLinkItemByPath from "@app/commands/article/features/getLinkItemByPath";
 import getRenderContentByLogicPath from "@app/commands/article/features/getRenderContentByLogicPath";
 import getProperty from "@app/commands/article/property/get";
+import moveProperty from "@app/commands/article/property/move";
 import removeProperty from "@app/commands/article/property/remove";
+import setProperty from "@app/commands/article/property/set";
 import update from "@app/commands/article/property/update";
 import provider from "@app/commands/article/provider";
 import create from "./create";
@@ -49,6 +51,8 @@ const article = {
 	property: {
 		getProperty,
 		update,
+		setProperty,
+		moveProperty,
 		removeProperty,
 	},
 	move,

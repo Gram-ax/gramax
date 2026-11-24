@@ -4,7 +4,7 @@ const openApiSchema = {
 	group: `${ElementGroups.block} ${ElementGroups.listItemContent}`,
 	attrs: {
 		src: { default: null },
-		flag: { default: true },
+		showSchemas: { default: true },
 		showInfo: { default: true },
 		navigation: { default: true },
 	},

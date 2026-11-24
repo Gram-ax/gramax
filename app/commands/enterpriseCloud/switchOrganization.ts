@@ -1,26 +1,56 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import { relocateToUrl } from "@ext/enterprise/components/SingInOut/hooks/useSignIn";
+import enterGesCloudOrganization from "@ext/enterprise-cloud/desktop/enterGesCloudOrganization";
+import { GesCloudHandoffRefusal, type GesCloudHandoffRefusalReason } from "@ext/enterprise-cloud/GesCloudApi";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import t from "@ext/localization/locale/translate";
 import { Command } from "../../types/Command";
 
-const switchOrganization: Command<{ ctx: Context; apiUrl: string; redirectUrl: string }, void> = Command.create({
+export type SwitchOrganizationCommandResult = "switched" | GesCloudHandoffRefusalReason;
+
+const switchOrganization: Command<
+	{ ctx: Context; redirectUrl: string; organizationId: string },
+	SwitchOrganizationCommandResult
+> = Command.create({
 	path: "enterpriseCloud/switchOrganization",
 
-	kind: ResponseKind.none,
+	middlewares: [new DesktopModeMiddleware()],
 
-	async do({ ctx, apiUrl, redirectUrl }) {
-		const workspace = this._app.wm.current();
-		await this._commands.workspace.remove.do({ ctx, id: workspace.path() });
+	kind: ResponseKind.json,
 
-		if (getExecutingEnvironment() === "tauri")
-			await this._commands.enterpriseCloud.setGesCloudUrl.do({ gesCloudUrl: apiUrl });
+	async do({ ctx, redirectUrl, organizationId }) {
+		if (getExecutingEnvironment() === "web") {
+			relocateToUrl(redirectUrl);
+			return "switched";
+		}
 
-		if (getExecutingEnvironment() === "web") relocateToUrl(redirectUrl);
+		if (getExecutingEnvironment() !== "tauri") {
+			await this._commands.workspace.remove.do({ ctx, id: this._app.wm.current().path() });
+			return "switched";
+		}
+
+		const appUrl = await this._app.enterpriseCloudManager.getDesktopAppUrl();
+		if (!appUrl) throw new DefaultError(t("enterprise.config-error"));
+
+		let organizationUrl: string;
+		try {
+			// Entered before the workspace is dropped, so a dead app session does not leave the user without one.
+			organizationUrl = await enterGesCloudOrganization(appUrl, organizationId);
+		} catch (error) {
+			if (error instanceof GesCloudHandoffRefusal) return error.reason;
+			throw error;
+		}
+
+		await this._commands.workspace.remove.do({ ctx, id: this._app.wm.current().path() });
+		await this._commands.enterpriseCloud.setGesCloudUrl.do({ gesCloudUrl: organizationUrl });
+		return "switched";
 	},
 
 	params(ctx, q) {
-		return { ctx, apiUrl: q.apiUrl, redirectUrl: q.redirectUrl };
+		return { ctx, redirectUrl: q.redirectUrl, organizationId: q.organizationId };
 	},
 });
 

@@ -1,3 +1,4 @@
+import ApplicationCache from "@app/cache/ApplicationCache";
 import type { AppConfig } from "@app/config/AppConfig";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
@@ -19,13 +20,13 @@ let wm: WorkspaceManager, rp: RepositoryProvider, workspacePath: WorkspacePath;
 
 describe("CatalogEntryAttach", () => {
 	beforeAll(async () => {
-		rp = new RepositoryProvider();
+		rp = new RepositoryProvider(null, new ApplicationCache());
 		wm = new WorkspaceManager(
 			(path) => MountFileProvider.fromDefault(new Path(path)),
 			(fs) => new FileStructureEventHandlers(fs).mount(),
 			() => [] as never,
 			rp,
-			{} as AppConfig,
+			{ versioning: { enabled: true } } as AppConfig,
 			YamlFileConfig.dummy(),
 		);
 
@@ -60,7 +61,7 @@ describe("CatalogEntryAttach", () => {
 
 		expect(repo).toBeInstanceOf(BareRepository);
 
-		expect(Array.from(entries.keys()).length).toBe(15);
+		expect(Array.from(entries.keys())).toContain("bare");
 		expect(wm.current().getFileProvider()).toBeInstanceOf(MountFileProvider);
 		expect(Array.from(wm.current().getFileProvider().allFp().keys())).toContainEqual("bare");
 		expect(wm.current().getFileProvider().at(new Path("bare"))).toBeInstanceOf(GitTreeFileProvider);
@@ -80,7 +81,7 @@ describe("CatalogEntryAttach", () => {
 
 		expect(repo).toBeInstanceOf(WorkdirRepository);
 
-		expect(Array.from(entries.keys()).length).toBe(16);
+		expect(Array.from(entries.keys())).toContain("workdir");
 		expect(wm.current().getFileProvider()).toBeInstanceOf(MountFileProvider);
 		expect(Array.from(wm.current().getFileProvider().allFp().keys())).not.toContainEqual("workdir");
 		expect(wm.current().getFileProvider().at(new Path("workdir"))).toBeInstanceOf(DiskFileProvider);

@@ -1,16 +1,12 @@
 import Icon from "@components/Atoms/Icon";
-import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
-import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
-import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import t from "@ext/localization/locale/translate";
 import PropertiesScrollContainer from "@ext/properties/components/Helpers/PropertiesScrollContainer";
 import PropertyItem from "@ext/properties/components/Helpers/PropertyItem";
-import type { PropertyEditorProps } from "@ext/properties/components/Modals/PropertyEditor";
-import { useUpdateCatalogProperty } from "@ext/properties/logic/hooks/useUpdateCatalogProperty";
+import { usePropertyEditor } from "@ext/properties/logic/hooks/usePropertyEditor";
 import type { Property, PropertyValue } from "@ext/properties/models";
 import { isComplexProperty } from "@ext/templates/models/properties";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@ui-kit/Dropdown";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 
 interface AddPropertyProps {
 	properties: Property[] | PropertyValue[];
@@ -18,54 +14,13 @@ interface AddPropertyProps {
 	canAdd?: boolean;
 	canEdit?: boolean;
 	disabled?: boolean;
-	onSubmit: (propertyName: string, value: string) => void;
+	onSubmit: (propertyName: string, value?: string) => void;
 	onDelete?: (propertyName: string) => void;
 }
 
 const AddProperty = (props: AddPropertyProps) => {
 	const { canAdd = false, canEdit = true, properties, catalogProperties, onSubmit, onDelete, disabled } = props;
-	const articleProps = ArticlePropsService.value;
-
-	const isOpenRef = useRef(false);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
-	useEffect(() => {
-		if (!isOpenRef.current) return;
-		ModalToOpenService.resetValue();
-		isOpenRef.current = false;
-	}, [articleProps.logicPath]);
-
-	const saveCatalogProperties = useUpdateCatalogProperty({ canAdd });
-
-	const editProperty = useCallback(
-		(id?: string) => {
-			if (typeof id === "undefined") {
-				isOpenRef.current = false;
-				ModalToOpenService.resetValue();
-				return;
-			}
-
-			isOpenRef.current = true;
-			ModalToOpenService.setValue<PropertyEditorProps>(ModalToOpen.PropertySettings, {
-				properties,
-				onlyArticlePropertyTypes: true,
-				data: catalogProperties.get(id),
-				onSubmit: async (property) => {
-					await saveCatalogProperties(property);
-					ModalToOpenService.resetValue();
-				},
-				onDelete: async (isArchive: boolean) => {
-					await saveCatalogProperties(catalogProperties.get(id), true, isArchive);
-					ModalToOpenService.resetValue();
-				},
-				onClose: () => {
-					isOpenRef.current = false;
-					ModalToOpenService.resetValue();
-				},
-			});
-		},
-		[catalogProperties, saveCatalogProperties, properties],
-	);
+	const editProperty = usePropertyEditor({ canAdd, catalogProperties, properties });
 
 	const changeProperty = useCallback(
 		(id: string, value?: string) => {

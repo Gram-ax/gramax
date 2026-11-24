@@ -3,6 +3,7 @@ import { CatalogLogo, SiteLogoLink } from "@components/CatalogLogo";
 import Url from "@core-ui/ApiServices/Types/Url";
 import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import t from "@ext/localization/locale/translate";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 
 export const TopBarLogo = () => {
@@ -27,7 +28,7 @@ export const TopBarLogo = () => {
 			>
 				{!hasSiteLogo && <CatalogLogo catalogName={name} />}
 				<TextOverflowTooltip className="flex-1 font-sans font-medium text-primary-fg">
-					{title || name}
+					{title || t("article.no-name")}
 				</TextOverflowTooltip>
 			</Link>
 		</div>

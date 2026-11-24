@@ -48,9 +48,9 @@ export const BulkRepoCard = (props: BulkRepoCardProps) => {
 				confirmButton={
 					<SaveButton
 						isSaving={form.saving}
-						onClick={(e) => {
+						onClick={async (e) => {
 							e.preventDefault();
-							form.submit();
+							await form.submit();
 						}}
 					/>
 				}
@@ -193,7 +193,6 @@ export const BulkRepoCard = (props: BulkRepoCardProps) => {
 							open={user.picker.isOpen}
 							preselected={user.preselected}
 							repoId={undefined}
-							showEnterpriseElements={showEnterpriseElements}
 						/>
 
 						{showEnterpriseElements && (

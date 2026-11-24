@@ -10,7 +10,7 @@ process.env.VITE_ENVIRONMENT = "tauri";
 const { setBuildVersion, dynamicModules } = env;
 setBuildVersion("tauri");
 
-export default mergeConfig(baseConfig(), {
+export default mergeConfig(baseConfig("tauri"), {
 	plugins: [react(), webfontDownload()],
 
 	build: {

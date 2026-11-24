@@ -1,6 +1,7 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
 import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
+import isCatalogListed from "@core/FileStructue/Catalog/isCatalogListed";
 import multiLayoutSearcher from "@core-ui/languageConverter/multiLayoutSearcher";
 import { getAccessibleCatalogs } from "@ext/security/logic/getAccessibleCatalogs";
 import SecurityRules from "@ext/security/logic/SecurityRules";
@@ -75,8 +76,8 @@ const searchCommand: Command<
 			const allCatalogEntries = this._app.wm.current().getAllCatalogs();
 			const catalogEntries = catalogNames
 				? catalogNames.map((name) => allCatalogEntries.get(name))
-				: allCatalogEntries.values();
-			const catalogs = getAccessibleCatalogs(ctx.user, catalogEntries);
+				: Array.from(allCatalogEntries.values());
+			const catalogs = getAccessibleCatalogs(ctx.user, catalogEntries.filter(isCatalogListed));
 			if (catalogs.length === 0) return [];
 			const articleRefPaths = new Set<string>();
 			const catalogNamesSet = new Set<string>();
@@ -90,7 +91,12 @@ const searchCommand: Command<
 		}
 
 		const catalog = await this._app.wm.current().getContextlessCatalog(catalogName);
-		if (!catalog || !SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)) return [];
+		if (
+			!catalog ||
+			!isCatalogListed(catalog) ||
+			!SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)
+		)
+			return [];
 		const realCatalog = await this._app.wm.current().getContextlessCatalog(BaseCatalog.parseName(catalogName).name);
 		const accessibleRefPaths = new Set(await getAccessibleArticleIds(ctx, realCatalog, true));
 		let articleRefPaths = new Set<string>();

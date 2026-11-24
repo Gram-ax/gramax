@@ -1,15 +1,18 @@
 import { stripMarkup } from "@components/Atoms/RichText/parseRichText";
+import { type AiAgentModelsResponse, parseAiAgentModelsResponse } from "@ext/agent/llm/agentLlmModel";
 import type {
 	QuizAnswerCreate,
 	QuizTestCreate,
 } from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
 import { GesError, gesErrorCodeByStatus } from "@ext/enterprise/errors/GesError";
 import { EnterpriseErrorCode } from "@ext/enterprise/errors/getEnterpriseErrors";
+import type { AvailableCatalog } from "@ext/enterprise/types/AvailableCatalog";
 import type UserSettings from "@ext/enterprise/types/UserSettings";
 import type { EnterpriseWorkspaceConfig } from "@ext/enterprise/types/UserSettings";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
+import type Theme from "@ext/Theme/Theme";
 import type { WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
 import type { CheckChunk, CheckSuggestion } from "@ics/gx-vector-search";
 import type { AccessTokenItem } from "../enterpriseCommon/components/accessTokens/types/AccessTokensComponentTypes";
@@ -19,6 +22,10 @@ export type ResponseError = {
 	code: number;
 	message: string;
 };
+
+export type AiAgentHealthcheckVerdict = "available" | "unavailable" | "failed";
+
+const AI_AGENT_REFUSED_STATUSES = [401, 402, 403];
 
 type EnterpriseUserData = {
 	info?: UserInfo;
@@ -30,6 +37,8 @@ type EnterpriseUserData = {
 		props: { branches?: string[]; mainBranch: string; mainBranchProtected: boolean };
 	}[];
 };
+
+const AVAILABLE_CATALOGS_TIMEOUT_MS = 10000;
 
 class EnterpriseApi {
 	constructor(private _gesUrl: string) {}
@@ -51,8 +60,8 @@ class EnterpriseApi {
 		}
 	}
 
-	async healthcheckAiAgent(token: string): Promise<boolean> {
-		if (!this._gesUrl || !token) return false;
+	async healthcheckAiAgent(token: string): Promise<AiAgentHealthcheckVerdict> {
+		if (!this._gesUrl || !token) return "unavailable";
 
 		try {
 			const baseUrl = this._gesUrl.replace(/\/+$/, "");
@@ -61,12 +70,35 @@ class EnterpriseApi {
 				headers: { Authorization: `Bearer ${token}` },
 				credentials: "include",
 			});
-			if (!res.ok) return false;
+			if (AI_AGENT_REFUSED_STATUSES.includes(res.status)) return "unavailable";
+			if (res.status === 503) {
+				const data = (await res.json().catch(() => null)) as { type?: string } | null;
+				return data?.type === "not_enabled" ? "unavailable" : "failed";
+			}
+			if (!res.ok) return "failed";
 
 			const data = (await res.json()) as { type?: string };
-			return data?.type === "ok";
+			return data?.type === "ok" ? "available" : "unavailable";
 		} catch {
-			return false;
+			return "failed";
+		}
+	}
+
+	async listAiAgentModels(token: string): Promise<AiAgentModelsResponse | null> {
+		if (!this._gesUrl || !token) return null;
+
+		try {
+			const baseUrl = this._gesUrl.replace(/\/+$/, "");
+			const res = await fetch(`${baseUrl}/ai-agent/models`, {
+				method: "GET",
+				headers: { Authorization: `Bearer ${token}` },
+				credentials: "include",
+			});
+			if (!res.ok) return null;
+
+			return parseAiAgentModelsResponse(await res.json());
+		} catch {
+			return null;
 		}
 	}
 
@@ -254,6 +286,23 @@ class EnterpriseApi {
 		}
 	}
 
+	async deleteResource(token: string, resourceId: string) {
+		try {
+			const res = await fetch(`${this._gesUrl}/enterprise/config/resources/delete`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+				body: JSON.stringify({ resourceIds: [resourceId] }),
+				credentials: "include",
+			});
+			if (res.status === 403) throw new DefaultError(t("enterprise.delete-resource.forbidden"));
+
+			return res.ok;
+		} catch (e) {
+			if (e instanceof DefaultError) throw e;
+			throw new DefaultError(t("enterprise.delete-resource.error"), e, { showCause: true });
+		}
+	}
+
 	async getToken(oneTimeCode: string) {
 		if (!this._gesUrl || !oneTimeCode) return;
 
@@ -283,6 +332,45 @@ class EnterpriseApi {
 		if (!res.ok || res.status !== 200) return;
 
 		return await res.json();
+	}
+
+	/** Throws on any failure: an empty list must mean "nothing to clone", not "request failed". */
+	async getAvailableCatalogs(token: string): Promise<AvailableCatalog[]> {
+		if (!this._gesUrl || !token) return [];
+
+		const res = await fetch(`${this._gesUrl}/enterprise/catalogs/available`, {
+			headers: { Authorization: `Bearer ${token}` },
+			credentials: "include",
+			signal: AbortSignal.timeout(AVAILABLE_CATALOGS_TIMEOUT_MS),
+		});
+		if (!res.ok) throw new Error(`Failed to get available catalogs: ${res.status}`);
+
+		const data: { updatedAt: string; catalogs: AvailableCatalog[] } = await res.json();
+		return data.catalogs ?? [];
+	}
+
+	async getCatalogLogo(token: string, repo: string, theme: Theme): Promise<Blob | null> {
+		if (!this._gesUrl || !token) return null;
+
+		try {
+			const res = await fetch(
+				`${this._gesUrl}/enterprise/catalogs/logo?repo=${encodeURIComponent(repo)}&theme=${theme}`,
+				{
+					headers: { Authorization: `Bearer ${token}` },
+					credentials: "include",
+					signal: AbortSignal.timeout(10000),
+				},
+			);
+			if (!res.ok || res.status !== 200) {
+				console.warn(`Failed to get catalog logo for ${repo}: ${res.status}`);
+				return null;
+			}
+
+			return await res.blob();
+		} catch (e) {
+			console.error(`Failed to get catalog logo for ${repo}:`, e);
+			return null;
+		}
 	}
 
 	async addReviews(token: string, resourceId: string, reviewers: string[], branch: string) {

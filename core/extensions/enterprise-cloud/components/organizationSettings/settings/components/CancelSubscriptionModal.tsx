@@ -1,5 +1,6 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import t from "@ext/localization/locale/translate";
+import DateUtils from "@core-ui/utils/dateUtils";
+import t, { getCurrentLanguage } from "@ext/localization/locale/translate";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -13,7 +14,6 @@ import {
 } from "@ui-kit/AlertDialog";
 import { Icon } from "@ui-kit/Icon";
 import { useCallback, useMemo, useState } from "react";
-import { useUiLanguage } from "../../../../../../ui-logic/ContextServices/Language";
 import { GesCloudApi } from "../../../../GesCloudApi";
 
 interface CancelSubscriptionModalProps {
@@ -37,11 +37,10 @@ export const CancelSubscriptionModal = ({
 	const [error, setError] = useState<string | null>(null);
 	const [isLoading, setIsLoading] = useState(false);
 
-	const formattedCurrentPeriodEnd = new Intl.DateTimeFormat(useUiLanguage(), {
-		year: "numeric",
-		month: "long",
-		day: "numeric",
-	}).format(new Date(currentPeriodEnd));
+	const formattedCurrentPeriodEnd = DateUtils.getDateFormatter(
+		{ year: "numeric", month: "long", day: "numeric" },
+		getCurrentLanguage(),
+	).format(new Date(currentPeriodEnd));
 
 	const cancelSubscription = useCallback(async () => {
 		setIsLoading(true);

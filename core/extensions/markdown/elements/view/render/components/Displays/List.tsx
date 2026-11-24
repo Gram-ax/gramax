@@ -50,7 +50,7 @@ const List = ({ content, groupby, className, disabled, updateArticle, commentId,
 				<ul className={cn("rounded-md", className)}>
 					{data.map((group: ViewRenderGroup) => (
 						<Fragment key={`${group.group?.[0]}-list-item`}>
-							{renderGroup(group, disabled, onSubmit, isPrint)}
+							{renderGroup({ group, catalogProperties, disabled, onSubmit, isPrint })}
 						</Fragment>
 					))}
 				</ul>

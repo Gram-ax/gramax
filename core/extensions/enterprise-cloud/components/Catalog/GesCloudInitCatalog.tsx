@@ -137,7 +137,7 @@ export const GesCloudInitCatalog = ({
 									)}
 									name="repositoryName"
 									required
-									title={t("forms.catalog-edit-props.props.url.name")}
+									title={t("enterprise-cloud.forms.publish-new-catalog.repository-name")}
 								/>
 							</FormStack>
 						</DialogBody>

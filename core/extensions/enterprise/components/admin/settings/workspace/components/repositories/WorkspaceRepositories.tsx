@@ -1,11 +1,15 @@
-import { repoColumn, repoColumnId } from "@ext/enterprise/components/admin/settings/resources/model/repoColumn";
+import { useResourceCatalogs } from "@ext/enterprise/components/admin/settings/resources/hooks/useResourceCatalogs";
+import { toCatalogRow } from "@ext/enterprise/components/admin/settings/resources/model/CatalogRow";
+import {
+	catalogColumn,
+	catalogColumnId,
+} from "@ext/enterprise/components/admin/settings/resources/model/catalogColumn";
 import { DeleteSelectedButton } from "@ext/enterprise/components/admin/ui-kit/DeleteSelectedButton";
 import { SettingsSection } from "@ext/enterprise/components/admin/ui-kit/SettingsSection";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import { useRowSelectionWithData } from "@ext/enterprise/components/admin/ui-kit/table/useRowSelection";
 import t from "@ext/localization/locale/translate";
 import { Counter } from "@ui-kit/Counter";
-import type { ColumnDef } from "@ui-kit/DataTable";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceSettings } from "../../types/WorkspaceComponent";
 import { RepositoryToolbarAddBtn } from "./components/RepositoriesToolbarAddBtn";
@@ -15,12 +19,6 @@ type Repository = {
 };
 
 const getRepoRowId = (row: Repository) => row.id;
-
-const repositoriesTableColumns: ColumnDef<Repository>[] = [
-	repoColumn({
-		getValue: (row) => row.id,
-	}),
-];
 
 interface WorkspaceRepositoriesProps {
 	localSettings: WorkspaceSettings;
@@ -57,6 +55,13 @@ export function WorkspaceRepositories({
 
 	const { rowSelection, setRowSelection, selectedRows } = useRowSelectionWithData(tableData, getRepoRowId);
 
+	const catalogs = useResourceCatalogs();
+
+	const columns = useMemo(
+		() => [catalogColumn<Repository>({ getRow: (row) => toCatalogRow(row.id, catalogs.get(row.id)) })],
+		[catalogs],
+	);
+
 	const handleAddRepos = useCallback(
 		(repositories: string[]) => {
 			setLocalSettings((prev) => ({
@@ -83,12 +88,12 @@ export function WorkspaceRepositories({
 			title={t("enterprise.admin.workspace.repositories.title")}
 		>
 			<SelectableTable<Repository>
-				columns={repositoriesTableColumns}
+				columns={columns}
 				data={tableData}
 				getRowId={getRepoRowId}
 				onRowSelectionChange={setRowSelection}
 				rowSelection={rowSelection}
-				searchColumnId={repoColumnId}
+				searchColumnId={catalogColumnId}
 				searchPlaceholder={t("enterprise.admin.resources.find")}
 				toolbarActions={
 					<>
@@ -97,6 +102,7 @@ export function WorkspaceRepositories({
 							onClick={() => handleDeleteSelectedRepos(selectedRows)}
 						/>
 						<RepositoryToolbarAddBtn
+							catalogs={catalogs}
 							disable={selectResources.length === 0}
 							existingRepositories={localSettings.git.source.repos ?? []}
 							key="add-repository"

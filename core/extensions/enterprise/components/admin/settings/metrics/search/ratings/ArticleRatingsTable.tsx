@@ -17,6 +17,7 @@ interface ArticleRatingsTableProps {
 	onSortChange: (tableKey: string) => (sortBy: string, sortOrder: SortOrder) => void;
 	tableKey: string;
 	selectedCatalogs?: string[];
+	selectedUserEmails?: string[];
 }
 
 const getRowId = (row: ArticleRatingRow, index: number) => `${row.catalogName}-${row.articleTitle}-${index}`;
@@ -35,6 +36,7 @@ const ArticleRatingsTableInner = ({
 	onSortChange,
 	tableKey,
 	selectedCatalogs,
+	selectedUserEmails,
 }: ArticleRatingsTableProps) => {
 	const { getArticleRatings } = useSettings();
 
@@ -49,14 +51,22 @@ const ArticleRatingsTableInner = ({
 				sortOrderParam ?? sortOrder,
 				limit,
 				catalogFilter,
+				selectedUserEmails?.length ? selectedUserEmails : undefined,
 			);
 		},
-		[getArticleRatings, startDate, endDate, sortBy, sortOrder, selectedCatalogs],
+		[getArticleRatings, startDate, endDate, sortBy, sortOrder, selectedCatalogs, selectedUserEmails],
 	);
 
 	const dependencies = useMemo(
-		() => [startDate, endDate, sortBy, sortOrder, (selectedCatalogs ?? []).join(",")],
-		[startDate, endDate, sortBy, sortOrder, selectedCatalogs],
+		() => [
+			startDate,
+			endDate,
+			sortBy,
+			sortOrder,
+			(selectedCatalogs ?? []).join(","),
+			(selectedUserEmails ?? []).join(","),
+		],
+		[startDate, endDate, sortBy, sortOrder, selectedCatalogs, selectedUserEmails],
 	);
 
 	const actualSortHandler = useMemo(() => onSortChange(tableKey), [onSortChange, tableKey]);

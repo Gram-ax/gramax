@@ -2,7 +2,7 @@ import type ApiRequest from "@core/Api/ApiRequest";
 import type ApiResponse from "@core/Api/ApiResponse";
 import { MainMiddleware } from "@core/Api/middleware/MainMiddleware";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 import { ApplyApiMiddleware } from "../../../logic/Api/ApplyMiddleware";
 

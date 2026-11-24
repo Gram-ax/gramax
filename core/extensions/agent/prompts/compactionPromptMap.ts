@@ -11,6 +11,8 @@ export const COMPACTION_PROMPT_MAP = {
 
 	Note on the material above: recent user messages (within a character budget) will be re-delivered verbatim to the next LLM right before your summary, without the assistant replies between them — they are raw context only. Your summary is the authoritative status: explicitly state what is done and what remains to be done. Mark a request done ONLY with concrete tool-call proof as above; if the history ends with a user message that has not yet been addressed, mark it as still pending.
 
+	Do not call any tools; reply with the summary text only.
+
 	Be concise, structured, and focused on helping the next LLM seamlessly continue the work.`,
 
 	handoffPrefix: `Another language model started to solve this problem and produced a summary of its thinking process. 

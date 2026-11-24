@@ -1,14 +1,8 @@
-import { topMenuItemClassName } from "@components/HomePage/TopMenu/const";
-import { classNames } from "@components/libs/classNames";
-import { useRouter } from "@core/Api/useRouter";
-import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
-import isMobileService from "@core-ui/ContextServices/isMobileService";
+import resolveFrontendModule from "@app/resolveModule/frontend";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
-import initEnterprise from "@ext/enterprise/utils/initEnterprise";
-import type { OrganizationInfo } from "@ext/enterprise-cloud/GesCloudApi";
+import type { OrganizationListItem } from "@ext/enterprise-cloud/GesCloudApi";
 import { useGesCloudOrganizationStore } from "@ext/enterprise-cloud/ui-logic/stores/GesCloudOrganizationStore/GesCloudOrganizationStore.provider";
 import t from "@ext/localization/locale/translate";
 import {
@@ -16,19 +10,24 @@ import {
 	DropdownMenuContent,
 	DropdownMenuGroup,
 	DropdownMenuItem,
-	DropdownMenuSeparator,
 	DropdownMenuTriggerButton,
 } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
 import { MenuItemInteractiveTemplate } from "@ui-kit/MenuItem";
-import { useCallback, useState } from "react";
+import { type ComponentProps, useCallback, useState } from "react";
+import { topMenuItemClassName } from "../../../components/HomePage/TopMenu/const";
+import { classNames } from "../../../components/libs/classNames";
+import isMobileService from "../../../ui-logic/ContextServices/isMobileService";
+import { isOrganizationSwitchRefusal, type OrganizationSwitchRefusalModal } from "./OrganizationSwitchRefusalModal";
+import useSwitchOrganization from "./useSwitchOrganization";
 
 interface OrganizationListProps {
 	setDropdownOpen: (open: boolean) => void;
-	organizations: OrganizationInfo[];
+	organizations: OrganizationListItem[];
 	isLoading: boolean;
 	error: string | null;
-	onOrganizationSelect: (organization: OrganizationInfo) => void;
+	onOrganizationSelect: (organization: OrganizationListItem) => void;
+	onInviteSelect: (invite: OrganizationListItem) => void;
 }
 
 const OrganizationList = ({
@@ -37,6 +36,7 @@ const OrganizationList = ({
 	isLoading,
 	error,
 	onOrganizationSelect,
+	onInviteSelect,
 }: OrganizationListProps) => {
 	if (isLoading) {
 		return (
@@ -56,45 +56,27 @@ const OrganizationList = ({
 		);
 	}
 
-	const currentOrganization = organizations.find((org) => org.current);
-	const otherOrganizations = organizations.filter((org) => !org.current);
-
 	return (
 		<>
-			{currentOrganization && (
-				<>
-					<DropdownMenuItem data-qa="qa-clickable" onClick={() => void 0}>
-						<MenuItemInteractiveTemplate
-							buttonDisabled={!currentOrganization.canEdit}
-							buttonIcon={currentOrganization.canEdit ? "pen" : "pen-off"}
-							buttonOnClick={() => {
-								setDropdownOpen(false);
-								const id = ModalToOpenService.addModal(ModalToOpen.GesCloudOrganizationSettings, {
-									onClose: () => ModalToOpenService.removeModal(id),
-								});
-							}}
-							disabledTooltip={
-								!currentOrganization.canEdit ? t("enterprise-cloud.org-settings.cant-edit") : undefined
-							}
-							icon="building"
-							isSelected={true}
-							text={currentOrganization.name}
-						/>
-					</DropdownMenuItem>
-					{otherOrganizations.length > 0 && <DropdownMenuSeparator />}
-				</>
-			)}
-			{otherOrganizations.map((organization) => (
+			{organizations.map((item) => (
 				<DropdownMenuItem
 					data-qa="qa-clickable"
-					key={organization.id}
+					key={`${item.type}-${item.organizationInfo.id}`}
 					onClick={() => {
+						if (item.type === "invite") {
+							onInviteSelect(item);
+							return;
+						}
+						if (item.organizationInfo.current) return;
 						setDropdownOpen(false);
-						onOrganizationSelect(organization);
+						onOrganizationSelect(item);
 					}}
 				>
-					<Icon icon="building" />
-					{organization.name}
+					<MenuItemInteractiveTemplate
+						icon="building"
+						isSelected={item.type === "organization" ? item.organizationInfo.current : false}
+						text={item.organizationInfo.name}
+					/>
 				</DropdownMenuItem>
 			))}
 		</>
@@ -102,7 +84,7 @@ const OrganizationList = ({
 };
 
 interface SwitchWorkspaceTriggerProps {
-	currentOrganization?: OrganizationInfo;
+	currentOrganization?: OrganizationListItem;
 	isLoading: boolean;
 }
 
@@ -127,7 +109,7 @@ const SwitchWorkspaceTrigger = ({ currentOrganization, isLoading }: SwitchWorksp
 			variant="ghost"
 		>
 			<Icon icon="building" />
-			{isLoading || !currentOrganization ? <Icon icon="loader" /> : currentOrganization.name}
+			{isLoading || !currentOrganization ? <Icon icon="loader" /> : currentOrganization.organizationInfo.name}
 			<Icon icon="chevrons-up-down" />
 		</DropdownMenuTriggerButton>
 	);
@@ -140,36 +122,53 @@ export const GesCloudSwitchOrganization = () => {
 		isLoading: state.isLoading,
 		error: state.error,
 	}));
-	const currentOrganization = organizations.find((org) => org.current);
+
+	const currentOrganization = organizations.find(
+		(org) => org.type === "organization" && org.organizationInfo.current,
+	);
 
 	const { environment } = usePlatform();
-	const apiUrlCreator = ApiUrlCreatorService.value;
-	const router = useRouter();
+	const { switchOrganization, isSwitching } = useSwitchOrganization();
+
+	const selectOrganization = useCallback(
+		async (organization: OrganizationListItem) => {
+			const result = await switchOrganization(organization);
+			if (!isOrganizationSwitchRefusal(result)) return;
+
+			ModalToOpenService.setValue<ComponentProps<typeof OrganizationSwitchRefusalModal>>(
+				ModalToOpen.GesCloudOrganizationSwitchRefusal,
+				{ reason: result, onClose: () => ModalToOpenService.resetValue() },
+			);
+		},
+		[switchOrganization],
+	);
 
 	const onOrganizationSelect = useCallback(
-		(organization: OrganizationInfo) => {
-			FetchService.fetch(
-				apiUrlCreator.switchGesCloudOrganization(organization.apiUrl, organization.redirectUrl),
-			).then(() => {
-				if (environment === "tauri")
-					void initEnterprise(
-						router,
-						apiUrlCreator.getAddEnterpriseCloudWorkspaceUrl(),
-						apiUrlCreator.getCloneEnterpriseCatalogsUrl(),
-					);
-			});
+		(organization: OrganizationListItem) => void selectOrganization(organization),
+		[selectOrganization],
+	);
+
+	const onInviteSelect = useCallback(
+		async (invite: OrganizationListItem) => {
+			if (invite.type !== "invite") return;
+
+			if (environment === "tauri") {
+				const isAccepted = await resolveFrontendModule("gesCloudAcceptInvite")(invite.redirectUrl);
+				if (isAccepted) onOrganizationSelect(invite);
+			} else window.location.href = invite.redirectUrl;
 		},
-		[environment, router],
+		[onOrganizationSelect, environment],
 	);
 
 	return (
 		<DropdownMenu onOpenChange={setDropdownOpen} open={dropdownOpen}>
-			<SwitchWorkspaceTrigger currentOrganization={currentOrganization} isLoading={isLoading} />
+			<SwitchWorkspaceTrigger currentOrganization={currentOrganization} isLoading={isLoading || isSwitching} />
 			<DropdownMenuContent align="start">
 				<DropdownMenuGroup>
 					<OrganizationList
 						error={error}
 						isLoading={isLoading}
+						onInviteSelect={onInviteSelect}
 						onOrganizationSelect={onOrganizationSelect}
 						organizations={organizations}
 						setDropdownOpen={setDropdownOpen}

@@ -134,7 +134,7 @@ pub async fn create_minio() -> anyhow::Result<ContainerAsync<GenericImage>> {
 		.path()
 		.to_path_buf();
 
-	let container = GenericImage::new("quay.io/minio/minio", "RELEASE.2025-01-18T00-31-37Z")
+	let container = GenericImage::new("gitlab.ics-it.ru:4567/devops/oci-images/minio", "RELEASE.2025-01-18T00-31-37Z")
 		.with_wait_for(WaitFor::message_on_either_std("MinIO Object Storage Server"))
 		.with_exposed_port(ContainerPort::Tcp(9000))
 		.with_mount(Mount::bind_mount(data_dir.to_string_lossy().to_string(), "/data"))

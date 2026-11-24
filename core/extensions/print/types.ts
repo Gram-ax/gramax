@@ -8,6 +8,7 @@ export interface PdfPrintParams {
 	titlePage: boolean;
 	tocPage: boolean;
 	titleNumber: boolean;
+	articleTitle?: boolean;
 	template?: string;
 	tocPageTitle?: string;
 }
@@ -18,6 +19,18 @@ export interface PdfExportProgress {
 	stage: PdfExportStage;
 	ratio?: number;
 	cliMessage?: CliPrintStatus;
+}
+
+export type PdfDestination =
+	| { kind: "chosen"; path: string }
+	| { kind: "cancelled" }
+	| { kind: "notWritable"; path: string; reason: string };
+
+/** Writes the export to a PDF file itself, where the platform can do it without the print dialog. */
+export interface PdfFileSaver {
+	chooseDestination: (fileName: string) => Promise<PdfDestination>;
+	save: (path: string) => Promise<void>;
+	showInFolder: (path: string) => Promise<void>;
 }
 
 export interface PrintableContent<T> {

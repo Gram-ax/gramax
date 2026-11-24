@@ -2,18 +2,19 @@ const EPSILON = 1e-10;
 const MAX_PRECISION = 6;
 
 export const digitsAfterDot = (num: number) => {
-	if (isNaN(num)) return 0;
+	if (Number.isNaN(Number(num))) return 0;
 
+	let scaled = num;
 	let count = 0;
-	while (num % 1 !== 0 && count < MAX_PRECISION) {
-		num *= 10;
+	while (scaled % 1 !== 0 && count < MAX_PRECISION) {
+		scaled *= 10;
 		count++;
 	}
 	return count;
 };
 
 const limit = (number: number, precision: number) => {
-	if (isNaN(number)) return 0;
+	if (Number.isNaN(Number(number))) return 0;
 	const factor = 10 ** Math.min(precision, MAX_PRECISION);
 	return Math.round(number * factor) / factor;
 };
@@ -35,9 +36,11 @@ const findSimplestNumber = (start: number, end: number): number => {
 	return result;
 };
 
+const orderBefore = (first: number) => (first > 0 ? findSimplestNumber(0, first) : 0.5);
+
 const rawOrderAfter = (orders: number[], order: number) => {
 	if (!Array.isArray(orders) || orders.length === 0) return 1;
-	if (isNaN(order) || order < 0) return limit(orders[0] / 2, 1) || 0.5;
+	if (Number.isNaN(Number(order)) || order < 0) return orderBefore(orders[0]);
 
 	const currentIndex = findOrderIndex(orders, order);
 
@@ -45,7 +48,7 @@ const rawOrderAfter = (orders: number[], order: number) => {
 		const insertIndex = orders.findIndex((o) => o > order);
 
 		if (insertIndex === -1) return limit(orders[orders.length - 1] + 1, 1);
-		if (insertIndex === 0) return limit(orders[0] / 2, 1);
+		if (insertIndex === 0) return orderBefore(orders[0]);
 
 		const prev = orders[insertIndex - 1];
 		const next = orders[insertIndex];
@@ -62,7 +65,7 @@ const rawOrderAfter = (orders: number[], order: number) => {
 };
 
 const rawOrderTryRound = (orders: number[], order: number) => {
-	if (isNaN(order)) return 1;
+	if (Number.isNaN(Number(order))) return 1;
 
 	const digits = Math.min(digitsAfterDot(order), MAX_PRECISION);
 
@@ -80,7 +83,7 @@ const rawOrderTryRound = (orders: number[], order: number) => {
 
 export const roundedOrderAfter = (orders: number[], order: number) => {
 	if (!Array.isArray(orders)) return 1;
-	const validOrders = orders.filter((o) => !isNaN(o) && isFinite(o));
+	const validOrders = orders.filter((o) => Number.isFinite(Number(o)));
 	const rawOrder = rawOrderAfter(validOrders, order);
 	return rawOrderTryRound(validOrders, rawOrder);
 };

@@ -22,20 +22,26 @@ type LoadedPlugin = {
 
 export class PluginManager {
 	private _plugins = new Map<string, LoadedPlugin>();
-	private _shimsLoader = new EsModuleShimsLoader();
+	private _shimsLoader: EsModuleShimsLoader;
 	readonly container = new PluginContainer();
 	private _sdkLoader: SdkDependencyLoader;
 	private _pluginProps: PluginProps = {};
 
-	constructor(app?: unknown) {
+	constructor(app?: unknown, basePath?: string) {
 		this._sdkLoader = new SdkDependencyLoader(this.container, app);
+		this._shimsLoader = new EsModuleShimsLoader(basePath);
 	}
 
-	static async init(plugins: RawPluginsType, props?: PluginProps, app?: unknown): Promise<PluginManager | undefined> {
+	static async init(
+		plugins: RawPluginsType,
+		props?: PluginProps,
+		app?: unknown,
+		basePath?: string,
+	): Promise<PluginManager | undefined> {
 		if (!plugins || plugins.length === 0) {
 			return;
 		}
-		const manager = new PluginManager(app);
+		const manager = new PluginManager(app, basePath);
 
 		await manager._shimsLoader.load();
 		await manager._sdkLoader.load();

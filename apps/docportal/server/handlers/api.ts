@@ -1,15 +1,19 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: expected */
 import { findCommand } from "@app/commands";
 import { ResponseKind } from "@app/types/ResponseKind";
+import ApiMiddleware from "@core/Api/middleware/ApiMiddleware";
+import buildMiddleware from "@core/Api/middleware/buildMiddleware";
 import type HashItem from "@core/Hash/HashItems/HashItem";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
+import { isPortalCommandAllowed, isPortalRequestWithinLimit, resolveClientAddress } from "@ext/agent/core/portalAccess";
 import type ServerContext from "../types/ServerContext";
 import withContext from "../utils/withContext";
 
 const api = async ({ path, req, res, app, commands }: ServerContext) => {
 	if (!path.pathname.startsWith("/api/")) return;
 
-	const command = findCommand(commands, path.pathname.slice(`/api/`.length));
+	const commandPath = path.pathname.slice(`/api/`.length);
+	const command = isPortalCommandAllowed(commandPath) ? findCommand(commands, commandPath) : null;
 	if (!command) {
 		console.error(`Command ${path} not found`);
 		return new Response("Not Found", { status: 404 });
@@ -18,19 +22,31 @@ const api = async ({ path, req, res, app, commands }: ServerContext) => {
 	try {
 		const signal = req.bunReq.signal;
 		const query = Object.fromEntries(path.searchParams);
+		const body = await parseBody(req.bunReq);
+		let response: Response | undefined;
 		const ctx = await app.contextFactory.fromNode({ req, res });
-
-		const params = command.params(ctx, query, await parseBody(req.bunReq), signal);
-		const result = await withContext(ctx, async () => await command.do(params));
-
-		if (signal.aborted) {
-			return new Response(null, { status: 499 });
+		const clientAddress = resolveClientAddress(req.bunReq.headers.get("x-forwarded-for"), req.remoteAddress);
+		if (!isPortalRequestWithinLimit(commandPath, ctx.user, clientAddress)) {
+			return new Response("Too Many Requests", { status: 429 });
 		}
 
-		const response = await respond(req.bunReq, command.kind, result);
-		if (response) return res.mergeInto(response);
+		const runCommand = new ApiMiddleware(async () => {
+			const ctx = await app.contextFactory.fromNode({ req, res });
+			const params = command.params(ctx, query, body, signal);
+			const result = await withContext(ctx, async () => await command.do(params));
 
-		return res.mergeInto(new Response("Not Found", { status: 404 }));
+			if (signal.aborted) {
+				response = new Response(null, { status: 499 });
+				return;
+			}
+
+			response = res.mergeInto(
+				(await respond(req.bunReq, command.kind, result)) ?? new Response("Not Found", { status: 404 }),
+			);
+		});
+		await buildMiddleware(app, commands, command.middlewares, runCommand).Process(req, res);
+
+		return response ?? res.getBunResponse();
 	} catch (error) {
 		console.error(`API error ${path.pathname}:`, error);
 		return new Response(JSON.stringify({ error: "Internal Server Error" }), {
@@ -70,7 +86,9 @@ const respond = async (req: Request, kind: ResponseKind, commandResult: any) => 
 		return new Response("OK", { status: 200 });
 	}
 
-	if (kind === ResponseKind.json) {
+	// A plain command may answer with an object: the other platforms send it as JSON, and the client parses it so.
+	const isPlainObject = kind === ResponseKind.plain && typeof commandResult === "object" && commandResult !== null;
+	if (kind === ResponseKind.json || isPlainObject) {
 		return new Response(JSON.stringify(commandResult), {
 			status: 200,
 			headers: { "Content-Type": "application/json" },

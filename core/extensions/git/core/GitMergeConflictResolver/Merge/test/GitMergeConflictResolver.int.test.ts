@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 
+import ApplicationCache from "@app/cache/ApplicationCache";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
@@ -63,7 +64,7 @@ describe("GitMergeConflictResolver", () => {
 		await commit(gvc, { "1.txt": "init" });
 		await gvc.createNewBranch("conflict");
 		const storage = new GitStorage(path("testRep"), dfp);
-		const repo = new WorkdirRepository(path("testRep"), dfp, gvc, storage);
+		const repo = new WorkdirRepository(path("testRep"), dfp, gvc, storage, new ApplicationCache());
 		resolver = new GitMergeConflictResolver(repo, dfp, path("testRep"));
 	});
 
@@ -95,7 +96,7 @@ describe("GitMergeConflictResolver", () => {
 			expect(await gvc.getChanges()).toEqual(statusBefore);
 			expect(await dfp.read(repPath("1.txt"))).toEqual("conflict content ours");
 			expect((await gvc.getCommitHash()).toString()).toEqual(hashBefore);
-			expect((await gvc.getAllBranches()).map((x) => x.toString())).toEqual(["conflict", "master"]);
+			expect((await gvc.getAllBranches()).map((x) => x.toString()).sort()).toEqual(["conflict", "master"]);
 		});
 
 		test("в состоянии есть название ветки до мержа", async () => {

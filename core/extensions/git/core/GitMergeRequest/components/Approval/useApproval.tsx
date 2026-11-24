@@ -1,3 +1,4 @@
+import isSameEmail from "@core/utils/isSameEmail";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
@@ -12,11 +13,11 @@ export const useApproval = ({ approver }: { approver: ApprovalSignature }) => {
 
 	const setApprove = useCallback(async (approve: boolean) => {
 		await FetchService.fetch(apiUrlCreator.setMergeRequestApproval(approve));
-		BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.MergeRequest);
+		void BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.MergeRequest);
 	}, []);
 
 	return {
 		setApprove,
-		canSetApprove: !!storage && approver.email === storage.userEmail,
+		canSetApprove: !!storage && isSameEmail(approver.email, storage.userEmail),
 	};
 };

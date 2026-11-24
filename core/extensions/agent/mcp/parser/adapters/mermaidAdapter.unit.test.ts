@@ -18,6 +18,9 @@ function createContext(): ArticleAdapterContext {
 		app: {} as never,
 		ctx: {} as never,
 		commands: {} as never,
+		copiedFiles: [],
+		unreferencedFiles: [],
+		propsChanged: false,
 	};
 }
 

@@ -36,3 +36,20 @@ export const markdownDetection: Record<string, MarkdownDetectionRule> = {
 	code: { regexp: /`[^`\r\n]+`/gm, name: "code", type: "mark" },
 	link: { regexp: /^\s*\[(.*?)\]\((.*?)\)/gm, name: "link", type: "mark" },
 };
+
+/**
+ * Похож ли текст на markdown.
+ *
+ * Живёт рядом с самими правилами, а не в `handlePasteMarkdown`: предикату нужны только эти регулярки, а тот
+ * модуль тянет `Parser`, а через него — бочку Markdoc с `new Tokenizer` на верхнем уровне. Импорт значением
+ * оттуда доводил Markdoc до eager-бандла портала через `Search → … → filterPropertyList`, хотя
+ * `SimpleMarkdownParser` специально грузит его через `await import`.
+ */
+export const isMarkdownText = (text: string) => {
+	if (!text) return false;
+
+	return Object.values(markdownDetection).some(({ regexp }) => {
+		regexp.lastIndex = 0;
+		return regexp.test(text);
+	});
+};

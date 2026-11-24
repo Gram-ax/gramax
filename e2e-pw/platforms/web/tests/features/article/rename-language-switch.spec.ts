@@ -32,7 +32,7 @@ editorTest.fixme(
 		await editor.type("Fresh Article");
 		await editor.press("End ArrowDown");
 
-		await sharedPage.waitForURL(/fresh-article/, { timeout: 15_000 });
+		await expect(sharedPage).toHaveURL(/fresh-article/);
 		await basePage.waitForLoad();
 
 		await sharedPage.locator('[data-qa="switch-content-language"]').click();

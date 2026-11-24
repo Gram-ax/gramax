@@ -1,14 +1,21 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import type Query from "@core/Api/Query";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
-import type { Article } from "@core/FileStructue/Article/Article";
-import parseContent from "@core/FileStructue/Article/parseContent";
-import ArticleProvider, { type ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import findResourceArticle, { type ResourceRequest, servesFile } from "@ext/articleProvider/logic/findResourceArticle";
 import { span } from "@ext/loggers/opentelemetry";
 import { getAllRefsFromSpec } from "@ext/markdown/elements/openApi/edit/logic/getAllRefs";
 import type { OpenApiRefFiles } from "@ext/markdown/elements/openApi/OpenApiRefFiles";
 import * as yaml from "js-yaml";
+import { servesReadableArticleResource } from "../readableArticleResource";
+
+const readRefFilesRequest = (q: Query): ResourceRequest => ({
+	src: new Path(q.src),
+	articlePath: new Path(q.articlePath),
+	providerType: q.providerType as ArticleProviderType,
+});
 
 const getAllRefFiles: Command<
 	{
@@ -28,9 +35,10 @@ const getAllRefFiles: Command<
 
 	kind: ResponseKind.json,
 
+	catalogReadAlternative: servesReadableArticleResource(readRefFilesRequest),
+
 	async do({ src, refs, spec, catalogName, articlePath, ctx, providerType }) {
-		const { parser, parserContextFactory, wm } = this._app;
-		const workspace = wm.current();
+		const workspace = this._app.wm.current();
 
 		const catalog = await workspace.getCatalog(catalogName, ctx);
 		if (!catalog) {
@@ -38,39 +46,39 @@ const getAllRefFiles: Command<
 			return { files: {} };
 		}
 
-		const article = providerType
-			? ArticleProvider.getProvider(catalog, providerType).getArticle(articlePath.value)
-			: catalog.findItemByItemPath<Article>(articlePath);
-
-		if (!article) {
-			span()?.addEvent("no-article", { articlePath: articlePath.value });
+		const found = await findResourceArticle(this._app, ctx, catalog, { articlePath, providerType, src });
+		if ("refused" in found) {
+			span()?.addEvent(found.refused, found.attrs);
 			return { files: {} };
 		}
-		await parseContent(article, catalog, ctx, parser, parserContextFactory);
+		const { article, owner } = found;
 
 		const files = await article.parsedContent.read(async (p) => {
 			const rm = p.parsedContext?.getResourceManager();
 			if (!rm) return {};
 
-			if (!refs) return await getAllRefsFromSpec(src, rm, spec);
+			const served = (ref: Path) => servesFile(owner, rm, ref);
+			if (!refs) return await getAllRefsFromSpec(src, rm, spec, served);
 
 			const files: OpenApiRefFiles = {};
 
-			await refs.forEachAsync(async (ref) => {
-				const content = await rm.getContent(new Path(ref));
-				const str = content?.toString();
-				if (!str) return;
+			await refs
+				.filter((ref) => served(new Path(ref)))
+				.forEachAsync(async (ref) => {
+					const content = await rm.getContent(new Path(ref));
+					const str = content?.toString();
+					if (!str) return;
 
-				try {
-					files[ref] = yaml.load(str);
-				} catch (e) {
-					const currentSpan = span();
-					currentSpan?.addEvent("openapi-ref-parse-failed", {
-						path: rm.getAbsolutePath(new Path(ref)).value,
-					});
-					currentSpan?.recordException(e as Error);
-				}
-			});
+					try {
+						files[ref] = yaml.load(str);
+					} catch (e) {
+						const currentSpan = span();
+						currentSpan?.addEvent("openapi-ref-parse-failed", {
+							path: rm.getAbsolutePath(new Path(ref)).value,
+						});
+						currentSpan?.recordException(e as Error);
+					}
+				});
 			return files;
 		});
 
@@ -78,14 +86,10 @@ const getAllRefFiles: Command<
 	},
 
 	params(ctx, q, body) {
-		const src = new Path(q.src);
-		const catalogName = q.catalogName;
-		const articlePath = new Path(q.articlePath);
-		const providerType = q.providerType as ArticleProviderType;
 		const refs = Array.isArray(body?.refs) ? body.refs : undefined;
 		const spec = typeof body?.spec === "string" ? body.spec : undefined;
 
-		return { ctx, src, catalogName, articlePath, providerType, refs, spec };
+		return { ...readRefFilesRequest(q), ctx, catalogName: q.catalogName, refs, spec };
 	},
 });
 

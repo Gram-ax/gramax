@@ -20,9 +20,7 @@ catalogTest.use({
 catalogTest.describe("Legacy plugin manifest", () => {
 	catalogTest("loads a plugin stored with _metadata.json", async ({ catalogPage }) => {
 		await expect
-			.poll(() => catalogPage.raw.evaluate(() => (window as TestWindow).__trackerPlugin?.loaded), {
-				timeout: 10_000,
-			})
+			.poll(() => catalogPage.raw.evaluate(() => (window as TestWindow).__trackerPlugin?.loaded))
 			.toBe(true);
 	});
 });

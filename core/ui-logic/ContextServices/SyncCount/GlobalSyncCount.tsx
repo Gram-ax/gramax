@@ -15,6 +15,8 @@ export type CatalogSyncValue = {
 	changed: number;
 	hasChanges: boolean;
 	errorMessage?: string;
+	/** The catalog is kept out of lists, and out of the workspace's own count with them. */
+	unlisted?: boolean;
 };
 
 export type CatalogSyncValues = {
@@ -81,7 +83,7 @@ export default class GlobalSyncCountService {
 					setIsLoading(true);
 					if (actualFetch) CatalogFetchTimersService.setTimer(key);
 					const endpoint = apiUrlCreator.getAllSyncCountUrl(actualFetch, true);
-					const response = await FetchService.fetch(endpoint);
+					const response = await FetchService.fetchInBackground(endpoint);
 
 					if (response.ok) {
 						const fetchedCounts = await response.json();

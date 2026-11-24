@@ -13,9 +13,10 @@ type ConfluenceSourceType = IncludeTypes<SourceType>;
 
 const makeConfluenceConvertor: Record<
 	ConfluenceSourceType,
-	(data: ConfluenceSourceData, fp: FileProvider) => ConfluenceConverter
+	(data: ConfluenceSourceData, fp: FileProvider, authServiceUrl?: string) => ConfluenceConverter
 > = {
-	"Confluence Cloud": (data, fp) => new ConfluenceCloudConverter(data as ConfluenceCloudSourceData, fp),
+	"Confluence Cloud": (data, fp, authServiceUrl) =>
+		new ConfluenceCloudConverter(data as ConfluenceCloudSourceData, fp, authServiceUrl),
 	"Confluence self-hosted server": (data, fp) =>
 		new ConfluenceServerConverter(data as ConfluenceServerSourceData, fp),
 };

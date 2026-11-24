@@ -1,16 +1,43 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
-import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
-import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
-import { Page } from "@ext/enterprise/types/Page";
-import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
 import AccessTokensComponent from "@ext/enterpriseCommon/components/accessTokens/AccessTokensComponent";
-import t from "@ext/localization/locale/translate";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
+import { Button } from "@ui-kit/Button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import t from "../../../../../localization/locale/translate";
+import { useAdminHeader } from "../../hooks/useAdminHeader";
+
+const GesAccessTokensComponentHeader = ({ title, isHealthy }: { title: ReactNode; isHealthy: boolean }) => {
+	useAdminHeader({
+		title: (
+			<>
+				{title}
+				{isHealthy === false && (
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<Button
+								className="p-0 h-auto"
+								size="sm"
+								startIcon="circle-alert"
+								status="error"
+								variant="text"
+							/>
+						</TooltipTrigger>
+						<TooltipContent className="font-sans font-normal">
+							{t("enterprise.admin.access-tokens.service-unavailable")}
+						</TooltipContent>
+					</Tooltip>
+				)}
+			</>
+		),
+		titleClassName: "items-baseline",
+	});
+
+	return null;
+};
 
 const GesAccessTokensComponent = () => {
 	const gesUrl = PageDataContextService.value.conf.enterprise?.gesUrl;
@@ -40,35 +67,16 @@ const GesAccessTokensComponent = () => {
 		[enterpriseApi, token],
 	);
 
-	useAdminHeader({
-		title: (
-			<>
-				{getAdminPageTitle(Page.ACCESS_TOKENS)}
-				{isHealthy === false && (
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<Button
-								className="p-0 h-auto"
-								size="sm"
-								startIcon="circle-alert"
-								status="error"
-								variant="text"
-							/>
-						</TooltipTrigger>
-						<TooltipContent className="font-sans font-normal">
-							{t("enterprise.admin.access-tokens.service-unavailable")}
-						</TooltipContent>
-					</Tooltip>
-				)}
-			</>
-		),
-	});
-
 	if (healthChecking) return <TabInitialLoader />;
 
-	if (!isHealthy) return null;
-
-	return <AccessTokensComponent createToken={createToken} getTokens={getTokens} revokeToken={revokeToken} />;
+	return (
+		<AccessTokensComponent
+			createToken={createToken}
+			getTokens={getTokens}
+			renderHeader={({ title }) => <GesAccessTokensComponentHeader isHealthy={isHealthy} title={title} />}
+			revokeToken={revokeToken}
+		/>
+	);
 };
 
 export default GesAccessTokensComponent;

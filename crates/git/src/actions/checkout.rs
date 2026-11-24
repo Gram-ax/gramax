@@ -1,10 +1,15 @@
 use super::diff::changed_paths;
 use super::diff::name_what_blocks;
 use crate::creds::ActualCreds;
+use crate::error::Error;
 use crate::error::OrUtf8Err;
 use crate::ext::lfs::Lfs;
 use crate::repo::Repo;
 use crate::Result;
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
 
 use git2::build::CheckoutBuilder;
 use git2::*;
@@ -27,6 +32,14 @@ impl<C: ActualCreds> Checkout for Repo<'_, C> {
 			}
 			Err(err) => return Err(err.into()),
 		};
+
+		// `set_head` refuses this branch too, but only after the working copy has been written: the catalog
+		// would stay on its branch with the other branch's files as local edits.
+		if let Some(name) = branch.get().name() {
+			if !branch.is_head() && self.is_checked_out_in_another_worktree(name)? {
+				return Err(Error::BranchCheckedOutElsewhere(branch_name.to_string()));
+			}
+		}
 
 		let mut opts = CheckoutBuilder::new();
 		if force {
@@ -63,6 +76,31 @@ impl<C: ActualCreds> Checkout for Repo<'_, C> {
 }
 
 impl<C: ActualCreds> Repo<'_, C> {
+	/// Whether a linked worktree of this repository, or its main one, has `refname` on its `HEAD`.
+	fn is_checked_out_in_another_worktree(&self, refname: &str) -> Result<bool> {
+		let head_is = |repo: &Repository| repo.head().ok().is_some_and(|head| head.name() == Some(refname));
+
+		if self.0.is_worktree() {
+			let main = Repository::open(self.0.commondir())?;
+			if head_is(&main) {
+				return Ok(true);
+			}
+		}
+
+		for name in self.0.worktrees()?.iter().flatten() {
+			let worktree = self.0.find_worktree(name)?;
+			// A worktree whose folder is gone is pruned by git later; it holds no branch now.
+			if worktree.validate().is_err() || worktree.path() == self.0.workdir().unwrap_or(self.0.path()) {
+				continue;
+			}
+			if head_is(&Repository::open_from_worktree(&worktree)?) {
+				return Ok(true);
+			}
+		}
+
+		Ok(false)
+	}
+
 	/// Writes the target tree at the paths where it differs from `HEAD`, and nowhere else.
 	///
 	/// A checkout of the whole tree writes no more files than this one does — libgit2 skips what
@@ -93,8 +131,40 @@ impl<C: ActualCreds> Repo<'_, C> {
 			opts.path(path);
 		}
 
+		let written = Rc::new(RefCell::new(Vec::<PathBuf>::new()));
+		let record = written.clone();
+		opts.progress(move |path, _, _| {
+			if let Some(path) = path {
+				record.borrow_mut().push(path.to_path_buf());
+			}
+		});
+
+		let checkout = self.0.checkout_tree(target.as_object(), Some(opts));
+		if checkout.as_ref().is_err_and(|err| err.code() != ErrorCode::Conflict) {
+			self.restore_written(&head_tree, &written.borrow());
+		}
+
 		// The same translation the merge checkout does: a branch switch refused over a local edit has
 		// to say which file, or the user is told a number and left to guess.
-		name_what_blocks(&self.0, self.0.checkout_tree(target.as_object(), Some(opts)), &paths)
+		name_what_blocks(&self.0, checkout, &paths)
+	}
+
+	/// Puts `HEAD` back over the files a failed switch had already written. Only those: a path the
+	/// switch never reached may hold a local edit, and forcing over it would discard it.
+	fn restore_written(&self, head_tree: &Tree, written: &[PathBuf]) {
+		if written.is_empty() {
+			return;
+		}
+
+		warn!(target: TAG, "checkout failed after writing {} paths; restoring them from HEAD", written.len());
+		let mut opts = CheckoutBuilder::new();
+		opts.force().disable_pathspec_match(true);
+		for path in written {
+			opts.path(path);
+		}
+
+		if let Err(err) = self.0.checkout_tree(head_tree.as_object(), Some(&mut opts)) {
+			error!(target: TAG, "failed to restore paths written before the checkout failed: {err}");
+		}
 	}
 }

@@ -43,10 +43,8 @@ export const prepareLinkedCatalog = async (
 
 	// A full navigation, so the workspace rescans the file system and picks the new catalog up.
 	await catalogPage.goto(localCatalogUrl(name));
-	await catalogPage.waitForLoad();
 
 	await linkCatalogToRepo(page, { catalogName: name, repoName: name });
 
 	await catalogPage.goto(remoteCatalogUrl(name));
-	await catalogPage.waitForLoad();
 };

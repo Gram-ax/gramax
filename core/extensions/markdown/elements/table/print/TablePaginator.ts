@@ -1,7 +1,6 @@
 /**
- * biome-ignore-all lint/style/useNamingConvention: these member names predate the rule, and the only reason
- * this file is touched is the header height below — renaming its internals belongs to a refactor of the
- * print paginators, not to a fix.
+ * biome-ignore-all lint/style/useNamingConvention: these member names predate the rule, and this file is only
+ * touched for fixes — renaming its internals belongs to a refactor of the print paginators, not to a fix.
  */
 import { RowGroupPaginator } from "@ext/markdown/elements/table/print/RowGroupPaginator";
 import { RowPaginator } from "@ext/markdown/elements/table/print/RowPaginator";
@@ -16,12 +15,12 @@ export class TablePaginator
 {
 	private currentTableWrapper: HTMLDivElement;
 	private repeatThead: HTMLTableSectionElement;
-	private table: HTMLDivElement;
+	private table: HTMLTableElement;
 	private _rowIndex: number;
 
 	constructor(tableWrapper: HTMLDivElement, parentPaginator: Paginator) {
 		super(tableWrapper, parentPaginator);
-		this.table = this.node.firstElementChild as HTMLDivElement;
+		this.table = this.node.firstElementChild as HTMLTableElement;
 		this.repeatThead = this.getRepeatableThead();
 	}
 
@@ -116,7 +115,9 @@ export class TablePaginator
 	getDimension() {
 		const theadHeight = this.getTheadHeight();
 		const addDimension = { ...this.nodeDimension };
-		addDimension.height = theadHeight + addDimension.paddingH;
+		// Every page gets a copy of the wrapper, frame included: the design system's table draws its rule on
+		// the scroller this paginator splits, and a page that did not book it came out two pixels too full.
+		addDimension.height = theadHeight + addDimension.paddingH + (addDimension.borderH ?? 0);
 		return addDimension;
 	}
 
@@ -129,10 +130,10 @@ export class TablePaginator
 	}
 
 	private cloneTableShell(withOutTableHeader?: boolean) {
-		const newTable = this.table.cloneNode(false) as HTMLDivElement;
+		const newTable = this.table.cloneNode(false) as HTMLTableElement;
 		for (const attr of Array.from(this.table.attributes)) newTable.setAttribute(attr.name, attr.value);
 
-		const colgroup = this.table.querySelector("colgroup");
+		const colgroup = this.table.querySelector(":scope > colgroup");
 		if (colgroup) newTable.appendChild(colgroup.cloneNode(true));
 
 		if (this.repeatThead && !withOutTableHeader) newTable.appendChild(this.repeatThead.cloneNode(true));
@@ -144,7 +145,7 @@ export class TablePaginator
 
 	private getRepeatableThead() {
 		const nodeDimension = Paginator.paginationInfo.nodeDimension;
-		const thead = this.table.querySelector<HTMLTableSectionElement>("thead");
+		const thead = this.table.tHead;
 		if (thead) {
 			// The synthesized headers below record their height because every page has to budget for the header
 			// it repeats; a real <thead> needs the same and had none, so it was budgeted as zero. Article tables
@@ -163,7 +164,7 @@ export class TablePaginator
 
 		if (headerAttr === "row" || headerAttr === "both") {
 			const usablePageHeight = Paginator.printPageInfo.usablePageHeight;
-			const rows = this.table.querySelectorAll<HTMLTableRowElement>("tbody tr");
+			const rows = this.ownRows();
 			const firstBodyRow = rows[0];
 			const isSimpleRow = Array.from(firstBodyRow.cells).every((cell) => !cell.rowSpan || cell.rowSpan === 1);
 			const height = nodeDimension.get(firstBodyRow).height;
@@ -177,10 +178,10 @@ export class TablePaginator
 			}
 		}
 
-		let headerRow = this.table.querySelector("tbody tr.repeat-header, tbody tr[data-repeat-header]");
+		let headerRow = this.ownRows().find((row) => row.matches(".repeat-header, [data-repeat-header]"));
 
 		if (!headerRow) {
-			const firstBodyRow = this.table.querySelector<HTMLTableRowElement>("tbody tr");
+			const firstBodyRow = this.ownRows()[0];
 
 			if (firstBodyRow) {
 				const allTh = Array.from(firstBodyRow.children).every((c) => c.tagName === "TH");
@@ -192,7 +193,7 @@ export class TablePaginator
 		const newThead = document.createElement("thead");
 		newThead.dataset._synthesized = "1";
 		newThead.appendChild(headerRow.cloneNode(true));
-		newThead.dataset._height = `${nodeDimension?.get(headerRow as HTMLTableRowElement).height}`;
+		newThead.dataset._height = `${nodeDimension?.get(headerRow).height}`;
 		return newThead;
 	}
 
@@ -207,20 +208,24 @@ export class TablePaginator
 				: null;
 
 		let skippedFirst = false;
-		this.node.querySelectorAll("tbody").forEach((tb) => {
-			tb.querySelectorAll("tr").forEach((tr) => {
-				if (headerRowFromFirst) {
-					if (!skippedFirst) {
-						skippedFirst = true;
-						return;
-					}
+		for (const tr of this.ownRows()) {
+			if (headerRowFromFirst) {
+				if (!skippedFirst) {
+					skippedFirst = true;
+					continue;
 				}
-				rows.push(tr);
-			});
-		});
+			}
+			rows.push(tr);
+		}
 
 		return rows;
 	}
+
+	/** Rows of this table only: a table in one of its cells is dealt out with its row, or by a paginator of its own. */
+	private ownRows(): HTMLTableRowElement[] {
+		return [...this.table.tBodies].flatMap((tbody) => [...tbody.rows]);
+	}
+
 	private getRowspanGroupIndices(allRows: HTMLTableRowElement[], startIndex: number): number[] {
 		const groupIndices = new Set<number>();
 		const processedRows = new Set<number>();

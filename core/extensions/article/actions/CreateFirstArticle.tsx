@@ -26,10 +26,10 @@ const CreateFirstArticle = (props: CreateArticleProps) => {
 
 	const onClickHandler = () => {
 		setIsLoading(true);
-		FetchService.fetch(url).then(async (response) => {
-			if (!response.ok) return refreshPage();
+		void FetchService.fetch(url).then(async (response) => {
+			if (!response.ok) return void refreshPage();
 			onCreate?.();
-			router.pushPath(await response.text());
+			void router.pushPath((await response.json()).pathname);
 		});
 		setIsLoading(false);
 	};

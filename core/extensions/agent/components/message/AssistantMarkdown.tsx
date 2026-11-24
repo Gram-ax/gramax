@@ -1,6 +1,9 @@
 import { MinimizedArticleStyled } from "@components/Article/MiniArticle";
 import { classNames } from "@components/libs/classNames";
 import { cn } from "@core-ui/utils/cn";
+import { AgentChatCodeBlock } from "@ext/agent/components/message/AgentChatCodeBlock";
+import { AgentChatImage } from "@ext/agent/components/message/AgentChatImage";
+import { AgentChatInlineCode } from "@ext/agent/components/message/AgentChatInlineCode";
 import { AgentChatLink } from "@ext/agent/components/message/AgentChatLink";
 import { AgentChatTooltipProvider } from "@ext/agent/components/message/AgentChatTooltipProvider";
 import { highlightSecretsInChatMessage } from "@ext/agent/components/utils/secret/secretChatHighlight";
@@ -20,7 +23,16 @@ type Props = {
 
 export const AssistantMarkdown = ({ text, className }: Props) => {
 	const [renderTree, setRenderTree] = useState<RenderableTreeNodes | null>(null);
-	const components = useMemo(() => ({ ...getComponents(), a: AgentChatLink }), []);
+	const components = useMemo(
+		() => ({
+			...getComponents(),
+			a: AgentChatLink,
+			img: AgentChatImage,
+			code: AgentChatInlineCode,
+			pre: AgentChatCodeBlock,
+		}),
+		[],
+	);
 	const knownSecretNames = useAgentSecretNames();
 
 	useEffect(() => {

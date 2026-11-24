@@ -44,13 +44,10 @@ export const EditLanguageAndVersionsProps = ({ form }: LanguageAndVersionsProps)
 				</div>
 				<FormField
 					control={({ field }) => (
-						<Select
-							disabled={!!form.formState.defaultValues?.language}
-							onValueChange={(value) => field.onChange(value || "")}
-							value={field.value || ""}
-						>
+						<Select onValueChange={(value) => field.onChange(value || "")} value={field.value || ""}>
 							<SelectTrigger
 								data-qa={FORM_DATA_QA.LANGUAGE}
+								disabled={!!form.formState.defaultValues?.language}
 								onClear={field.value ? () => field.onChange("") : undefined}
 							>
 								<SelectValue placeholder={t("forms.catalog-edit-props.props.language.placeholder")} />

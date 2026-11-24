@@ -1,22 +1,27 @@
 import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 import { cn } from "@core-ui/utils/cn";
-import type { AgentAttachment } from "@ext/agent/core/attachmentStore";
+import { AttachmentRow } from "@ext/agent/components/panel/AttachmentRow";
+import { isImageAttachment } from "@ext/agent/components/utils/attachment";
+import type { ChatAttachment } from "@ext/agent/core/attachmentStore";
 import t from "@ext/localization/locale/translate";
 import { IconButton } from "@ui-kit/Button";
 import { Icon } from "@ui-kit/Icon";
-import { Tag } from "@ui-kit/Tag";
 import { OverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type Ref, useEffect, useState } from "react";
+import { SentFileAttachment } from "./SentFileAttachment";
+import { SentImageAttachment } from "./SentImageAttachment";
 
 export interface UserMessageProps {
+	ts?: number;
 	userText: string;
-	attachments?: AgentAttachment[];
+	attachments?: ChatAttachment[];
 	quotedText?: string;
 	stickyUserPrompt?: boolean;
 	userPromptAnchorRef?: Ref<HTMLDivElement>;
 }
 
 export const UserMessage = ({
+	ts,
 	userText,
 	attachments,
 	quotedText,
@@ -49,6 +54,7 @@ export const UserMessage = ({
 				"group w-full min-w-0 pt-3 pb-2",
 				stickyUserPrompt && cn("top-0 transition-[padding] duration-200 ease-out"),
 			)}
+			data-message-ts={ts}
 			ref={userPromptAnchorRef}
 		>
 			{quotedText && (
@@ -82,22 +88,15 @@ export const UserMessage = ({
 				</div>
 				<div className="flex max-w-[85%] min-w-0 flex-col items-stretch gap-1 rounded-xl rounded-br-[2px] border-secondary-border border-[0.5px] bg-background py-2 pl-3 pr-2.5">
 					{attachments && attachments.length > 0 && (
-						<div className="flex flex-wrap gap-1.5 pt-1">
-							{attachments.map((attachment) => (
-								<Tag
-									buttonClassName="hover:bg-status-neutral-bg cursor-default min-w-0 max-w-full overflow-hidden !shadow-none shadow-soft-none hover:!shadow-none hover:shadow-soft-none active:!shadow-none active:shadow-soft-none focus:!shadow-none focus:shadow-soft-none"
-									className="min-w-0 max-w-full"
-									containerClassName="w-auto min-w-0 max-w-full"
-									key={attachment.storagePath}
-									size="sm"
-									startIcon="paperclip"
-								>
-									<OverflowTooltip className="truncate h-5 py-1 min-w-0">
-										{attachment.originalFilename}
-									</OverflowTooltip>
-								</Tag>
-							))}
-						</div>
+						<AttachmentRow className="pt-1">
+							{attachments.map((attachment) =>
+								isImageAttachment(attachment) ? (
+									<SentImageAttachment attachment={attachment} key={attachment.storagePath} />
+								) : (
+									<SentFileAttachment attachment={attachment} key={attachment.storagePath} />
+								),
+							)}
+						</AttachmentRow>
 					)}
 					<div className="min-w-0 flex-1 text-sm text-primary-fg" data-agent-quotable>
 						<span className="whitespace-pre-line break-words">{userText}</span>

@@ -9,7 +9,8 @@ export type AccessChange =
 	| { kind: "setUserAccess"; userId: string; resourceId: string; role: RoleId; branches?: string[] }
 	| { kind: "removeUserAccess"; userId: string; resourceId: string }
 	| { kind: "createGroup"; groupId: string; groupName: string }
-	| { kind: "deleteGroups"; groupIds: string[] }
+	| { kind: "renameGroup"; groupId: string; groupName: string }
+	| { kind: "removeGroupEverywhere"; groupId: string }
 	| { kind: "setGroupUsers"; groupId: string; emails: string[] }
 	| { kind: "setUserGroups"; email: string; groupIds: string[] }
 	| { kind: "setEditorSlots"; editors: string[] }

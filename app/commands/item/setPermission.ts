@@ -1,8 +1,10 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
+import { assertItemChangeable } from "@core/FileStructue/Catalog/CatalogBehavior";
 import Permission from "@ext/security/logic/Permission/Permission";
 import { Command } from "../../types/Command";
 
@@ -12,7 +14,7 @@ const setPermission: Command<{ ctx: Context; catalogName: string; path?: Path; p
 
 		kind: ResponseKind.json,
 
-		middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+		middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
 		async do({ ctx, catalogName, path, permissions }) {
 			const workspace = this._app.wm.current();
@@ -21,6 +23,7 @@ const setPermission: Command<{ ctx: Context; catalogName: string; path?: Path; p
 			if (!path) return catalog.updateNeededPermission(permissions);
 
 			const item = catalog.findItemByItemPath(path);
+			assertItemChangeable(catalog, item);
 			if (item) await item.setNeededPermission(permissions);
 		},
 

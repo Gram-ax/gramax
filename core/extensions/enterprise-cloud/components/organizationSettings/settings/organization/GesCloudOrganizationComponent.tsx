@@ -17,7 +17,10 @@ import { z } from "zod";
 import { StickyHeader } from "../../components/StickyHeader";
 
 const formSchema = z.object({
-	name: z.string().min(1, { message: t("must-be-not-empty") }),
+	name: z
+		.string()
+		.trim()
+		.min(1, { message: t("must-be-not-empty") }),
 });
 
 const GesCloudOrganizationComponent = () => {

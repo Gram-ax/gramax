@@ -3,56 +3,44 @@ import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpd
 import { useRouter } from "@core/Api/useRouter";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useDeferApi } from "@core-ui/hooks/useApi";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import tryOpenMergeConflict from "@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeConflict";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
-import t from "@ext/localization/locale/translate";
-import { executePluginGuardedAction } from "@plugins/logic/executePluginGuardedAction";
-import { toast } from "@ui-kit/Toast";
 import { useCallback, useState } from "react";
+import { useBranchCheckout } from "./useBranchCheckout";
 
 type BranchActionsCallbacks = {
-	catalogName: string;
-	currentBranch: string;
 	onSwitched: () => Promise<void> | void;
 	onCreated: () => Promise<void> | void;
 };
 
-export const useBranchActions = ({ catalogName, currentBranch, onSwitched, onCreated }: BranchActionsCallbacks) => {
+export const useBranchActions = ({ onSwitched, onCreated }: BranchActionsCallbacks) => {
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	const router = useRouter();
 	const [isProcessing, setIsProcessing] = useState(false);
+	const { checkoutBranch, checkoutDialog } = useBranchCheckout();
+	const { call: getMergeData } = useDeferApi<MergeData>({ url: (api) => api.getMergeData() });
 
 	const switchBranch = useCallback(
 		async (branchName: string) => {
 			setIsProcessing(true);
 			try {
-				const checkout = await executePluginGuardedAction(
-					"git:branch:before-checkout",
-					{ catalogName, currentBranch, targetBranch: branchName },
-					() => FetchService.fetch(apiUrlCreator.getVersionControlCheckoutBranchUrl(branchName)),
-				);
-				if (checkout.allowed === false) {
-					if (checkout.reason === "error") toast(t("app.error.something-went-wrong"), { status: "error" });
-					return;
-				}
+				const response = await checkoutBranch(branchName);
+				if (!response?.ok) return;
 
-				const response = checkout.result;
-				if (!response.ok) return;
-
-				router.pushPath(await response.text());
+				await router.pushPath(await response.text());
 				await BranchUpdaterService.updateBranch(apiUrlCreator);
 				await ArticleUpdaterService.update(apiUrlCreator);
 				await onSwitched();
 
-				const mergeDataResponse = await FetchService.fetch<MergeData>(apiUrlCreator.getMergeData());
-				if (mergeDataResponse.ok) tryOpenMergeConflict({ mergeData: await mergeDataResponse.json() });
+				tryOpenMergeConflict({ mergeData: await getMergeData() });
 			} finally {
 				setIsProcessing(false);
 			}
 		},
-		[apiUrlCreator, catalogName, currentBranch, onSwitched, router],
+		[apiUrlCreator, checkoutBranch, getMergeData, onSwitched, router],
 	);
 
 	const createBranch = useCallback(
@@ -73,5 +61,5 @@ export const useBranchActions = ({ catalogName, currentBranch, onSwitched, onCre
 		[apiUrlCreator, onCreated],
 	);
 
-	return { switchBranch, createBranch, isProcessing };
+	return { switchBranch, createBranch, isProcessing, checkoutDialog };
 };

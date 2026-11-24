@@ -2,6 +2,7 @@ import Path from "@core/FileProvider/Path/Path";
 import { agentConfig } from "../../core/agentConfig";
 import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
 import { FileConverter, MarkdownDocumentParser } from "../parser";
+import { LinkAdapter } from "../parser/adapters/linkAdapter";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { CatalogItemLookup } from "../utils/catalogPaths";
 import { LineRange, type LineRangeInput } from "../utils/lines";
@@ -12,7 +13,7 @@ type ReadFileInput = LineRangeInput & {
 	headingId?: string;
 };
 
-export async function runReadFile({ app, ctx, input }: ToolExecutionContext): Promise<ToolExecutionResult> {
+export async function runReadFile({ app, ctx, input, sessionId }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { catalogName, filePath, headingId, fromLine, toLine } = input as ReadFileInput;
 	const range: LineRangeInput = { fromLine, toLine };
 
@@ -37,6 +38,12 @@ export async function runReadFile({ app, ctx, input }: ToolExecutionContext): Pr
 		}
 		if (await wmFp.isFolder(resolvedPath)) {
 			return fail("Target path is a directory");
+		}
+
+		if (LinkAdapter.isResourceFile(new Path(repositoryRelativePath))) {
+			const resource = await LinkAdapter.toFolderResource(catalog.deref, resolvedPath);
+			const address = resource && app.agentManager.sessions.fileHandles(sessionId)?.issue(resource);
+			return fail(address ? `${MCP_PROMPT_MAP.readFile.resource} ${address}` : MCP_PROMPT_MAP.readFile.resource);
 		}
 
 		const fileName = resolvedPath.nameWithExtension;

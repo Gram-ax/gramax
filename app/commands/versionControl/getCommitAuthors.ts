@@ -1,5 +1,6 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type { CommitAuthorInfo } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
 import { Command } from "../../types/Command";
 
@@ -11,7 +12,7 @@ const getCommitAuthors: Command<
 
 	kind: ResponseKind.json,
 
-	middlewares: [new AuthorizeMiddleware()],
+	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
 	async do({ catalogName, authorFilter, pathspecs }) {
 		const workspace = this._app.wm.current();

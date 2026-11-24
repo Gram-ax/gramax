@@ -1,5 +1,6 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import type { CreateMergeRequest } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import type GitStorage from "@ext/git/core/GitStorage/GitStorage";
@@ -8,6 +9,8 @@ import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSo
 
 const create: Command<{ catalogName: string; mr: CreateMergeRequest; ctx: Context }, void> = Command.create({
 	path: "mergeRequests/create",
+
+	middlewares: [new DesktopModeMiddleware()],
 
 	kind: ResponseKind.none,
 

@@ -12,13 +12,12 @@ editorTest.describe("Article rename – browser history", () => {
 			await editor.type("Renamed Article");
 			await editor.press("End ArrowDown");
 
-			await sharedPage.waitForURL(/renamed-article/, { timeout: 15_000 });
+			await expect(sharedPage).toHaveURL(/renamed-article/);
 
 			expect(basePage.url).toContain("renamed-article");
 			expect(basePage.url).not.toContain("untitled");
 
 			await sharedPage.goBack();
-			await sharedPage.waitForLoadState("domcontentloaded");
 
 			expect(basePage.url).not.toContain("untitled");
 			expect(basePage.url).not.toContain("renamed-article");
@@ -35,7 +34,7 @@ editorTest.describe("Article rename – browser history", () => {
 			await editor.type("Another Title");
 			await editor.press("End ArrowDown");
 
-			await sharedPage.waitForURL(/another-title/, { timeout: 15_000 });
+			await expect(sharedPage).toHaveURL(/another-title/);
 
 			const historyLengthAfter = await sharedPage.evaluate(() => window.history.length);
 			expect(historyLengthAfter).toBe(historyLengthBefore);

@@ -38,7 +38,6 @@ export const ArticleBreadcrumbDiffLine = memo(() => {
 			},
 			oldContent: [],
 			newContent: [],
-			oldDecorations: [],
 			pos: null,
 		};
 	}, [sideBarData]);

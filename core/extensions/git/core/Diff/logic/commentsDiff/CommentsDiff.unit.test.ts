@@ -1,5 +1,5 @@
 import "@core/utils/asyncUtils"; // Import for extending Array.prototype
-import type { AstComment } from "@ext/git/core/Diff/logic/astTransformer/AstDiffTransofrmer";
+import type { AstComment } from "@ext/git/core/Diff/logic/commentsDiff/CommentsDiff";
 import CommentsDiff, { type HaveDiffFunction } from "@ext/git/core/Diff/logic/commentsDiff/CommentsDiff";
 import type { Pos } from "@ext/git/core/Diff/logic/model/DiffLine";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";

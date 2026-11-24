@@ -62,6 +62,32 @@ fn lfs_scoped_pointer_resolution_uses_commit_tree(sandbox: TempDir, #[with(&sand
 }
 
 #[rstest]
+fn lfs_pull_exact_pulls_again_a_partly_written_object(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let pointer = pointer_text(NEW_OID, 9);
+	fs::write(sandbox.path().join("img.bin"), &pointer)?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	let object_path = repo
+		.repo()
+		.path()
+		.join("lfs/objects")
+		.join(git2_lfs::Pointer::from_str(&pointer).unwrap().path());
+	fs::create_dir_all(object_path.parent().unwrap())?;
+	let paths = [PathBuf::from("img.bin")];
+
+	// what an interrupted download of an older git2-lfs left: 4 of the 9 bytes. It is missing, so a
+	// pull is attempted, and fails without a remote
+	fs::write(&object_path, "new-")?;
+	assert!(repo.pull_lfs_objects_exact(&paths, PointerSource::Workdir, None, 0.into()).is_err());
+
+	fs::write(&object_path, "new-bytes")?;
+	repo.pull_lfs_objects_exact(&paths, PointerSource::Workdir, None, 0.into())?;
+
+	Ok(())
+}
+
+#[rstest]
 fn lfs_scoped_pull_command_head_scope_keeps_exact_behavior(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
 	// HEAD scope resolves the pointer from the working copy, exactly as before
 	let pointer = pointer_text(NEW_OID, 9);
@@ -135,7 +161,7 @@ async fn lfs_clone_skip_lfs_pull(sandbox: TempDir) -> Result {
 	repo
 		.pull_lfs_objects_exact(
 			&[PathBuf::from("hello.bin")],
-			PointerSource::Workdir { checkout: true },
+			PointerSource::Workdir,
 			Some(Box::new(|progress| {
 				info!(?progress);
 				*lfs_callback_hit.borrow_mut() += 1;
@@ -143,6 +169,7 @@ async fn lfs_clone_skip_lfs_pull(sandbox: TempDir) -> Result {
 			0.into(),
 		)
 		.unwrap();
+	repo.checkout_lfs_paths(&[PathBuf::from("hello.bin")]).unwrap();
 
 	assert!(*lfs_callback_hit.borrow() > 0);
 

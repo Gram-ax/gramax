@@ -1,8 +1,8 @@
 import type { NavigationTreeStore } from "../store/navigationTreeStore";
 
 export const getAncestorLineLevels = (id: string, level: number, state: NavigationTreeStore): number[] => {
-	const { parentMap, childrenMap, rootIds, hoveredParentId, hoveredAnchorId, dragLineIds } = state;
-	const siblings = hoveredParentId && !rootIds.includes(hoveredParentId) ? childrenMap[hoveredParentId] : undefined;
+	const { parentMap, childrenMap, hoveredParentId, hoveredAnchorId, dragLineIds } = state;
+	const siblings = hoveredParentId ? childrenMap[hoveredParentId] : undefined;
 	const anchorIndex = siblings?.indexOf(hoveredAnchorId) ?? -1;
 	const levels: number[] = [];
 	let ancestor = parentMap[id];

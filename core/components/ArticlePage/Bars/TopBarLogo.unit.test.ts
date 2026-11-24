@@ -5,7 +5,7 @@ import { TopBarLogo } from "./TopBarLogo";
 const mockPageData = {
 	conf: { logo: { imageUrl: undefined as string, linkUrl: "https://site.example", linkTitle: undefined as string } },
 };
-const mockCatalogProps = { name: "catalog", title: "Gramax Docs", link: { pathname: "/catalog" } };
+const mockCatalogProps = { name: "catalog", title: "Gramax Docs" as string, link: { pathname: "/catalog" } };
 
 jest.mock("@components/Atoms/Link", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
@@ -44,6 +44,16 @@ jest.mock("@ui-kit/Tooltip", () => ({
 describe("TopBarLogo", () => {
 	beforeEach(() => {
 		mockPageData.conf.logo = { imageUrl: undefined, linkUrl: "https://site.example", linkTitle: undefined };
+		mockCatalogProps.name = "catalog";
+		mockCatalogProps.title = "Gramax Docs";
+	});
+
+	it("shows the no-name placeholder, not the folder name, for a catalog without a title", () => {
+		mockCatalogProps.name = "untitled";
+		mockCatalogProps.title = "";
+		render(createElement(TopBarLogo));
+
+		expect(screen.getByRole("link").textContent).toBe("article.no-name");
 	});
 
 	it("keeps the catalog logo inside the single catalog link when no site logo is configured", () => {

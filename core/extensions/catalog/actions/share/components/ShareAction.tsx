@@ -18,6 +18,7 @@ interface ShareActionProps {
 	isArticle: boolean;
 	children?: ReactNode;
 	variant?: "MenuItem" | "Button";
+	copyOnly?: boolean;
 }
 
 const shouldShowShareModal = () => {
@@ -30,7 +31,7 @@ const setShareSkipModal = (flag: boolean) => {
 	flag ? window.localStorage.setItem(SHARE_SKIP_MODAL, "1") : window.localStorage.removeItem(SHARE_SKIP_MODAL);
 };
 
-const ShareAction = ({ path, isArticle, children, variant = "MenuItem" }: ShareActionProps) => {
+const ShareAction = ({ path, isArticle, children, variant = "MenuItem", copyOnly = false }: ShareActionProps) => {
 	const router = useRouter();
 	const [webEditorUrl] = useSetting("services.web-editor.endpoint");
 	const shouldShowModal = useMemo(() => {
@@ -61,7 +62,7 @@ const ShareAction = ({ path, isArticle, children, variant = "MenuItem" }: ShareA
 	};
 
 	const onClickButton = () => {
-		if (shouldShowModal) return openModal();
+		if (shouldShowModal && !copyOnly) return openModal();
 		onClick();
 	};
 

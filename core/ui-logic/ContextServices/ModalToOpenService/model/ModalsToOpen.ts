@@ -1,11 +1,14 @@
 enum ModalToOpen {
 	DuplicateCatalogDialog = "DuplicateCatalogDialog",
 	DuplicateArticleDialog = "DuplicateArticleDialog",
+	ReformatCatalogConfirm = "ReformatCatalogConfirm",
+	ReformatCatalogReport = "ReformatCatalogReport",
 	MergeConfirm = "MergeConfirm",
 	MergeResolver = "MergeResolver",
 
 	CheckoutHandler = "CheckoutHander",
 	CloneHandler = "CloneHandler",
+	OtherStorageHandler = "OtherStorageHandler",
 	Clone = "Clone",
 	PullHandler = "PullHandler",
 
@@ -18,11 +21,11 @@ enum ModalToOpen {
 	MultilangActionConfirm = "MultilangActionConfirm",
 
 	DiagramEditor = "DiagramEditor",
+	BpmnEditor = "BpmnEditor",
 	HTMLEditor = "HTMLEditor",
 
 	Merge = "Merge",
 	CreateMergeRequest = "CreateMergeRequest",
-	MergeRequestConfirm = "MergeRequestConfirm",
 	CreateStorage = "CreateStorage",
 
 	EnterpriseLogout = "EnterpriseLogout",
@@ -65,18 +68,21 @@ enum ModalToOpen {
 
 	GesCloudInitCatalog = "GesCloudInitCatalog",
 	GesCloudSignIn = "GesCloudSignIn",
-	GesCloudInviteMember = "GesCloudInviteMember",
 	TariffChoose = "TariffChoose",
 	GesCloudPurchaseSeatPayModal = "GesCloudPurchaseSeatPayModal",
 	GesCloudPayerTypeChoose = "GesCloudPayerTypeChoose",
 	GesCloudChangePeriod = "GesCloudChangePeriod",
 	GesCloudLegalEntitySwitch = "GesCloudLegalEntitySwitch",
 	GesCloudInviteMismatch = "GesCloudInviteMismatch",
+	GesCloudOrganizationAccessDenied = "GesCloudOrganizationAccessDenied",
+	GesCloudLinkOrganizationSwitch = "GesCloudLinkOrganizationSwitch",
+	GesCloudOrganizationSwitchRefusal = "GesCloudOrganizationSwitchRefusal",
 	GesCloudOrganizationSettings = "GesCloudOrganizationSettings",
 	GesCloudSignOut = "GesCloudSignOut",
 	GesAppSettings = "GesAppSettings",
 	GesCloudRecoverPaymentInfo = "GesCloudRecoverPaymentInfo",
 	CancelSubscription = "CancelSubscription",
+	GesCloudRepositoryPermission = "GesCloudRepositoryPermission",
 
 	AlertConfirm = "AlertConfirm",
 	LfsMigration = "LfsMigration",

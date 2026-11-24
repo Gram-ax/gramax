@@ -42,6 +42,7 @@ export type PanelState = PanelDefinition & {
 	preferredPosition: Position | null;
 	isUserPositioned: boolean;
 	size: Size;
+	preferredSize: Size | null;
 	isOpen: boolean;
 	zIndex: number;
 	dockedSide: SideZoneSide | null;

@@ -15,8 +15,7 @@ interface SelectGitStorageDataFieldsProps {
 }
 
 const SelectGitStorageDataFields = (props: SelectGitStorageDataFieldsProps) => {
-	const { source, mode } = props;
-	if (mode === "init") return null;
+	const { source } = props;
 	const exampleLink = getExampleStorageLink(source);
 
 	return (

@@ -1,5 +1,6 @@
+import type ApplicationCache from "@app/cache/ApplicationCache";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
-import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
+import { createEventEmitter, type Event, type UnsubscribeToken } from "@core/Event/EventEmitter";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type Path from "@core/FileProvider/Path/Path";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
@@ -11,12 +12,16 @@ import type GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionCo
 import type { GitStatus } from "@ext/git/core/GitWatcher/model/GitStatus";
 import type GitStash from "@ext/git/core/model/GitStash";
 import type { GitVersion } from "@ext/git/core/model/GitVersion";
-import type RepositoryStateProvider from "@ext/git/core/Repository/state/RepositoryState";
+import RepositoryStateProvider, {
+	type RepositoryState,
+	type RepositoryUnreadableState,
+} from "@ext/git/core/Repository/state/RepositoryState";
 import ScopedCatalogs from "@ext/git/core/ScopedCatalogs/ScopedCatalogs";
 import t from "@ext/localization/locale/translate";
 import { Level, type ToSpan, trace } from "@ext/loggers/opentelemetry";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import type Storage from "@ext/storage/logic/Storage";
+import type { FetchResult } from "@ext/storage/logic/Storage";
 import GitAttributes from "../../../../logic/GitLfs/logic/GitAttributes";
 
 export type Credentials = { data: SourceData };
@@ -24,7 +29,7 @@ export type Credentials = { data: SourceData };
 export type RepositoryEvents = Event<"publish", { repo: Repository }> &
 	Event<"checkout", { repo: Repository; branch: string }> &
 	Event<"sync", { repo: Repository; isVersionChanged: boolean }> &
-	Event<"fetch", { repo: Repository; force: boolean }> &
+	Event<"fetch", { repo: Repository; force: boolean } & FetchResult> &
 	Event<"merge", { targetBranch: string; sourceData: SourceData; beforeMergeCommit: GitVersion }>;
 
 export type PublishOptions = (
@@ -50,6 +55,7 @@ export type SyncOptions = Credentials & {
 
 export type CheckoutOptions = Credentials & {
 	branch: string;
+	transferChanges?: boolean;
 	onCheckout?: (branch: string) => void;
 	force?: boolean;
 	onPull?: () => void;
@@ -76,18 +82,21 @@ export default abstract class Repository implements ToSpan {
 	protected _mergeRequests: MergeRequestCommands;
 	protected _diffItemContent: DiffItemContent;
 	protected _events = createEventEmitter<RepositoryEvents>();
-	private _scopedCatalogs = new ScopedCatalogs(this);
+	private _scopedCatalogs: ScopedCatalogs;
+	private _storageFetchToken: UnsubscribeToken | undefined;
 
 	constructor(
 		protected _repoPath: Path,
 		protected _fp: FileProvider,
 		protected _gvc: GitVersionControl,
 		protected _storage: Storage,
+		cache: ApplicationCache,
 		disableMergeRequests: boolean,
 	) {
+		this._scopedCatalogs = new ScopedCatalogs(this, cache);
 		if (!this._fp || !this._repoPath) return;
 		this._mergeRequests = new MergeRequestCommands(this._fp, this._repoPath, this, disableMergeRequests);
-		this._storage?.events.on("fetch", (e) => this._events.emit("fetch", { repo: this, force: e.force }));
+		this._forwardStorageFetch();
 	}
 
 	get path() {
@@ -144,9 +153,10 @@ export default abstract class Repository implements ToSpan {
 	update(repoPath: Path, gvc: GitVersionControl, storage: Storage, fp: FileProvider) {
 		this._repoPath = repoPath;
 		this._gvc = gvc;
+		if (this._storageFetchToken) this._storage.events.off(this._storageFetchToken);
 		this._storage = storage;
 		this._fp = fp;
-		this._storage.events.on("fetch", (e) => this._events.emit("fetch", { repo: this, force: e.force }));
+		this._forwardStorageFetch();
 	}
 
 	@trace({ level: Level.Full })
@@ -156,6 +166,12 @@ export default abstract class Repository implements ToSpan {
 
 	resetCachedStatus() {
 		this.gvc?.resetCachedStatus();
+	}
+
+	/** Unlike `getState`, never recovers an interrupted operation: another tab or window may be running it. */
+	async peekState(): Promise<RepositoryState | RepositoryUnreadableState> {
+		if (!this._fp || !this._repoPath) return { value: "default" };
+		return RepositoryStateProvider.readFromDisk(this._fp, this._repoPath);
 	}
 
 	async checkoutToDefaultBranch(data: SourceData, force: boolean): Promise<void> {
@@ -208,5 +224,11 @@ export default abstract class Repository implements ToSpan {
 		return {
 			path: this._repoPath.value,
 		};
+	}
+
+	private _forwardStorageFetch() {
+		this._storageFetchToken = this._storage?.events.on("fetch", ({ force, error, code, remoteHeadChanged }) =>
+			this._events.emit("fetch", { repo: this, force, error, code, remoteHeadChanged }),
+		);
 	}
 }

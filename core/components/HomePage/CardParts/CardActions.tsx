@@ -1,4 +1,3 @@
-import useShouldRenderDeleteCatalog from "@components/Actions/useShouldRenderDeleteCatalog";
 import Icon from "@components/Atoms/Icon";
 import Workspace from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
@@ -6,12 +5,12 @@ import FavoriteService from "@ext/article/Favorite/components/FavoriteService";
 import FavoriteProvider from "@ext/article/Favorite/logic/FavoriteProvider";
 import CatalogMoveAction from "@ext/catalog/actions/move/components/CatalogMoveAction";
 import SelectTargetWorkspace from "@ext/catalog/actions/move/components/SelectTargetWorkspace";
-import { useDeleteCatalog } from "@ext/catalog/actions/propsEditor/components/useDeleteCatalog";
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { CardMenuTrigger } from "@ui-kit/Card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { useCallback } from "react";
+import CardDeleteActions from "./CardDeleteActions";
 
 interface CardActionsProps {
 	catalogLink: CatalogLink;
@@ -21,9 +20,6 @@ const CardActionsComponent = ({ catalogLink }: CardActionsProps) => {
 	const { catalogs } = FavoriteService.value;
 	const workspace = Workspace.current();
 	const isFavorite = catalogs.some((catalog) => catalog === catalogLink.name);
-
-	const shouldRenderDeleteCatalog = useShouldRenderDeleteCatalog();
-	const deleteCatalog = useDeleteCatalog({ name: catalogLink.name });
 
 	const toggleFavorite = useCallback(() => {
 		const favoriteProvider = new FavoriteProvider(workspace.path);
@@ -41,7 +37,7 @@ const CardActionsComponent = ({ catalogLink }: CardActionsProps) => {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-				<CardMenuTrigger />
+				<CardMenuTrigger aria-label={t("catalog.actions.title")} />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start">
 				<DropdownMenuItem
@@ -66,19 +62,7 @@ const CardActionsComponent = ({ catalogLink }: CardActionsProps) => {
 						/>
 					)}
 				</CatalogMoveAction>
-				{shouldRenderDeleteCatalog && (
-					<DropdownMenuItem
-						onClick={async (e) => {
-							e.stopPropagation();
-							if (!(await confirm(`${t("catalog.delete.name")}?`))) return;
-							await deleteCatalog();
-						}}
-						type="danger"
-					>
-						<Icon code="trash" />
-						{t("catalog.delete.name")}
-					</DropdownMenuItem>
-				)}
+				<CardDeleteActions catalogLink={catalogLink} />
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

@@ -1,6 +1,6 @@
-import type Style from "@components/HomePage/Cards/model/Style";
 import type { Property } from "@ext/properties/models";
 import { PropertyTypes } from "@ext/properties/models";
+import type PropertyColor from "@ext/properties/models/PropertyColor";
 import type { PropertyFilter } from "@ext/serach/Searcher";
 import { buildPropertyFilter } from "./buildPropertyFilter";
 import { type FilterablePropertyItem, flagPropertyValues, getPropertyFilterValues } from "./propertyFilterModel";
@@ -10,7 +10,7 @@ const makeProperty = (override: Partial<Property> & Pick<Property, "name" | "typ
 		id: override.name,
 		name: override.name,
 		type: override.type,
-		style: (override as Property).style ?? ({} as Style),
+		style: (override as Property).style ?? ({} as PropertyColor),
 		values: override.values,
 		icon: override.icon,
 		options: override.options,

@@ -2,18 +2,20 @@ import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpd
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import useSetArticleDiffView from "@core-ui/hooks/diff/useSetArticleDiffView";
-import { RequestStatus, useApi } from "@core-ui/hooks/useApi";
 import { useScrollPositionStore } from "@core-ui/stores/ScrollPositionStore";
 import { useDiffExtendedMode } from "@ext/git/core/Diff/components/store/DiffExtendedModeStore";
-import { useDiffToggle } from "@ext/git/core/Diff/logic/hooks/useDiffToggle";
+import { setDiffEnabled } from "@ext/git/core/Diff/components/store/DiffViewModeStore";
+import { useDiffSwitch } from "@ext/git/core/Diff/logic/hooks/useDiffToggle";
 import { useLeaveDiffView } from "@ext/git/core/Diff/logic/hooks/useLeaveDiffView";
 import { countSelectedVisibleEntries, isDiffEntryVisible } from "@ext/git/core/Diff/logic/utils/visibleDiffEntries";
 import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
-import { PublishHealthcheckCode, type PublishHealthcheckResult } from "@ext/git/core/GitPublish/PublishHealthcheck";
+import { getDiscardPaths } from "@ext/git/core/GitPublish/logic/getDiscardPaths";
 import { useDiscard } from "@ext/git/core/GitPublish/useDiscard";
 import usePublish from "@ext/git/core/GitPublish/usePublish";
 import usePublishDiffEntries from "@ext/git/core/GitPublish/usePublishDiffEntries";
+import usePublishHealth from "@ext/git/core/GitPublish/usePublishHealth";
 import usePublishSelection from "@ext/git/core/GitPublish/usePublishSelectedFiles";
+import { useWaitPublishHealth } from "@ext/git/core/GitPublish/useWaitPublishHealth";
 import t from "@ext/localization/locale/translate";
 import useIsSourceDataValid from "@ext/storage/components/useIsSourceDataValid";
 import {
@@ -30,6 +32,7 @@ import { PublishFooter } from "./components/PublishFooter";
 import { PublishSelectAllRow } from "./components/PublishSelectAllRow";
 import { PublishTree } from "./components/PublishTree";
 import { PUBLISH_PANEL_ID } from "./constants";
+import { useLeaveDeletedArticle } from "./useLeaveDeletedArticle";
 
 export const PublishPanelContent = () => {
 	const apiUrlCreator = ApiUrlCreatorService.value;
@@ -37,23 +40,24 @@ export const PublishPanelContent = () => {
 	apiUrlCreatorRef.current = apiUrlCreator;
 
 	const [isDiscarding, setIsDiscarding] = useState(false);
+	const [isWaitingHealth, setIsWaitingHealth] = useState(false);
 	const [activePath, setActivePath] = useState<string>(null);
 
+	const isOpen = useFloatingPanelStore((state) => !!state.panels[PUBLISH_PANEL_ID]?.isOpen);
 	const setIsOpen = useFloatingPanelStore((state) => state.setIsOpen);
-	const isPanelOpen = useFloatingPanelStore((state) => state.panels[PUBLISH_PANEL_ID]?.isOpen);
 	const clearAllPositions = useScrollPositionStore((state) => state.clearAll);
 	const extendedMode = useDiffExtendedMode();
-	const diffToggle = useDiffToggle();
+	const { enable: enableDiff, disable: disableDiff, isOn: diffOn, isCurrentArticle } = useDiffSwitch();
+	const diffSwitchRef = useRef({ enableDiff, disableDiff });
+	diffSwitchRef.current = { enableDiff, disableDiff };
+	const diffOnRef = useRef(diffOn);
+	diffOnRef.current = diffOn;
 	const setArticleDiffView = useSetArticleDiffView(null, "HEAD");
 	const canPush = useIsSourceDataValid();
 
-	const {
-		data: publishHealth,
-		status: publishHealthStatus,
-		call: checkPublishHealth,
-	} = useApi<PublishHealthcheckResult>({ url: (api) => api.getStoragePublishHealthcheckUrl() });
+	const { status: publishHealthStatus, isProtectedBranch, hasGitConflicts } = usePublishHealth(canPush);
 
-	const { diffTree, overview, isEntriesLoading, isEntriesReady } = usePublishDiffEntries({ autoUpdate: true });
+	const { diffTree, overview, isEntriesLoading, isEntriesReady } = usePublishDiffEntries({ autoUpdate: isOpen });
 	const { selectedFiles, isSelectedAll, selectFile, selectAll, isSelected, resetSelection } = usePublishSelection({
 		diffTree,
 	});
@@ -76,46 +80,49 @@ export const PublishPanelContent = () => {
 		onPublished,
 	});
 
-	const { discard } = useDiscard(selectedFiles);
+	const { discard } = useDiscard();
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on open and close only
+	const { leave: leaveDeletedArticle, noteDiscard } = useLeaveDeletedArticle(isOpen);
+
 	useEffect(() => {
-		diffToggle();
+		if (!isOpen) return;
+		const enabledHere = !diffOnRef.current;
+		if (enabledHere) diffSwitchRef.current.enableDiff();
 
 		return () => {
+			if (leaveDeletedArticle(!enabledHere)) {
+				if (!enabledHere) return;
+				ArticleViewService.setDefaultView();
+				setDiffEnabled(false);
+				return;
+			}
+			if (!enabledHere) return;
 			const wasDiffView = !ArticleViewService.isDefaultView();
 			ArticleViewService.setDefaultView();
-			if (!wasDiffView) return;
+			const reloaded = diffSwitchRef.current.disableDiff();
+			if (reloaded || !wasDiffView) return;
 
 			void ArticleUpdaterService.update(apiUrlCreatorRef.current).then(() => refreshPage());
 		};
-	}, []);
-
-	useEffect(() => {
-		if (!canPush) return;
-		void checkPublishHealth();
-	}, [canPush, checkPublishHealth]);
+	}, [isOpen, leaveDeletedArticle]);
 
 	const discardPaths = useCallback(
 		async (paths?: string[]) => {
 			setIsDiscarding(true);
-			await discard(paths?.filter(Boolean) || Array.from(selectedFiles), !paths);
+			const discarded = paths || Array.from(selectedFiles);
+			noteDiscard(discarded);
+			await discard(discarded, !paths);
 			setIsDiscarding(false);
 
 			if (!paths) return onChangesClear();
 		},
-		[discard, selectedFiles, onChangesClear],
+		[discard, selectedFiles, onChangesClear, noteDiscard],
 	);
 
 	const onDiscardItem = useCallback(
-		(item: DiffFlattenTreeAnyItem) => {
+		async (item: DiffFlattenTreeAnyItem) => {
 			if (item.type === "node") return;
-
-			const paths = [item.filepath.new, item.filepath.old];
-			if (item.type === "item")
-				item.resources?.forEach((resource) => paths.push(resource.filePath.path, resource.filePath.oldPath));
-
-			void discardPaths(paths);
+			await discardPaths(getDiscardPaths(item));
 		},
 		[discardPaths],
 	);
@@ -141,9 +148,13 @@ export const PublishPanelContent = () => {
 		(item: DiffFlattenTreeAnyItem) => {
 			if (item.type === "node") return;
 			setActivePath(item.filepath.new);
+			if (item.type === "item" && isCurrentArticle(item.filepath.new)) {
+				enableDiff();
+				return;
+			}
 			setArticleDiffView(item);
 		},
-		[setArticleDiffView],
+		[setArticleDiffView, isCurrentArticle, enableDiff],
 	);
 
 	const items = useMemo(
@@ -154,18 +165,28 @@ export const PublishPanelContent = () => {
 	const [publishingContent, setPublishingContent] = useState<typeof currentContent>(null);
 	const lastOpenContentRef = useRef(currentContent);
 
-	if (isPanelOpen && !publishingContent && !isPublishing) lastOpenContentRef.current = currentContent;
-	const visibleContent =
-		publishingContent ?? (isPanelOpen && !isPublishing ? currentContent : lastOpenContentRef.current);
+	if (isOpen && !publishingContent && !isPublishing) lastOpenContentRef.current = currentContent;
+	const visibleContent = publishingContent ?? (isOpen && !isPublishing ? currentContent : lastOpenContentRef.current);
 
 	useLayoutEffect(() => {
-		if (isPanelOpen && !isPublishing) setPublishingContent(null);
-	}, [isPanelOpen, isPublishing]);
+		if (isOpen && !isPublishing) setPublishingContent(null);
+	}, [isOpen, isPublishing]);
+
+	const waitPublishHealth = useWaitPublishHealth(publishHealthStatus);
+	// the selection may change while the click waits for the healthcheck: publish the one current after the wait
+	const latestContentRef = useRef({ items, overview, message, publish });
+	latestContentRef.current = { items, overview, message, publish };
 
 	const publishCurrentContent = useCallback(async () => {
-		setPublishingContent({ items, overview, message });
+		// the healthcheck fetch must not overlap with the publish sync fetch (ref lock error)
+		setIsWaitingHealth(true);
+		await waitPublishHealth();
+		setIsWaitingHealth(false);
+
+		const { publish, ...content } = latestContentRef.current;
+		setPublishingContent(content);
 		if (!(await publish())) setPublishingContent(null);
-	}, [items, overview, message, publish]);
+	}, [waitPublishHealth]);
 
 	const isFileSelected = useCallback(
 		(file: DiffFlattenTreeAnyItem) => {
@@ -180,15 +201,19 @@ export const PublishPanelContent = () => {
 		[visibleContent.items, extendedMode, isFileSelected],
 	);
 
-	const healthcheckPending =
-		publishHealthStatus === RequestStatus.Init || publishHealthStatus === RequestStatus.Loading;
-	const isProtectedBranch = !healthcheckPending && publishHealth?.code === PublishHealthcheckCode.ProtectedBranch;
-	const hasGitConflicts = !healthcheckPending && publishHealth?.code === PublishHealthcheckCode.HasGitConflicts;
+	// waiting for the healthcheck on click is already part of publishing for the user
+	const isPublishBusy = isPublishing || isWaitingHealth;
 
 	const hasChanges = visibleContent.items.length > 0;
 	const isTreeLoading = !diffTree?.data && isEntriesLoading;
-	const canDiscard = selectedFiles.size > 0 && !isPublishing && !isEntriesLoading && isEntriesReady;
+	const canDiscard = selectedFiles.size > 0 && !isPublishBusy && !isEntriesLoading && isEntriesReady;
 	const selectedFilesReady = selectedFiles.size > 0 && isEntriesReady && !isEntriesLoading;
+	// While something is running the button carries a spinner and the reason is visible without words;
+	// an empty selection is the state nothing on screen explains.
+	const publishDisabledReason =
+		!isDiscarding && !isPublishBusy && selectedFiles.size === 0
+			? t("disabled-reason.publish-no-selection")
+			: undefined;
 
 	if (isTreeLoading) return <Loader className="py-6" size="3xl" />;
 
@@ -208,8 +233,9 @@ export const PublishPanelContent = () => {
 			<div className="mb-2">
 				<PublishSelectAllRow
 					canDiscard={canDiscard}
+					discardCount={selectedFiles.size}
 					isSelectedAll={isSelectedAll}
-					onDiscardAll={() => void discardPaths()}
+					onDiscardAll={() => discardPaths()}
 					onSelectAll={selectAll}
 					overview={visibleContent.overview}
 				/>
@@ -229,19 +255,15 @@ export const PublishPanelContent = () => {
 				fileCount={fileCount}
 				hasGitConflicts={hasGitConflicts}
 				isInputDisabled={
-					isProtectedBranch ||
-					healthcheckPending ||
-					isDiscarding ||
-					isPublishing ||
-					!isEntriesReady ||
-					hasGitConflicts
+					isProtectedBranch || isDiscarding || isPublishBusy || !isEntriesReady || hasGitConflicts
 				}
 				isProtectedBranch={isProtectedBranch}
-				isPublishDisabled={healthcheckPending || isDiscarding || isPublishing || !selectedFilesReady}
-				isPublishing={isPublishing}
+				isPublishDisabled={isDiscarding || isPublishBusy || !selectedFilesReady}
+				isPublishing={isPublishBusy}
 				message={visibleContent.message}
 				onMessageChange={setMessage}
 				onPublish={() => void publishCurrentContent()}
+				publishDisabledReason={publishDisabledReason}
 			/>
 		</div>
 	);

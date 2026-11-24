@@ -142,7 +142,12 @@ const listTransformer = (node: JSONContent): JSONContent => {
 };
 
 const parentLinksTagTransformer = (tag: Child): object | object[] => {
+	// A child of a paragraph is a tag or a piece of text, and text has no children to merge.
+	if (typeof tag !== "object" || tag === null) return tag;
+
 	const children = "children" in tag ? tag.children : tag.content;
+	if (!Array.isArray(children)) return tag;
+
 	const linkChildrenExist = children.some((child: Tag) => child?.name === "Link");
 
 	if (!linkChildrenExist) return tag;

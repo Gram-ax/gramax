@@ -7,14 +7,14 @@ import {
 	setStorageViaApi,
 } from "@docportal/utils";
 import type GitSourceData from "@gramax/core/extensions/git/core/model/GitSourceData.schema";
-import { type Page, test, type WebContext } from "@playwright/test";
+import { type BrowserContext, type Page, test } from "@playwright/test";
 import "@utils/async";
 import { gotoWhenReady } from "@utils/navigation";
 import { getSourceDataFromEnv } from "@utils/source";
 
 export interface WorkerBaseFixture {
 	startUrl: string;
-	sharedContext: WebContext;
+	sharedContext: BrowserContext;
 	sharedPage: Page;
 	basePage: BasePage;
 	isolated?: boolean;
@@ -58,8 +58,12 @@ export const baseTest = test.extend<TestBaseFixture, WorkerBaseFixture>({
 	],
 
 	basePage: [
-		async ({ sharedPage, startUrl }, use) => {
-			await use(new BasePage(sharedPage, startUrl));
+		// Базовый URL — origin, а не startUrl: второй аргумент BasePage складывается с путём в
+		// goto(), и со startUrl="/" любой переход давал "//". Из-за этого goto здесь никогда не
+		// работал, и спеки ходили сырым page.goto в обход готовности.
+		async ({ sharedPage }, use, workerInfo) => {
+			const baseURL = workerInfo.project.use.baseURL || "http://localhost:6003";
+			await use(new BasePage(sharedPage, baseURL));
 		},
 		{ scope: "worker" },
 	],

@@ -1,8 +1,10 @@
+import type PageDataContext from "@core/Context/PageDataContext";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@ui-kit/Tooltip";
-import { createElement } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { FavoriteArticlesNavigationGroup } from "./FavoriteArticlesNavigationGroup";
 
 const items = [
@@ -16,8 +18,16 @@ const items = [
 	},
 ] as ItemLink[];
 
+// The app draws navigation rows inside a page, which tells them whether the catalog is read-only.
+const pageData = { conf: { isReadOnly: false } } as PageDataContext;
+
+const inPage = ({ children }: { children: ReactNode }) =>
+	PageDataContextService.Provider({ value: pageData, children: children as ReactElement });
+
 const renderGroup = (props: { catalogName?: string; items: ItemLink[] }) =>
-	render(createElement(TooltipProvider, null, createElement(FavoriteArticlesNavigationGroup, props)));
+	render(createElement(TooltipProvider, null, createElement(FavoriteArticlesNavigationGroup, props)), {
+		wrapper: inPage,
+	});
 
 describe("FavoriteArticlesNavigationGroup", () => {
 	beforeEach(() => window.localStorage.clear());

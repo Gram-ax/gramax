@@ -40,6 +40,9 @@ pub fn init_app<R: Runtime>(app: &mut App<R>) -> InitResult {
 	#[cfg(target_os = "macos")]
 	macos_init_spellcheck(&app.config().identifier);
 
+	#[cfg(target_os = "macos")]
+	super::trackpad_scroll::watch_trackpad_scroll(app.handle().clone());
+
 	#[cfg(target_os = "windows")]
 	if let Err(e) = windows_init_badges(app) {
 		error!("failed to init badges: {}", e);
@@ -53,6 +56,9 @@ pub fn init_app<R: Runtime>(app: &mut App<R>) -> InitResult {
 		Some(window) => window,
 		None => MainWindowBuilder::default().build(app)?,
 	};
+
+	#[cfg(target_os = "macos")]
+	super::app_activation::open_window_on_activation(app.handle().clone());
 
 	let opened_path = app
 		.try_state::<OpenUrl>()

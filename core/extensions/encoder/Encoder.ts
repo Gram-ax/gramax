@@ -1,86 +1,90 @@
 import { Buffer } from "buffer";
 import crypto from "crypto";
 
+export type TicketEncoding = "base64" | "hex";
+
+const IV_LENGTH = 12;
+const TAG_LENGTH = 16;
+const LEGACY_IV_LENGTH = 16;
+
 export class Encoder {
-	private _algorithm = "aes-256-cbc";
 	private _ticketChar = ":";
 	private _dataChar = "|_|-|_|";
 
-	public encode(data: string[], accessToken: string, encoding: "base64" | "hex" = "base64"): string {
-		const iv = this._randomstring(16);
-		const encryptedBase64 = this._encodeAes(data.join(this._dataChar), iv, accessToken, encoding);
-		const ivBase64 = Buffer.from(iv, "utf8").toString(encoding);
-		return this._createTicket(ivBase64, encryptedBase64);
+	public encode(data: string[], accessToken: string, encoding: TicketEncoding = "base64"): string {
+		// const iv = crypto.randomBytes(IV_LENGTH);
+		const iv = Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(IV_LENGTH)));
+		const cipher = crypto.createCipheriv("aes-256-gcm", this._key(accessToken), iv, {
+			authTagLength: TAG_LENGTH,
+		});
+		const encrypted = cipher.update(data.join(this._dataChar), "utf8", encoding) + cipher.final(encoding);
+		return [iv.toString(encoding), encrypted, cipher.getAuthTag().toString(encoding)].join(this._ticketChar);
 	}
 
-	public decode(accessToken: string, ticket: string, encoding: "base64" | "hex" = "base64"): string[] {
-		const { iv, encrypted } = this._parseTicket(ticket);
-		if (!accessToken) return null;
-		const data = this._decodeSafe(iv, encrypted, accessToken, encoding);
-		if (!data) return null;
-		return data.split(this._dataChar);
-	}
+	public decode(
+		accessToken: string,
+		ticket: string,
+		encoding: TicketEncoding = "base64",
+		acceptLegacy = true,
+	): string[] {
+		if (!accessToken || !ticket) return null;
+		const [ivPart, encrypted, tagPart, extra] = ticket.split(this._ticketChar);
+		if (tagPart === undefined) return acceptLegacy ? this._decodeLegacy(accessToken, ticket, encoding) : null;
+		if (extra !== undefined || !encrypted) return null;
 
-	private _parseTicket(ticket: string): { iv: string; encrypted: string } {
-		const [iv, encrypted] = ticket.split(this._ticketChar);
-		return { iv, encrypted };
-	}
-	private _createTicket(iv: string, encrypted: string): string {
-		return iv + this._ticketChar + encrypted;
-	}
+		const iv = this._bytes(ivPart, encoding, IV_LENGTH);
+		const tag = this._bytes(tagPart, encoding, TAG_LENGTH);
+		if (!iv || !tag || !this._bytes(encrypted, encoding)) return null;
 
-	private _decodeSafe(iv: string, encrypted: string, accessToken: string, encoding: "base64" | "hex"): string {
 		try {
-			return this._decodeAes(encrypted, iv, accessToken, encoding);
+			const decipher = crypto.createDecipheriv("aes-256-gcm", this._key(accessToken), iv, {
+				authTagLength: TAG_LENGTH,
+			});
+			decipher.setAuthTag(tag);
+			const data = decipher.update(encrypted, encoding, "utf8") + decipher.final("utf8");
+			return data.split(this._dataChar);
 		} catch {
 			return null;
 		}
 	}
 
-	private _encodeAes(utf8String: string, iv: string, accessToken: string, encoding: "base64" | "hex"): string {
-		const keyBuffer = this._getKeyByffer(accessToken);
-		const ivBuffer = Buffer.from(iv, "utf-8");
+	/**
+	 * Reads tickets issued before the move to aes-256-gcm. Unauthenticated: a wrong key is caught
+	 * only by the padding, so roughly one call in 256 returns garbage rather than null, and anyone
+	 * holding the key can rewrite the first plaintext block by flipping the iv. Never call it where
+	 * the plaintext it protects is guessable — see the share ticket path in TicketManager.
+	 */
+	private _decodeLegacy(accessToken: string, ticket: string, encoding: TicketEncoding): string[] {
+		if (!accessToken || !ticket) return null;
+		const [ivPart, encrypted, extra] = ticket.split(this._ticketChar);
+		if (extra !== undefined || !encrypted) return null;
 
-		const cipher = crypto.createCipheriv(
-			this._algorithm as crypto.CipherGCMTypes,
-			keyBuffer as unknown as crypto.CipherKey,
-			ivBuffer as unknown as crypto.BinaryLike,
-		);
-		let encrypted = cipher.update(utf8String, "utf8", encoding);
-		encrypted += cipher.final(encoding);
-		return encrypted;
-	}
+		const iv = this._bytes(ivPart, encoding, LEGACY_IV_LENGTH);
+		if (!iv || !this._bytes(encrypted, encoding)) return null;
 
-	private _decodeAes(
-		base64String: string,
-		base64iv: string,
-		accessToken: string,
-		encoding: "base64" | "hex",
-	): string {
-		const keyBuffer = this._getKeyByffer(accessToken);
-		const ivBuffer = Buffer.from(base64iv, encoding);
-
-		const decipher = crypto.createDecipheriv(
-			this._algorithm as crypto.CipherGCMTypes,
-			keyBuffer as unknown as crypto.CipherKey,
-			ivBuffer as unknown as crypto.BinaryLike,
-		);
-		let decrypted = decipher.update(base64String, encoding, "utf8");
-		decrypted += decipher.final("utf8");
-		return decrypted;
-	}
-
-	private _getKeyByffer(accessToken: string): Buffer {
-		return crypto.createHash("sha256", { encoding: "utf-8" }).update(accessToken).digest();
-	}
-
-	private _randomstring(length) {
-		let result = "";
-		const characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-		const charactersLength = characters.length;
-		for (let i = 0; i < length; i++) {
-			result += characters.charAt(Math.floor(Math.random() * charactersLength));
+		try {
+			const decipher = crypto.createDecipheriv("aes-256-cbc", this._key(accessToken), iv);
+			const data = decipher.update(encrypted, encoding, "utf8") + decipher.final("utf8");
+			return data.split(this._dataChar);
+		} catch {
+			return null;
 		}
-		return result;
+	}
+
+	/**
+	 * Decodes one ticket part, rejecting anything that is not its own canonical spelling —
+	 * `Buffer.from` silently accepts whitespace, missing base64 padding and stray characters, which
+	 * would let one ticket be written in unboundedly many ways.
+	 */
+	private _bytes(part: string, encoding: TicketEncoding, expectedLength?: number): Buffer {
+		if (!part) return null;
+		const bytes = Buffer.from(part, encoding);
+		if (bytes.toString(encoding) !== part) return null;
+		if (expectedLength !== undefined && bytes.length !== expectedLength) return null;
+		return bytes;
+	}
+
+	private _key(accessToken: string): Buffer {
+		return crypto.createHash("sha256").update(accessToken).digest();
 	}
 }

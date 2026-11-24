@@ -2,20 +2,19 @@ import PullPushCounter from "@ext/git/actions/Sync/components/PullPushCounter";
 import t, { pluralize } from "@ext/localization/locale/translate";
 import { GlassToolbarButton, GlassToolbarText } from "@ui-kit/GlassToolbar";
 import { Icon } from "@ui-kit/Icon";
-import type { CSSProperties } from "react";
 
 interface SyncLayoutProps {
 	pullCounter: number;
 	pushCounter: number;
 	sourceInvalid: boolean;
 	syncProccess: boolean;
-	style?: CSSProperties;
 	disabled?: boolean;
+	disabledReason?: string;
 	onClick?: () => void;
 }
 
 const SyncLayout = (props: SyncLayoutProps) => {
-	const { pullCounter, pushCounter, sourceInvalid, syncProccess, onClick, style, disabled } = props;
+	const { pullCounter, pushCounter, sourceInvalid, syncProccess, onClick, disabled, disabledReason } = props;
 
 	const changesTooltip = [
 		pullCounter > 0 &&
@@ -43,8 +42,8 @@ const SyncLayout = (props: SyncLayoutProps) => {
 			className="sync-icons"
 			data-testid="sync-trigger"
 			disabled={disabled}
+			disabledReason={disabledReason}
 			onClick={onClick}
-			style={style}
 			tooltipText={sourceInvalid ? err : ok}
 		>
 			<Icon icon={syncProccess ? "refresh-cw-animated" : "refresh-cw"} />

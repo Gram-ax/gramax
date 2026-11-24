@@ -1,14 +1,21 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { calendarSkill } from "./calendar";
+import { commentsSkill } from "./comments";
 import { diagramsSkill } from "./diagrams";
 import { mailSkill } from "./mail";
 import { planningSkill } from "./planning";
+import { propertiesSkill } from "./properties";
 import { skillsSkill } from "./skills";
+import { tablesSkill } from "./tables";
+
+export const isDesktopSkillsAvailable = getExecutingEnvironment() === "tauri";
 
 export const systemSkills = [
 	diagramsSkill,
+	commentsSkill,
+	tablesSkill,
+	propertiesSkill,
 	skillsSkill,
 	planningSkill,
-	calendarSkill,
-	...(getExecutingEnvironment() === "tauri" ? [mailSkill] : []),
+	...(isDesktopSkillsAvailable ? [calendarSkill, mailSkill] : []),
 ];

@@ -1,14 +1,25 @@
+import { Level } from "@ext/settings/logic/settings";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import AppSettingsEditor from "./AppSettingsEditor";
 
 const mockResetSettings = jest.fn();
 const mockUpdateSettings = jest.fn();
+const mockWorkspaceFormBody = jest.fn();
+
+const CURRENT_WORKSPACE = { path: "/current", name: "Current" };
+const OTHER_WORKSPACE = { path: "/other", name: "Other" };
 
 jest.mock("@core-ui/ContextServices/Workspace", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: { current: jest.fn(() => null) },
+	default: {
+		current: jest.fn(() => ({ path: "/current", name: "Current" })),
+		workspaces: jest.fn(() => [
+			{ path: "/current", name: "Current" },
+			{ path: "/other", name: "Other" },
+		]),
+	},
 }));
 
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
@@ -165,7 +176,10 @@ jest.mock("@ext/workspace/components/EditWorkspaceFormBody", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
 	WORKSPACE_TABS: {},
-	default: () => null,
+	default: (props: unknown) => {
+		mockWorkspaceFormBody(props);
+		return null;
+	},
 }));
 
 jest.mock("@ext/catalog/actions/propsEditor/components/Sections", () => ({
@@ -179,7 +193,58 @@ jest.mock("@ext/security/logic/Permission/components/PermissionService", () => (
 	default: { useCheckPermission: () => false },
 }));
 
+let mockVisibleFeatures: { name: string }[] = [];
+
+jest.mock("@ext/toggleFeatures/logic/useVisibleFeatures", () => ({
+	useVisibleFeatures: () => mockVisibleFeatures,
+}));
+
+jest.mock("@ext/agent/components/settings/useAgentSecrets", () => ({
+	useAgentSecrets: () => ({ save: jest.fn(), isDirty: false }),
+}));
+
+jest.mock("@ext/agent/components/hooks/useAgentChatVisibility", () => ({
+	useAgentChatVisibility: () => ({ showToggle: false }),
+}));
+
 describe("AppSettingsEditor", () => {
+	beforeEach(() => {
+		mockVisibleFeatures = [{ name: "cloud" }];
+		mockWorkspaceFormBody.mockClear();
+	});
+
+	it("edits the workspace it was opened for, not the active one", () => {
+		render(
+			require("react").createElement(AppSettingsEditor, {
+				defaultLevel: Level.workspace,
+				workspacePath: OTHER_WORKSPACE.path,
+			}),
+		);
+
+		expect(mockWorkspaceFormBody).toHaveBeenCalledWith(
+			expect.objectContaining({ workspace: expect.objectContaining({ path: OTHER_WORKSPACE.path }) }),
+		);
+	});
+
+	it("falls back to the active workspace when no path is given", () => {
+		render(require("react").createElement(AppSettingsEditor, { defaultLevel: Level.workspace }));
+
+		expect(mockWorkspaceFormBody).toHaveBeenCalledWith(
+			expect.objectContaining({ workspace: expect.objectContaining({ path: CURRENT_WORKSPACE.path }) }),
+		);
+	});
+
+	it("does not fall back to the active workspace when the path is unknown", () => {
+		render(
+			require("react").createElement(AppSettingsEditor, {
+				defaultLevel: Level.workspace,
+				workspacePath: "/gone",
+			}),
+		);
+
+		expect(mockWorkspaceFormBody).not.toHaveBeenCalled();
+	});
+
 	it("provides react-hook-form context for setting reset buttons", () => {
 		expect(() => render(require("react").createElement(AppSettingsEditor))).not.toThrow();
 	});
@@ -191,5 +256,19 @@ describe("AppSettingsEditor", () => {
 
 		expect(mockResetSettings).not.toHaveBeenCalled();
 		expect(mockUpdateSettings).not.toHaveBeenCalled();
+	});
+
+	it("keeps the experimental features tab while there is something to toggle", () => {
+		render(require("react").createElement(AppSettingsEditor));
+
+		expect(screen.queryByText("app-settings.tabs.experimental-features")).not.toBeNull();
+	});
+
+	it("hides the experimental features tab when no feature is available", () => {
+		mockVisibleFeatures = [];
+
+		render(require("react").createElement(AppSettingsEditor));
+
+		expect(screen.queryByText("app-settings.tabs.experimental-features")).toBeNull();
 	});
 });

@@ -13,23 +13,27 @@ const noMkCert = !!process.env.NO_MKCERT;
 setVersion("web");
 setBuildVersion("web");
 
-export default mergeConfig(baseConfig(), {
-	plugins: [!noMkCert && mkcert(), react()],
-	publicDir: "../../core/public",
-	server: {
-		hmr: { protocol: "wss", host: "localhost", clientPort: 5173, port: 5173 },
-		headers: {
-			"Cross-Origin-Opener-Policy": "same-origin",
-			"Cross-Origin-Embedder-Policy": "require-corp",
+/** The web build; the CLI builds its own pages on top of it, and a page it does not have must not be listed. */
+export const createWebConfig = (htmlPages: string[]) =>
+	mergeConfig(baseConfig("web", htmlPages), {
+		plugins: [!noMkCert && mkcert(), react()],
+		publicDir: "../../core/public",
+		server: {
+			hmr: { protocol: "wss", host: "localhost", clientPort: 5173, port: 5173 },
+			headers: {
+				"Cross-Origin-Opener-Policy": "same-origin",
+				"Cross-Origin-Embedder-Policy": "require-corp",
+			},
 		},
-	},
-	envDir: "../..",
-	build: {
-		resolve: {
-			alias: dynamicModules(),
+		envDir: "../..",
+		build: {
+			resolve: {
+				alias: dynamicModules(),
+			},
+			rollupOptions: {
+				output: getOutputFileNames(),
+			},
 		},
-		rollupOptions: {
-			output: getOutputFileNames(),
-		},
-	},
-} as UserConfig);
+	} as UserConfig);
+
+export default createWebConfig(["index.html", "gesCloudNotFound.html"]);

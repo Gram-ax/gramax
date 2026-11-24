@@ -7,14 +7,23 @@ import aggregationPlugin from "@ext/markdown/elements/table/edit/model/aggregati
 import { columnResizing } from "@ext/markdown/elements/table/edit/model/columnResizing/columnResizing";
 import decorationPlugin from "@ext/markdown/elements/table/edit/model/decorationPlugin/plugin";
 import getExtensionOptions from "@ext/markdown/logic/getExtensionOptions";
+import type { Editor } from "@tiptap/core";
 import { Table } from "@tiptap/extension-table";
 import type { Attrs } from "@tiptap/pm/model";
 import type { Plugin } from "@tiptap/pm/state";
 import { ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
 import { ReactNodeViewRenderer } from "@tiptap/react";
-import { deleteColumn, deleteRow, isInTable, selectedRect, TableView } from "prosemirror-tables";
+import { CellSelection, deleteColumn, deleteRow, isInTable, selectedRect, TableView } from "prosemirror-tables";
 import { table } from "../tableSchema";
 export const COL_MIN_WIDTH = 48; // CELL_MIN_WIDTH
+
+const deleteSelectedRowsOrColumns = (editor: Editor) => {
+	const { selection } = editor.state;
+	if (!(selection instanceof CellSelection)) return false;
+	if (selection.isRowSelection()) return editor.commands.deleteRow();
+	if (selection.isColSelection()) return editor.commands.deleteColumn();
+	return false;
+};
 
 const CustomTable = Table.extend({
 	...getExtensionOptions({ schema: table, name: Table.name }),
@@ -144,8 +153,16 @@ const CustomTable = Table.extend({
 	},
 
 	addKeyboardShortcuts() {
+		const parentShortcuts = this.parent();
+		const deleteSelection = (shortcut: string) => (props: { editor: Editor }) =>
+			parentShortcuts[shortcut](props) || deleteSelectedRowsOrColumns(props.editor);
+
 		return {
-			...this.parent(),
+			...parentShortcuts,
+			Backspace: deleteSelection("Backspace"),
+			"Mod-Backspace": deleteSelection("Mod-Backspace"),
+			Delete: deleteSelection("Delete"),
+			"Mod-Delete": deleteSelection("Mod-Delete"),
 			Tab: () => {
 				if (this.editor.isActive("listItem")) return false;
 				return this.parent().Tab.call(this);

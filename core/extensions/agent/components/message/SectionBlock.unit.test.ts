@@ -50,7 +50,7 @@ jest.mock("./MessageCard/UserMessage", () => ({
 
 const mockOpenAgentSecretsSettings = jest.fn();
 jest.mock("@ext/agent/components/utils/openAgentSecretsSettings", () => ({
-	openAgentSecretsSettings: () => mockOpenAgentSecretsSettings(),
+	useOpenAgentSecretsSettings: () => () => mockOpenAgentSecretsSettings(),
 }));
 
 const user: ChatMessage = { id: "u1", kind: "user", userText: "call the youtrack api", ts: 1 };
@@ -294,7 +294,7 @@ describe("SectionBlock thinking indicator", () => {
 		expect(toolActivity?.compareDocumentPosition(indicator) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
 	});
 
-	test("measures active work from the first agent response timestamp, not from the user message", () => {
+	test("counts the live work timer from the user message, not from the first agent response", () => {
 		const timedSection: Section = {
 			user: { ...user, ts: 1_000 },
 			responses: [
@@ -314,10 +314,10 @@ describe("SectionBlock thinking indicator", () => {
 		);
 
 		const collapsible = container.querySelector('[data-testid="thinking-collapsible"]');
-		expect(collapsible?.getAttribute("data-started-at")).toBe("5000");
+		expect(collapsible?.getAttribute("data-started-at")).toBe("1000");
 	});
 
-	test("measures finished work from the first agent response timestamp, not from the user message", () => {
+	test("counts the finished work duration from the user message, not from the first agent response", () => {
 		const timedSection: Section = {
 			user: { ...user, ts: 1_000 },
 			responses: [
@@ -337,7 +337,46 @@ describe("SectionBlock thinking indicator", () => {
 		);
 
 		const collapsible = container.querySelector('[data-testid="thinking-collapsible"]');
-		expect(collapsible?.getAttribute("data-duration-ms")).toBe("4000");
+		expect(collapsible?.getAttribute("data-duration-ms")).toBe("8000");
+	});
+
+	test("shows the elapsed time from the user message while the agent is still thinking", () => {
+		jest.spyOn(Date, "now").mockReturnValue(4_000);
+
+		const { getByText } = render(
+			createElement(SectionBlock, {
+				section: { user: { ...user, ts: 1_000 }, responses: [] },
+				isLast: true,
+				streamingMessageId: null,
+				showThinking: true,
+			}),
+		);
+
+		expect(getByText(t("agent.thinking")).nextSibling?.textContent).toBe(`3${t("agent.duration-seconds")}`);
+		jest.restoreAllMocks();
+	});
+
+	test("reports the same duration for a stopped turn and its work block", () => {
+		const { container, getByText } = render(
+			createElement(SectionBlock, {
+				section: {
+					user: { ...user, ts: 1_000 },
+					responses: [
+						{ ...assistantAnswer, ts: 5_000 },
+						{ ...toolCall, ts: 6_000 },
+						{ ...cancelledMessage, ts: 9_000 },
+						{ ...turnDuration, ts: 9_000 },
+					],
+				},
+				isLast: true,
+				streamingMessageId: null,
+				showThinking: false,
+			}),
+		);
+
+		const collapsible = container.querySelector('[data-testid="thinking-collapsible"]');
+		expect(collapsible?.getAttribute("data-duration-ms")).toBe("8000");
+		getByText(`${t("agent.stopped-after")} 8${t("agent.duration-seconds")}`);
 	});
 
 	test("keeps the same start reference for the live counter and the final duration, so there is no jump when the turn finishes", () => {
@@ -358,7 +397,7 @@ describe("SectionBlock thinking indicator", () => {
 
 		const liveCollapsible = container.querySelector('[data-testid="thinking-collapsible"]');
 		const startedAt = liveCollapsible?.getAttribute("data-started-at");
-		expect(startedAt).toBe("5000");
+		expect(startedAt).toBe("1000");
 
 		rerender(
 			createElement(SectionBlock, {

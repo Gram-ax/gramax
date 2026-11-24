@@ -1,13 +1,15 @@
 import type { CommentBlock } from "@core-ui/CommentBlock";
 import isMobile from "@core-ui/utils/IsMobile";
 import CommentBlockMark from "@ext/markdown/elements/comment/edit/logic/BlockMark";
+import CommentBoundaryRepair from "@ext/markdown/elements/comment/edit/logic/utils/CommentBoundaryRepair";
 import getNearestNodeWithSameCommentId from "@ext/markdown/elements/comment/edit/logic/utils/getNearestNodeWithSameCommentId";
 import StateWatcher from "@ext/markdown/elements/comment/edit/logic/utils/StateWatcher";
 import { COMMENT_NODE_TYPES } from "@ext/markdown/elements/comment/edit/model/consts";
 import type { CommentOptions, CommentStorage } from "@ext/markdown/elements/comment/edit/model/types";
+import { BUBBLE_MENU_REFRESH_META } from "@ext/markdown/elements/customBubbleMenu/edit/logic/customBubbleMenuPlugin";
 import addShortcuts from "@ext/markdown/elementsUtils/keyboardShortcuts/addShortcuts";
 import space from "@ext/markdown/logic/keys/marks/space";
-import { Mark, type Range } from "@tiptap/core";
+import { isNodeSelection, Mark, type Range } from "@tiptap/core";
 
 declare module "@tiptap/core" {
 	interface Commands<ReturnType> {
@@ -34,7 +36,6 @@ const Comment = Mark.create<CommentOptions, CommentStorage>({
 
 	addOptions() {
 		return {
-			enabled: false,
 			onMarkDeleted: null,
 			onMarkAdded: null,
 		};
@@ -123,15 +124,16 @@ const Comment = Mark.create<CommentOptions, CommentStorage>({
 		return {
 			toggleComment:
 				(attributes, position) =>
-				({ chain }) => {
+				({ chain, state }) => {
+					const keepsNode = isNodeSelection(state.selection) && state.selection.from === position.from;
 					return chain()
 						.command(({ tr, dispatch }) => {
 							const blockMark = new CommentBlockMark(tr, this.type);
-							const newTr = blockMark.setMarkup(tr.selection, attributes);
+							const newTr = blockMark.setMarkup(position, attributes);
 							dispatch?.(newTr);
 							return true;
 						})
-						.focus(position.to)
+						.focus(keepsNode ? null : position.to, { scrollIntoView: false })
 						.openComment(attributes.id, position)
 						.run();
 				},
@@ -148,8 +150,9 @@ const Comment = Mark.create<CommentOptions, CommentStorage>({
 			openComment:
 				(id: string, position: Range) =>
 				({ commands }) => {
-					return commands.command(() => {
+					return commands.command(({ tr }) => {
 						this.storage.openedComment = { id, position };
+						tr.setMeta(BUBBLE_MENU_REFRESH_META, true);
 						return true;
 					});
 				},
@@ -164,8 +167,9 @@ const Comment = Mark.create<CommentOptions, CommentStorage>({
 			closeComment:
 				() =>
 				({ commands }) => {
-					return commands.command(() => {
+					return commands.command(({ tr }) => {
 						this.storage.openedComment = null;
+						tr.setMeta(BUBBLE_MENU_REFRESH_META, true);
 						return true;
 					});
 				},
@@ -180,11 +184,11 @@ const Comment = Mark.create<CommentOptions, CommentStorage>({
 			unsetCurrentComment:
 				() =>
 				({ commands }) => {
-					return commands.command(({ tr, dispatch, state }) => {
+					return commands.command(({ tr, dispatch }) => {
 						const openedCommentId = this.storage?.openedComment?.id;
 						if (!openedCommentId) return true;
 
-						const blockMark = new CommentBlockMark(tr, state.schema.marks.comment);
+						const blockMark = new CommentBlockMark(tr, this.type);
 						const markPositions = this.storage.positions?.get(openedCommentId);
 						if (!markPositions) return true;
 
@@ -200,7 +204,7 @@ const Comment = Mark.create<CommentOptions, CommentStorage>({
 	},
 
 	addProseMirrorPlugins() {
-		return [StateWatcher.bind(this)()];
+		return [StateWatcher.bind(this)(), CommentBoundaryRepair(this.type)];
 	},
 
 	addKeyboardShortcuts() {

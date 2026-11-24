@@ -1,5 +1,7 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import type { GitMergeResultContent } from "../../../../core/extensions/git/actions/MergeConflictHandler/model/GitMergeResultContent";
 import { AuthorizeMiddleware } from "../../../../core/logic/Api/middleware/AuthorizeMiddleware";
 import type Context from "../../../../core/logic/Context/Context";
@@ -10,7 +12,11 @@ const resolve: Command<{ ctx: Context; catalogName: string; files: GitMergeResul
 
 	kind: ResponseKind.none,
 
-	middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+	middlewares: [
+		new AuthorizeMiddleware(),
+		new WorkspacePermissionMiddleware(configureCatalogPermission),
+		new ReloadConfirmMiddleware(),
+	],
 
 	async do({ ctx, catalogName, files }) {
 		const { rp, wm } = this._app;

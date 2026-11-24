@@ -2,7 +2,6 @@ use std::borrow::Cow;
 use std::path::Path;
 
 use git2_lfs::ext::RepoLfsExt;
-use git2_lfs::Pointer;
 
 use serde::Serialize;
 
@@ -10,6 +9,7 @@ use git2::*;
 
 use crate::creds::Creds;
 use crate::prelude::*;
+use crate::utils::blob;
 use crate::Result;
 
 #[derive(Serialize, Clone, Debug)]
@@ -24,7 +24,6 @@ pub struct DirEntry {
 pub struct Stat {
 	pub size: usize,
 	pub is_dir: bool,
-	pub is_binary: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -128,44 +127,22 @@ impl<C: Creds> ReadTree for RepoTreeScope<'_, '_, C> {
 
 	fn stat<P: AsRef<Path>>(&self, path: P) -> Result<Stat> {
 		let entry = self.tree.get_path(path.as_ref())?;
-		let object = entry.to_object(&self.repo.0)?;
 
-		let stat = match object.kind() {
-			Some(ObjectType::Blob) => {
-				let blob = object.into_blob().unwrap();
-
-				if let Some(pointer) = Pointer::from_str_short(blob.content()) {
-					return Ok(Stat {
-						is_binary: true,
-						is_dir: false,
-						size: pointer.size(),
-					});
-				}
-
-				Stat {
-					is_binary: blob.is_binary(),
-					is_dir: false,
-					size: blob.size(),
-				}
-			}
-			Some(ObjectType::Tree) => Stat {
-				is_binary: false,
-				is_dir: true,
-				size: 0,
-			},
-			_ => {
-				return Err(
-					git2::Error::new(
-						ErrorCode::NotFound,
-						ErrorClass::Object,
-						"requested object not found in ODB or object is not a blob or tree",
-					)
-					.into(),
+		match entry.kind() {
+			Some(ObjectType::Blob) => Ok(Stat {
+				is_dir: false,
+				size: blob::blob_size(&self.repo.0, entry.id())?,
+			}),
+			Some(ObjectType::Tree) => Ok(Stat { is_dir: true, size: 0 }),
+			_ => Err(
+				git2::Error::new(
+					ErrorCode::NotFound,
+					ErrorClass::Object,
+					"requested object not found in ODB or object is not a blob or tree",
 				)
-			}
-		};
-
-		Ok(stat)
+				.into(),
+			),
+		}
 	}
 
 	fn read_dir_stats<P: AsRef<Path>>(&self, path: P) -> Result<Vec<DirStat>> {

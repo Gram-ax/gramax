@@ -52,7 +52,7 @@ editorTest(
 		await editor.press("End ArrowDown");
 		await editor.type("in-flight body");
 
-		await sharedPage.waitForURL(/flight-title/, { timeout: 25_000 });
+		await expect(sharedPage).toHaveURL(/flight-title/);
 		await basePage.waitForLoad();
 
 		// Reads the real file, not the editor: what was lost was the write to disk.

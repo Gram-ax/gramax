@@ -7,7 +7,13 @@ import EditDiagrams from "../components/DiagramsComponent";
 declare module "@tiptap/core" {
 	interface Commands<ReturnType> {
 		diagrams: {
-			setDiagrams: (options: { src: string; diagramName: string; width?: string; height?: string }) => ReturnType;
+			setDiagrams: (options: {
+				src?: string;
+				content?: string;
+				diagramName: string;
+				width?: string;
+				height?: string;
+			}) => ReturnType;
 		};
 	}
 }

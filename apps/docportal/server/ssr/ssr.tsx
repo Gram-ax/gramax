@@ -1,15 +1,17 @@
 import OpenGraph from "@components/OpenGraph/OpenGraph";
 import type { PageProps } from "@components/Pages/models/Pages";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import { ARTICLE_WIDTH_BOOTSTRAP_SCRIPT } from "@core-ui/ContextServices/ArticleWidth/ArticleWidthStore";
 import { LEFT_SIDEBAR_BOOTSTRAP_SCRIPT } from "@core-ui/ContextServices/Sidebars/leftSidebarBootstrap";
+import getPageLanguage from "@core-ui/getPageLanguage";
 import getPageTitle from "@core-ui/getPageTitle";
 import { CacheProvider } from "@emotion/react";
-import { validateTheme } from "@ext/Theme/utils";
 import fs from "fs";
 import path from "path";
 import { renderToString } from "react-dom/server";
 import { Admin } from "../../client/components/Admin";
 import { App } from "../../client/components/App";
+import { getSsrTheme } from "./getSsrTheme";
 import styles from "./styled";
 
 const rootDir = path.resolve(import.meta.dir, "../../..");
@@ -29,18 +31,23 @@ const getRenderedHtml = (component: React.ReactNode) => {
 
 const getOpenGraphTags = (data: PageProps) => {
 	return data.page === "article" && data.data.mode === "read"
-		? renderToString(<OpenGraph domain={data.context.domain} openGraphData={data.data.openGraphData} />)
+		? renderToString(
+				<OpenGraph
+					basePath={data.context.conf.basePath ?? ""}
+					domain={data.context.domain}
+					openGraphData={data.data.openGraphData}
+				/>,
+			)
 		: "";
 };
 
 const getSeoTags = (data: PageProps) => {
-	return data.page === "article" && data.data.mode === "read"
-		? renderToString(<meta content={data.data.articleProps.description} name="description" />)
-		: "";
+	const description = data.page === "article" && data.data.mode === "read" && data.data.openGraphData?.description;
+	return description ? renderToString(<meta content={description} name="description" />) : "";
 };
 
-export function renderHtml(isAdmin: boolean, data: PageProps) {
-	const theme = validateTheme(data.context.settings?.general?.theme);
+export function renderHtml(isAdmin: boolean, data: PageProps, cookieHeader?: string) {
+	const theme = getSsrTheme(cookieHeader, data.context.settings?.general?.theme);
 	const basePath = data.context.conf.basePath ?? "";
 	const apiUrlCreator = new ApiUrlCreator(basePath);
 	const customStyleAssetLink = apiUrlCreator.getCustomStyleAsset().toString();
@@ -50,12 +57,13 @@ export function renderHtml(isAdmin: boolean, data: PageProps) {
 	const seoTags = getSeoTags(data);
 
 	return `<!doctype html>
-<html lang="ru" class=${theme} data-left-sidebar-pinned="true">
+<html lang="${getPageLanguage(data)}" class=${theme} data-left-sidebar-pinned="true">
   <head>
     <title>${isAdmin ? "Admin" : getPageTitle(data)}</title>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 	<script>${LEFT_SIDEBAR_BOOTSTRAP_SCRIPT}</script>
+	<script>${ARTICLE_WIDTH_BOOTSTRAP_SCRIPT}</script>
     <link rel="icon" href="${basePath}/assets/favicon.ico" />
     ${openGraphTags}
     ${seoTags}

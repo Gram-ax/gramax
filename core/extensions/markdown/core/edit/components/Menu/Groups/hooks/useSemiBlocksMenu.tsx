@@ -48,9 +48,16 @@ interface UseSemiBlocksMenuProps {
 	fileName?: string;
 	isSmallEditor?: boolean;
 	includeResources?: boolean;
+	isTemplate?: boolean;
 }
 
-const useSemiBlocksMenu = ({ editor, fileName, isSmallEditor, includeResources }: UseSemiBlocksMenuProps) => {
+const useSemiBlocksMenu = ({
+	editor,
+	fileName,
+	isSmallEditor,
+	includeResources,
+	isTemplate,
+}: UseSemiBlocksMenuProps) => {
 	const { search, setSearch, inputRef, handleContentKeyDown, handleInputKeyDown, filterItems } = useSearchableMenu();
 	const [isOpen, setIsOpen] = useState(false);
 
@@ -62,13 +69,15 @@ const useSemiBlocksMenu = ({ editor, fileName, isSmallEditor, includeResources }
 		isDrawioSupported,
 		isMermaidSupported,
 		isPlantUmlSupported,
+		isBpmnSupported,
 		isOpenApiSupported,
 		isVideoSupported,
 		isIconSupported,
 	} = useSupportedElements();
 
 	const hasDiagrams =
-		includeResources && (isDrawioSupported || isMermaidSupported || isPlantUmlSupported || isOpenApiSupported);
+		includeResources &&
+		(isDrawioSupported || isMermaidSupported || isPlantUmlSupported || isBpmnSupported || isOpenApiSupported);
 	const hasFiles = includeResources;
 	const isSkillEditor = !!(
 		editor &&
@@ -98,7 +107,7 @@ const useSemiBlocksMenu = ({ editor, fileName, isSmallEditor, includeResources }
 				section: Sections.Tools,
 				type: "action",
 				label: t("editor.property"),
-				node: <PropertyMenuGroup editor={editor} />,
+				node: <PropertyMenuGroup editor={editor} isTemplate={isTemplate} />,
 			});
 			if (!isSmallEditor && isFragmentSupported && includeResources)
 				items.push({
@@ -166,7 +175,7 @@ const useSemiBlocksMenu = ({ editor, fileName, isSmallEditor, includeResources }
 					section: Sections.Diagrams,
 					type: "action",
 					label: t("diagram.names.mermaid"),
-					node: <DiagramsMenuButton diagramName={DiagramType.mermaid} editor={editor} fileName={fileName} />,
+					node: <DiagramsMenuButton diagramName={DiagramType.mermaid} editor={editor} />,
 				});
 			if (isPlantUmlSupported)
 				items.push({
@@ -174,13 +183,15 @@ const useSemiBlocksMenu = ({ editor, fileName, isSmallEditor, includeResources }
 					section: Sections.Diagrams,
 					type: "action",
 					label: t("diagram.names.puml"),
-					node: (
-						<DiagramsMenuButton
-							diagramName={DiagramType["plant-uml"]}
-							editor={editor}
-							fileName={fileName}
-						/>
-					),
+					node: <DiagramsMenuButton diagramName={DiagramType["plant-uml"]} editor={editor} />,
+				});
+			if (isBpmnSupported)
+				items.push({
+					key: "bpmn",
+					section: Sections.Diagrams,
+					type: "action",
+					label: t("diagram.names.bpmn"),
+					node: <DiagramsMenuButton diagramName={DiagramType.bpmn} editor={editor} fileName={fileName} />,
 				});
 			if (isOpenApiSupported)
 				items.push({
@@ -233,6 +244,7 @@ const useSemiBlocksMenu = ({ editor, fileName, isSmallEditor, includeResources }
 		fileName,
 		isSmallEditor,
 		includeResources,
+		isTemplate,
 		hasDiagrams,
 		hasFiles,
 		hasTools,
@@ -240,6 +252,7 @@ const useSemiBlocksMenu = ({ editor, fileName, isSmallEditor, includeResources }
 		isDrawioSupported,
 		isMermaidSupported,
 		isPlantUmlSupported,
+		isBpmnSupported,
 		isOpenApiSupported,
 		isVideoSupported,
 		isIconSupported,

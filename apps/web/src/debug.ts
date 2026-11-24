@@ -1,9 +1,11 @@
 import { env } from "@app/resolveModule/env";
 import getApp from "@app/web/app";
 import getCommands from "@app/web/commands";
+import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import Path from "@core/FileProvider/Path/Path";
 import { downloadZipArchive } from "@core/FileProvider/utils/createZipArchive";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
+import { events as apiEvents } from "@core-ui/hooks/useApi";
 import { setAgentChatIsOpen } from "@ext/agent/components/store/AgentChatIsOpenStore";
 import { AGENT_SKILLS_PANEL_ID } from "@ext/agent/components/types/constants";
 import * as git from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
@@ -114,6 +116,11 @@ export const clearLockFiles = async (catalogName: string) => {
 	await deleteLocks(remotesPath);
 };
 
+const isNotFound = (error: unknown) => {
+	const { name, code } = (error ?? {}) as { name?: string; code?: string };
+	return name === "NotFound" || code === "NotFound" || name === "ENOENT" || code === "ENOENT";
+};
+
 export const clearGxLock = async () => {
 	const app = await getApp();
 	const fp = app.wm.current().getFileProvider();
@@ -121,10 +128,13 @@ export const clearGxLock = async () => {
 
 	for (const [name] of app.wm.current().getAllCatalogs()) {
 		const gxLock = new Path([name, ".git/.gx-lock"]);
-		if (await fp.exists(gxLock)) {
-			await fp.delete(gxLock);
-			i++;
-		}
+		if (!(await fp.exists(gxLock))) continue;
+		// The lock belongs to a git operation that may be finishing right now: it can go away between
+		// the check and the delete, and a lock that is gone is exactly the state wanted here.
+		await fp.delete(gxLock).catch((error) => {
+			if (!isNotFound(error)) throw error;
+		});
+		i++;
 	}
 	console.log(`deleted ${i} gx-lock files`);
 };
@@ -166,10 +176,11 @@ export const initZip = async () => {
 	const JSZip = await import("jszip");
 	return new JSZip.default();
 };
-export const zip = async (catalog: string) => {
+export const zip = async (catalogName: string) => {
 	const app = await getApp();
-	const fp = app.wm.current().getFileProvider();
-	await downloadZipArchive(fp, new Path(catalog), catalog);
+	const workspace = app.wm.current();
+	const catalog = await workspace.getBaseCatalog(catalogName);
+	await downloadZipArchive(workspace.getFileProvider(), catalog.basePath, catalogName);
 };
 
 export const setWorkspaceAi = async (apiUrl: string, token: string) => {
@@ -182,6 +193,18 @@ export const setSourceData = async (data: SourceData) => {
 	const app = await getApp();
 	const ctx = await app.contextFactory.fromWeb({ language: "ru" });
 	return app.rp.setSourceData(ctx, data);
+};
+
+// The emitter holds listeners via `WeakRef` to their token; without a strong ref here GC silently drops e2e listeners.
+const commandSubscriptions = new Set<UnsubscribeToken>();
+
+export const onCommand = (callback: (command: string) => void) => {
+	const token = apiEvents.on("on-will-command", ({ command }) => callback(command));
+	commandSubscriptions.add(token);
+	return () => {
+		commandSubscriptions.delete(token);
+		apiEvents.off(token);
+	};
 };
 
 // biome-ignore lint/style/useConst: reassinged from ArticleEditRenderer

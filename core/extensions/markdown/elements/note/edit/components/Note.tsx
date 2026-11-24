@@ -1,8 +1,9 @@
 import Icon from "@components/Atoms/Icon";
-import BlockActionPanel from "@components/BlockActionPanel";
-import { classNames } from "@components/libs/classNames";
 import useWatch from "@core-ui/hooks/useWatch";
+import { cn } from "@core-ui/utils/cn";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
+import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
+import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import NoteMenuActions from "@ext/markdown/elements/note/edit/components/NoteMenuActions";
 import { NoteType, noteIcons } from "@ext/markdown/elements/note/render/component/Note";
 import { NodeViewContent, type NodeViewProps } from "@tiptap/react";
@@ -26,33 +27,29 @@ const EditNote = (props: NodeViewProps): ReactElement => {
 		setExpanded((prev) => !prev);
 	};
 
+	useBlockToolbar(
+		props,
+		isEditable && (
+			<NoteMenuActions editor={editor} getPos={getPos} node={node} updateAttributes={updateAttributes} />
+		),
+		{ comment: true },
+	);
+
 	return (
 		<NodeViewContextableWrapper props={props} ref={hoverElementRef}>
-			<BlockActionPanel
-				getPos={getPos}
-				hoverElementRef={hoverElementRef}
-				rightActions={
-					isEditable && (
-						<NoteMenuActions
-							editor={editor}
-							getPos={getPos}
-							node={node}
-							updateAttributes={updateAttributes}
-						/>
-					)
-				}
-				updateAttributes={updateAttributes}
-			>
+			<BlockCommentView className="rounded-l-none rounded-r-lg" commentId={node.attrs?.comment?.id}>
 				<div
-					className={classNames("admonition", { "admonition-collapsed": collapsed && !expanded }, [
-						`admonition-${type}`,
+					className={cn(
+						"admonition",
 						"admonition-row",
-					])}
+						`admonition-${type}`,
+						collapsed && !expanded && "admonition-collapsed",
+					)}
 					data-component="note"
 				>
 					<div className="admonition-heading" contentEditable={false} suppressContentEditableWarning={true}>
 						<div
-							className={classNames("admonition-icon", { clickable })}
+							className={cn("admonition-icon", clickable && "clickable")}
 							onClick={clickable ? toggleExpanded : null}
 						>
 							<Icon
@@ -63,7 +60,7 @@ const EditNote = (props: NodeViewProps): ReactElement => {
 					</div>
 					<NodeViewContent className="admonition-content" />
 				</div>
-			</BlockActionPanel>
+			</BlockCommentView>
 		</NodeViewContextableWrapper>
 	);
 };

@@ -34,7 +34,7 @@ export const processCommentPositions = (doc: Node): Map<string, Range[]> => {
 };
 
 const processEmptyRanges = (tr: Transform, changes: ChangedRange[]) => {
-	tr.steps.forEach((step) => {
+	tr.steps.forEach((step, index) => {
 		if (step instanceof AddMarkStep && step.mark.type.name === "comment") {
 			changes.push({ oldRange: { from: step.from, to: step.to }, newRange: { from: step.from, to: step.to } });
 		}
@@ -43,10 +43,16 @@ const processEmptyRanges = (tr: Transform, changes: ChangedRange[]) => {
 			changes.push({ oldRange: { from: step.from, to: step.to }, newRange: { from: step.from, to: step.to } });
 		}
 
-		if (step instanceof AttrStep) {
+		// a block keeps its comment in an attribute, so the range to report is the whole node; `step.pos`
+		// is in the coordinates that step saw, so both ends are mapped back and forward
+		if (step instanceof AttrStep && step.attr === "comment") {
+			const node = tr.docs[index]?.nodeAt(step.pos);
+			const end = step.pos + (node?.nodeSize ?? 1);
+			const toOld = tr.mapping.slice(0, index).invert();
+			const toNew = tr.mapping.slice(index + 1);
 			changes.push({
-				oldRange: { from: step.pos, to: step.pos + 1 },
-				newRange: { from: step.pos, to: step.pos + 1 },
+				oldRange: { from: toOld.map(step.pos), to: toOld.map(end) },
+				newRange: { from: toNew.map(step.pos), to: toNew.map(end) },
 			});
 		}
 	});

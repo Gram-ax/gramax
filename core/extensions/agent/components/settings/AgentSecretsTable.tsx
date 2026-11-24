@@ -1,15 +1,14 @@
 import t from "@ext/localization/locale/translate";
 import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
-import { AlertConfirm } from "@ui-kit/AlertDialog";
 import { IconButton } from "@ui-kit/Button";
-import { EmptyState } from "@ui-kit/EmptyState";
+import { ConfirmPopover } from "@ui-kit/ConfirmPopover";
 import { Input, SecretInput } from "@ui-kit/Input";
 import { Loader } from "@ui-kit/Loader";
 import { OffsetScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@ui-kit/Table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import { useCallback, useEffect, useState } from "react";
+import { type ButtonHTMLAttributes, forwardRef, type ReactNode, useEffect } from "react";
 import { Controller, type UseFormReturn, useWatch } from "react-hook-form";
 import type { AgentSecretsFormData, SecretKind } from "./secretRow";
 import { useAgentSecretsTableVirtualizer } from "./useAgentSecretsTableVirtualizer";
@@ -26,18 +25,30 @@ const SecretsLoadingRow = () => (
 	</TableRow>
 );
 
-const SecretsEmptyRow = () => (
+const SecretsEmptyRow = ({ children }: { children: ReactNode }) => (
 	<TableRow className="hover:bg-transparent">
-		<TableCell className="h-[84px] text-center p-0" colSpan={COLUMN_COUNT}>
-			<EmptyState className="p-0">{t("empty")}</EmptyState>
+		<TableCell className="p-0" colSpan={COLUMN_COUNT}>
+			{children}
 		</TableCell>
 	</TableRow>
 );
 
+const DeleteRowButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>((props, ref) => (
+	<IconButton
+		{...props}
+		aria-label={t("delete")}
+		icon="trash"
+		ref={ref}
+		size="sm"
+		status="error"
+		type="button"
+		variant="text"
+	/>
+));
+
 interface AgentSecretsTableRowProps {
 	form: UseFormReturn<AgentSecretsFormData>;
 	index: number;
-	onFieldCommit: (index: number) => Promise<boolean>;
 	onDeleteRow: (index: number) => void;
 	autoFocusField?: DraftFocusField | null;
 	onAutoFocusHandled?: () => void;
@@ -48,7 +59,6 @@ interface AgentSecretsTableRowProps {
 const AgentSecretsTableRow = ({
 	form,
 	index,
-	onFieldCommit,
 	onDeleteRow,
 	autoFocusField,
 	onAutoFocusHandled,
@@ -56,6 +66,7 @@ const AgentSecretsTableRow = ({
 	measureElementRef,
 }: AgentSecretsTableRowProps) => {
 	const kind = useWatch({ control: form.control, name: `rows.${index}.kind` });
+	const savedKey = useWatch({ control: form.control, name: `rows.${index}.savedKey` });
 	const isLogin = kind === "login";
 
 	/** Focuses the requested field through RHF's own registry rather than a plain `autoFocus` prop —
@@ -67,31 +78,15 @@ const AgentSecretsTableRow = ({
 		onAutoFocusHandled?.();
 	}, [autoFocusField, form, index, onAutoFocusHandled]);
 
-	/** Commits once focus actually leaves the row, regardless of which field was edited last — a
-	 *  per-field `onBlur` would miss whichever field the user happens to finish on. */
-	const commitOnRowBlur = (event: React.FocusEvent<HTMLTableRowElement>) => {
-		if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-		void onFieldCommit(index);
-	};
-
-	const commitOnEnter = (event: React.KeyboardEvent<HTMLTableRowElement>) => {
-		if (event.key !== "Enter") return;
+	const blurOnEnter = (event: React.KeyboardEvent<HTMLTableRowElement>) => {
+		if (event.key !== "Enter" || !event.currentTarget.contains(event.target as Node)) return;
 		event.preventDefault();
 		event.stopPropagation();
-
-		void (async () => {
-			const committed = await onFieldCommit(index);
-			if (committed) (event.target as HTMLElement).blur();
-		})();
+		(event.target as HTMLElement).blur();
 	};
 
 	return (
-		<TableRow
-			data-index={virtualIndex}
-			onBlur={commitOnRowBlur}
-			onKeyDownCapture={commitOnEnter}
-			ref={measureElementRef}
-		>
+		<TableRow data-index={virtualIndex} onKeyDownCapture={blurOnEnter} ref={measureElementRef}>
 			<TableCell className="w-28">
 				<Controller
 					control={form.control}
@@ -202,15 +197,23 @@ const AgentSecretsTableRow = ({
 				/>
 			</TableCell>
 			<TableCell className="w-14 text-right">
-				<IconButton
-					aria-label={t("delete")}
-					icon="trash"
-					onClick={() => onDeleteRow(index)}
-					size="sm"
-					status="error"
-					type="button"
-					variant="text"
-				/>
+				{savedKey ? (
+					<ConfirmPopover
+						confirmText={t("delete")}
+						description={t("app-settings.keys-passwords.delete-confirm-description").replace(
+							"{{key}}",
+							savedKey,
+						)}
+						icon="alert-circle"
+						onConfirm={() => onDeleteRow(index)}
+						status="warning"
+						title={t(`app-settings.keys-passwords.delete-confirm-title-${kind}`)}
+					>
+						<DeleteRowButton />
+					</ConfirmPopover>
+				) : (
+					<DeleteRowButton onClick={() => onDeleteRow(index)} />
+				)}
 			</TableCell>
 		</TableRow>
 	);
@@ -219,25 +222,24 @@ const AgentSecretsTableRow = ({
 interface AgentSecretsTableProps {
 	form: UseFormReturn<AgentSecretsFormData>;
 	rows: { id: string; index: number }[];
-	onFieldCommit: (index: number) => Promise<boolean>;
 	onDeleteRow: (index: number) => void;
 	focusedRowId?: string | null;
 	focusedField?: DraftFocusField | null;
 	onDraftFocusHandled?: () => void;
 	isLoading?: boolean;
+	emptyState: ReactNode;
 }
 
 const VirtualizedSecretRows = ({
 	form,
 	rows,
-	onFieldCommit,
 	onDeleteRow,
 	focusedRowId,
 	focusedField,
 	onDraftFocusHandled,
 	virtualizer,
 	virtualItems,
-}: Omit<AgentSecretsTableProps, "isLoading"> & {
+}: Omit<AgentSecretsTableProps, "isLoading" | "emptyState"> & {
 	virtualizer: Virtualizer<HTMLDivElement, Element>;
 	virtualItems: VirtualItem[];
 }) => (
@@ -254,7 +256,6 @@ const VirtualizedSecretRows = ({
 					measureElementRef={virtualizer.measureElement}
 					onAutoFocusHandled={onDraftFocusHandled}
 					onDeleteRow={onDeleteRow}
-					onFieldCommit={onFieldCommit}
 					virtualIndex={virtualItem.index}
 				/>
 			);
@@ -266,33 +267,14 @@ const VirtualizedSecretRows = ({
 export const AgentSecretsTable = ({
 	form,
 	rows,
-	onFieldCommit,
 	onDeleteRow,
 	focusedRowId,
 	focusedField,
 	onDraftFocusHandled,
 	isLoading,
+	emptyState,
 }: AgentSecretsTableProps) => {
 	const { scrollRef, virtualizer } = useAgentSecretsTableVirtualizer(rows.length);
-	const [pendingDelete, setPendingDelete] = useState<{ id: string; key: string; kind: SecretKind } | null>(null);
-
-	// Only a row that already exists on the backend is worth confirming — a row that was never saved
-	// has nothing to lose, so removing it stays a plain one-click undo. `savedKey` is also the key
-	// deleteSecret actually deletes, so it is the right one to show even mid-rename.
-	const requestRowDelete = useCallback(
-		(index: number) => {
-			const row = form.getValues(`rows.${index}`);
-			if (!row?.savedKey) return onDeleteRow(index);
-			setPendingDelete({ id: row.id, key: row.savedKey, kind: row.kind });
-		},
-		[form, onDeleteRow],
-	);
-
-	const confirmRowDelete = () => {
-		const index = form.getValues("rows").findIndex((row) => row.id === pendingDelete?.id);
-		setPendingDelete(null);
-		if (index !== -1) onDeleteRow(index);
-	};
 
 	// Scrolls a target row into the virtualized window before the row's own mount effect can focus it
 	// (e.g. clicking "add token" on a chat missing-secret warning for a key that already has a row,
@@ -306,70 +288,39 @@ export const AgentSecretsTable = ({
 	}, [focusedRowId, rows, virtualizer]);
 
 	return (
-		<>
-			<div className="min-h-0 overflow-hidden rounded-lg border border-secondary-border [&_select]:appearance-none [&_input:not(:focus)]:!shadow-none [&_[role=combobox]:not(:focus)]:!shadow-none">
-				<OffsetScrollShadowContainer
-					className="h-full [&>div>div]:overflow-visible"
-					ref={scrollRef}
-					topOffset={41}
-				>
-					<Table className="w-full min-w-max table-fixed">
-						<TableHeader className="sticky top-0 z-[1] [box-shadow:0_1px_0_0_hsl(var(--border))] [&_tr]:border-0">
-							<TableRow className="hover:bg-transparent">
-								<TableHead className="w-28 px-3">
-									{t("app-settings.keys-passwords.kind-label")}
-								</TableHead>
-								<TableHead className="w-60 px-3">
-									{t("app-settings.keys-passwords.key-label")}
-								</TableHead>
-								<TableHead className="w-60 px-3">
-									{t("app-settings.keys-passwords.login-label")}
-								</TableHead>
-								<TableHead className="w-60 px-3">
-									{t("app-settings.keys-passwords.url-label")}
-								</TableHead>
-								<TableHead className="w-60 px-3">
-									{t("app-settings.keys-passwords.value-label")}
-								</TableHead>
-								<TableHead className="w-14 px-3 text-right" />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{isLoading ? (
-								<SecretsLoadingRow />
-							) : rows.length === 0 ? (
-								<SecretsEmptyRow />
-							) : (
-								<VirtualizedSecretRows
-									focusedField={focusedField}
-									focusedRowId={focusedRowId}
-									form={form}
-									onDeleteRow={requestRowDelete}
-									onDraftFocusHandled={onDraftFocusHandled}
-									onFieldCommit={onFieldCommit}
-									rows={rows}
-									virtualItems={virtualizer.getVirtualItems()}
-									virtualizer={virtualizer}
-								/>
-							)}
-						</TableBody>
-					</Table>
-				</OffsetScrollShadowContainer>
-			</div>
-			{pendingDelete && (
-				<AlertConfirm
-					confirmText={t("delete")}
-					description={t("app-settings.keys-passwords.delete-confirm-description").replace(
-						"{{key}}",
-						pendingDelete.key,
-					)}
-					icon="alert-circle"
-					onCancel={() => setPendingDelete(null)}
-					onConfirm={confirmRowDelete}
-					status="warning"
-					title={t(`app-settings.keys-passwords.delete-confirm-title-${pendingDelete.kind}`)}
-				/>
-			)}
-		</>
+		<div className="min-h-0 overflow-hidden rounded-lg border border-secondary-border [&_select]:appearance-none [&_input:not(:focus)]:!shadow-none [&_[role=combobox]:not(:focus)]:!shadow-none">
+			<OffsetScrollShadowContainer className="h-full [&>div>div]:overflow-visible" ref={scrollRef} topOffset={41}>
+				<Table className="w-full min-w-max table-fixed text-sm" containerClassName="border-0 rounded-none">
+					<TableHeader className="sticky top-0 z-[1] [box-shadow:0_1px_0_0_hsl(var(--border))] [&_tr]:border-0">
+						<TableRow className="hover:bg-transparent">
+							<TableHead className="w-28 px-3">{t("app-settings.keys-passwords.kind-label")}</TableHead>
+							<TableHead className="w-60 px-3">{t("app-settings.keys-passwords.key-label")}</TableHead>
+							<TableHead className="w-60 px-3">{t("app-settings.keys-passwords.login-label")}</TableHead>
+							<TableHead className="w-60 px-3">{t("app-settings.keys-passwords.url-label")}</TableHead>
+							<TableHead className="w-60 px-3">{t("app-settings.keys-passwords.value-label")}</TableHead>
+							<TableHead className="w-14 px-3 text-right" />
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{isLoading ? (
+							<SecretsLoadingRow />
+						) : rows.length === 0 ? (
+							<SecretsEmptyRow>{emptyState}</SecretsEmptyRow>
+						) : (
+							<VirtualizedSecretRows
+								focusedField={focusedField}
+								focusedRowId={focusedRowId}
+								form={form}
+								onDeleteRow={onDeleteRow}
+								onDraftFocusHandled={onDraftFocusHandled}
+								rows={rows}
+								virtualItems={virtualizer.getVirtualItems()}
+								virtualizer={virtualizer}
+							/>
+						)}
+					</TableBody>
+				</Table>
+			</OffsetScrollShadowContainer>
+		</div>
 	);
 };

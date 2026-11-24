@@ -43,7 +43,8 @@ export interface EnterpriseWorkspaceConfig extends WorkspaceConfig {
 interface UserSettings {
 	source: GitSourceData;
 	ai?: AiServerConfig;
-	workspace: EnterpriseWorkspaceConfig;
+	workspace: Omit<EnterpriseWorkspaceConfig, "toolsRepository">;
+	toolsRepository?: string;
 	from: string;
 }
 

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use git2::*;
 
+use crate::actions::add::stage_paths;
 use crate::creds::*;
 use crate::error::OrUtf8Err;
 use crate::error::Result;
@@ -36,8 +37,8 @@ impl<C: ActualCreds> Commits<C> for Repo<'_, C> {
 
 		let signature = self.creds().signature()?;
 
-		let tree = self.index_create_tree(opts.files)?;
 		let parents = self.parent_branches_to_commits(opts.parent_refs)?;
+		let tree = self.index_create_tree(opts.files, &parents)?;
 		let parents = parents.iter().collect::<Vec<_>>();
 
 		let oid = self
@@ -71,7 +72,7 @@ impl<C: ActualCreds> Commits<C> for Repo<'_, C> {
 }
 
 impl<C: Creds> Repo<'_, C> {
-	fn index_create_tree(&self, files: Option<Vec<PathBuf>>) -> Result<Tree<'_>> {
+	fn index_create_tree(&self, files: Option<Vec<PathBuf>>, parents: &[git2::Commit]) -> Result<Tree<'_>> {
 		let mut index = self.0.index()?;
 
 		let Some(files) = files else {
@@ -94,16 +95,28 @@ impl<C: Creds> Repo<'_, C> {
 					.collect::<Vec<_>>();
 
 				let files = files.iter().filter(|path| !is_trash(path)).collect::<Vec<_>>();
+				// The reset below drops what only the index knew. A merge that stopped on a conflict holds the
+				// other branch's files there, and an ignored one would read as untracked and be left out of the
+				// merge commit — deleting it for everyone. Its parents say it was committed.
+				let parent_trees = parents.iter().map(|parent| parent.tree()).collect::<std::result::Result<Vec<_>, _>>()?;
 
 				info!(target: TAG, "reset index & add specified files: {files:?}");
 				index.read_tree(&head_tree)?;
 				purge_trash_from_index(&mut index)?;
-				index.add_all(files.iter(), IndexAddOption::DEFAULT, None)?;
+				// Not `add_all`: `read_tree` keeps the cached stat of every entry HEAD did not change, and
+				// `add_all` trusts it, so an edit that kept size and mtime (WasmFS does not move mtime) or a
+				// file `.gitattributes` has just put under LFS would be committed as HEAD has it.
+				stage_paths(self.repo(), &mut index, &files, &parent_trees)?;
 				let tree = self.0.find_tree(index.write_tree_to(&self.0)?)?;
 
 				if !is_whole_index {
 					info!(target: TAG, "add all previous files back");
-					index.add_all(paths, IndexAddOption::DEFAULT, None)?;
+					// The named files are already staged from the pass above; hashing them again doubles the IO.
+					let rest = paths
+						.iter()
+						.filter(|path| !files.iter().any(|file| file.as_path() == Path::new(path)))
+						.collect::<Vec<_>>();
+					stage_paths(self.repo(), &mut index, &rest, &parent_trees)?;
 					index.write()?;
 				}
 

@@ -23,7 +23,7 @@ export const Search = (props: SearchProps) => {
 	const { isHomePage, section, itemLinks, trigger } = props;
 	const state = useSearchState({ isHomePage, section, itemLinks });
 	const keyboard = useSearchKeyboard(state);
-	const [dialogContent, setDialogContent] = useState<HTMLDivElement>(null);
+	const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement>(null);
 
 	return (
 		<Dialog onOpenChange={state.dialog.setOpen} open={state.dialog.open}>
@@ -61,18 +61,19 @@ export const Search = (props: SearchProps) => {
 				)}
 				onKeyDown={keyboard.onKeyDown}
 				overlayType="dimmed"
-				ref={setDialogContent}
 				showCloseButton={false}
 			>
 				<DialogHeader className="sr-only absolute !p-0">
 					<DialogTitle>{t("search.name")}</DialogTitle>
 				</DialogHeader>
-				<div className="flex flex-col overflow-hidden rounded-xl">
-					<SearchKeyboardProvider keyboard={keyboard}>
-						<ArticleTooltipService.Provider container={dialogContent}>
-							<SearchRoot state={state} />
-						</ArticleTooltipService.Provider>
-					</SearchKeyboardProvider>
+				<div className="flex min-h-0 flex-col" ref={setTooltipContainer}>
+					<div className="flex flex-col overflow-hidden rounded-xl">
+						<SearchKeyboardProvider keyboard={keyboard}>
+							<ArticleTooltipService.Provider container={tooltipContainer}>
+								<SearchRoot state={state} />
+							</ArticleTooltipService.Provider>
+						</SearchKeyboardProvider>
+					</div>
 				</div>
 			</DialogContent>
 		</Dialog>

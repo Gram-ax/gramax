@@ -1,3 +1,4 @@
+import { GRAMAX_EDITOR_URL } from "@app/config/const";
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import type Context from "@core/Context/Context";
@@ -36,7 +37,8 @@ const healthcheck: Command<{ ctx: Context; catalogName: string }, CatalogErrors>
 
 		await commentProvider.parseCatalogComments(articles, getParserContextFromArticle);
 
-		const healthcheck = new Healthcheck(fp, catalog);
+		const editorUrl = this._app.settings.resolveServices(workspace)?.["web-editor"]?.endpoint || GRAMAX_EDITOR_URL;
+		const healthcheck = new Healthcheck(fp, catalog, editorUrl.replace(/\/+$/, ""));
 
 		return await healthcheck.checkCatalog();
 	},

@@ -1,11 +1,11 @@
 import { env } from "@app/resolveModule/env";
 import useWatch from "@core-ui/hooks/useWatch";
-import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
-import { markUpdateCheck, shouldAutoCheckUpdates } from "@ext/settings/logic/updateCheckPolicy";
+import { Level, traced } from "@ext/loggers/opentelemetry";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { updateCheck, updateInstall } from "../window/commands";
+import { updateInstall, updateIsReady } from "../window/commands";
 import { createUpdateEventsChannel, UpdateAcceptance } from "./updateEvents";
+import useAutoUpdateCheck from "./useAutoUpdateCheck";
 
 export type UpdateIncoming = {
 	version: string;
@@ -35,6 +35,7 @@ export type UpdaterErrorCode =
 	| "reqwest"
 	| "tauri"
 	| "run-from-dmg"
+	| "timed-out"
 	| "updater";
 
 export type UpdateErrorInner = {
@@ -111,7 +112,7 @@ const useUpdateChecker = () => {
 	useEffect(() => {
 		const current = getCurrentWebviewWindow();
 
-		current.listen("update:incoming", (ev) => {
+		void current.listen("update:incoming", (ev) => {
 			setState(() => {
 				if (ref.current?.state !== UpdateStatus.Ready)
 					ref.current = { state: UpdateStatus.Incoming, info: ev.payload as UpdateIncoming };
@@ -119,21 +120,21 @@ const useUpdateChecker = () => {
 			});
 		});
 
-		current.listen("update:downloading", (ev) => {
+		void current.listen("update:downloading", (ev) => {
 			setState(() => {
 				ref.current = { state: UpdateStatus.Downloading, info: ev.payload as UpdateDownloadProgress };
 				return ref.current;
 			});
 		});
 
-		current.listen("update:ready", () => {
+		void current.listen("update:ready", () => {
 			setState(() => {
 				ref.current = { state: UpdateStatus.Ready, info: {} };
 				return ref.current;
 			});
 		});
 
-		current.listen("update:error", (ev) => {
+		void current.listen("update:error", (ev) => {
 			setState(() => {
 				ref.current = { state: UpdateStatus.Error, info: ev.payload as UpdateError };
 				return ref.current;
@@ -144,18 +145,22 @@ const useUpdateChecker = () => {
 			if (ev.data.type === "update:reset") resetUpdate(true);
 			if (ev.data.type === "update:set-accept") {
 				const payload = ev.data.payload as UpdateAcceptance;
-				if (payload === UpdateAcceptance.Accepted) accept(true);
+				if (payload === UpdateAcceptance.Accepted) void accept(true);
 				if (payload === UpdateAcceptance.Declined) decline(true);
 			}
 		});
 
-		// Synchronous read: the zustand persist cache hydrates from localStorage at
-		// store creation, so by mount time this is either the cached value or the
-		// schema default (every-launch).
-		if (shouldAutoCheckUpdates(getCachedSetting("updates.check-frequency")) && window.navigator.onLine) {
-			void updateCheck(false);
-			markUpdateCheck();
-		}
+		// The timer can download an update while no window is open, and then `update:ready` reaches nobody.
+		void traced("update-is-ready", { level: Level.Internal }, updateIsReady)
+			.then((ready) => {
+				if (!ready) return;
+				setState(() => {
+					if (ref.current.state === UpdateStatus.Ready) return ref.current;
+					ref.current = { state: UpdateStatus.Ready, info: {} };
+					return ref.current;
+				});
+			})
+			.catch(() => {});
 
 		const maybeInstalled = env("UPDATE_INSTALLED");
 		if (maybeInstalled) {
@@ -168,10 +173,12 @@ const useUpdateChecker = () => {
 		}
 	}, []);
 
+	useAutoUpdateCheck();
+
 	useWatch(() => {
 		if (ref.current.state !== UpdateStatus.Ready) return;
 
-		if (acceptance === UpdateAcceptance.Accepted) install();
+		if (acceptance === UpdateAcceptance.Accepted) void install();
 		if (acceptance === UpdateAcceptance.Declined) resetUpdate();
 	}, [acceptance, state, install, resetUpdate]);
 

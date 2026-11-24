@@ -33,12 +33,18 @@ class PropertyServiceProvider {
 		const [properties, setProperties] = useState<Map<string, Property>>(new Map());
 
 		const catalogProperties = useCatalogPropsStore((state) => state.data?.properties, "shallow");
-		const articleProps = useArticlePropsStore((state) => state?.data?.properties);
+		const { articlePath, articleProps } = useArticlePropsStore(
+			(state) => ({ articlePath: state?.data?.ref?.path, articleProps: state?.data?.properties }),
+			"shallow",
+		);
 
 		useEffect(() => {
-			const articleProperties = combineProperties(articleProps, properties);
-			setArticleProperties(articleProperties);
-		}, [articleProps, properties]);
+			setArticleProperties(combineProperties(articleProps, properties));
+		}, [articlePath, articleProps]);
+
+		useEffect(() => {
+			setArticleProperties((currentProperties) => combineProperties(currentProperties, properties));
+		}, [properties]);
 
 		const updateProperties = useCallback(() => {
 			const map = catalogProperties

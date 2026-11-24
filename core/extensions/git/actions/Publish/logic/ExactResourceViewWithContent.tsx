@@ -12,7 +12,6 @@ import { cn } from "@core-ui/utils/cn";
 import { OpenUnknownFile } from "@ext/git/actions/Publish/components/OpenUnknownFile";
 import { useResourceViewResolver } from "@ext/git/actions/Publish/logic/useResourceViewResolver";
 import { DOCUMENT_SIZE_LIMIT_BYTES } from "@ext/git/actions/Publish/model/consts";
-import { useIsDoublePanel } from "@ext/git/core/Diff/components/store/DiffViewModeStore";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import t from "@ext/localization/locale/translate";
 import type { DiffFilePaths } from "@ext/VersionControl/model/Diff";
@@ -73,10 +72,10 @@ const DiffResourceScopesWrapper = (props: DiffResourceScopesWrapperProps) => {
 	const hasParentPath = !!parentPath?.path || !!parentPath?.oldPath;
 
 	const currentArticlePath = useArticlePropsStore((s) => s.data.ref.path);
-	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const catalogPath = useCatalogPropsStore((state) => state.data?.basePath);
 
-	const newArticlePath = parentPath?.path ? Path.join(catalogName, parentPath.path) : currentArticlePath;
-	const oldArticlePath = parentPath?.oldPath ? Path.join(catalogName, parentPath.oldPath) : currentArticlePath;
+	const newArticlePath = parentPath?.path ? Path.join(catalogPath, parentPath.path) : currentArticlePath;
+	const oldArticlePath = parentPath?.oldPath ? Path.join(catalogPath, parentPath.oldPath) : currentArticlePath;
 
 	const isImg = type === "image";
 
@@ -246,7 +245,6 @@ const DiffMessage = ({ children, resourcePath }: { children: JSX.Element; resour
 
 const ResourceDiffView = (props: ResourceDiffViewProps) => {
 	const { children, type, newContent, oldContent, filePath, status, isTextTooLarge } = props;
-	const isDoublePanel = useIsDoublePanel();
 
 	const resourceView = () => {
 		if (isTextTooLarge)
@@ -281,7 +279,7 @@ const ResourceDiffView = (props: ResourceDiffViewProps) => {
 				}}
 				options={{
 					readOnly: true,
-					renderSideBySide: isDoublePanel,
+					renderSideBySide: false,
 					useInlineViewWhenSpaceIsLimited: false,
 					glyphMargin: false,
 				}}

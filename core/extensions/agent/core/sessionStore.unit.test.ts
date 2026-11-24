@@ -1,6 +1,8 @@
+import { agentLlmConfig } from "../llm/agentLlmConfig";
 import type { AgentFileStore } from "./agentFileStore";
+import type { AgentEvent } from "./events";
 import type { AgentSession } from "./session";
-import { AgentSessionStore } from "./sessionStore";
+import { AgentSessionStore, parseClientSessionSnapshot } from "./sessionStore";
 
 var mockedMaxStoredSessions: number | null;
 
@@ -9,6 +11,10 @@ jest.mock("./agentConfig", () => ({
 		get maxStoredSessions() {
 			return mockedMaxStoredSessions;
 		},
+		maxEphemeralSessions: 1000,
+		charsPerTokenEstimate: 3,
+		attachmentPrefix: "@attachments",
+		resourcePrefix: "@resources",
 	},
 }));
 
@@ -25,6 +31,9 @@ const makeSession = (id: string, ts: number): ReturnType<AgentSession["toSnapsho
 	titleManuallySet: false,
 	openCatalogName: null,
 	openItemPath: null,
+	lastUsedModel: null,
+	browserAllowed: null,
+	browserAllowedChangedAt: null,
 	cancelled: false,
 	processing: false,
 	lastError: null,
@@ -48,7 +57,7 @@ describe("applySessionsLimit via load", () => {
 		jest.clearAllMocks();
 		mockedMaxStoredSessions = 50;
 		fileStore.listDir = jest.fn().mockResolvedValue([]);
-		sessions = new AgentSessionStore(fileStore);
+		sessions = new AgentSessionStore(fileStore, true);
 		await sessions.load();
 	});
 
@@ -98,6 +107,107 @@ describe("applySessionsLimit via load", () => {
 	});
 });
 
+describe("restoreFromClient", () => {
+	const id = "session-123e4567-e89b-42d3-a456-426614174000";
+	const events = makeSession(id, 5).events;
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		mockedMaxStoredSessions = null;
+	});
+
+	test("rebuilds an ephemeral session from the client snapshot without touching the disk", async () => {
+		const sessions = new AgentSessionStore(fileStore, false);
+
+		const session = await sessions.restoreFromClient({ id, title: "title", events });
+
+		expect(sessions.get(id)).toBe(session);
+		expect(session?.events).toEqual(events);
+		expect(fileStore.writeJsonFile).not.toHaveBeenCalled();
+	});
+
+	test("keeps file numbers issued before the restart", async () => {
+		const sessions = new AgentSessionStore(fileStore, false);
+		const target = {
+			kind: "resource",
+			catalogName: "docs",
+			articleItemPath: "guides/setup",
+			resourceName: "Отчёт — итог.txt",
+		} as const;
+		const withFiles: AgentEvent[] = [
+			{
+				type: "tool_result",
+				turnId: "t1",
+				ts: 6,
+				toolCallId: "c1",
+				name: "read_catalog_item",
+				content: "",
+				contentPreview: "",
+				fullLength: 0,
+				isError: false,
+				files: [{ handle: "r1", target }],
+			},
+		];
+		const parsed = parseClientSessionSnapshot(id, JSON.parse(JSON.stringify({ events: withFiles })));
+
+		const session = await sessions.restoreFromClient({ id, title: "", events: parsed?.events ?? [] });
+
+		expect(session?.fileHandles.resolve("@resources/r1")).toEqual(target);
+	});
+
+	test("numbers attachments a portal client still holds by name", async () => {
+		const sessions = new AgentSessionStore(fileStore, false);
+		const legacy: AgentEvent[] = [
+			{
+				type: "user_message",
+				turnId: "t1",
+				ts: 6,
+				content: "",
+				attachments: [
+					{
+						originalFilename: "notes.txt",
+						storagePath: `sessions/${id}/attachments/notes.txt`,
+						size: 1,
+						mime: "text/plain",
+					},
+				],
+			},
+		];
+
+		const session = await sessions.restoreFromClient({ id, title: "", events: legacy });
+
+		expect(session?.fileHandles.resolve("@attachments/a1")).toMatchObject({ filename: "notes.txt" });
+	});
+
+	test("refuses an id the portal could not have issued", async () => {
+		const sessions = new AgentSessionStore(fileStore, false);
+
+		expect(await sessions.restoreFromClient({ id: "session-../../etc", title: "", events })).toBeUndefined();
+	});
+
+	test("does not evict a session that is still answering", async () => {
+		const sessions = new AgentSessionStore(fileStore, false);
+		const busy = await sessions.restoreFromClient({ id, title: "", events });
+		busy.processing = true;
+
+		const idleIds: string[] = [];
+		for (let i = 0; i < 1000; i++) {
+			const idleId = `session-00000000-0000-4000-8000-${i.toString(16).padStart(12, "0")}`;
+			idleIds.push(idleId);
+			await sessions.restoreFromClient({ id: idleId, title: "", events: makeSession(idleId, 10 + i).events });
+		}
+
+		expect(sessions.get(id)).toBe(busy);
+		expect(idleIds.every((idleId) => sessions.get(idleId))).toBe(true);
+	});
+
+	test("refuses to restore into a persistent store", async () => {
+		const sessions = new AgentSessionStore(fileStore, true);
+
+		expect(await sessions.restoreFromClient({ id, title: "", events })).toBeUndefined();
+	});
+});
+
 describe("interrupted session after reload", () => {
 	let sessions: AgentSessionStore;
 
@@ -107,7 +217,7 @@ describe("interrupted session after reload", () => {
 		fileStore.listDir = jest.fn().mockResolvedValue([]);
 		fileStore.writeJsonFile = jest.fn().mockResolvedValue(undefined);
 		fileStore.deletePath = jest.fn().mockResolvedValue(undefined);
-		sessions = new AgentSessionStore(fileStore);
+		sessions = new AgentSessionStore(fileStore, true);
 		await sessions.load();
 	});
 
@@ -156,7 +266,7 @@ describe("rename", () => {
 		fileStore.listDir = jest.fn().mockResolvedValue(["chat"]);
 		fileStore.readJsonFile = jest.fn().mockResolvedValue(makeSession("chat", 1));
 		fileStore.writeJsonFile = jest.fn().mockResolvedValue(undefined);
-		sessions = new AgentSessionStore(fileStore);
+		sessions = new AgentSessionStore(fileStore, true);
 		await sessions.load();
 	});
 
@@ -183,6 +293,153 @@ describe("rename", () => {
 		const session = sessions.get("chat");
 		expect(session?.title).toBe("chat");
 		expect(session?.titleManuallySet).toBe(false);
+		expect(fileStore.writeJsonFile).not.toHaveBeenCalled();
+	});
+});
+
+describe("browserAllowed", () => {
+	let sessions: AgentSessionStore;
+
+	beforeEach(async () => {
+		jest.clearAllMocks();
+		mockedMaxStoredSessions = 50;
+		fileStore.listDir = jest.fn().mockResolvedValue([]);
+		fileStore.writeJsonFile = jest.fn().mockResolvedValue(undefined);
+		sessions = new AgentSessionStore(fileStore, true);
+		await sessions.load();
+	});
+
+	const createSession = async (now: number) => {
+		jest.useFakeTimers({ now });
+		return sessions.create();
+	};
+
+	const toggle = async (session: AgentSession, allowed: boolean, now: number) => {
+		jest.useFakeTimers({ now });
+		await sessions.setBrowserAllowed(session.id, allowed);
+	};
+
+	afterEach(() => jest.useRealTimers());
+
+	test("is off before the user ever turns it on", async () => {
+		const first = await createSession(1);
+		const second = await createSession(2);
+
+		expect(sessions.resolveBrowserAllowed(first)).toBe(false);
+		expect(sessions.resolveBrowserAllowed(second)).toBe(false);
+	});
+
+	test("keeps each chat in the state the user left it", async () => {
+		const first = await createSession(1);
+		const second = await createSession(2);
+		await toggle(first, true, 10);
+		await toggle(second, false, 20);
+
+		expect(sessions.resolveBrowserAllowed(first)).toBe(true);
+		expect(sessions.resolveBrowserAllowed(second)).toBe(false);
+	});
+
+	test("a new chat takes the state from the chat where it was toggled last", async () => {
+		const first = await createSession(1);
+		const second = await createSession(2);
+		await toggle(second, true, 10);
+		await toggle(first, false, 20);
+		await toggle(second, true, 30);
+
+		const fresh = await createSession(40);
+
+		expect(sessions.resolveBrowserAllowed(fresh)).toBe(true);
+	});
+
+	test("an untouched empty chat follows the latest toggle in another chat", async () => {
+		const empty = await createSession(1);
+		const other = await createSession(2);
+		await toggle(other, true, 10);
+
+		expect(sessions.resolveBrowserAllowed(empty)).toBe(true);
+	});
+
+	test("persists the toggle with the session", async () => {
+		const session = await createSession(1);
+		await toggle(session, true, 10);
+
+		expect(fileStore.writeJsonFile).toHaveBeenLastCalledWith(
+			`sessions/${session.id}/session.json`,
+			expect.objectContaining({ browserAllowed: true, browserAllowedChangedAt: 10 }),
+		);
+	});
+});
+
+describe("parseClientSessionSnapshot", () => {
+	const id = "session-123e4567-e89b-42d3-a456-426614174000";
+	const userMessage = { type: "user_message", turnId: "t1", ts: 1, content: "hi" };
+
+	test("is absent when the client sent no events", () => {
+		expect(parseClientSessionSnapshot(id, undefined)).toBeUndefined();
+		expect(parseClientSessionSnapshot(id, { title: "x" })).toBeUndefined();
+	});
+
+	test("keeps only events with a type, a turn and a timestamp", () => {
+		const snapshot = parseClientSessionSnapshot(id, {
+			title: "t",
+			events: [userMessage, { turnId: "t1", ts: 2 }, { type: "tool_result", ts: 3 }, null],
+		});
+
+		expect(snapshot).toEqual({ id, title: "t", events: [userMessage] });
+	});
+
+	test("refuses a history larger than the model context window", () => {
+		const content = "x".repeat(agentLlmConfig.contextWindowTokens * 3);
+
+		expect(() => parseClientSessionSnapshot(id, { events: [{ ...userMessage, content }] })).toThrow(
+			"client_session_too_large",
+		);
+	});
+});
+
+describe("draft", () => {
+	const attachment = {
+		originalFilename: "a.m4a",
+		storagePath: "sessions/s/files/a.m4a",
+		size: 3,
+		mime: "audio/x-m4a",
+	};
+	const legacyAttachment = { name: "b.m4a", mime: "audio/x-m4a", size: 3, content: "AAAA" };
+	const quote = { text: "fragment" };
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+	});
+
+	test("drops attachments stored inline in a draft and rewrites it without them", async () => {
+		const sessions = new AgentSessionStore(fileStore, true);
+		fileStore.readJsonFile = jest.fn().mockResolvedValue({
+			text: "транскрибируй",
+			selectedSkillName: "skill",
+			updatedAt: 1,
+			attachments: [legacyAttachment, attachment],
+			quote,
+		});
+
+		const draft = await sessions.loadDraft("s");
+
+		const expected = {
+			text: "транскрибируй",
+			selectedSkillName: "skill",
+			updatedAt: 1,
+			attachments: [attachment],
+			quote,
+		};
+		expect(draft).toEqual(expected);
+		expect(fileStore.writeJsonFile).toHaveBeenCalledWith("sessions/s/draft.json", expected);
+	});
+
+	test("leaves a draft without inline attachments untouched on disk", async () => {
+		const sessions = new AgentSessionStore(fileStore, true);
+		const stored = { text: "hi", selectedSkillName: null, updatedAt: 1, attachments: [attachment] };
+		fileStore.readJsonFile = jest.fn().mockResolvedValue(stored);
+
+		expect(await sessions.loadDraft("s")).toEqual(stored);
 		expect(fileStore.writeJsonFile).not.toHaveBeenCalled();
 	});
 });

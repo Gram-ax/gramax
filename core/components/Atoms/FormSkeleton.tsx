@@ -2,8 +2,9 @@ import { Form, FormBody, FormFooterBase, FormHeaderBase } from "@ui-kit/Form";
 import { Skeleton } from "@ui-kit/Skeleton";
 import type { ReactNode } from "react";
 import type { FieldValues, UseFormReturn } from "react-hook-form";
+import { tv, type VariantProps } from "tailwind-variants";
 
-type FormType = UseFormReturn<FieldValues, any, FieldValues>;
+type FormType = UseFormReturn<FieldValues, unknown, FieldValues>;
 
 interface FormSkeletonProps {
 	isLoading: boolean;
@@ -12,10 +13,28 @@ interface FormSkeletonProps {
 	fieldsCount?: number;
 }
 
-const FormFieldSkeleton = () => {
+const formFieldSkeletonStyles = tv({
+	slots: {
+		root: "flex w-full flex-col gap-2 space-y-0",
+		label: "",
+	},
+	variants: {
+		variant: {
+			horizontal: { root: "lg:flex-row lg:gap-4", label: "h-8 w-44" },
+			vertical: { label: "h-5 w-32" },
+		},
+	},
+	defaultVariants: {
+		variant: "horizontal",
+	},
+});
+
+export const FormFieldSkeleton = ({ variant }: VariantProps<typeof formFieldSkeletonStyles>) => {
+	const { root, label } = formFieldSkeletonStyles({ variant });
+
 	return (
-		<div className="flex w-full flex-col gap-2 space-y-0 lg:flex-row lg:gap-4">
-			<Skeleton className="h-8 w-44" />
+		<div className={root()}>
+			<Skeleton className={label()} />
 			<div className="flex w-full min-w-0 flex-1 flex-col gap-y-2">
 				<Skeleton className="h-10 w-full" />
 				<Skeleton className="h-5 w-44" />
@@ -39,8 +58,8 @@ const FormSkeleton = ({ isLoading, children, form, fieldsCount = 8 }: FormSkelet
 					</div>
 				</FormHeaderBase>
 				<FormBody className="flex flex-col gap-4">
-					{Array.from({ length: fieldsCount }).map((_, index) => (
-						<FormFieldSkeleton key={index} />
+					{Array.from({ length: fieldsCount }, (_, index) => `field-${index}`).map((key) => (
+						<FormFieldSkeleton key={key} />
 					))}
 				</FormBody>
 				<FormFooterBase className="flex items-center justify-end">

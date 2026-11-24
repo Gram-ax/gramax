@@ -21,7 +21,6 @@ test.describe("checkout without local changes", () => {
 
 	test("switching back to master keeps the article intact", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.switchBranch("master");
@@ -33,7 +32,6 @@ test.describe("checkout without local changes", () => {
 
 	test("nothing is left to publish after the checkout", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.assertCurrentBranch("master");

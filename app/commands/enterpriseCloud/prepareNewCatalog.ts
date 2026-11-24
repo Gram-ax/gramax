@@ -1,5 +1,8 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type Context from "@core/Context/Context";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import assert from "assert";
 import { GesCloudApi } from "../../../core/extensions/enterprise-cloud/GesCloudApi";
 import {
@@ -18,6 +21,8 @@ const prepareNewCatalog: Command<
 	PrepareNewCatalogResult
 > = Command.create({
 	path: "enterpriseCloud/prepareNewCatalog",
+
+	middlewares: [new AuthorizeMiddleware(), new WorkspacePermissionMiddleware(configureCatalogPermission)],
 
 	kind: ResponseKind.json,
 

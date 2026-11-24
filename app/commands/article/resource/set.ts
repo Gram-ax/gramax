@@ -55,6 +55,7 @@ const set: Command<
 		ctx: Context;
 		providerType: ArticleProviderType;
 		force: boolean;
+		keepFormat: boolean;
 	},
 	{
 		path: string;
@@ -66,7 +67,7 @@ const set: Command<
 
 	middlewares: [new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
-	async do({ data, src, catalogName, articlePath, ctx, providerType, force }) {
+	async do({ data, src, catalogName, articlePath, ctx, providerType, force, keepFormat }) {
 		const { hashes, wm, parser, parserContextFactory, settings: settingsResolver } = this._app;
 		const workspace = wm.current();
 
@@ -82,7 +83,7 @@ const set: Command<
 
 		assert(article, `article not found: ${articlePath}`);
 
-		const settings = getCompressOptions(settingsResolver, workspace, src.extension);
+		const settings = keepFormat ? null : getCompressOptions(settingsResolver, workspace, src.extension);
 		let outputPath =
 			settings && settings.target !== src.extension ? new Path(`${src.stripExtension}.${settings.target}`) : src;
 
@@ -126,7 +127,8 @@ const set: Command<
 		const articlePath = new Path(q.articlePath);
 		const providerType = q.providerType as ArticleProviderType;
 		const force = q.force === "true";
-		return { ctx, data, src, catalogName, articlePath, providerType, force };
+		const keepFormat = q.keepFormat === "true";
+		return { ctx, data, src, catalogName, articlePath, providerType, force, keepFormat };
 	},
 });
 

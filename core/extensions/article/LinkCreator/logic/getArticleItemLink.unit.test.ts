@@ -1,5 +1,5 @@
 import { ItemType } from "@core/FileStructue/Item/ItemType";
-import getArticleItemLink from "@ext/article/LinkCreator/logic/getArticleItemLink";
+import getArticleItemLink, { getArticleItemLinkPath } from "@ext/article/LinkCreator/logic/getArticleItemLink";
 import type { CategoryLink } from "@ext/navigation/NavigationLinks";
 
 describe("getArticleItemLink", () => {
@@ -171,5 +171,15 @@ describe("getArticleItemLink", () => {
 			isCurrentLink: false,
 			pathname: "very-deep",
 		});
+	});
+
+	test("path leads from the root to the found link", () => {
+		const path = getArticleItemLinkPath(itemLinks, "/category/deep/very-deep");
+		expect(path.map((link) => link.ref.path)).toEqual(["/category", "/category/deep", "/category/deep/very-deep"]);
+	});
+
+	test("path is empty when nothing matches", () => {
+		expect(getArticleItemLinkPath(itemLinks, "/missing")).toEqual([]);
+		expect(getArticleItemLink(itemLinks, "/missing")).toBeUndefined();
 	});
 });

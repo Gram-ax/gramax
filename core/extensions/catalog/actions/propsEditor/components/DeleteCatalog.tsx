@@ -3,11 +3,18 @@ import Icon from "@components/Atoms/Icon";
 import { useRouter } from "@core/Api/useRouter";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import { catalogDeleteConfirm } from "@ext/catalog/actions/propsEditor/components/catalogDeleteConfirm";
 import { useDeleteCatalog, useDeleteCloudCatalog } from "@ext/catalog/actions/propsEditor/components/useDeleteCatalog";
 import t from "@ext/localization/locale/translate";
+import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
 import type { ReactNode } from "react";
 
-export const DeleteCatalog = ({ children }: { children: ReactNode }) => {
+interface DeleteCatalogProps {
+	children: ReactNode;
+	fromDevice?: boolean;
+}
+
+export const DeleteCatalog = ({ children, fromDevice }: DeleteCatalogProps) => {
 	const router = useRouter();
 	const { name, sourceName } = useCatalogPropsStore(
 		(state) => ({ name: state.data?.name, sourceName: state.data?.sourceName }),
@@ -17,23 +24,29 @@ export const DeleteCatalog = ({ children }: { children: ReactNode }) => {
 		? useDeleteCloudCatalog({})
 		: useDeleteCatalog({ name, onDeleted: () => router.pushPath("/") });
 
-	const deleteText = sourceName ? t("catalog.delete.storage") : t("catalog.delete.local");
+	const kind = fromDevice ? "device" : sourceName ? "storage" : "local";
+	const label = (
+		<>
+			<Icon code={fromDevice ? "monitor-x" : "trash"} />
+			{fromDevice ? t("catalog.delete.device.name") : t("catalog.delete.name")}
+		</>
+	);
 
 	return (
 		<CatalogItem
-			renderLabel={(Item) => {
-				const props = {
-					onSelect: async () => (await confirm(deleteText)) && deleteCatalog(),
-					type: "danger",
-				};
-
-				return (
-					<Item {...props}>
-						<Icon code="trash" />
-						{t("catalog.delete.name")}
-					</Item>
-				);
-			}}
+			renderLabel={(Item) =>
+				children ? (
+					<Item>{label}</Item>
+				) : (
+					<ConfirmMenuItem
+						confirm={catalogDeleteConfirm(kind)}
+						onConfirm={deleteCatalog}
+						type={fromDevice ? undefined : "danger"}
+					>
+						{label}
+					</ConfirmMenuItem>
+				)
+			}
 		>
 			{children}
 		</CatalogItem>

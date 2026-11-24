@@ -3,13 +3,14 @@ import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import FetchService from "@core-ui/ApiServices/FetchService";
+import AppBusy, { type BusyHold } from "@core-ui/AppBusy";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import SyncIconService from "@core-ui/ContextServices/SyncIconService";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import tryOpenMergeConflict from "@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeConflict";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
 import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevision";
@@ -33,6 +34,7 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 	const isSourceValid = useIsSourceDataValid();
 	const pageDataContext = PageDataContextService.value;
 	const { isArticle } = pageDataContext;
+	const pageBranch = useCatalogPropsStore((state) => state.data?.currentBranch);
 	const haveBeenFirstLoad = useRef(false);
 
 	useOnPathnameUpdateBranch();
@@ -52,6 +54,9 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 
 		haveBeenFirstLoad.current = false;
 
+		// Hoisted out of handler() so the finally below can release it on every exit path.
+		let syncHold: BusyHold | null = null;
+
 		const handler = async () => {
 			if (isRevision) return;
 			const res = await FetchService.fetch<MergeData>(apiUrlCreator.getMergeData());
@@ -59,7 +64,9 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 			const mergeData = await res.json();
 
 			const pathnameData = RouterPathProvider.parsePath(routerPath);
-			const checkoutData = await getPathnameCheckoutData(apiUrlCreator, pathnameData.refname);
+			// Against the branch the page was built from, not a fresh read: by now the user may have moved the
+			// repository to another branch in the app, and the address follows it only a read later.
+			const checkoutData = getPathnameCheckoutData(pathnameData.refname, pageBranch);
 
 			// restore branch to current branch in router
 			if (checkoutData.haveToCheckout) {
@@ -67,7 +74,7 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 					refname: checkoutData.currentBranch,
 				}).value;
 
-				router.pushPath(newPath);
+				await router.pushPath(newPath);
 			}
 
 			if (mergeData?.stashRestored) {
@@ -92,7 +99,6 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 
 			if (checkoutData.haveToCheckout) {
 				ModalToOpenService.setValue<ComponentProps<typeof CheckoutHandler>>(ModalToOpen.CheckoutHandler, {
-					catalogName: pathnameData.catalogName,
 					currentBranchName: checkoutData.currentBranch,
 					branchToCheckout: checkoutData.branchToCheckout,
 				});
@@ -102,7 +108,7 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 
 			if (!isSourceValid) return;
 
-			SyncIconService.start();
+			syncHold = AppBusy.hold("sync");
 			const { haveToPull, canPull } = await getPathnamePullData(apiUrlCreator);
 
 			if (!haveToPull) return;
@@ -121,7 +127,8 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 			try {
 				await handler();
 			} finally {
-				SyncIconService.stop();
+				syncHold?.release();
+				syncHold = null;
 				ArticleViewService.setDefaultView();
 			}
 		});

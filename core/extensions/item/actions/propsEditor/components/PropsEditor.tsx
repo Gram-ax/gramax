@@ -1,13 +1,16 @@
 import { NEW_ARTICLE_REGEX } from "@app/config/const";
 import Path from "@core/FileProvider/Path/Path";
+import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import { getClientDomain } from "@core/utils/getClientDomain";
 import { uniqueName } from "@core/utils/uniqueName";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import useWatch from "@core-ui/hooks/useWatch";
 import { transliterate } from "@core-ui/languageConverter/transliterate";
+import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import AliasesInput from "@ext/item/actions/propsEditor/components/AliasesInput";
-import type { UsePropsEditorActionsParams } from "@ext/item/actions/propsEditor/logic/usePropsEditorAcitions";
+import { type PropsEditorTarget, usePropsEditorSubmit } from "@ext/item/actions/propsEditor/logic/usePropsEditorSubmit";
 import OtherLanguagesPresentWarning from "@ext/localization/actions/OtherLanguagesPresentWarning";
 import t from "@ext/localization/locale/translate";
 import { QuizSettingsFields } from "@ext/quiz/components/QuizSettingsFields";
@@ -19,18 +22,23 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@u
 import { Form, FormField, FormFooter, FormStack } from "@ui-kit/Form";
 import { Icon } from "@ui-kit/Icon";
 import { Input } from "@ui-kit/Input";
+import { SwitchField } from "@ui-kit/Switch";
 import { TagInput } from "@ui-kit/TagInput";
 import { Textarea } from "@ui-kit/Textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type FC, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type SubmitHandler, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { z } from "zod";
+import PropsEditorSkeleton from "./PropsEditorSkeleton";
 import UrlInputControl from "./UrlInputControl";
 
-interface PropsEditorProps extends Omit<UsePropsEditorActionsParams, "onExternalClose"> {
-	submit: SubmitHandler<{ title: string; fileName: string }>;
-	onClose?: () => void;
-	isCurrentItem: boolean;
+interface PropsEditorProps extends PropsEditorTarget {
+	onClose: () => void;
+}
+
+interface PropsEditorFormProps extends PropsEditorProps {
+	item: ClientArticleProps;
+	title: string;
 }
 
 // the message must land on the `aliases` field itself: an error on an array element (aliases.0)
@@ -61,6 +69,7 @@ const getSchema = (
 			.refine((val) => !brotherFileNames.current?.includes(val.toLowerCase()), {
 				message: t("cant-be-same-name"),
 			}),
+		expanded: z.boolean().optional().default(true),
 		quiz: z
 			.object({
 				showAnswers: z
@@ -103,17 +112,74 @@ const getSchema = (
 
 export type PropsEditorFormValues = z.infer<ReturnType<typeof getSchema>>;
 
+const useItemProps = (path: string, onFail: () => void) => {
+	const apiUrlCreator = ApiUrlCreatorService.value;
+	const [item, setItem] = useState<ClientArticleProps>(null);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: refetch only for another item
+	useEffect(() => {
+		let isActual = true;
+		void (async () => {
+			const response = await FetchService.fetch(apiUrlCreator.getItemProps(path));
+			if (!isActual) return;
+			if (!response.ok) return onFail();
+			setItem((await response.json()) as ClientArticleProps);
+		})();
+		return () => {
+			isActual = false;
+		};
+	}, [path]);
+
+	return item;
+};
+
 const PropsEditor: FC<PropsEditorProps> = (props) => {
+	const { onClose, itemLink, isCategory } = props;
 	const [open, setOpen] = useState(true);
 
+	const onOpenChange = useCallback(
+		(open: boolean) => {
+			setOpen(open);
+			if (!open) onClose();
+		},
+		[onClose],
+	);
+
+	const item = useItemProps(itemLink.ref.path, () => onOpenChange(false));
+	const title = t(`${isCategory ? "section" : "article"}.configure.title`);
+
+	return (
+		<Dialog onOpenChange={onOpenChange} open={open}>
+			<DialogContent data-modal-root>
+				{item ? (
+					<PropsEditorForm {...props} item={item} title={title} />
+				) : (
+					<>
+						<DialogHeader>
+							<DialogTitle>{title}</DialogTitle>
+						</DialogHeader>
+						<PropsEditorSkeleton />
+					</>
+				)}
+			</DialogContent>
+		</Dialog>
+	);
+};
+
+const PropsEditorForm: FC<PropsEditorFormProps> = (props) => {
+	const { item, title, itemLink, isCategory, onClose } = props;
+
 	const apiUrlCreator = ApiUrlCreatorService.value;
+	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const isUrlLocked = useCatalogPropsStore((state) => !!state.data?.behavior.lockedArticleUrl);
+	const isCurrentItem = useArticlePropsStore((state) => state.data.ref.path === item.ref.path);
 	const webEditorUrl = getCachedSetting("services.web-editor.endpoint");
-	const { onClose, submit, item, itemLink, isCategory, ...hookParams } = props;
+	const submit = usePropsEditorSubmit({ ...props, isCurrentItem, onSaved: onClose });
 	const formRef = useRef<HTMLFormElement>(null);
 	const brotherFileNames = useRef<string[]>([]);
 	const takenAliases = useRef<string[]>([]);
 	const ownAliases = useRef<Set<string>>(
-		new Set((item?.aliases ?? []).map((a) => (typeof a === "string" ? a : a.path))),
+		new Set((item.aliases ?? []).map((a) => (typeof a === "string" ? a : a.path))),
 	);
 
 	const formSchema = useMemo(() => getSchema(brotherFileNames, takenAliases, ownAliases), []);
@@ -121,12 +187,13 @@ const PropsEditor: FC<PropsEditorProps> = (props) => {
 	const form = useForm<PropsEditorFormValues>({
 		resolver: zodResolver(formSchema),
 		defaultValues: {
-			title: item?.title === t("article.no-name") ? "" : item?.title,
-			description: item?.description ?? "",
-			fileName: item?.fileName,
-			quiz: item?.quiz,
-			searchPhrases: item?.searchPhrases ?? [],
-			aliases: (item?.aliases ?? []).map((a) => (typeof a === "string" ? a : a.path)),
+			title: item.title === t("article.no-name") ? "" : item.title,
+			description: item.description ?? "",
+			fileName: item.fileName,
+			quiz: item.quiz,
+			expanded: item.expanded ?? true,
+			searchPhrases: item.searchPhrases ?? [],
+			aliases: (item.aliases ?? []).map((a) => (typeof a === "string" ? a : a.path)),
 		},
 		mode: "onChange",
 	});
@@ -134,6 +201,7 @@ const PropsEditor: FC<PropsEditorProps> = (props) => {
 	const { handleSubmit, watch, setValue } = form;
 
 	const watchTitle = watch("title");
+	const expanded = watch("expanded");
 
 	const setBrotherFileNames = useCallback(async () => {
 		if (!itemLink?.ref?.path) return;
@@ -157,8 +225,8 @@ const PropsEditor: FC<PropsEditorProps> = (props) => {
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
-		if (!watchTitle) return;
-		if (!NEW_ARTICLE_REGEX.test(item?.fileName)) return;
+		if (!watchTitle || isUrlLocked) return;
+		if (!NEW_ARTICLE_REGEX.test(item.fileName)) return;
 		if (!form.formState.dirtyFields.fileName) return;
 
 		const newFileName = uniqueName(
@@ -178,20 +246,12 @@ const PropsEditor: FC<PropsEditorProps> = (props) => {
 		[handleSubmit, submit],
 	);
 
-	const onOpenChange = useCallback(
-		(open: boolean) => {
-			setOpen(open);
-			if (!open) onClose?.();
-		},
-		[onClose],
-	);
-
 	const fileName = watch("fileName");
-	const isOnlyTitleChanged = watch("title") !== item?.title && fileName === item?.fileName;
+	const isOnlyTitleChanged = watch("title") !== item.title && fileName === item.fileName;
 
 	const autoAliasPaths = useMemo(
-		() => new Set((item?.aliases ?? []).filter((a) => typeof a !== "string").map((a) => a.path)),
-		[item?.aliases],
+		() => new Set((item.aliases ?? []).filter((a) => typeof a !== "string").map((a) => a.path)),
+		[item.aliases],
 	);
 	const aliasesValue = watch("aliases");
 	const hasAutoAliases = (aliasesValue ?? []).some((path) => autoAliasPaths.has(path));
@@ -202,6 +262,9 @@ const PropsEditor: FC<PropsEditorProps> = (props) => {
 			{ shouldValidate: true, shouldDirty: true },
 		);
 	}, [aliasesValue, autoAliasPaths, setValue]);
+	// A logicPath reads `<catalog>/<...>`, so a first-level item is the one whose parent is the catalog itself.
+	const isFirstLevel = new Path(item.logicPath).parentDirectoryPath.value === catalogName;
+
 	const url = useMemo(() => {
 		const parentLinkPath = new Path(itemLink?.ref.path).parentDirectoryPath;
 		const parentLinkPathValue = (isCategory ? parentLinkPath.parentDirectoryPath : parentLinkPath).value;
@@ -211,157 +274,164 @@ const PropsEditor: FC<PropsEditorProps> = (props) => {
 	}, [webEditorUrl, isCategory, itemLink?.ref?.path]);
 
 	return (
-		<Dialog onOpenChange={onOpenChange} open={open}>
-			<DialogContent data-modal-root>
-				<Form asChild {...form}>
-					<form className="contents ui-kit" onSubmit={formSubmitHandler} ref={formRef}>
-						<DialogHeader>
-							<DialogTitle>{t(`${isCategory ? "section" : "article"}.configure.title`)}</DialogTitle>
-						</DialogHeader>
-						<DialogBody>
-							<FormStack>
-								<FormField
-									control={({ field }) => (
-										<Input
-											data-qa={t("title")}
-											placeholder={t("forms.article-edit-props.props.title.placeholder")}
-											{...field}
-											autoFocus
-										/>
-									)}
-									description={t("forms.article-edit-props.props.title.description")}
-									labelClassName={"w-44"}
-									layout="vertical"
-									name="title"
-									title={t("forms.article-edit-props.props.title.name")}
+		<Form asChild {...form}>
+			<form className="contents ui-kit" onSubmit={formSubmitHandler} ref={formRef}>
+				<DialogHeader>
+					<DialogTitle>{title}</DialogTitle>
+				</DialogHeader>
+				<DialogBody>
+					<FormStack>
+						<FormField
+							control={({ field }) => (
+								<Input
+									data-qa={t("title")}
+									placeholder={t("forms.article-edit-props.props.title.placeholder")}
+									{...field}
+									autoFocus
 								/>
+							)}
+							description={t("forms.article-edit-props.props.title.description")}
+							labelClassName={"w-44"}
+							layout="vertical"
+							name="title"
+							title={t("forms.article-edit-props.props.title.name")}
+						/>
 
-								<FormField
-									control={({ field }) => (
-										<Textarea
-											data-qa={t("forms.article-edit-props.props.description.name")}
-											placeholder={t("forms.article-edit-props.props.description.placeholder")}
-											rows={3}
-											{...field}
-										/>
-									)}
-									description={t("forms.article-edit-props.props.description.description")}
-									labelClassName={"w-44"}
-									layout="vertical"
-									name="description"
-									title={t("forms.article-edit-props.props.description.name")}
+						<FormField
+							control={({ field }) => (
+								<Textarea
+									data-qa={t("forms.article-edit-props.props.description.name")}
+									placeholder={t("forms.article-edit-props.props.description.placeholder")}
+									rows={3}
+									{...field}
 								/>
+							)}
+							description={t("forms.article-edit-props.props.description.description")}
+							labelClassName={"w-44"}
+							layout="vertical"
+							name="description"
+							title={t("forms.article-edit-props.props.description.name")}
+						/>
 
-								<FormField
-									control={({ field, fieldState }) => (
-										<UrlInputControl
-											data-qa="URL"
-											error={fieldState?.error?.message}
-											placeholder={t("enter-value")}
-											prefix={url}
-											{...field}
-										/>
-									)}
-									description={t("forms.article-edit-props.props.url.description")}
-									labelClassName={"w-44"}
-									layout="vertical"
-									name="fileName"
-									title={t("forms.article-edit-props.props.url.name")}
+						<FormField
+							control={({ field, fieldState }) => (
+								<UrlInputControl
+									data-qa="URL"
+									disabled={isUrlLocked}
+									error={fieldState?.error?.message}
+									placeholder={t("enter-value")}
+									prefix={url}
+									{...field}
 								/>
+							)}
+							description={t("forms.article-edit-props.props.url.description")}
+							labelClassName={"w-44"}
+							layout="vertical"
+							name="fileName"
+							title={t("forms.article-edit-props.props.url.name")}
+						/>
 
-								<QuizSettingsFields form={form} isCurrentItem={hookParams.isCurrentItem} />
+						{isCategory && isFirstLevel && (
+							<SwitchField
+								alignment="right"
+								checked={expanded === false}
+								className="justify-between"
+								description={<span>{t("forms.article-edit-props.props.expanded.description")}</span>}
+								label={<span>{t("forms.article-edit-props.props.expanded.name")}</span>}
+								onCheckedChange={(collapse) => setValue("expanded", !collapse, { shouldDirty: true })}
+								size="sm"
+							/>
+						)}
 
-								<FormField
-									control={({ field }) => (
-										<TagInput
-											onChange={(newValues) =>
-												field.onChange(newValues.length === 0 ? undefined : newValues)
-											}
-											placeholder={t("forms.article-edit-props.props.searchPhrases.placeholder")}
-											{...field}
-										/>
-									)}
-									description={t("forms.article-edit-props.props.searchPhrases.description")}
-									labelClassName={"w-44"}
-									layout="vertical"
-									name="searchPhrases"
-									title={t("forms.article-edit-props.props.searchPhrases.name")}
+						<QuizSettingsFields form={form} isCurrentItem={isCurrentItem} />
+
+						<FormField
+							control={({ field }) => (
+								<TagInput
+									onChange={(newValues) =>
+										field.onChange(newValues.length === 0 ? undefined : newValues)
+									}
+									placeholder={t("forms.article-edit-props.props.searchPhrases.placeholder")}
+									{...field}
 								/>
+							)}
+							description={t("forms.article-edit-props.props.searchPhrases.description")}
+							labelClassName={"w-44"}
+							layout="vertical"
+							name="searchPhrases"
+							title={t("forms.article-edit-props.props.searchPhrases.name")}
+						/>
 
-								<FormField
-									control={({ field }) => (
-										<AliasesInput
-											itemSuffix={(alias) =>
-												autoAliasPaths.has(alias) ? (
-													<Tooltip>
-														<TooltipTrigger asChild>
-															<span
-																aria-label={t(
-																	"forms.article-edit-props.props.aliases.auto-tooltip",
-																)}
-																className="inline-flex shrink-0 items-center text-muted"
-																role="img"
-															>
-																<Icon icon="pencil-sparkles" size="sm" />
-															</span>
-														</TooltipTrigger>
-														<TooltipContent>
-															{t("forms.article-edit-props.props.aliases.auto-tooltip")}
-														</TooltipContent>
-													</Tooltip>
-												) : null
-											}
-											onChange={field.onChange}
-											placeholder={t("forms.article-edit-props.props.aliases.placeholder")}
-											value={field.value || []}
-										/>
-									)}
-									description={t("forms.article-edit-props.props.aliases.description")}
-									labelClassName={"w-max"}
-									labelSuffix={
-										hasAutoAliases ? (
+						<FormField
+							control={({ field }) => (
+								<AliasesInput
+									itemSuffix={(alias) =>
+										autoAliasPaths.has(alias) ? (
 											<Tooltip>
 												<TooltipTrigger asChild>
-													<IconButton
+													<span
 														aria-label={t(
-															"forms.article-edit-props.props.aliases.clear-auto",
+															"forms.article-edit-props.props.aliases.auto-tooltip",
 														)}
-														className="p-0"
-														icon="trash-2"
-														onClick={clearAutoAliases}
-														size="xs"
-														type="button"
-														variant="text"
-													/>
+														className="inline-flex shrink-0 items-center text-muted"
+														role="img"
+													>
+														<Icon icon="pencil-sparkles" size="sm" />
+													</span>
 												</TooltipTrigger>
 												<TooltipContent>
-													{t("forms.article-edit-props.props.aliases.clear-auto")}
+													{t("forms.article-edit-props.props.aliases.auto-tooltip")}
 												</TooltipContent>
 											</Tooltip>
 										) : null
 									}
-									layout="vertical"
-									name="aliases"
-									title={t("forms.article-edit-props.props.aliases.name")}
+									onChange={field.onChange}
+									placeholder={t("forms.article-edit-props.props.aliases.placeholder")}
+									value={field.value || []}
 								/>
-							</FormStack>
-						</DialogBody>
-
-						<FormFooter
-							primaryButton={
-								isOnlyTitleChanged ? (
-									<Button type="submit">{t("save")}</Button>
-								) : (
-									<OtherLanguagesPresentWarning action={formSubmitHandler}>
-										<Button type="button">{t("save")}</Button>
-									</OtherLanguagesPresentWarning>
-								)
+							)}
+							description={t("forms.article-edit-props.props.aliases.description")}
+							labelClassName={"w-max"}
+							labelSuffix={
+								hasAutoAliases ? (
+									<Tooltip>
+										<TooltipTrigger asChild>
+											<IconButton
+												aria-label={t("forms.article-edit-props.props.aliases.clear-auto")}
+												className="p-0"
+												icon="trash-2"
+												onClick={clearAutoAliases}
+												size="xs"
+												type="button"
+												variant="text"
+											/>
+										</TooltipTrigger>
+										<TooltipContent>
+											{t("forms.article-edit-props.props.aliases.clear-auto")}
+										</TooltipContent>
+									</Tooltip>
+								) : null
 							}
+							layout="vertical"
+							name="aliases"
+							title={t("forms.article-edit-props.props.aliases.name")}
 						/>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					</FormStack>
+				</DialogBody>
+
+				<FormFooter
+					primaryButton={
+						isOnlyTitleChanged ? (
+							<Button type="submit">{t("save")}</Button>
+						) : (
+							<OtherLanguagesPresentWarning action={formSubmitHandler}>
+								<Button type="button">{t("save")}</Button>
+							</OtherLanguagesPresentWarning>
+						)
+					}
+				/>
+			</form>
+		</Form>
 	);
 };
 

@@ -15,6 +15,8 @@ export default class GitPaginatedProjectList {
 	private _model: CloneListItem[] = [];
 	private _state: GitRepsModelState = "notLoaded";
 	private _callback: CallbackType;
+	private _data: CallbackData = { fromPage: 0, toPage: 0 };
+	private _loading: Promise<void>;
 
 	constructor(
 		private _api: GitSourceApi,
@@ -22,7 +24,22 @@ export default class GitPaginatedProjectList {
 		private _map?: (modelItem: CloneListItem[]) => CloneListItem[],
 	) {}
 
-	async startLoading(): Promise<void> {
+	startLoading(): Promise<void> {
+		if (this._loading) {
+			this._triggerOnChange(this._data);
+			return this._loading;
+		}
+
+		this._loading = this._load().catch((error) => {
+			this._loading = null;
+			this._model = [];
+			this._state = "notLoaded";
+			throw error;
+		});
+		return this._loading;
+	}
+
+	private async _load(): Promise<void> {
 		this._state = "loading";
 		this._triggerOnChange({ fromPage: 0, toPage: 0 });
 
@@ -60,6 +77,7 @@ export default class GitPaginatedProjectList {
 	}
 
 	private _triggerOnChange(data: CallbackData) {
+		this._data = data;
 		const filteredModel = this._filter ? this._model.filter(this._filter) : this._model;
 		const mappedModel = this._map ? this._map(filteredModel) : filteredModel;
 		this._callback(mappedModel, this._state, data);

@@ -167,6 +167,20 @@ fn push(_sandbox: TempDir, #[with(&_sandbox)] repos: Repos) -> Result {
 }
 
 #[rstest]
+fn push_new_branch_without_local_default_branch(_sandbox: TempDir, #[with(&_sandbox)] repos: Repos) -> Result {
+	repos.local.new_branch("test")?;
+	repos.local.repo().find_branch("master", BranchType::Local)?.delete()?;
+
+	fs::write(repos.local_path.join("file"), "content")?;
+	repos.local.add_all()?;
+	repos.local.commit_debug()?;
+	repos.local.debug_push()?;
+
+	assert!(repos.remote.repo().find_branch("test", BranchType::Local).is_ok());
+	Ok(())
+}
+
+#[rstest]
 fn mismatch_history(_sandbox: TempDir, #[with(&_sandbox)] repos: Repos) -> Result {
 	fs::write(repos.remote_path.join("file"), "content")?;
 	repos.remote.add_all()?;
@@ -272,5 +286,75 @@ fn auto_add_remote_postfix(_sandbox: TempDir, #[case] url: &str, #[with(&_sandbo
 	assert!(repo.has_remotes()?);
 	assert_eq!(repo.get_remote()?, Some(format!("{url}.git")));
 
+	Ok(())
+}
+
+fn fetch_forced(path: &Path) -> std::result::Result<(), gramaxgit::commands::ErrorInfo> {
+	let creds = gramaxgit::creds::AccessTokenCreds::new("test", "test@test.com", "token", None, None);
+	gramaxgit::commands::fetch(path, creds, RemoteOptions::default().force(), false)
+}
+
+#[rstest]
+fn forced_fetch_keeps_checked_out_local_only_branch(_sandbox: TempDir, #[with(&_sandbox)] repos: Repos) -> Result {
+	repos.local.new_branch("codex/local-only")?;
+	fs::write(repos.local_path.join("file"), "not pushed")?;
+	repos.local.add_all()?;
+	let (unpushed, _) = repos.local.commit_debug()?;
+
+	fetch_forced(&repos.local_path).unwrap();
+
+	let local = Repo::open(&repos.local_path, TestCreds)?;
+	let head = local.repo().head()?;
+	assert_eq!(head.name(), Some("refs/heads/codex/local-only"));
+	assert_eq!(head.target(), Some(unpushed));
+	assert!(local.repo().find_reference("refs/remotes/origin/master").is_ok());
+	Ok(())
+}
+
+#[rstest]
+fn forced_fetch_keeps_unpushed_commits_of_pushed_branch(_sandbox: TempDir, #[with(&_sandbox)] repos: Repos) -> Result {
+	repos.local.new_branch("feature")?;
+	repos.local.debug_push()?;
+	fs::write(repos.local_path.join("file"), "not pushed")?;
+	repos.local.add_all()?;
+	let (unpushed, _) = repos.local.commit_debug()?;
+
+	fetch_forced(&repos.local_path).unwrap();
+
+	let local = Repo::open(&repos.local_path, TestCreds)?;
+	assert_eq!(local.repo().head()?.target(), Some(unpushed));
+	Ok(())
+}
+
+#[rstest]
+fn forced_fetch_mirrors_remote_branches_into_bare_repository(sandbox: TempDir) -> Result {
+	let remote_path = sandbox.path().join("remote");
+	let bare_path = sandbox.path().join("bare");
+	fs::create_dir(&remote_path)?;
+
+	let remote = Repo::init(&remote_path, TestCreds)?;
+	Repo::clone(
+		TestCreds,
+		CloneOptions {
+			url: remote_path.to_string_lossy().to_string(),
+			to: bare_path.clone(),
+			branch: Some("master".to_string()),
+			is_bare: true,
+			depth: None,
+			allow_non_empty_dir: false,
+			cancel_token: 0,
+			skip_lfs_pull: false,
+		},
+		Rc::new(|_| {}),
+	)?;
+
+	fs::write(remote_path.join("file"), "content")?;
+	remote.add_all()?;
+	let (tip, _) = remote.commit_debug()?;
+
+	fetch_forced(&bare_path).unwrap();
+
+	let bare = Repo::open(&bare_path, TestCreds)?;
+	assert_eq!(bare.repo().find_reference("refs/heads/master")?.target(), Some(tip));
 	Ok(())
 }

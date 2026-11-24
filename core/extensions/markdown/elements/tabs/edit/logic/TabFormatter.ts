@@ -4,16 +4,17 @@ import type { NodeSerializerSpec } from "@ext/markdown/core/edit/logic/Prosemirr
 const TabFormatter =
 	(formatter: FormatterType): NodeSerializerSpec =>
 	async (state, node) => {
-		state.write(
-			`${formatter.openTag("tab", {
+		await state.wrapContainer(
+			formatter.openTag("tab", {
 				name: node.attrs.name,
 				icon: node.attrs.icon,
 				tag: node.attrs.tag,
-			})}\n\n`,
+			}),
+			formatter.closeTag("tab"),
+			node,
+			async () => await state.renderContent(node),
+			formatter.indentsContainers,
 		);
-		await state.renderContent(node);
-		state.write(formatter.closeTag("tab"));
-		state.closeBlock(node);
 	};
 
 export default TabFormatter;

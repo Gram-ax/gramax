@@ -44,6 +44,7 @@ export const isSessionStatePayloadEqual = (prev: SessionStatePayload, next: Sess
 	if (prev.error !== next.error) return false;
 	if (prev.openCatalogName !== next.openCatalogName) return false;
 	if (prev.openItemPath !== next.openItemPath) return false;
+	if (prev.browserAllowed !== next.browserAllowed) return false;
 	if (!!prev.browser?.active !== !!next.browser?.active) return false;
 	if (!!prev.browser?.visible !== !!next.browser?.visible) return false;
 	if (!isAgentUsageEqual(prev.usage, next.usage)) return false;

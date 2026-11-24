@@ -23,15 +23,12 @@ catalogTest.use({
 });
 
 catalogTest("mermaid insert into docroot folder article", async ({ basePage, catalogPage, sharedPage }) => {
-	await basePage.waitForLoad();
-
 	const editor = new ArticleEditorPom(catalogPage);
 	await editor.setMarkdown("(*)");
 	await editor.focus();
 
 	await editor.clickToolbar("semiBlocks");
 	await sharedPage.getByRole("menuitemradio", { name: "Mermaid" }).click();
-	await basePage.waitForLoad();
 
 	await expect(sharedPage.locator(".node-diagrams").first()).toBeVisible();
 	await basePage.assertNoModal();

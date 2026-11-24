@@ -5,11 +5,11 @@ import { TableToolbarTextInput } from "@ext/enterprise/components/admin/ui-kit/t
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { getCoreRowModel, getFilteredRowModel, useReactTable } from "@ui-kit/DataTable";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertDeleteDialog } from "../../../enterprise/components/admin/ui-kit/AlertDeleteDialog";
-import { TabInitialLoader } from "../../../enterprise/components/admin/ui-kit/TabInitialLoader";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { BigCounter } from "../../../enterprise/components/admin/ui-kit/Counter";
+import { DeleteSelectedConfirm } from "../../../enterprise/components/admin/ui-kit/DeleteSelectedConfirm";
+import { Spinner } from "../../../enterprise/components/admin/ui-kit/Spinner";
 import { TableComponent } from "../../../enterprise/components/admin/ui-kit/table/TableComponent";
-import { TableInfoBlock } from "../../../enterprise/components/admin/ui-kit/table/TableInfoBlock";
 import { TableToolbar } from "../../../enterprise/components/admin/ui-kit/table/TableToolbar";
 import type { TokenCreatePayload } from "./CreateAccessTokenModal";
 import { getGesCloudTokensTableColumns } from "./config/GesCloudTokensTableConfig";
@@ -19,9 +19,10 @@ interface AccessTokensComponentProps {
 	getTokens: () => Promise<AccessTokenItem[]>;
 	createToken: (payload: TokenCreatePayload) => Promise<string>;
 	revokeToken: (id: string) => Promise<void>;
+	renderHeader?: (params: { title: ReactNode }) => ReactNode;
 }
 
-const AccessTokensComponent = ({ getTokens, createToken, revokeToken }: AccessTokensComponentProps) => {
+const AccessTokensComponent = ({ getTokens, createToken, revokeToken, renderHeader }: AccessTokensComponentProps) => {
 	const [tokens, setTokens] = useState<AccessTokenItem[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
 	const [rowSelection, setRowSelection] = useState({});
@@ -106,44 +107,48 @@ const AccessTokensComponent = ({ getTokens, createToken, revokeToken }: AccessTo
 		}
 	}, [table, revokeToken]);
 
-	if (isLoading) return <TabInitialLoader />;
+	const title = (
+		<>
+			{t("enterprise-cloud.org-settings.pages.access-tokens")}
+			{isLoading ? (
+				<Spinner className="self-center" size="small" />
+			) : (
+				!loadError && <BigCounter>{tokens.length}</BigCounter>
+			)}
+		</>
+	);
 
 	return (
-		<div className="p-6">
-			<FloatingAlert
-				message={loadError ?? createError ?? revokeError}
-				show={Boolean(loadError ?? createError ?? revokeError)}
-			/>
+		<>
+			{renderHeader?.({ title })}
+			<div className="h-full">
+				<FloatingAlert
+					message={loadError ?? createError ?? revokeError}
+					show={Boolean(loadError ?? createError ?? revokeError)}
+				/>
+				{!loadError && (
+					<div>
+						<TableToolbar
+							input={
+								<TableToolbarTextInput
+									onChange={handleFilterChange}
+									placeholder={t("enterprise-cloud.org-settings.tokens.placeholder")}
+									value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
+								/>
+							}
+						>
+							<DeleteSelectedConfirm onConfirm={revokeSelected} selectedCount={selectedCount} />
 
-			<TableInfoBlock
-				description={<span>{tokens.length}</span>}
-				title={t("enterprise-cloud.org-settings.pages.access-tokens")}
-			/>
+							<Button className="ml-auto" onClick={handleCreateClick} startIcon="plus" variant="outline">
+								{t("enterprise-cloud.org-settings.tokens.create")}
+							</Button>
+						</TableToolbar>
 
-			<div>
-				<TableToolbar
-					input={
-						<TableToolbarTextInput
-							onChange={handleFilterChange}
-							placeholder={t("enterprise-cloud.org-settings.tokens.placeholder")}
-							value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
-						/>
-					}
-				>
-					<AlertDeleteDialog
-						hidden={!selectedCount}
-						onConfirm={revokeSelected}
-						selectedCount={selectedCount}
-					/>
-
-					<Button className="ml-auto" onClick={handleCreateClick} startIcon="plus" variant="outline">
-						{t("enterprise-cloud.org-settings.tokens.create")}
-					</Button>
-				</TableToolbar>
-
-				<TableComponent<AccessTokenItem> columns={columns} table={table} />
+						<TableComponent<AccessTokenItem> columns={columns} isLoading={isLoading} table={table} />
+					</div>
+				)}
 			</div>
-		</div>
+		</>
 	);
 };
 

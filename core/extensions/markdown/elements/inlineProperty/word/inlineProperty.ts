@@ -1,6 +1,7 @@
 import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import getTextByProperty from "@ext/markdown/elements/inlineProperty/edit/logic/getTextByProperty";
 import { resolveExportScopeProperty } from "@ext/markdown/elements/inlineProperty/edit/logic/resolveExportProperty";
+import getTemplateProperties from "@ext/templates/logic/getTemplateProperties";
 import type { WordInlineChild } from "../../../../wordExport/options/WordTypes";
 
 export const inlinePropertyWordLayout: WordInlineChild = async ({ state, tag, addOptions, wordRenderContext }) => {
@@ -9,9 +10,10 @@ export const inlinePropertyWordLayout: WordInlineChild = async ({ state, tag, ad
 
 	const article = wordRenderContext.parserContext.getArticle();
 	const catalog = wordRenderContext.catalog;
-	const template = catalog.customProviders.templateProvider.getArticle(article.props.template);
-	const catalogProperties =
-		template?.props?.customProperties?.length > 0 ? template.props.customProperties : catalog.props.properties;
+	const templateProperties = article.props.template
+		? await getTemplateProperties(catalog, article.props.template)
+		: [];
+	const catalogProperties = templateProperties.length > 0 ? templateProperties : catalog.props.properties;
 
 	const resolved = resolveExportScopeProperty(catalog, catalogProperties, article.props?.properties, attrs.bind);
 	if (!resolved) return [];

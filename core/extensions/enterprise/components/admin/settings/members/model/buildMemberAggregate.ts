@@ -89,6 +89,7 @@ export const buildMemberAggregate = async (args: BuildMemberAggregateArgs): Prom
 	const editorEmails = editors?.editors ?? [];
 	const editorKeys = new Set(editorEmails.map(emailKey));
 	const baseRepos = new Set(workspace?.git?.source?.repos ?? []);
+	const guestsEnabled = workspace?.modules?.guests ?? false;
 
 	const addGroupAccess = (key: string, access: MemberAccess): void => {
 		const list = groupAccesses.get(key);
@@ -217,7 +218,12 @@ export const buildMemberAggregate = async (args: BuildMemberAggregateArgs): Prom
 	const { groupUsers: groupToUsers, userGroups: userToGroups } = buildGroupLinks(groupsSettings);
 
 	for (const emails of groupToUsers.values()) {
-		for (const email of emails) ensureUser(email);
+		for (const email of emails) {
+			const key = emailKey(email);
+			// An external reader in a group stays a guest; with one-time password sign-in off it is a plain user
+			if (guestsEnabled && guests.has(key) && !users.has(key)) continue;
+			ensureUser(email);
+		}
 	}
 
 	const owner = workspace?.access?.workspaceOwner;

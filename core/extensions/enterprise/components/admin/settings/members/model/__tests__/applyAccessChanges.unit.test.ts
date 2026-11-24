@@ -1,6 +1,9 @@
 import { GroupSource } from "@ext/enterprise/components/admin/settings/workspace/components/access/components/group/types/GroupTypes";
 import type { AccessChange } from "../AccessChange";
 import { type AccessSnapshot, applyAccessChanges } from "../applyAccessChanges";
+import { buildMemberAggregate } from "../buildMemberAggregate";
+import type { AccessDraftMutators } from "../flushAccessDraft";
+import { flushAccessDraft } from "../flushAccessDraft";
 
 const emptySnapshot = (): AccessSnapshot => ({
 	resources: [],
@@ -307,7 +310,114 @@ describe("applyAccessChanges", () => {
 		});
 	});
 
-	describe("deleteGroups", () => {
+	describe("renameGroup", () => {
+		it.each([false, true])(
+			"preserves ID, permissions and members; membership changed: %s",
+			async (changeMembers) => {
+				const snapshot = snapshotWithResource();
+				snapshot.groups["original-id"] = { name: "Old Name", members: [{ value: "member@test.com" }] };
+				snapshot.resources[0].access.groups = [
+					{ id: "original-id", role: "editor", source: GroupSource.GX_GROUPS },
+				];
+				const original = structuredClone(snapshot);
+				const changes: AccessChange[] = [
+					{ kind: "renameGroup", groupId: "original-id", groupName: "New Name" },
+				];
+				if (changeMembers)
+					changes.push({ kind: "setGroupUsers", groupId: "original-id", emails: ["new@test.com"] });
+				const draft = applyAccessChanges(snapshot, changes);
+				const members = changeMembers ? [{ value: "new@test.com" }] : snapshot.groups["original-id"].members;
+
+				expect(draft.groups).toEqual({ "original-id": { name: "New Name", members } });
+				expect(draft.resources).toEqual(snapshot.resources);
+				expect(snapshot).toEqual(original);
+				const aggregate = await buildMemberAggregate({
+					draft,
+					searchUsersByEmails: async () => [],
+					searchGroupsByIds: async () => [],
+				});
+				expect(aggregate.groupsById.get("original-id")?.name).toBe("New Name");
+				expect(aggregate.groupToUsers.get("original-id")).toEqual(members.map((member) => member.value));
+				expect(aggregate.groupAccesses.get("original-id")).toEqual([{ resourceId: "repo-1", role: "editor" }]);
+
+				const mutators: jest.Mocked<AccessDraftMutators> = {
+					addResource: jest.fn(),
+					deleteResources: jest.fn(),
+					addGroup: jest.fn(),
+					renameGroup: jest.fn(),
+					deleteGroups: jest.fn(),
+					update: jest.fn(),
+					ensureLoaded: jest.fn(),
+				};
+				await flushAccessDraft(snapshot, draft, mutators);
+				if (changeMembers) {
+					expect(mutators.addGroup).toHaveBeenCalledWith({
+						groupId: "original-id",
+						groupName: "New Name",
+						groupValue: members,
+					});
+					expect(mutators.renameGroup).not.toHaveBeenCalled();
+				} else {
+					expect(mutators.renameGroup).toHaveBeenCalledWith("original-id", "New Name");
+					expect(mutators.addGroup).not.toHaveBeenCalled();
+				}
+				expect(mutators.addResource).not.toHaveBeenCalled();
+				expect(mutators.deleteGroups).not.toHaveBeenCalled();
+				expect(mutators.ensureLoaded).toHaveBeenCalledWith("groups", true);
+			},
+		);
+	});
+
+	describe("removeGroupEverywhere", () => {
+		const createSnapshot = (): AccessSnapshot => ({
+			groups: {
+				removed: { name: "Removed", members: [{ value: "member@example.com" }] },
+				kept: { name: "Kept", members: [{ value: "member@example.com" }] },
+			},
+			resources: ["docs", "guide"].map((id) => ({
+				id,
+				mainBranch: "main",
+				mainBranchProtected: true,
+				access: {
+					groups: [
+						{ id: "removed", role: "editor", source: GroupSource.GX_GROUPS },
+						{ id: "kept", role: "reader", source: GroupSource.GX_GROUPS },
+					],
+					ssoGroups: [{ id: "removed", role: "reader", source: GroupSource.SSO_GROUPS }],
+					users: [{ value: "member@example.com", role: "reviewer", props: { branches: ["main"] } }],
+					externalUsers: [{ value: "guest@example.com", role: "reader" }],
+				},
+			})),
+			workspace: {
+				name: "Workspace",
+				git: { source: { url: "https://example.com", type: "GitLab", repos: [] } },
+				wordTemplates: [],
+				pdfTemplates: [],
+				access: {
+					workspaceOwner: {
+						gxGroups: ["removed", "kept"],
+						ssoGroups: ["removed"],
+						users: [{ value: "owner@example.com" }],
+					},
+					reader: { gxGroups: ["removed"], users: [] },
+				},
+			},
+			editors: { count: 1, editors: ["member@example.com"] },
+		});
+
+		const createMutators = (): jest.Mocked<AccessDraftMutators> => ({
+			addResource: jest.fn(),
+			deleteResources: jest.fn(),
+			addGroup: jest.fn(),
+			deleteGroups: jest.fn(),
+			renameGroup: jest.fn(),
+			update: jest.fn(),
+			ensureLoaded: jest.fn(),
+		});
+
+		const removeGroup = (snapshot: AccessSnapshot) =>
+			applyAccessChanges(snapshot, [{ kind: "removeGroupEverywhere", groupId: "removed" }]);
+
 		it("deletes groups by ids", () => {
 			const snapshot: AccessSnapshot = {
 				resources: [],
@@ -316,7 +426,7 @@ describe("applyAccessChanges", () => {
 					"group-2": { name: "G2", members: [] },
 				},
 			};
-			const changes: AccessChange[] = [{ kind: "deleteGroups", groupIds: ["group-1"] }];
+			const changes: AccessChange[] = [{ kind: "removeGroupEverywhere", groupId: "group-1" }];
 			const result = applyAccessChanges(snapshot, changes);
 			expect(result.groups).toEqual({ "group-2": { name: "G2", members: [] } });
 		});
@@ -326,9 +436,101 @@ describe("applyAccessChanges", () => {
 				resources: [],
 				groups: { "group-1": { name: "G1", members: [] } },
 			};
-			const changes: AccessChange[] = [{ kind: "deleteGroups", groupIds: ["nonexistent"] }];
+			const changes: AccessChange[] = [{ kind: "removeGroupEverywhere", groupId: "nonexistent" }];
 			const result = applyAccessChanges(snapshot, changes);
 			expect(result.groups).toEqual({ "group-1": { name: "G1", members: [] } });
+		});
+
+		it("removes local group references while preserving other access and the original snapshot", () => {
+			const base = createSnapshot();
+			const original = structuredClone(base);
+			const draft = removeGroup(base);
+
+			expect(draft.groups).toEqual({ kept: base.groups.kept });
+			expect(draft.resources).toEqual(
+				base.resources.map((resource) => ({
+					...resource,
+					access: {
+						...resource.access,
+						groups: [{ id: "kept", role: "reader", source: GroupSource.GX_GROUPS }],
+					},
+				})),
+			);
+			expect(draft.workspace).toEqual({
+				...base.workspace,
+				access: {
+					workspaceOwner: {
+						gxGroups: ["kept"],
+						ssoGroups: ["removed"],
+						users: [{ value: "owner@example.com" }],
+					},
+					reader: { gxGroups: [], users: [] },
+				},
+			});
+			expect(draft.editors).toEqual(base.editors);
+			expect(base).toEqual(original);
+		});
+
+		it("cleans orphaned references when the group definition is already missing", () => {
+			const base = createSnapshot();
+			delete base.groups.removed;
+			const draft = removeGroup(base);
+
+			expect(
+				draft.resources.every((resource) => resource.access.groups.every((group) => group.id !== "removed")),
+			).toBe(true);
+			expect(draft.workspace.access.workspaceOwner.gxGroups).toEqual(["kept"]);
+		});
+
+		it("does not reconstruct deleted groups from catalog grants or workspace ownership", async () => {
+			const base = createSnapshot();
+			for (const resource of base.resources) resource.access.ssoGroups = [];
+			base.workspace.access.workspaceOwner.ssoGroups = [];
+			const draft = applyAccessChanges(base, [
+				{ kind: "removeGroupEverywhere", groupId: "removed" },
+				{ kind: "removeGroupEverywhere", groupId: "kept" },
+			]);
+			const aggregate = await buildMemberAggregate({
+				draft,
+				searchUsersByEmails: async () => [],
+				searchGroupsByIds: async () => [],
+			});
+
+			for (const id of ["removed", "kept"]) {
+				expect(aggregate.groupsById.has(id)).toBe(false);
+				expect(aggregate.groupAccesses.has(id)).toBe(false);
+				expect(aggregate.groupToUsers.has(id)).toBe(false);
+			}
+		});
+
+		it("saves catalog and workspace cleanup before deleting group definitions", async () => {
+			const base = createSnapshot();
+			const draft = removeGroup(base);
+			const mutators = createMutators();
+
+			await flushAccessDraft(base, draft, mutators);
+
+			expect(mutators.addResource.mock.calls).toEqual(draft.resources.map((resource) => [resource]));
+			expect(mutators.update).toHaveBeenCalledWith("workspace", draft.workspace);
+			expect(mutators.deleteGroups).toHaveBeenCalledWith(["removed"]);
+			const deletionOrder = mutators.deleteGroups.mock.invocationCallOrder[0];
+			for (const order of mutators.addResource.mock.invocationCallOrder)
+				expect(order).toBeLessThan(deletionOrder);
+			expect(mutators.update.mock.invocationCallOrder[0]).toBeLessThan(deletionOrder);
+			expect(mutators.ensureLoaded.mock.calls).toEqual([
+				["groups", true],
+				["resources", true],
+			]);
+		});
+
+		it.each(["addResource", "update"] as const)("keeps group definitions when %s cleanup fails", async (method) => {
+			const base = createSnapshot();
+			const mutators = createMutators();
+			const error = new Error("Cleanup failed");
+			mutators[method].mockRejectedValueOnce(error);
+
+			await expect(flushAccessDraft(base, removeGroup(base), mutators)).rejects.toThrow(error);
+			expect(mutators.deleteGroups).not.toHaveBeenCalled();
 		});
 	});
 
@@ -442,6 +644,62 @@ describe("applyAccessChanges", () => {
 	});
 
 	describe("removeUserEverywhere", () => {
+		it("removes workspace roles case-insensitively, saves cleanup, and does not restore the owner", async () => {
+			const snapshot: AccessSnapshot = {
+				...emptySnapshot(),
+				workspace: {
+					name: "Workspace",
+					git: { source: { url: "https://example.com", type: "GitLab", repos: [] } },
+					wordTemplates: [],
+					pdfTemplates: [],
+					access: {
+						workspaceOwner: {
+							gxGroups: ["owners"],
+							ssoGroups: ["sso-owners"],
+							users: [{ value: "User@Test.com" }, { value: "other@test.com" }],
+						},
+						reader: { gxGroups: [], users: [{ value: "USER@test.com" }] },
+					},
+				},
+			};
+			const original = structuredClone(snapshot);
+			const result = applyAccessChanges(snapshot, [{ kind: "removeUserEverywhere", userId: "user@test.com" }]);
+
+			expect(result.workspace).toEqual({
+				...snapshot.workspace,
+				access: {
+					workspaceOwner: {
+						gxGroups: ["owners"],
+						ssoGroups: ["sso-owners"],
+						users: [{ value: "other@test.com" }],
+					},
+					reader: { gxGroups: [], users: [] },
+				},
+			});
+			expect(snapshot).toEqual(original);
+
+			const aggregate = await buildMemberAggregate({
+				draft: result,
+				searchUsersByEmails: async () => [],
+				searchGroupsByIds: async () => [],
+			});
+			expect(aggregate.usersByValue.has("user@test.com")).toBe(false);
+			expect(aggregate.usersByValue.get("other@test.com")?.isWorkspaceOwner).toBe(true);
+
+			const update = jest.fn();
+			await flushAccessDraft(snapshot, result, {
+				update,
+				addResource: jest.fn(),
+				deleteResources: jest.fn(),
+				addGroup: jest.fn(),
+				deleteGroups: jest.fn(),
+				renameGroup: jest.fn(),
+				ensureLoaded: jest.fn(),
+			});
+			expect(update).toHaveBeenCalledTimes(1);
+			expect(update).toHaveBeenCalledWith("workspace", result.workspace);
+		});
+
 		it("removes user from all resources, groups, and editors", () => {
 			const snapshot: AccessSnapshot = {
 				resources: [
@@ -550,6 +808,21 @@ describe("applyAccessChanges", () => {
 			const result = applyAccessChanges(snapshot, changes);
 			expect(result.resources[0].access.externalUsers).toHaveLength(0);
 			expect(result.resources[1].access.externalUsers).toHaveLength(0);
+		});
+
+		it("removes guest from every group", () => {
+			const snapshot: AccessSnapshot = {
+				resources: [],
+				groups: {
+					mincifry: {
+						name: "Минцифры",
+						members: [{ value: "Guest@test.com" }, { value: "other@test.com" }],
+					},
+				},
+			};
+			const changes: AccessChange[] = [{ kind: "removeGuestEverywhere", userId: "guest@test.com" }];
+			const result = applyAccessChanges(snapshot, changes);
+			expect(result.groups.mincifry.members).toEqual([{ value: "other@test.com" }]);
 		});
 	});
 

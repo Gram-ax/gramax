@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import ApplicationCache from "@app/cache/ApplicationCache";
 import type { AppConfig } from "@app/config/AppConfig";
 import { testUnlessRoot } from "@app/test/canDenyAccess";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
@@ -30,7 +31,7 @@ const makeWm = (root = "", fallback = "") => {
 		(path) => MountFileProvider.fromDefault(new Path(path)),
 		(fs) => new FileStructureEventHandlers(fs).mount(),
 		() => [] as never,
-		new RepositoryProvider(),
+		new RepositoryProvider(null, new ApplicationCache()),
 		{ paths: { root: new Path(root), default: new Path(fallback) } } as AppConfig,
 		config,
 	);

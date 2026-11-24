@@ -2,7 +2,8 @@ import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { ActionCard, CardFolder, CardMenuTrigger, CardSubTitle, CardTitle } from "@ui-kit/Card";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { ConfirmMenuItem, type ConfirmOptions } from "@ui-kit/ConfirmPopover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { type CSSProperties, memo, useEffect, useRef, useState } from "react";
 import type { HomeFolder } from "../utils/homeLayoutTypes";
 import { normalizeTitle } from "../utils/normalizeTitle";
@@ -12,6 +13,7 @@ export interface FolderMenuAction {
 	key: string;
 	label: string;
 	onClick: () => void;
+	confirmation?: ConfirmOptions;
 	type?: "danger";
 }
 
@@ -106,16 +108,15 @@ const Folder = ({
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
 							{menuActions.map((action) => (
-								<DropdownMenuItem
+								<ConfirmMenuItem
+									confirm={action.confirmation}
 									key={action.key}
-									onClick={(e) => {
-										e.stopPropagation();
-										action.onClick();
-									}}
+									onClick={(e) => e.stopPropagation()}
+									onConfirm={action.onClick}
 									type={action.type}
 								>
 									{action.label}
-								</DropdownMenuItem>
+								</ConfirmMenuItem>
 							))}
 						</DropdownMenuContent>
 					</DropdownMenu>

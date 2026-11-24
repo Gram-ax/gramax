@@ -183,6 +183,10 @@ updates:
     ru: 'Загружаем...'
     en: 'Downloading...'
 
+  download-in-progress-percent:
+    ru: 'Загружаем обновление: %{percent}%'
+    en: 'Downloading update: %{percent}%'
+
   newer-update-found:
     ru: 'Найдена более новая версия приложения. Оно будет скачано в фоновом режиме, после чего приложение перезапустится.'
     en: 'Newer update was found. It will be downloaded in the background, after which the application will restart.'

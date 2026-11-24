@@ -1,31 +1,37 @@
 import { type RefObject, useEffect, useState } from "react";
 
 export const useParentNavigationControl = (markerRef: RefObject<HTMLElement | null>, forceActive = false) => {
-	const [isParentActive, setIsParentActive] = useState(false);
+	const [isHovered, setIsHovered] = useState(false);
+	const [isFocused, setIsFocused] = useState(false);
 
 	useEffect(() => {
 		const parent = markerRef.current?.parentElement;
 		if (!parent) return;
 
-		const activate = () => setIsParentActive(true);
-		const deactivate = () => setIsParentActive(false);
-		const deactivateFocus = (event: FocusEvent) => {
+		// A row remounted under a resting pointer gets no pointerenter until the pointer leaves it.
+		setIsHovered(parent.matches(":hover"));
+		setIsFocused(parent.contains(document.activeElement));
+
+		const hover = () => setIsHovered(true);
+		const unhover = () => setIsHovered(false);
+		const focus = () => setIsFocused(true);
+		const blur = (event: FocusEvent) => {
 			if (event.relatedTarget instanceof Node && parent.contains(event.relatedTarget)) return;
-			deactivate();
+			setIsFocused(false);
 		};
 
-		parent.addEventListener("pointerenter", activate);
-		parent.addEventListener("pointerleave", deactivate);
-		parent.addEventListener("focusin", activate);
-		parent.addEventListener("focusout", deactivateFocus);
+		parent.addEventListener("pointerenter", hover);
+		parent.addEventListener("pointerleave", unhover);
+		parent.addEventListener("focusin", focus);
+		parent.addEventListener("focusout", blur);
 
 		return () => {
-			parent.removeEventListener("pointerenter", activate);
-			parent.removeEventListener("pointerleave", deactivate);
-			parent.removeEventListener("focusin", activate);
-			parent.removeEventListener("focusout", deactivateFocus);
+			parent.removeEventListener("pointerenter", hover);
+			parent.removeEventListener("pointerleave", unhover);
+			parent.removeEventListener("focusin", focus);
+			parent.removeEventListener("focusout", blur);
 		};
 	}, [markerRef]);
 
-	return forceActive || isParentActive;
+	return forceActive || isHovered || isFocused;
 };

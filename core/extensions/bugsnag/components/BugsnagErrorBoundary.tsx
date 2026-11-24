@@ -3,13 +3,12 @@ import type { OnErrorCallback } from "@bugsnag/js";
 import bugsnag from "@dynamicImports/bugsnag";
 import normalizeStack from "@ext/bugsnag/logic/normalizeStacktrace";
 import type { ErrorBoundaryProps } from "@ext/errorHandlers/client/components/ErrorBoundary";
+import ErrorHandler from "@ext/errorHandlers/client/components/ErrorHandler";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
-import React from "react";
-import sendBug from "../logic/sendBug";
 
 type BugsnagErrorBoundaryProps = ErrorBoundaryProps & { environment: Environment };
 
-class BugsnagErrorBoundary extends React.Component<BugsnagErrorBoundaryProps> {
+class BugsnagErrorBoundary extends ErrorHandler<BugsnagErrorBoundaryProps> {
 	constructor(props: BugsnagErrorBoundaryProps) {
 		super(props);
 		if (!props.context.conf.bugsnagApiKey || typeof window === "undefined") return;
@@ -35,18 +34,6 @@ class BugsnagErrorBoundary extends React.Component<BugsnagErrorBoundaryProps> {
 				});
 			}
 		});
-	}
-
-	static getDerivedStateFromError(error) {
-		return { error };
-	}
-
-	override componentDidCatch(error) {
-		void sendBug(error);
-	}
-
-	override render() {
-		return <>{this.props.children}</>;
 	}
 }
 

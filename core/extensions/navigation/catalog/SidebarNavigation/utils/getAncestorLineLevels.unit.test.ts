@@ -12,6 +12,12 @@ it("continues the insertion guide through expanded descendants of an earlier sib
 	expect(getAncestorLineLevels("folder", 3, store.getState())).toEqual([]);
 });
 
+it("continues the insertion guide of a top-level parent through expanded descendants", () => {
+	const store = createNavigationTreeStore([link("root", [link("folder", [link("leaf")]), link("anchor")])]);
+	store.getState().setHover("root", "anchor");
+	expect(getAncestorLineLevels("leaf", 3, store.getState())).toEqual([2]);
+});
+
 it("continues the drag guide through descendants without drawing past the anchor", () => {
 	const store = createNavigationTreeStore([
 		link("root", [link("folder", [link("leaf")]), link("anchor"), link("after", [link("last")])]),

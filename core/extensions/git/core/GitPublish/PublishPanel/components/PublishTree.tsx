@@ -13,7 +13,7 @@ export type PublishTreeProps = {
 	isSelected: (entry: DiffFlattenTreeAnyItem) => boolean;
 	onSelect: (entry: DiffFlattenTreeAnyItem, checked: boolean) => void;
 	onOpen: (entry: DiffFlattenTreeAnyItem) => void;
-	onDiscard: (entry: DiffFlattenTreeAnyItem) => void;
+	onDiscard: (entry: DiffFlattenTreeAnyItem) => Promise<unknown>;
 };
 
 export const PublishTree = ({

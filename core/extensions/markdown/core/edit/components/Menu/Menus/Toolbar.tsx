@@ -3,7 +3,6 @@ import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import useMediaQuery from "@core-ui/hooks/useMediaQuery";
 import { cn } from "@core-ui/utils/cn";
 import { cssMedia } from "@core-ui/utils/cssUtils";
-import { useAgentChatVisibility } from "@ext/agent/components/hooks/useAgentChatVisibility";
 import TranscribeButton from "@ext/ai/components/Audio/Buttons/TranscribeMenuButton";
 import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevision";
 import { ToolbarDiffToggle } from "@ext/git/core/Diff/components/ToolbarDiffToggle";
@@ -14,6 +13,7 @@ import AIGroup from "@ext/markdown/core/edit/components/Menu/Groups/AIGroup";
 import { useToolbarMode } from "@ext/markdown/core/edit/logic/Toolbar/useToolbarMode";
 import InlineEditPanel from "@ext/markdown/elements/article/edit/helpers/InlineEditPanel";
 import type { InlineToolbarOptions } from "@ext/markdown/elements/article/edit/helpers/InlineToolbar";
+import { resolveToolbarContext } from "@ext/markdown/elements/article/edit/helpers/resolveToolbarContext";
 import { LinkMenuMobilePopover } from "@ext/markdown/elements/link/edit/components/LinkMenu/LinkMenuMobilePopover";
 import getSelectedText from "@ext/markdown/elementsUtils/getSelectedText";
 import { ToolbarToggleReview } from "@ext/review/components/Toolbar/ToolbarToggleReview";
@@ -44,10 +44,15 @@ interface MainToolbarMenuProps extends ToolbarMenuProps {
 
 type ToolbarButtonsVariant = "inline" | "main";
 const MainToolbarButtons = (props: MainToolbarMenuProps) => {
-	const { editor, includeResources = true, fileName, isSmallEditor, isGramaxAiEnabled, isDefaultMode } = props;
-	const { showToggle: isAgentChatEnabled } = useAgentChatVisibility();
-	// ges-ai tools are deprecated by the agent chat — hide them where the chat is available
-	const hasGesAi = isGramaxAiEnabled && !isAgentChatEnabled;
+	const {
+		editor,
+		includeResources = true,
+		fileName,
+		isSmallEditor,
+		isGramaxAiEnabled,
+		isDefaultMode,
+		isTemplate,
+	} = props;
 
 	return (
 		<GlassToolbar
@@ -74,8 +79,9 @@ const MainToolbarButtons = (props: MainToolbarMenuProps) => {
 						fileName={fileName}
 						includeResources={includeResources}
 						isSmallEditor={isSmallEditor}
+						isTemplate={isTemplate}
 					/>
-					{hasGesAi && (
+					{isGramaxAiEnabled && (
 						<>
 							<GlassToolbarSeparator />
 							<GlassToolbarGroup>
@@ -109,7 +115,7 @@ const InlineToolbarButtons = (props: MainToolbarMenuProps) => {
 	});
 
 	useEffect(() => {
-		if (!editor) return;
+		if (!editor || editor.isDestroyed) return;
 
 		const onSelectionUpdate = ({ editor }: { editor: Editor }) => {
 			const inTable = isInTable(editor.state);
@@ -121,6 +127,7 @@ const InlineToolbarButtons = (props: MainToolbarMenuProps) => {
 			});
 		};
 
+		onSelectionUpdate({ editor });
 		editor.on("selectionUpdate", onSelectionUpdate);
 		return () => {
 			editor.off("selectionUpdate", onSelectionUpdate);
@@ -133,6 +140,7 @@ const InlineToolbarButtons = (props: MainToolbarMenuProps) => {
 			editor={editor}
 			isCellSelection={options.isCellSelection}
 			isInTable={options.isInTable}
+			isMobile
 		/>
 	);
 };
@@ -146,13 +154,18 @@ const ToolbarMenu = (props: MainToolbarMenuProps) => {
 	const [variant, setVariant] = useState<ToolbarButtonsVariant>("main");
 
 	useEffect(() => {
-		if (!editor || !isMobile || isReadOnly) return;
+		if (!editor || editor.isDestroyed || !isMobile || isReadOnly) return;
 
 		const onSelectionUpdate = ({ editor }: { editor: Editor }) => {
-			const empty = editor.state.selection.empty && !getSelectedText(editor.state).length;
+			const context = resolveToolbarContext(editor.state);
+			const empty =
+				(context.kind === "text" || context.kind === "container") &&
+				editor.state.selection.empty &&
+				!getSelectedText(editor.state).length;
 			setVariant(!empty ? "inline" : "main");
 		};
 
+		onSelectionUpdate({ editor });
 		editor.on("selectionUpdate", onSelectionUpdate);
 		return () => {
 			setVariant("main");

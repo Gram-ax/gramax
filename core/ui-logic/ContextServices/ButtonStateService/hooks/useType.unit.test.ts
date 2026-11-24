@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/style/useNamingConvention: expected */
 import { act, renderHook } from "@testing-library/react";
-import useType, { getFilteredActions } from "./useType";
+import useType, { getFilteredActions, getMarkNames } from "./useType";
 
 const makeNodeRange = (typeName: string, attrs: Record<string, unknown> = {}) => ({
 	node: { type: { name: typeName }, attrs, marks: [], nodeSize: 1 },
@@ -97,6 +97,28 @@ const makeEditor = (state: ReturnType<typeof makeEditorState>) => {
 
 	return editor;
 };
+
+describe("getMarkNames", () => {
+	const mark = (name: string) => ({ mark: { type: { name } } });
+
+	test("a block carrying a comment reads as commented, though the comment is an attribute", () => {
+		const ranges = [makeNodeRange("code_block", { comment: { id: "1" } })] as never[];
+
+		expect(getMarkNames([], ranges)).toEqual(["comment"]);
+	});
+
+	test("a block with no comment adds nothing", () => {
+		const ranges = [makeNodeRange("code_block", { comment: { id: null } })] as never[];
+
+		expect(getMarkNames([mark("strong")], ranges)).toEqual(["strong"]);
+	});
+
+	test("a comment already found as a mark is not counted twice", () => {
+		const ranges = [makeNodeRange("code_block", { comment: { id: "1" } })] as never[];
+
+		expect(getMarkNames([mark("comment")], ranges)).toEqual(["comment"]);
+	});
+});
 
 describe("getFilteredActions", () => {
 	test("excludes system node types", () => {

@@ -12,9 +12,9 @@ const getCloneProgress: Command<{ path: Path }, RemoteProgress> = Command.create
 	middlewares: [new AuthorizeMiddleware()],
 
 	do({ path }) {
-		const { wm } = this._app;
-		const workspace = wm.current().path();
-		return this._app.rp.getCloneProgress(new Path(workspace).join(path));
+		const workspace = this._app.wm.current();
+		const folder = workspace.folderOf(path.value) ?? path;
+		return this._app.rp.getCloneProgress(new Path(workspace.path()).join(folder));
 	},
 
 	params(_, q, body) {

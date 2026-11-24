@@ -46,12 +46,15 @@ export const PanelHeader = ({ id, title, onClose, drag, action }: PanelHeaderPro
 			}}
 		>
 			<TextOverflowTooltip className="min-w-0 flex-1 text-base font-semibold">{title}</TextOverflowTooltip>
-			<div className="flex shrink-0 flex-row items-center" onPointerDown={(e) => e.stopPropagation()}>
-				<div className="flex flex-row items-center" ref={actionsRef} />
+			<div
+				className="flex shrink-0 gap-0.5 flex-row items-center"
+				onPointerDown={(e) => e.stopPropagation()}
+				ref={actionsRef}
+			>
 				{action}
 				<FloatingIconButton
 					aria-label={t("close")}
-					className="stroke-[1.75px]"
+					className="stroke-[1.75px] order-1"
 					data-testid="floating-panel-close"
 					icon="x"
 					onClick={onClose}

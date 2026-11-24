@@ -18,7 +18,6 @@ test.describe("create a branch", () => {
 
 	test("a new branch is created and checked out", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.createBranch(BRANCH);
@@ -28,7 +27,6 @@ test.describe("create a branch", () => {
 
 	test("the new branch is listed next to master", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.assertCurrentBranch(BRANCH);

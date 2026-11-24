@@ -7,10 +7,14 @@ import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import LastVisited from "@core/SitePresenter/LastVisited";
 import type SitePresenter from "@core/SitePresenter/SitePresenter";
-import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
+import type { ArticlePageData, PageError, UnreadableArticle } from "@core/SitePresenter/types/ArticlePage";
 import type { ArticlePageDataParams } from "@core/SitePresenter/types/PageDataParams";
+import logArticleError from "@ext/article/utils/logArticleError";
+import ErrorType from "@ext/errorHandlers/model/ErrorTypes";
 import { GitVersion } from "@ext/git/core/model/GitVersion";
 import Localizer from "@ext/localization/core/Localizer";
+import { isShowable, type ParsePosition } from "@ext/markdown/core/Parser/Error/ParsePosition";
+import parseErrorSnippet from "@ext/markdown/core/Parser/Error/parseErrorSnippet";
 import { GitTreeScopeParser } from "@ext/versioning/GitTreeScopeParser";
 import isCatalogReadOnly from "@ext/workspace/utils/isCatalogReadOnly";
 import type { Workspace } from "@ext/workspace/Workspace";
@@ -83,11 +87,47 @@ const handleArticlePageData = async (
 	return { data };
 };
 
+type ErrorProps = { path?: string; reason?: string; content?: string; position?: ParsePosition };
+
+/** What the page can say about a failure: the one point that holds both the parsed line and `bodyStartLine`. */
+const unreadableArticle = (error: unknown, article: Article): UnreadableArticle => {
+	const type = (error as { type?: string })?.type;
+	if (type !== ErrorType.Parse && type !== ErrorType.Frontmatter) return undefined;
+
+	const { position, content, reason, path } = ((error as { props?: ErrorProps })?.props ?? {}) as ErrorProps;
+	const kind = type === ErrorType.Parse ? "markup" : "properties";
+	const base: UnreadableArticle = { kind, reason, path: path ?? article?.ref?.path?.value };
+	if (!isShowable(position) || !content) return base;
+
+	// The yaml parser already counts in the file — the properties stand above the body.
+	const bodyStartLine = kind === "markup" ? (article?.bodyStartLine ?? 1) : 1;
+	return {
+		...base,
+		// The yaml parser draws its own ASCII listing in the message; only the sentence is kept.
+		reason: reason?.split("\n")[0],
+		line: position.line + bodyStartLine - 1,
+		source: parseErrorSnippet(content, position.line, bodyStartLine),
+		mismatch: position.mismatch && {
+			...position.mismatch,
+			// Counted in the body too, so shifted the same way.
+			nodeLine: position.mismatch.nodeLine === null ? undefined : position.mismatch.nodeLine + bodyStartLine,
+		},
+	};
+};
+
+/** The same failure with everything only an author could use taken off it — `kind` is what stays. */
+const withoutInternals = (pageError: PageError): PageError => {
+	if (pageError?.kind === "markup" || pageError?.kind === "properties") return { kind: pageError.kind };
+	if (pageError?.kind === "unknown") return { kind: "unknown" };
+	return pageError;
+};
+
 const handleArticleError = async (app: Application, props: HandleArticleErrorProps): Promise<HandlePageDataResult> => {
 	const { error, path, options, catalog, dataProvider } = props;
 	const { customArticlePresenter, logger } = app;
 
 	logger.logError(error as Error);
+	logArticleError(error, path);
 	let article: Article = null;
 
 	try {
@@ -96,15 +136,17 @@ const handleArticleError = async (app: Application, props: HandleArticleErrorPro
 		console.error("Error getting article by path of catalog", path);
 	}
 
-	const showErrorTypeText = !app.conf.isReadOnly;
+	const errorProps = (error as { props?: ErrorProps })?.props;
 	const errorArticle = customArticlePresenter.getArticle(
 		"500",
-		{ type: showErrorTypeText ? ((error as { type?: string })?.type ?? null) : null },
+		{ path: errorProps?.path, reason: errorProps?.reason },
 		article?.ref,
 	);
 	const data = await dataProvider.getArticlePageData(errorArticle, catalog, options);
+	// A failure the parser can describe replaces the stand-in's plain «could not be opened».
+	const described = unreadableArticle(error, article) ?? data.pageError;
 
-	return { data };
+	return { data: { ...data, pageError: app.conf.isReadOnly ? withoutInternals(described) : described } };
 };
 
 const resolveOldScope = async (

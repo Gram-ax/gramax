@@ -18,7 +18,7 @@ interface CloneModalProps {
 
 const CloneModal = ({ trigger, onClose, selectedStorage, onSubmit, ...props }: CloneModalProps) => {
 	const [isOpen, setIsOpen] = useState(!trigger);
-	const { isNext, isTauri, isWeb } = usePlatform();
+	const { isNext } = usePlatform();
 
 	const { startClone } = useCloneRepo({
 		skipCheck: true,
@@ -36,11 +36,8 @@ const CloneModal = ({ trigger, onClose, selectedStorage, onSubmit, ...props }: C
 		onClose?.();
 	};
 
-	const handleSubmit = (storageData: GitStorageData) => {
-		startClone({
-			storageData,
-			skipLfsPull: isWeb || isTauri,
-		});
+	const handleSubmit = async (storageData: GitStorageData) => {
+		await startClone({ storageData });
 		onSubmit?.(storageData);
 		closeForm();
 	};
@@ -55,14 +52,12 @@ const CloneModal = ({ trigger, onClose, selectedStorage, onSubmit, ...props }: C
 			{trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
 			<DialogContent>
 				<OnNetworkApiErrorService.Provider callback={() => closeForm()}>
-					<>
-						<SelectStorageDataForm
-							{...props}
-							onClose={() => closeForm()}
-							onSubmit={handleSubmit}
-							selectedStorage={selectedStorage}
-						/>
-					</>
+					<SelectStorageDataForm
+						{...props}
+						onClose={() => closeForm()}
+						onSubmit={handleSubmit}
+						selectedStorage={selectedStorage}
+					/>
 				</OnNetworkApiErrorService.Provider>
 			</DialogContent>
 		</Dialog>

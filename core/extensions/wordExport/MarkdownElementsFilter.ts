@@ -1,4 +1,5 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
+import DiagramType from "@core/components/Diagram/DiagramType";
 import t from "@ext/localization/locale/translate";
 import type { RenderableTreeNode, Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { Display } from "@ext/properties/models/display";
@@ -22,15 +23,19 @@ class MarkdownElementsFilter {
 			if (!tag || this._isPlainText(tag)) return;
 
 			const name = (("name" in tag && tag.name) || ("type" in tag && tag.type)) as string;
-			if (name === "View" && this._exportedKeys?.has(name)) {
-				const attrs = "attributes" in tag ? tag.attributes : tag;
+			const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+			if (name === "view" && this._exportedKeys?.has(name)) {
 				if (attrs.display === Display.Kanban) {
 					this._incrementErrorCount(t("pdf.kanban-view-export-error"));
 				}
 				return;
 			}
 
-			if (name === "Mermaid" && getExecutingEnvironment() === "next") {
+			if (
+				name === "diagrams" &&
+				attrs.diagramName === DiagramType.mermaid &&
+				getExecutingEnvironment() === "next"
+			) {
 				this._incrementErrorCount(t("diagram.error.mermaid-export-next-error"));
 				return;
 			}

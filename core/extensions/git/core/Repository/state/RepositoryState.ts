@@ -8,6 +8,7 @@ import GitMergeConflictResolver from "@ext/git/core/GitMergeConflictResolver/Mer
 import GitStashConflictResolver from "@ext/git/core/GitMergeConflictResolver/Stash/GitStashConflictResolver";
 import GitStash from "@ext/git/core/model/GitStash";
 import type Repository from "@ext/git/core/Repository/Repository";
+import { span } from "@ext/loggers/opentelemetry";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 
 type State<K extends string, V extends object> = {
@@ -47,6 +48,8 @@ export type RepositoryStashConflictState = State<
 		 * branch entirely, and the abort has to come back before it resets anything.
 		 */
 		branchNameBefore?: string;
+		/** Stashes a replay put back before this one conflicted: on disk, but still in `refs/stash` until it is resolved. */
+		landedStashes?: string[];
 	}
 >;
 
@@ -60,10 +63,13 @@ export type RepositoryCheckoutState = State<
 export type RepositorySyncingState = State<
 	"syncing",
 	{
-		stashHash: string;
+		stashHash?: string;
 		commitHeadBefore: string;
 	}
 >;
+
+/** A state file caught mid-write reads as garbage: an operation is being saved by another process. */
+export type RepositoryUnreadableState = State<"unreadable", null>;
 
 export type RepositoryState =
 	| RepositoryDefaultState
@@ -91,6 +97,17 @@ export default class RepositoryStateProvider {
 
 	get inner() {
 		return this._inner || { value: "default" };
+	}
+
+	static async readFromDisk(fp: FileProvider, repoPath: Path): Promise<RepositoryState | RepositoryUnreadableState> {
+		const path = RepositoryStateProvider._pathOf(repoPath);
+		try {
+			if (!(await fp.exists(path))) return { value: "default" };
+			return JSON.parse(await fp.read(path));
+		} catch (e) {
+			span()?.recordException(e);
+			return { value: "unreadable" };
+		}
 	}
 
 	get stashRestored() {
@@ -214,6 +231,10 @@ export default class RepositoryStateProvider {
 	}
 
 	private _path(): Path {
-		return this._repoPath.join(new Path([REPOSITORY_STATE_FILEPATH]));
+		return RepositoryStateProvider._pathOf(this._repoPath);
+	}
+
+	private static _pathOf(repoPath: Path): Path {
+		return repoPath.join(new Path([REPOSITORY_STATE_FILEPATH]));
 	}
 }

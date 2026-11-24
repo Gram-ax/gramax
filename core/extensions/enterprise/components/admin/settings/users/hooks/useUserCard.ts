@@ -4,19 +4,20 @@ import { useAlertMessage } from "@ext/enterprise/components/admin/hooks/useAlert
 import { useOpenState } from "@ext/enterprise/components/admin/hooks/useOpenState";
 import { groupBadgesColumn } from "@ext/enterprise/components/admin/settings/members/config/groupBadgesColumn";
 import { groupColumn, groupColumnId } from "@ext/enterprise/components/admin/settings/members/config/groupColumn";
+import { useEditorRevoke } from "@ext/enterprise/components/admin/settings/members/hooks/useEditorRevoke";
+import { useEditorSlotStatus } from "@ext/enterprise/components/admin/settings/members/hooks/useEditorSlotStatus";
 import { useLinkedItems } from "@ext/enterprise/components/admin/settings/members/hooks/useLinkedItems";
-import { useMemberAccessDraft } from "@ext/enterprise/components/admin/settings/members/hooks/useMemberAccessDraft";
+import { useMemberAccessTable } from "@ext/enterprise/components/admin/settings/members/hooks/useMemberAccessTable";
 import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
 import {
 	emailKey,
 	type GroupMember,
 	getAccessRowId,
 	getGroupRowId,
-	type MemberAccess,
 	type MemberAggregate,
 	type UserMember,
 } from "@ext/enterprise/components/admin/settings/members/model/Member";
-import { useUserRoleRules } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
+import { limitRepositoryEditorRoles } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
 import { repoColumnId } from "@ext/enterprise/components/admin/settings/resources/model/repoColumn";
 import { buildUserChanges } from "@ext/enterprise/components/admin/settings/users/model/buildUserChanges";
 import { useRowSelectionWithData } from "@ext/enterprise/components/admin/ui-kit/table/useRowSelection";
@@ -34,7 +35,7 @@ interface UseUserCardArgs {
 
 export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardArgs) => {
 	const isAdd = !user;
-	const { ssoUsersEnabled } = useSettings();
+	const { getUserRules, ssoUsersEnabled } = useSettings();
 	const [email, setEmail] = useState(user?.value ?? "");
 	const [emailError, setEmailError] = useState<string | null>(null);
 	const [isEditor, setIsEditor] = useState(Boolean(user?.isEditor));
@@ -43,7 +44,6 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 	const sheetError = useAlertMessage();
 	const [submitAttempted, setSubmitAttempted] = useState(false);
 
-	const accessPickerState = useOpenState({ keyBase: "access" });
 	const groupPickerState = useOpenState({ keyBase: "group" });
 
 	const handleSetIsEditor = useCallback((val: boolean) => {
@@ -51,55 +51,35 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 		if (!val) setIsOwner(false);
 	}, []);
 
-	const wasEditor = Boolean(user?.isEditor);
-	const editorSlotsFull = !wasEditor && aggregate.editors.length >= aggregate.editorsCount;
+	const roleRules = useMemo(() => limitRepositoryEditorRoles(getUserRules(), isEditor), [getUserRules, isEditor]);
 
-	const effectiveEditorsUsed = useMemo(() => {
-		const base = wasEditor ? aggregate.editors.length - 1 : aggregate.editors.length;
-		return isEditor ? base + 1 : base;
-	}, [isEditor, aggregate.editors.length, wasEditor]);
-
-	const { roleRules } = useUserRoleRules();
-	const originalAccesses = useMemo(
-		() => (user ? (aggregate.userAccesses.get(emailKey(user.value)) ?? []) : []),
-		[user, aggregate],
-	);
-
-	const [accessRowsMap, setAccessRowsMap] = useState(() => {
-		const res = new Map<string, MemberAccess>();
-		originalAccesses.forEach((x) => {
-			res.set(x.resourceId, x);
-		});
-		return res;
+	const { wasEditor, editorSlotsFull, effectiveEditorsUsed } = useEditorSlotStatus({
+		email: user?.value ?? "",
+		isEditor,
+		aggregate,
 	});
 
 	const {
-		remove: removeAccesses,
-		add: addAccesses,
-		columns: accessColumns,
-		validate: validateAccesses,
-		rowVersions: accessRowVersions,
-	} = useMemberAccessDraft({
-		rowsMap: accessRowsMap,
-		setRowsMap: setAccessRowsMap,
-		roleRules,
+		originalAccesses,
+		accessRows,
+		accessColumns,
+		accessRowVersions,
+		validateAccesses,
+		accessPreselected,
+		accessSelection,
+		setAccessSelection,
+		selectedAccesses,
+		removeSelectedAccesses,
+		accessPickerState,
+		addAccesses,
+		demoteAccessesToReader,
+	} = useMemberAccessTable({ email: user?.value ?? "", aggregate, roleRules });
+
+	const editorRevoke = useEditorRevoke({
+		accesses: accessRows,
+		setIsEditor: handleSetIsEditor,
+		demoteAccessesToReader,
 	});
-
-	const accessRows = useMemo(() => [...accessRowsMap.values()], [accessRowsMap]);
-
-	const accessPreselected = useMemo(() => {
-		return new Set(accessRows.map((x) => x.resourceId));
-	}, [accessRows]);
-
-	const {
-		rowSelection: accessSelection,
-		setRowSelection: setAccessSelection,
-		selectedRows: selectedAccesses,
-	} = useRowSelectionWithData(accessRows, getAccessRowId);
-
-	const removeSelectedAccesses = useCallback(() => {
-		removeAccesses(selectedAccesses);
-	}, [selectedAccesses, removeAccesses]);
 
 	const originalGroups = useMemo(
 		() => (user ? (aggregate.userToGroups.get(emailKey(user.value)) ?? []) : []),
@@ -253,7 +233,7 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 			emailError,
 			onEmailBlur: handleEmailBlur,
 			isEditor,
-			setIsEditor: handleSetIsEditor,
+			setIsEditor: editorRevoke.setIsEditor,
 			isWorkspaceOwner: isOwner,
 			setWorkspaceOwner: setIsOwner,
 		},
@@ -302,6 +282,7 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 		aggregate,
 		isAdd,
 		roleRules,
+		editorRevokeDialog: editorRevoke.dialog,
 		editorSlotsFull,
 		editorCount: aggregate.editorsCount,
 		effectiveEditorsUsed,

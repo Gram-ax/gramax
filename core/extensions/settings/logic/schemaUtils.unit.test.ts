@@ -8,7 +8,6 @@ describe("schemaUtils", () => {
 			expect(paths).toContain("general.language");
 			expect(paths).toContain("general.theme");
 			expect(paths).not.toContain("services.git-proxy.endpoint");
-			expect(paths).not.toContain("enterprise.endpoint");
 		});
 
 		it("getFixedPaths returns all non-marked keys", () => {
@@ -16,7 +15,6 @@ describe("schemaUtils", () => {
 			expect(paths).not.toContain("general.language");
 			expect(paths).not.toContain("general.theme");
 			expect(paths).toContain("services.git-proxy.endpoint");
-			expect(paths).toContain("enterprise.endpoint");
 			expect(paths).toContain("services.ai.enabled");
 		});
 

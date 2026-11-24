@@ -62,6 +62,36 @@ describe("xml table markdown", () => {
 		expect(JSON.stringify(table.content[4])).toContain("Второй абзац той же ячейки");
 	});
 
+	// Earlier versions wrote an empty cell as blank lines and indented the table along with its list item.
+	it("parses a table in a list item that has an empty cell", async () => {
+		const list = await parse(
+			[
+				"* [ ] Task",
+				"",
+				'   <table header="row">',
+				"   <tr>",
+				"   <td>",
+				"",
+				"   ",
+				"",
+				"   </td>",
+				"   <td>",
+				"",
+				"   Text",
+				"",
+				"   </td>",
+				"   </tr>",
+				"   </table>",
+				"",
+			].join("\n"),
+		);
+
+		const [paragraph, table] = list.content[0].content;
+		expect(paragraph.content[0].text).toBe("Task");
+		expect(table.type).toBe("table");
+		expect(cellTexts(table.content[0])).toEqual(["", "Text"]);
+	});
+
 	it("survives a closing tag that has no opening tag", async () => {
 		const { parser, parseContext } = await getParserTestData();
 

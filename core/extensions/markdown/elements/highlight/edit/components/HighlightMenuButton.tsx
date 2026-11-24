@@ -82,6 +82,7 @@ const HighlightMenuButton = ({ editor }: { editor: Editor }) => {
 				active={isActive}
 				className={markerStyles({ color: attrs?.color || lastUsedColor })}
 				disabled={disabled}
+				disabledReason={t("disabled-reason.editor-not-applicable")}
 				onClick={onTriggerClick}
 			>
 				<GlassToolbarIcon icon="color-highlighter" />

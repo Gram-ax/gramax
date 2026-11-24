@@ -2,7 +2,7 @@ import { md } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
 editorTest.describe("List Backspace", () => {
-	editorTest("merge content into previous item", async ({ editor }) => {
+	editorTest("turns the item into a paragraph of the previous item", async ({ editor }) => {
 		await editor.setMarkdown(md`
 			-  parsley
 
@@ -15,6 +15,29 @@ editorTest.describe("List Backspace", () => {
 			   -  grape
 		`);
 		await editor.press("Backspace");
+		await editor.assertMarkdown(md`
+			- parsley
+			  - green onion
+
+			    orange
+			  - tangerine
+			  - grape
+		`);
+	});
+
+	editorTest("second Backspace merges the paragraph into the line above", async ({ editor }) => {
+		await editor.setMarkdown(md`
+			-  parsley
+
+			   -  green onion
+
+			   -  (*)orange
+
+			   -  tangerine
+
+			   -  grape
+		`);
+		await editor.press("Backspace Backspace");
 		await editor.type(" and ");
 		await editor.assertMarkdownContains("green onion and orange");
 	});
@@ -56,15 +79,11 @@ editorTest.describe("List Backspace", () => {
 		`);
 		await editor.press("Backspace ArrowDown Backspace");
 		await editor.assertMarkdown(md`
-			-  parsley
-
-			   -  green onion
-
-			   -  orange
-
-			   -  tangerine
-
-			   -  grape
+			- parsley
+			  - green onion
+			  - orange
+			  - tangerine
+			  - grape
 		`);
 	});
 
@@ -84,13 +103,10 @@ editorTest.describe("List Backspace", () => {
 		await editor.assertMarkdown(md`
 			parsley
 
-			-  green onion
-
-			-  orange
-
-			-  tangerine
-
-			-  grape
+			- green onion
+			- orange
+			- tangerine
+			- grape
 		`);
 	});
 });

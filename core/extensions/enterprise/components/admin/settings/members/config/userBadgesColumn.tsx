@@ -9,12 +9,14 @@ export interface UserBadgesColumnOptions<T> {
 	header?: string;
 	isEditor?: (row: T) => boolean;
 	isWorkspaceOwner?: (row: T) => boolean;
+	isGuest?: (row: T) => boolean;
 }
 
 export const userBadgesColumn = <T,>({
 	header,
 	isEditor,
 	isWorkspaceOwner,
+	isGuest,
 }: UserBadgesColumnOptions<T>): ColumnDef<T> => ({
 	id: userBadgesColumnId,
 	header: header ?? "",
@@ -23,7 +25,13 @@ export const userBadgesColumn = <T,>({
 
 		return (
 			<UserBadgesWrapper>
-				{<UserBadges isEditor={isEditor?.(item)} isWorkspaceOwner={isWorkspaceOwner?.(item)} />}
+				{
+					<UserBadges
+						isEditor={isEditor?.(item)}
+						isGuest={isGuest?.(item)}
+						isWorkspaceOwner={isWorkspaceOwner?.(item)}
+					/>
+				}
 			</UserBadgesWrapper>
 		);
 	},
@@ -31,11 +39,13 @@ export const userBadgesColumn = <T,>({
 
 interface MemberBadgesProps {
 	isEditor?: boolean;
+	isGuest?: boolean;
 	isWorkspaceOwner?: boolean;
 }
 
-const UserBadges = ({ isEditor, isWorkspaceOwner }: MemberBadgesProps) => (
+const UserBadges = ({ isEditor, isGuest, isWorkspaceOwner }: MemberBadgesProps) => (
 	<>
+		{isGuest && <GesCommonUserBadge label={t("enterprise.admin.guests.guest")} />}
 		{isEditor && <GesCommonUserBadge label={t("enterprise.admin.users.editor")} />}
 		{isWorkspaceOwner && <WorkspaceOwnerBadge />}
 	</>

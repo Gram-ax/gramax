@@ -10,13 +10,9 @@ RUN ALPINE_BRANCH="v$(cut -d. -f1,2 /etc/alpine-release)" && \
 	apk add --no-cache git curl bash libstdc++ libgcc gcompat jq cosign ca-certificates && \
 	update-ca-certificates
 
-ARG RUNNER_HTTPS_PROXY
-
-RUN export HTTPS_PROXY=$RUNNER_HTTPS_PROXY && \
-	curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+RUN curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
 
 ENV PATH="/root/.bun/bin:${PATH}"
 
-RUN export HTTPS_PROXY=$RUNNER_HTTPS_PROXY && \
-	curl -fsSL https://bun.com/install | bash && \
+RUN curl -fsSL https://bun.com/install | bash && \
 	bun --version

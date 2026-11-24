@@ -14,8 +14,8 @@ import type GetErrorComponent from "@ext/errorHandlers/logic/GetErrorComponent";
 import useRemoteProgress from "@ext/git/actions/Clone/logic/useRemoteProgress";
 import { ErrorLine, TechnicalDetails } from "@ext/git/actions/RepositoryBroken/TechnicalDetails";
 import t from "@ext/localization/locale/translate";
-import { AlertConfirm } from "@ui-kit/AlertDialog";
 import { Button } from "@ui-kit/Button";
+import { ConfirmPopover } from "@ui-kit/ConfirmPopover";
 import { Dialog, DialogBody, DialogContent, DialogTitle, DialogTrigger } from "@ui-kit/Dialog";
 import { type ComponentProps, useCallback, useState } from "react";
 
@@ -37,9 +37,9 @@ const DownloadZip = () => {
 
 const OpenInExplorer = () => {
 	const workspace = WorkspaceService.current();
-	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const catalogPath = useCatalogPropsStore((state) => state.data?.basePath);
 
-	const path = new Path(workspace.path).join(new Path(catalogName)).value;
+	const path = new Path(workspace.path).join(new Path(catalogPath)).value;
 	const isMac = IsMacService.value;
 
 	const open = useCallback(() => resolveModule("openInExplorer")(path), [path]);
@@ -67,7 +67,7 @@ export const RepositoryHealthcheckError = ({
 };
 
 export const RepositoryHealthcheckFailed = ({ trigger, error }: RepositoryHealthcheckFailedProps) => {
-	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const catalogPath = useCatalogPropsStore((state) => state.data?.basePath);
 	const { isTauri } = usePlatform();
 	const [open, setOpen] = useState(false);
 
@@ -87,7 +87,7 @@ export const RepositoryHealthcheckFailed = ({ trigger, error }: RepositoryHealth
 		error: recoverError,
 		isCloning: inProgress,
 		progress,
-	} = useRemoteProgress(catalogName, null, true, null, onRecoverCompleted);
+	} = useRemoteProgress(catalogPath, null, true, null, onRecoverCompleted);
 
 	const { call: startRecovering, error: startRecoveringError } = useApi<{ started: boolean }>({
 		url: (api) => api.startRecover(),
@@ -116,7 +116,12 @@ export const RepositoryHealthcheckFailed = ({ trigger, error }: RepositoryHealth
 								<ErrorLine className="mt-2" error={recoverError || startRecoveringError} />
 								<div className="w-full flex justify-center">
 									{inProgress && (
-										<CloneProgress className="mt-4" name={catalogName} progress={progress} />
+										<CloneProgress
+											canCancel={false}
+											className="mt-4"
+											name={catalogPath}
+											progress={progress}
+										/>
 									)}
 								</div>
 							</div>
@@ -124,7 +129,7 @@ export const RepositoryHealthcheckFailed = ({ trigger, error }: RepositoryHealth
 					</div>
 				</DialogBody>
 				<div className="flex gap-2 pb-4 pl-14 pr-4 lg:pl-16">
-					<AlertConfirm
+					<ConfirmPopover
 						description={t("git.error.broken.healthcheck.ignore.confirm.description")}
 						onConfirm={resetLock}
 						status="warning"
@@ -140,18 +145,19 @@ export const RepositoryHealthcheckFailed = ({ trigger, error }: RepositoryHealth
 						>
 							{t("git.error.broken.healthcheck.ignore.button")}
 						</Button>
-					</AlertConfirm>
+					</ConfirmPopover>
 					<div className="ml-auto gap-2 flex">
 						{isTauri ? <OpenInExplorer /> : <DownloadZip />}
-						<AlertConfirm
+						<ConfirmPopover
 							description={t("git.error.broken.healthcheck.recover.confirm.description")}
 							onConfirm={startRecovering}
+							status="warning"
 							title={t("git.error.broken.healthcheck.recover.confirm.title")}
 						>
 							<Button autoFocus disabled={inProgress} variant="primary">
 								{t("git.error.broken.healthcheck.recover.button")}
 							</Button>
-						</AlertConfirm>
+						</ConfirmPopover>
 					</div>
 				</div>
 			</DialogContent>

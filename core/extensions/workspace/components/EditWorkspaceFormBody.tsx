@@ -1,3 +1,4 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import type { FormProps } from "@ext/catalog/actions/propsEditor/logic/createFormSchema";
@@ -17,6 +18,7 @@ import { useWorkspaceAi } from "@ext/workspace/components/useWorkspaceAi";
 import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@ui-kit/Button";
+import { ConfirmPopover } from "@ui-kit/ConfirmPopover";
 import { Form, FormField, FormFooter } from "@ui-kit/Form";
 import { Input } from "@ui-kit/Input";
 import { Loader } from "@ui-kit/Loader";
@@ -124,7 +126,9 @@ const EditWorkspaceFormBody = ({
 	useReportSettingsDirty(form.formState.isDirty);
 
 	const onCloseHandler = useCallback(() => onClose?.(), [onClose]);
-	const updateSettings = useUpdateSettings("workspace");
+	// Only the web build deletes the workspace folder (WorkspaceManager.removeWorkspace).
+	const deleteTextKey = getExecutingEnvironment() === "web" ? "workspace.delete.web" : "workspace.delete.desktop";
+	const updateSettings = useUpdateSettings("workspace", workspace.path);
 
 	const submitForm = useCallback(async () => {
 		await form.handleSubmit(async (data) => {
@@ -240,9 +244,16 @@ const EditWorkspaceFormBody = ({
 				<FormFooter
 					className="flex-shrink-0"
 					leftContent={
-						<Button onClick={() => removeWorkspace(onCloseHandler)} type="button" variant="text">
-							{t("delete")}
-						</Button>
+						<ConfirmPopover
+							confirmText={t("delete")}
+							onConfirm={() => removeWorkspace(onCloseHandler)}
+							status="error"
+							title={t(deleteTextKey)}
+						>
+							<Button type="button" variant="text">
+								{t("delete")}
+							</Button>
+						</ConfirmPopover>
 					}
 					primaryButton={
 						<Button disabled={!!isAiChecking || isAiSaving || isDocportal} type="submit" variant="primary">

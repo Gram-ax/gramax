@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
+	<!-- Finder DMG window background. Icon centers match bundle.macOS.dmg in tauri.conf.json: app (180, 170), Applications (480, 170). -->
+	<defs>
+		<linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#FCFDFE" />
+			<stop offset="1" stop-color="#EFF3F8" />
+		</linearGradient>
+		<radialGradient id="folder-tint" cx="0.727" cy="0.44" r="0.34">
+			<stop offset="0" stop-color="#D6E6FF" stop-opacity="0.95" />
+			<stop offset="1" stop-color="#D6E6FF" stop-opacity="0" />
+		</radialGradient>
+		<radialGradient id="app-glow" cx="0.273" cy="0.44" r="0.26">
+			<stop offset="0" stop-color="#FFFFFF" />
+			<stop offset="1" stop-color="#FFFFFF" stop-opacity="0" />
+		</radialGradient>
+		<pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+			<circle cx="8" cy="8" r="1" fill="#B9C3D0" />
+		</pattern>
+		<radialGradient id="grid-edge" cx="0.5" cy="0.42" r="0.72">
+			<stop offset="0.3" stop-color="#FFFFFF" />
+			<stop offset="1" stop-color="#000000" />
+		</radialGradient>
+		<radialGradient id="grid-hole">
+			<stop offset="0.6" stop-color="#000000" />
+			<stop offset="1" stop-color="#FFFFFF" />
+		</radialGradient>
+		<mask id="grid">
+			<rect width="660" height="400" fill="url(#grid-edge)" />
+			<ellipse cx="180" cy="184" rx="112" ry="108" fill="url(#grid-hole)" />
+			<ellipse cx="480" cy="184" rx="112" ry="108" fill="url(#grid-hole)" />
+		</mask>
+		<linearGradient id="arrow-ink" x1="258" y1="0" x2="404" y2="0" gradientUnits="userSpaceOnUse">
+			<stop offset="0" stop-color="#94A3B8" stop-opacity="0.5" />
+			<stop offset="0.55" stop-color="#64748B" stop-opacity="0.85" />
+			<stop offset="1" stop-color="#475569" />
+		</linearGradient>
+		<filter id="soft" x="-50%" y="-100%" width="200%" height="300%">
+			<feGaussianBlur stdDeviation="7" />
+		</filter>
+		<filter id="arrow-shadow" x="-10%" y="-40%" width="120%" height="180%">
+			<feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18" />
+		</filter>
+	</defs>
+	<rect width="660" height="400" fill="url(#paper)" />
+	<rect width="660" height="400" fill="url(#folder-tint)" />
+	<rect width="660" height="400" fill="url(#app-glow)" />
+	<rect width="660" height="400" fill="url(#dots)" mask="url(#grid)" />
+	<ellipse cx="180" cy="227" rx="46" ry="7" fill="#0F172A" fill-opacity="0.16" filter="url(#soft)" />
+	<g filter="url(#arrow-shadow)">
+		<path d="M258.6 168.7 Q328.6 114.2 394.5 162.1 L397.5 157.9 Q331.4 109.8 257.4 167.3 Z" fill="url(#arrow-ink)" />
+		<path d="M404 165.8 L384.2 162.5 L393.5 158.2 L394.7 148 Z" fill="#475569" stroke="#475569" stroke-width="1.5" stroke-linejoin="round" />
+	</g>
+</svg>

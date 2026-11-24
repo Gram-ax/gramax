@@ -24,7 +24,14 @@ export type BubbleMenuProps = Omit<
 export const CustomBubbleMenu = (props: BubbleMenuProps) => {
 	const [element, setElement] = useState<HTMLDivElement | null>(null);
 	const { editor: currentEditor } = useCurrentEditor();
-	const { editor: providedEditor, pluginKey = "bubbleMenu", shouldShow = null, tippyOptions, updateDelay } = props;
+	const {
+		editor: providedEditor,
+		pluginKey = "bubbleMenu",
+		shouldShow = null,
+		tippyOptions,
+		updateDelay,
+		refreshOn,
+	} = props;
 	const tippyOptionsRef = useRef(tippyOptions);
 	tippyOptionsRef.current = tippyOptions;
 
@@ -56,13 +63,14 @@ export const CustomBubbleMenu = (props: BubbleMenuProps) => {
 			pluginKey,
 			shouldShow,
 			tippyOptions,
+			refreshOn,
 		});
 
 		menuEditor.registerPlugin(plugin);
 		return () => {
 			menuEditor.unregisterPlugin(pluginKey);
 		};
-	}, [currentEditor, element, pluginKey, providedEditor, shouldShow, updateDelay]);
+	}, [currentEditor, element, pluginKey, providedEditor, shouldShow, updateDelay, refreshOn]);
 
 	return (
 		<div className={props.className} ref={setElement} style={{ visibility: "hidden" }}>

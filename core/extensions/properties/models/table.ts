@@ -6,6 +6,7 @@ export interface TableRow {
 	article?: ViewRenderData;
 	itemPath?: string;
 	width?: number;
+	column?: number;
 }
 
 export type TableCell = string | ViewRenderData;

@@ -7,7 +7,8 @@ import { isDocRootFsPath } from "@ext/Watchers/isDocRootFsPath";
 export type ClassifiedFsEvent =
 	| { type: "ignore" }
 	| { type: "structural" }
-	| { type: "patch"; catalogRel: Path; articleRelPath: string };
+	| { type: "patch"; catalogRel: Path; articleRelPath: string }
+	| { type: "resource"; articleRelPath: string };
 
 export type ClassifierDeps = {
 	catalog: Catalog;
@@ -36,10 +37,8 @@ export async function classifyFsEvent(event: FsEventDto, deps: ClassifierDeps): 
 		return { type: "patch", catalogRel: inCatalog[0].rel, articleRelPath: event.relPath };
 	}
 
-	if (currentArticlePath && (await isCurrentArticleResource?.(event.relPath))) {
-		const currentRel = catalog.toCatalogRelativePath(new Path(currentArticlePath));
-		if (currentRel) return { type: "patch", catalogRel: currentRel, articleRelPath: currentArticlePath };
-	}
+	if (currentArticlePath && (await isCurrentArticleResource?.(event.relPath)))
+		return { type: "resource", articleRelPath: currentArticlePath };
 
 	return { type: "ignore" };
 }

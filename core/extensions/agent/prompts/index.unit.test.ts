@@ -1,7 +1,12 @@
 import Path from "@core/FileProvider/Path/Path";
+import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { PropertyTypes, SystemProperties } from "@ext/properties/models";
-import type { AgentEvent } from "../core/events";
+import { agentConfig } from "../core/agentConfig";
+import { type AgentEvent, findCatalogSnapshot } from "../core/events";
+import { CatalogItemLookup } from "../mcp/utils/catalogPaths";
 import {
+	buildCatalogSnapshot,
+	formatMessageDate,
 	getCatalogPropertiesDescription,
 	getForcedSkillDescription,
 	getOpenCatalogItemDescription,
@@ -14,6 +19,12 @@ import type { AgentSkill } from "./skills/skill";
 import { SKILL_PROMPT_MAP } from "./skills/skillPromptMap";
 import { systemSkills } from "./skills/system-skills";
 
+jest.mock("../core/agentMode", () => ({ getAgentMode: () => "full" }));
+jest.spyOn(CatalogItemLookup, "canRead").mockReturnValue(true);
+jest.spyOn(CatalogItemLookup, "getReadableCatalog").mockImplementation(
+	async (app, ctx, name) => (await app.wm.current().getCatalog(name, ctx)) ?? null,
+);
+
 const createApp = (skills: AgentSkill[], secrets: Record<string, string> = {}) =>
 	({
 		agentManager: {
@@ -25,14 +36,26 @@ const createApp = (skills: AgentSkill[], secrets: Record<string, string> = {}) =
 			current: () => ({
 				getCatalog: async () => ({
 					name: "docs",
+					props: { title: "Docs", description: "Product docs" },
+					getRootCategory: () => rootCategory,
+					getItemRefPath: (path: Path) => new Path("docs").join(path),
 					findItemByItemPath: (path: Path) =>
 						path.value === "docs/section/a.md"
 							? {
 									ref: { path: new Path("docs/section/a.md") },
 									logicPath: "docs/section/a",
 									getTitle: () => "Title",
+									parent: sectionCategory,
 								}
-							: null,
+							: path.value === "docs/b.md"
+								? {
+										ref: { path: new Path("docs/b.md") },
+										logicPath: "docs/b",
+										getTitle: () => "Root article",
+										parent: rootCategory,
+									}
+								: null,
+					getRootCategoryRef: () => ({ path: new Path("doc-root.yml") }),
 					getRepositoryRelativePath: () => new Path("section/a.md"),
 					customProviders: {
 						agentResourcesProvider: {
@@ -50,11 +73,147 @@ const createApp = (skills: AgentSkill[], secrets: Record<string, string> = {}) =
 		},
 	}) as never;
 
+const rootCategory = {
+	type: ItemType.category,
+	items: [],
+	ref: { path: new Path("doc-root.yml") },
+	getTitle: () => "Docs",
+};
+const sectionCategory = { getTitle: () => "Section", parent: rootCategory };
+
 describe("prompts/index", () => {
 	test("getSecretsDescription lists available secret placeholders", () => {
 		expect(getSecretsDescription()).toContain(AGENT_PROMPT_MAP.secretsPreamble);
 		expect(getSecretsDescription()).toContain("—");
 		expect(getSecretsDescription(["API_KEY.token"])).toContain(`\${API_KEY.token}`);
+	});
+
+	test("getSecretsDescription gives the keys-and-passwords settings link", () => {
+		expect(getSecretsDescription()).toContain(`(${agentConfig.secretsSettingsHref})`);
+	});
+
+	test("getSecretsDescription outside tauri points to the desktop app instead of mail and calendar setup", () => {
+		const text = getSecretsDescription();
+		expect(text).toContain(AGENT_PROMPT_MAP.desktopSkillsUnavailable);
+		expect(text).not.toContain(AGENT_PROMPT_MAP.desktopSkillsSetup);
+	});
+
+	test("mail and calendar skills are absent outside tauri", () => {
+		const names = systemSkills.map((skill) => skill.name);
+		expect(names).not.toContain("calendar");
+		expect(names).not.toContain("mail");
+	});
+
+	test("in tauri mail and calendar skills are listed and their setup is explained", () => {
+		jest.isolateModules(() => {
+			jest.doMock("@app/resolveModule/env", () => ({
+				...jest.requireActual("@app/resolveModule/env"),
+				getExecutingEnvironment: () => "tauri",
+			}));
+			const prompts: typeof import(".") = require(".");
+			const skills: typeof import("./skills/system-skills") = require("./skills/system-skills");
+			const text = prompts.getSecretsDescription();
+			expect(text).toContain(AGENT_PROMPT_MAP.desktopSkillsSetup);
+			expect(text).not.toContain(AGENT_PROMPT_MAP.desktopSkillsUnavailable);
+			expect(skills.systemSkills.map((skill) => skill.name)).toEqual(
+				expect.arrayContaining(["calendar", "mail"]),
+			);
+		});
+	});
+
+	test("in tauri mail and calendar setup is dropped once any login secret exists, whatever its name", () => {
+		jest.isolateModules(() => {
+			jest.doMock("@app/resolveModule/env", () => ({
+				...jest.requireActual("@app/resolveModule/env"),
+				getExecutingEnvironment: () => "tauri",
+			}));
+			const prompts: typeof import(".") = require(".");
+			expect(prompts.getSecretsDescription(["YANDEX.login", "YANDEX.password", "YANDEX.url"])).not.toContain(
+				AGENT_PROMPT_MAP.desktopSkillsSetup,
+			);
+			expect(prompts.getSecretsDescription(["GITLAB.token"])).toContain(AGENT_PROMPT_MAP.desktopSkillsSetup);
+		});
+	});
+
+	test("mail and calendar skills address the secret by any name and take the date from the message context", () => {
+		jest.isolateModules(() => {
+			jest.doMock("@app/resolveModule/env", () => ({
+				...jest.requireActual("@app/resolveModule/env"),
+				getExecutingEnvironment: () => "tauri",
+			}));
+			const skills: typeof import("./skills/system-skills") = require("./skills/system-skills");
+			for (const name of ["mail", "calendar"]) {
+				const content = skills.systemSkills.find((skill) => skill.name === name)?.content ?? "";
+				expect(content).not.toMatch(/Сегодня: \d{4}-\d{2}-\d{2}/);
+				expect(content).not.toMatch(/\$\{(Mail|Calendar)\./);
+				expect(content).toContain(AGENT_PROMPT_MAP.currentDateLabel);
+				expect(content).not.toContain("один секрет может служить");
+			}
+		});
+	});
+
+	test("calendar skill discovers collections with PROPFIND instead of a provider path template", () => {
+		jest.isolateModules(() => {
+			jest.doMock("@app/resolveModule/env", () => ({
+				...jest.requireActual("@app/resolveModule/env"),
+				getExecutingEnvironment: () => "tauri",
+			}));
+			const skills: typeof import("./skills/system-skills") = require("./skills/system-skills");
+			const content = skills.systemSkills.find((skill) => skill.name === "calendar")?.content ?? "";
+			expect(content).toContain("current-user-principal");
+			expect(content).toContain("calendar-home-set");
+			expect(content).not.toContain("/calendars/");
+		});
+	});
+
+	test("mail and calendar skills ask before borrowing the other service's secret and report every workaround", () => {
+		jest.isolateModules(() => {
+			jest.doMock("@app/resolveModule/env", () => ({
+				...jest.requireActual("@app/resolveModule/env"),
+				getExecutingEnvironment: () => "tauri",
+			}));
+			const skills: typeof import("./skills/system-skills") = require("./skills/system-skills");
+			const content = (name: string) => skills.systemSkills.find((skill) => skill.name === name)?.content ?? "";
+			expect(content("calendar")).toContain(
+				"Нашёл секрет почты iCloud — можно взять его логин и пароль для календаря?",
+			);
+			expect(content("mail")).toContain(
+				"Нашёл секрет календаря iCloud — можно взять его логин и пароль для почты?",
+			);
+			for (const name of ["mail", "calendar"]) {
+				expect(content(name)).toContain(
+					"Если сработало в обход секрета, в конце ответа обязательно напиши пользователю",
+				);
+			}
+		});
+	});
+
+	test("calendar skill admits Google and Outlook are unsupported instead of blaming the user's settings", () => {
+		jest.isolateModules(() => {
+			jest.doMock("@app/resolveModule/env", () => ({
+				...jest.requireActual("@app/resolveModule/env"),
+				getExecutingEnvironment: () => "tauri",
+			}));
+			const skills: typeof import("./skills/system-skills") = require("./skills/system-skills");
+			const content = skills.systemSkills.find((skill) => skill.name === "calendar")?.content ?? "";
+			expect(content).toContain("Google Calendar и Outlook / Microsoft 365 мы не поддерживаем");
+			expect(content).toContain("это ограничение Gramax, а не ошибка в настройках пользователя");
+			expect(content).toContain("Не проси перепроверять логин, пароль или адрес");
+		});
+	});
+
+	test("mail skill points iCloud and Yahoo boxes at hosts that exist", () => {
+		jest.isolateModules(() => {
+			jest.doMock("@app/resolveModule/env", () => ({
+				...jest.requireActual("@app/resolveModule/env"),
+				getExecutingEnvironment: () => "tauri",
+			}));
+			const skills: typeof import("./skills/system-skills") = require("./skills/system-skills");
+			const content = skills.systemSkills.find((skill) => skill.name === "mail")?.content ?? "";
+			expect(content).toContain("`mail.me.com`");
+			expect(content).toContain("`mail.yahoo.com`");
+			expect(content).toContain("Яндекс 360");
+		});
 	});
 
 	test("getOpenCatalogItemDescription returns empty string for missing required fields", async () => {
@@ -74,7 +233,13 @@ describe("prompts/index", () => {
 			expect(text).toContain('"catalogName": "docs"');
 			expect(text).toContain('"itemPath": "section/a"');
 			expect(text).toContain('"title": "Title"');
+			expect(JSON.parse(text.slice(text.indexOf("{"))).breadcrumbs).toEqual(["Section"]);
 		}
+	});
+
+	test("getOpenCatalogItemDescription omits breadcrumbs for an article at the catalog root", async () => {
+		const text = await getOpenCatalogItemDescription(createApp([]), {} as never, "docs", "b");
+		expect(JSON.parse(text.slice(text.indexOf("{")))).not.toHaveProperty("breadcrumbs");
 	});
 
 	test("getCatalogPropertiesDescription lists user properties and skips system ones", () => {
@@ -137,7 +302,10 @@ describe("prompts/index", () => {
 			wm: {
 				current: () => ({
 					getCatalog: async () => ({
+						name: "docs",
 						ctx: () => ({ name: "docs" }),
+						getRootCategory: () => rootCategory,
+						getRootCategoryRef: () => ({ path: new Path("doc-root.yml") }),
 						props: {
 							properties: [
 								{
@@ -175,16 +343,17 @@ describe("prompts/index", () => {
 				content: "",
 			},
 		];
-		const text = await getSystemPrompt(
-			createApp(catalogSkills, { "Yandex.token": "x" }),
-			{} as never,
-			"docs",
-			catalogSkills,
-		);
+		const app = createApp(catalogSkills, { "Yandex.token": "x" });
+		const snapshot = await buildCatalogSnapshot(app, {} as never, "docs");
+		const text = await getSystemPrompt(app, {} as never, "docs", catalogSkills, false, snapshot);
 
 		expect(text).toContain(AGENT_PROMPT_MAP.system);
+		expect(text).toContain(AGENT_PROMPT_MAP.openCatalogPreamble);
+		expect(text).toContain('"description": "Product docs"');
+		expect(text).toContain('раздел "Docs"');
 		expect(text).toContain("## Оформление");
 		expect(text).not.toContain("Диаграммы Mermaid");
+		expect(text).toContain(AGENT_PROMPT_MAP.currentDateHint);
 		expect(text).toContain(AGENT_PROMPT_MAP.secretsPreamble);
 		expect(text).toContain(`\${Yandex.token}`);
 		expect(text).toContain(SKILL_PROMPT_MAP.skillsPreamble);
@@ -240,6 +409,7 @@ describe("prompts/index", () => {
 					storagePath: "sessions/sess-1/attachments/notes.txt",
 					size: 18,
 					mime: "text/plain",
+					handle: "a1",
 				},
 			],
 		};
@@ -258,8 +428,8 @@ describe("prompts/index", () => {
 		expect(text).toContain(AGENT_PROMPT_MAP.attachmentsPreamble);
 		expect(text).toContain(SKILL_PROMPT_MAP.forcedSkillPreamble);
 		expect(text).toContain("Проверь файл");
-		expect(text).toContain("@attachments/notes.txt");
-		expect(text).toContain("attachmentItemPath");
+		expect(text).toContain('"itemPath": "@attachments/a1"');
+		expect(text).toContain('"originalFilename": "notes.txt"');
 	});
 
 	test("getUserMessage includes quote description when present", async () => {
@@ -282,13 +452,109 @@ describe("prompts/index", () => {
 		expect(text).toContain("что это значит?");
 	});
 
-	test("getUserMessage returns only user text when no extras", async () => {
+	test("getUserMessage returns only user text when no extras on the same day", async () => {
 		const event: Extract<AgentEvent, { type: "user_message" }> = {
 			type: "user_message",
 			turnId: "turn-1",
 			ts: 1,
 			content: "hello",
 		};
-		await expect(getUserMessage(createApp([]), {} as never, event)).resolves.toBe("hello");
+		await expect(getUserMessage(createApp([]), {} as never, event, undefined, event.ts)).resolves.toBe("hello");
+	});
+
+	describe("message date", () => {
+		const message = (ts: number): Extract<AgentEvent, { type: "user_message" }> => ({
+			type: "user_message",
+			turnId: "turn-1",
+			ts,
+			content: "hello",
+		});
+		const dayStart = Date.parse("2026-10-15T12:00:00Z");
+		const nextDay = dayStart + 24 * 60 * 60_000;
+
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		test("formatMessageDate uses the local day and offset, not the UTC day", () => {
+			const afterMoscowMidnight = Date.parse("2026-10-15T22:30:00Z");
+			expect(formatMessageDate(afterMoscowMidnight, "Europe/Moscow")).toBe(
+				`${AGENT_PROMPT_MAP.currentDateLabel} 2026-10-16, ${AGENT_PROMPT_MAP.timezoneLabel} UTC+03:00.`,
+			);
+			expect(formatMessageDate(afterMoscowMidnight, "America/New_York")).toBe(
+				`${AGENT_PROMPT_MAP.currentDateLabel} 2026-10-15, ${AGENT_PROMPT_MAP.timezoneLabel} UTC-04:00.`,
+			);
+		});
+
+		test.each(["th-TH", "fa-IR", "ar-EG", "fi"])("formatMessageDate ignores the %s system locale", (locale) => {
+			const SystemDateTimeFormat = Intl.DateTimeFormat;
+			const spy = jest
+				.spyOn(Intl, "DateTimeFormat")
+				.mockImplementation((locales, options) => new SystemDateTimeFormat(locales ?? locale, options));
+			try {
+				expect(formatMessageDate(Date.parse("2026-10-15T22:30:00Z"), "Europe/Moscow")).toBe(
+					`${AGENT_PROMPT_MAP.currentDateLabel} 2026-10-16, ${AGENT_PROMPT_MAP.timezoneLabel} UTC+03:00.`,
+				);
+			} finally {
+				spy.mockRestore();
+			}
+		});
+
+		test("getUserMessage adds the date to the first message and when the day changes", async () => {
+			const app = createApp([]);
+			const first = await getUserMessage(app, {} as never, message(dayStart));
+			const sameDay = await getUserMessage(app, {} as never, message(dayStart + 60_000), undefined, dayStart);
+			const changedDay = await getUserMessage(app, {} as never, message(nextDay), undefined, dayStart);
+
+			expect(first).toBe(`${formatMessageDate(dayStart)}\n\nhello`);
+			expect(sameDay).toBe("hello");
+			expect(changedDay).toBe(`${formatMessageDate(nextDay)}\n\nhello`);
+		});
+
+		test("getUserMessage takes the date from the message, not from the current time", async () => {
+			jest.useFakeTimers().setSystemTime(Date.parse("2026-12-31T12:00:00Z"));
+			const text = await getUserMessage(createApp([]), {} as never, message(dayStart));
+
+			expect(text).toContain("2026-10-15");
+			expect(text).not.toContain("2026-12-31");
+		});
+	});
+});
+
+describe("findCatalogSnapshot", () => {
+	const snapshot = (catalogName: string, content: string): AgentEvent => ({
+		type: "catalog_snapshot",
+		turnId: "t",
+		ts: 1,
+		catalogName,
+		content,
+	});
+	const compacted: AgentEvent = { type: "context_compacted", turnId: "t", ts: 2, summary: "", tailUserMessages: [] };
+
+	test("takes the latest snapshot", () => {
+		expect(findCatalogSnapshot([snapshot("docs", "old"), snapshot("docs", "new")])?.content).toBe("new");
+	});
+
+	test("ignores snapshots taken before the last compaction", () => {
+		expect(findCatalogSnapshot([snapshot("docs", "old"), compacted])).toBeUndefined();
+		expect(findCatalogSnapshot([snapshot("docs", "old"), compacted, snapshot("docs", "fresh")])?.content).toBe(
+			"fresh",
+		);
+	});
+});
+
+describe("getUserMessage", () => {
+	test("uses the context frozen at send time instead of resolving the item again", async () => {
+		const app = { wm: { current: () => ({ getCatalog: async () => null }) } } as never;
+		const event: Extract<AgentEvent, { type: "user_message" }> = {
+			type: "user_message",
+			turnId: "t",
+			ts: 1,
+			content: "Привет",
+			openCatalogName: "docs",
+			openItemPath: "section/a",
+			contextDescription: "frozen context",
+		};
+		expect(await getUserMessage(app, {} as never, event, undefined, event.ts)).toBe("frozen context\n\nПривет");
 	});
 });

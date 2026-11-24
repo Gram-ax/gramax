@@ -1,3 +1,4 @@
+import { isServerMode } from "@app/resolveModule/env";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type BranchData from "@ext/VersionControl/model/branch/BranchData";
 import { Command } from "../../../types/Command";
@@ -18,7 +19,8 @@ const get: Command<
 		const vc = catalog?.repo?.gvc;
 		if (!vc) return;
 
-		if (onlyName) return { name: await vc.getCurrentBranchName(cached) };
+		// A portal shows the name of the branch; who committed last, when and which commit is the editor's.
+		if (onlyName || isServerMode()) return { name: await vc.getCurrentBranchName(cached) };
 
 		const branch = await vc.getCurrentBranch();
 		const mergeRequest = await catalog.repo.mergeRequests.findBySource(branch.toString(), cachedMergeRequests);

@@ -5,6 +5,8 @@ import { parserQuery } from "@core/Api/Query";
 import { Router as BaseRouter } from "@core/Api/Router";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
+import AppBusy, { type BusyHold } from "@core-ui/AppBusy";
+import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import getPageTitle from "@core-ui/getPageTitle";
 import { emitApiEvent } from "@core-ui/hooks/useApi";
 import isSameItemRef from "@core-ui/utils/isSameItemRef";
@@ -14,6 +16,7 @@ import Localizer from "@ext/localization/core/Localizer";
 import t from "@ext/localization/locale/translate";
 import { span } from "@ext/loggers/opentelemetry";
 import NavigationEvents from "@ext/navigation/NavigationEvents";
+import { isCloningStatus } from "@ext/navigation/NavigationLinks";
 import { showPluginCompatibilityToast } from "@plugins/components/showPluginCompatibilityToast";
 import { loadRouteWorkspacePlugins } from "@plugins/index";
 import { toast } from "@ui-kit/Toast";
@@ -45,6 +48,7 @@ const getData = async (route: string, query: Query) => {
 	const data = await commands.page.getPageData.do({
 		ctx,
 		path: route,
+		linkHost: query.linkHost,
 		options: {
 			mode,
 			...(optionsForDiff ? optionsForDiff : {}),
@@ -56,12 +60,24 @@ const getData = async (route: string, query: Query) => {
 
 // used for handling opening urls of cloning catalogs; we don't want to open them yet
 const filterOutPageData = (data: ArticlePageData, setLocation: (path: string) => void) => {
-	if (data?.catalogProps?.link?.isCloning) {
+	if (isCloningStatus(data?.catalogProps?.link?.status)) {
 		setLocation("/");
 		return true;
 	}
 
 	return false;
+};
+
+/**
+ * `path` and `query` come from wouter and carry no hash, so navigating to the same route with a
+ * different hash changes neither: `setLocation` re-renders nothing, `refresh` keeps its identity,
+ * the effect that calls it never re-runs — and the navigation hold taken in `navigateTo` is never
+ * consumed, so the app stays "busy" for the rest of the page's life. Compare on what wouter
+ * can actually observe, and refresh directly when it will not change.
+ */
+const isSameRoute = (url: string, path: string, query: string) => {
+	const [pathname, search = ""] = url.split("#")[0].split("?");
+	return pathname === path && search === query;
 };
 
 const getIsPreventNextPushRefresh = () => {
@@ -82,6 +98,10 @@ const usePageData = () => {
 	const [data, setData] = useState<GramaxData>();
 	const [error, setError] = useState<DefaultError>();
 	const refreshCounterRef = useRef(0);
+	// Held from the first sign a navigation is happening (window.navigateTo, or a rename-driven
+	// refresh) until the read it covers settles — an e2e wait target, so it must stay continuous
+	// across a request an in-flight one invalidates, not drop to 0 between them.
+	const navigationHoldRef = useRef<BusyHold | null>(null);
 	// A number, not a path: `untitled.md` comes back for the next new article, and a path-shaped key
 	// would call the two views one and keep the first article's editor on the second.
 	const viewGenRef = useRef(0);
@@ -94,10 +114,12 @@ const usePageData = () => {
 	const dataRef = useRef<GramaxData>(null);
 	const viewKeyRef = useRef<string>(null);
 	const pathRef = useRef(path);
+	const queryRef = useRef(query);
 	useLayoutEffect(() => {
 		dataRef.current = data;
 		viewKeyRef.current = viewKey;
 		pathRef.current = path;
+		queryRef.current = query;
 	});
 
 	useEffect(() => {
@@ -122,8 +144,11 @@ const usePageData = () => {
 			const pathname = Localizer.sanitize(patch.pathname);
 
 			if (shown.path !== pathname) movedToRef.current = pathname;
-			// A read already in flight for the old url is obsolete — retire it before it lands.
+			// A read already in flight for the old url is obsolete — retire it before it lands. Its hold
+			// goes with it: the page is answered right here, and no read follows to release it.
 			refreshCounterRef.current++;
+			navigationHoldRef.current?.release();
+			navigationHoldRef.current = null;
 			setData({
 				...shown,
 				path: pathname,
@@ -133,42 +158,77 @@ const usePageData = () => {
 		return () => NavigationEvents.off(token);
 	}, []);
 
+	/**
+	 * Reads the page now at the address, not the one this callback was made on. `Gramax` re-renders on new
+	 * data only, so the global `refreshPage` keeps the callback of the page being left until the next one
+	 * arrives, and Home calls it while the clones of a first sign-in settle. Reading its own `path` there
+	 * re-read Home, retired the read of the catalog just clicked, and left Home on screen under the
+	 * catalog's address for good.
+	 */
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new address must yield a new callback — the effect below re-reads on it
 	const refresh = useCallback(async () => {
+		const path = pathRef.current;
+		const query = queryRef.current;
 		const requestId = ++refreshCounterRef.current;
-		window.onNavigate?.(path);
+		navigationHoldRef.current ??= AppBusy.hold("navigation");
+		const navigationHold = navigationHoldRef.current;
 		try {
-			const data = await getData(path, parserQuery(query));
+			window.onNavigate?.(path);
+			// Must not fetch at all: live compare relies on this navigation making no request.
+			if (getIsPreventNextPushRefresh()) return;
+			try {
+				const data = await getData(path, parserQuery(query));
 
-			if (requestId !== refreshCounterRef.current) return;
+				if (requestId !== refreshCounterRef.current) return;
 
-			if (getIsPreventNextPushRefresh() || filterOutPageData(data?.data as ArticlePageData, setLocation)) return;
+				if (filterOutPageData(data?.data as ArticlePageData, setLocation)) return;
 
-			// A read of the article already on screen keeps its view — remounting would drop the caret.
-			const shown = dataRef.current;
-			const shownRef = shown?.page === "article" ? shown.data.articleProps?.ref : null;
-			const nextRef = (data?.data as ArticlePageData)?.articleProps?.ref;
-			if (!isSameItemRef(shownRef, nextRef)) setViewKey(String(++viewGenRef.current));
-			setData({ path, ...data });
-		} catch (err) {
-			if (requestId !== refreshCounterRef.current) return;
-			console.error("failed to get page data", err);
-			setError(err);
+				// A read of the article already on screen keeps its view — remounting would drop the caret.
+				const shown = dataRef.current;
+				const shownRef = shown?.page === "article" ? shown.data.articleProps?.ref : null;
+				const nextRef = (data?.data as ArticlePageData)?.articleProps?.ref;
+				if (!isSameItemRef(shownRef, nextRef)) setViewKey(String(++viewGenRef.current));
+				setData({ path, ...data });
+			} catch (err) {
+				if (requestId !== refreshCounterRef.current) return;
+				console.error("failed to get page data", err);
+				setError(err);
+			}
+		} finally {
+			// Only the request that still owns the counter releases — an invalidated one's hold was
+			// already handed to whichever request superseded it (or released by it, if that one is
+			// itself done by the time this one gets here).
+			if (requestId === refreshCounterRef.current && navigationHoldRef.current === navigationHold) {
+				navigationHold.release();
+				navigationHoldRef.current = null;
+			}
 		}
 	}, [path, setLocation, query]);
 
 	if (typeof window !== "undefined") {
 		window.navigateTo = useCallback(
 			(url: string) => {
-				window.resetIsFirstLoad();
-				if (url === path) {
-					void refresh();
-				} else {
-					setData(undefined);
+				navigationHoldRef.current ??= AppBusy.hold("navigation");
+				// Invalidate an in-flight refresh synchronously. The next refresh reuses this hold, so
+				// AppBusy stays continuous while obsolete work stops owning readiness.
+				refreshCounterRef.current++;
+				try {
+					ModalToOpenService.resetValue();
 					window.resetIsFirstLoad();
-					setLocation(url);
+					if (isSameRoute(url, path, query)) {
+						void refresh();
+					} else {
+						setData(undefined);
+						window.resetIsFirstLoad();
+						setLocation(url);
+					}
+				} catch (error) {
+					navigationHoldRef.current?.release();
+					navigationHoldRef.current = null;
+					throw error;
 				}
 			},
-			[path, refresh, setLocation],
+			[path, query, refresh, setLocation],
 		);
 	}
 

@@ -12,6 +12,7 @@ import type {
 } from "@core/SitePresenter/types/PageDataParams";
 import homeSections from "@core/utils/homeSections";
 import { resolvePageDataByPathname } from "@ext/enterprise/pathname/resolvePageDataByPathname";
+import { getLinkOrganizationToSwitch } from "@ext/enterprise-cloud/logic/PageData/GesCloudPageData";
 import getPartGitSourceDataByStorageName from "@ext/storage/logic/utils/getPartSourceDataByStorageName";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
 
@@ -52,6 +53,13 @@ const resolvePageData = async (
 		}
 		const { data, context } = await getArticlePageData(commands, { ctx, path, pathname: path, options });
 		return { page: "article" as const, data, context };
+	}
+
+	// Checked before the catalog lookup: a same-named catalog of the current organization must not answer the link.
+	const linkOrganizationId = props.linkHost && (await getLinkOrganizationToSwitch(props.linkHost, splittedPath, wm));
+	if (linkOrganizationId) {
+		const { data, context } = await getHomePageData(commands, props);
+		return { page: "home" as const, data, context: { ...context, gesCloudLinkOrganizationId: linkOrganizationId } };
 	}
 
 	const { pageData, pathnameData } = await resolvePageDataByPathname(splittedPath, wm);

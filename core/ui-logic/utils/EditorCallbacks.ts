@@ -41,7 +41,10 @@ export const createOnUpdateCallback = (): ((editorContext: EditorContext) => Pro
 		json.content.shift();
 		const articleContentEdit = JSON.stringify(json);
 		const url = apiUrlCreator.updateArticleContent();
-		await FetchService.fetch(url, articleContentEdit, MimeTypes.json);
+		const res = await FetchService.fetch(url, articleContentEdit, MimeTypes.json);
+		// FetchService notifies on a non-ok response and returns it instead of throwing. Swallowing
+		// that here would make forceSave report "saved" for a write that failed.
+		if (!res.ok) throw new Error(`article content save failed: ${res.status}`);
 	}, []);
 };
 
@@ -79,9 +82,9 @@ export const createUpdateTitleFunction = () => {
 		);
 
 		if (!res.ok) return;
+		const data: UpdateItemPropsResult = await res.json();
 
 		if (fileName) {
-			const data: UpdateItemPropsResult = await res.json();
 			if (!data?.pathname) return;
 			const { pathname, ref, fileName: savedFileName, logicPath } = data;
 			const patch: ItemRenamePatch = { ref, pathname, fileName: savedFileName, logicPath, title };
@@ -92,12 +95,13 @@ export const createUpdateTitleFunction = () => {
 			await NavigationEvents.emit("item-rename", {
 				from: articleProps.ref,
 				patch,
+				shownTitle: data.shownTitle,
 				view: context.view ?? null,
 				mutable,
 			}).catch((error) => span()?.recordException(error as Error));
 
 			// The file has already moved; an address left behind 404s on the next reload.
-			if (!mutable.preventGoto) await router.pushPath(pathname, undefined, { replace: true });
+			if (!mutable.preventGoto) await router.pushPath(pathname, undefined, { replace: true, keepSticky: true });
 			return patch;
 		}
 
@@ -111,6 +115,7 @@ export const createUpdateTitleFunction = () => {
 		await NavigationEvents.emit("item-rename", {
 			from: articleProps.ref,
 			patch,
+			shownTitle: data?.shownTitle,
 			view: context.view ?? null,
 			mutable: {},
 		}).catch((error) => span()?.recordException(error as Error));

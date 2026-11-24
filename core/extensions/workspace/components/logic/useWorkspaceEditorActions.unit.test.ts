@@ -2,7 +2,6 @@
 import { act, renderHook } from "@testing-library/react";
 
 const calls: string[] = [];
-
 jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	__esModule: true,
 	default: {
@@ -27,11 +26,6 @@ jest.mock("@core-ui/utils/initGlobalFuncs", () => ({
 	clearData: jest.fn(),
 }));
 
-jest.mock("@ext/localization/locale/translate", () => ({
-	__esModule: true,
-	default: (key: string) => key,
-}));
-
 jest.mock("@ext/workspace/components/useWorkspaceLogo", () => ({
 	useWorkspaceLogo: () => ({ confirmChanges: jest.fn(), haveChanges: false }),
 }));
@@ -45,7 +39,6 @@ import { useWorkspaceEditorActions } from "./useWorkspaceEditorActions";
 describe("useWorkspaceEditorActions.removeWorkspace", () => {
 	beforeEach(() => {
 		calls.length = 0;
-		(globalThis as unknown as { confirm: unknown }).confirm = jest.fn(() => true);
 		(globalThis as unknown as { refreshPage: unknown }).refreshPage = jest.fn(async () => {
 			calls.push("refreshPage");
 		});

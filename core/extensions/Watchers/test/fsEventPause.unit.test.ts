@@ -13,6 +13,10 @@ describe("fsEventPause", () => {
 		expect(shouldPauseFsEventsForCommand(command)).toBe(true);
 	});
 
+	test("pauses watcher events while items are removed: the removal opens the next article itself", () => {
+		expect(shouldPauseFsEventsForCommand("item/remove")).toBe(true);
+	});
+
 	test.each(["article/updateContent", "storage/publish", "fs/handleEvents"])(
 		"does not pause watcher events for ordinary command %s",
 		(command) => {
@@ -20,9 +24,12 @@ describe("fsEventPause", () => {
 		},
 	);
 
-	test.each(["checkout", "syncing"])("skips backend watcher handling for transient state %s", (state) => {
-		expect(shouldSkipFsEventsForRepositoryState(state)).toBe(true);
-	});
+	test.each(["checkout", "syncing", "unreadable"])(
+		"skips backend watcher handling for transient state %s",
+		(state) => {
+			expect(shouldSkipFsEventsForRepositoryState(state)).toBe(true);
+		},
+	);
 
 	test.each(["default", "mergeConflict", "stashConflict", undefined])(
 		"does not skip backend watcher handling for non-transient state %s",

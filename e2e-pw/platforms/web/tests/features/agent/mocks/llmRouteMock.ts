@@ -1,14 +1,16 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { buildSseBody, buildSseStop, buildSseToolCall } from "./sse";
 
 export type PlannedCall = { name: string; args: Record<string, unknown> };
 
-const LLM_ROUTE_PATTERN = "**/*chat/completions**";
+// "/ai-agent/chat" is our own proxy route; "chat/completions" is the direct/workspace-AI path,
+// which still talks to a raw OpenAI-compatible endpoint.
+const LLM_ROUTE_PATTERNS = ["**/ai-agent/chat", "**/*chat/completions**"];
 
 export async function installAgentLlmRouteMock(page: Page, plannedCalls: PlannedCall[]) {
 	let iteration = 0;
 
-	await page.route(LLM_ROUTE_PATTERN, async (route) => {
+	const handler = async (route: Route) => {
 		const body = route.request().postDataJSON() as { tools?: unknown[] } | null;
 		if (!body?.tools?.length) {
 			await route.fulfill({
@@ -35,9 +37,11 @@ export async function installAgentLlmRouteMock(page: Page, plannedCalls: Planned
 			contentType: "text/event-stream",
 			body: buildSseBody([buildSseStop("E2E mock scenario complete.")]),
 		});
-	});
+	};
+
+	for (const pattern of LLM_ROUTE_PATTERNS) await page.route(pattern, handler);
 }
 
 export async function uninstallAgentLlmRouteMock(page: Page) {
-	await page.unroute(LLM_ROUTE_PATTERN);
+	for (const pattern of LLM_ROUTE_PATTERNS) await page.unroute(pattern);
 }

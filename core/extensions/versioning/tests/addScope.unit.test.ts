@@ -1,5 +1,5 @@
 import Path from "@core/FileProvider/Path/Path";
-import { addScopeToPath, hasScopeSeparator } from "../addScopeToPath";
+import { addScopeToFolderPath, addScopeToPath, hasScopeSeparator, splitScopedFolderPath } from "../addScopeToPath";
 
 describe("addGitTreeScopeToPath", () => {
 	test("обрабатывает путь без скопа", () => {
@@ -90,5 +90,41 @@ describe("addGitTreeScopeToPath", () => {
 			const result = addScopeToPath(pathObj, "feature/new");
 			expect(result).toBe("root:feature%2Fnew/branch/file");
 		});
+	});
+});
+
+describe("addScopeToFolderPath", () => {
+	test("папка первого уровня получает скоп так же, как у addScopeToPath", () => {
+		for (const folder of ["catalog", "/catalog", "catalog:old"]) {
+			expect(addScopeToFolderPath(new Path(folder), "feature/new").value).toBe(
+				addScopeToPath(folder, "feature/new"),
+			);
+		}
+	});
+
+	test("вложенная папка получает скоп на своем сегменте", () => {
+		expect(addScopeToFolderPath(new Path(".workspace/tools"), "master").value).toBe(".workspace/tools:master");
+		expect(addScopeToFolderPath(new Path(".workspace/tools:master")).value).toBe(".workspace/tools");
+	});
+});
+
+describe("splitScopedFolderPath", () => {
+	const folder = new Path(".workspace/tools");
+
+	test("путь внутри папки без скопа и со скопом", () => {
+		expect(splitScopedFolderPath(folder, new Path(".workspace/tools/fragments/a.md"))).toEqual({
+			folderName: "tools",
+			relative: new Path("fragments/a.md"),
+		});
+		expect(splitScopedFolderPath(folder, new Path(".workspace/tools:master/fragments/a.md"))).toEqual({
+			folderName: "tools:master",
+			relative: new Path("fragments/a.md"),
+		});
+		expect(splitScopedFolderPath(folder, new Path(".workspace/tools:master"))?.relative.value).toBe("");
+	});
+
+	test("путь вне папки", () => {
+		expect(splitScopedFolderPath(folder, new Path(".workspace/toolsbox/a.md"))).toBeNull();
+		expect(splitScopedFolderPath(folder, new Path("tools/a.md"))).toBeNull();
 	});
 });

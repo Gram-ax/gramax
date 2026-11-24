@@ -37,6 +37,8 @@ const canSortTable = (node: Node) => {
 	return true;
 };
 
+const keepIfEqual = <T>(prev: T, next: T): T => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
+
 const useFilterAndSort = (node: Node, editor: Editor, pos: number): FilterAndSortProps => {
 	const tableData = useMemo(() => getTableData(node), [node]);
 	const sortFilterTableData = tableData?.sortFilter?.enabled ? tableData : null;
@@ -47,11 +49,16 @@ const useFilterAndSort = (node: Node, editor: Editor, pos: number): FilterAndSor
 	const [activeSort, setActiveSort] = useState<SortRecord>(saved.sort ?? {});
 	const [sortingOrder, setSortingOrder] = useState<number[]>(saved.sortingOrder ?? []);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
+	// tiptap keeps the NodeView when another article's table lands at the same position,
+	// so the state is resynced whenever the saved sort/filter changes, not only the column count
+	const savedKey = JSON.stringify(saved);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: savedKey stands for saved
 	useLayoutEffect(() => {
-		setActiveFilter(saved.filter);
-		setActiveSort(saved.sort);
-	}, [sortFilterTableData?.numCols]);
+		setActiveFilter((prev) => keepIfEqual(prev, saved.filter ?? {}));
+		setActiveSort((prev) => keepIfEqual(prev, saved.sort ?? {}));
+		setSortingOrder((prev) => keepIfEqual(prev, saved.sortingOrder ?? []));
+	}, [savedKey, sortFilterTableData?.numCols]);
 
 	const sorted = useMemo(() => hasActiveEntries(activeSort), [activeSort]);
 	const active = useMemo(

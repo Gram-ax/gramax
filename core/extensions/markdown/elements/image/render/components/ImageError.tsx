@@ -1,48 +1,11 @@
 import { LfsPointerError, type ResourceError } from "@core-ui/ContextServices/ResourceService/errors";
-import styled from "@emotion/styled";
+import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import { Icon } from "@ui-kit/Icon";
 
 export interface ImageErrorProps {
-	width: string;
-	height: string;
 	resourceError?: ResourceError;
 }
-
-const Container = styled.div<{ width: string; height: string; borderColor: string; backgroundColor: string }>`
-	display: flex;
-
-	cursor: default;
-
-	border: 1px solid ${({ borderColor }) => borderColor};
-	border-radius: var(--radius-small);
-	background-color: ${({ backgroundColor }) => backgroundColor};
-
-	min-width: fit-content;
-	min-height: fit-content;
-
-	max-width: 100%;
-`;
-
-const Wrapper = styled.div<{ color: string }>`
-	display: flex;
-
-	padding: 1.5rem 1.75rem 1.5rem 1.5rem;
-
-	svg {
-		color: ${({ color }) => color};
-		stroke-width: 1.25;
-	}
-`;
-
-const Header = styled.div`
-	color: ${({ color }) => color};
-	font-weight: 500;
-`;
-
-const Body = styled.div`
-	margin-left: 1.8rem;
-`;
 
 const getErrorData = (resourceError: ResourceError) => {
 	if (resourceError instanceof LfsPointerError) {
@@ -50,10 +13,8 @@ const getErrorData = (resourceError: ResourceError) => {
 			icon: "cloud-alert",
 			title: t("alert.image.unavailable"),
 			body: t("git.lfs.file-is-pointer"),
-
-			color: "hsl(var(--secondary-fg))",
-			borderColor: "hsl(var(--primary-border))",
-			backgroundColor: "hsl(var(--primary-bg))",
+			accentClassName: "text-secondary-fg",
+			containerClassName: "border-primary-border bg-primary-bg",
 		};
 	}
 
@@ -61,35 +22,33 @@ const getErrorData = (resourceError: ResourceError) => {
 		icon: "circle-alert",
 		title: t("alert.image.unavailable"),
 		body: t("alert.image.path"),
-		color: "hsl(var(--status-error))",
-		borderColor: "hsl(var(--status-error-secondary-border))",
-		backgroundColor: "hsl(var(--status-error-bg))",
+		accentClassName: "text-status-error",
+		containerClassName: "border-status-error-secondary-border bg-status-error-bg",
 	};
 };
 
-const ImageError = ({ width, height, resourceError }: ImageErrorProps) => {
-	const { icon, title, body, color, borderColor, backgroundColor } = getErrorData(resourceError);
+const ImageError = ({ resourceError }: ImageErrorProps) => {
+	const { icon, title, body, accentClassName, containerClassName } = getErrorData(resourceError);
 
 	return (
-		<Container
-			backgroundColor={backgroundColor}
-			borderColor={borderColor}
-			className="main-container my-2"
+		<div
+			className={cn(
+				"main-container my-2 flex min-h-fit min-w-fit max-w-full cursor-default rounded-[var(--radius-small)] border",
+				containerClassName,
+			)}
 			data-focusable="true"
-			height={height}
-			width={width}
 		>
-			<Wrapper className="w-full" color={color}>
+			<div className="flex w-full py-6 pl-6 pr-7">
 				<div>
 					<p className="flex items-center gap-2">
-						<Icon icon={icon} size="lg" />
-						<Header color={color}>{title}</Header>
+						<Icon className={cn("[stroke-width:1.25]", accentClassName)} icon={icon} size="lg" />
+						<span className={cn("font-medium", accentClassName)}>{title}</span>
 					</p>
 
-					<Body>{body}</Body>
+					<div className="ml-[1.8rem]">{body}</div>
 				</div>
-			</Wrapper>
-		</Container>
+			</div>
+		</div>
 	);
 };
 

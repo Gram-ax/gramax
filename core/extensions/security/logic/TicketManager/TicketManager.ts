@@ -17,15 +17,15 @@ export class TicketManager {
 	@trace({ level: Level.Important, omitArgs: true })
 	checkShareTicket(ticket: string) {
 		const st = this._checkShareTicket(ticket);
+		if (!st) return null;
+
 		const user = new TicketUser();
-		if (st) {
-			const values = st.permission.getValues();
-			if (values?.length) {
-				const newValues = values.filter((v) => !v.includes("@"));
-				st.permission = new Permission(newValues);
-			}
-			user.addCatalogPermission(st.catalogName, st.permission);
+		const values = st.permission.getValues();
+		if (values?.length) {
+			const newValues = values.filter((v) => !v.includes("@"));
+			st.permission = new Permission(newValues);
 		}
+		user.addCatalogPermission(st.catalogName, st.permission);
 
 		return user;
 	}
@@ -51,7 +51,7 @@ export class TicketManager {
 	}
 
 	private _checkShareTicket(ticket: string): { catalogName: string; permission: IPermission } {
-		const datas = this._encoder.decode(this._shareAccessToken, ticket);
+		const datas = this._encoder.decode(this._shareAccessToken, ticket, "base64", false);
 		if (!datas) return null;
 		const parseDatas = this._parseCatalogSharedDatas(datas);
 		if (!parseDatas) return null;

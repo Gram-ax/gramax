@@ -1,4 +1,4 @@
-import { isMarkdownText } from "@ext/markdown/elements/pasteMarkdown/logic/handlePasteMarkdown";
+import { isMarkdownText } from "@ext/markdown/elements/pasteMarkdown/logic/markdownDetection";
 import { shouldPropertyVisible } from "@ext/properties/logic/shouldPropertyVisible";
 import type { Property } from "@ext/properties/models";
 import { isComplexProperty } from "@ext/templates/models/properties";

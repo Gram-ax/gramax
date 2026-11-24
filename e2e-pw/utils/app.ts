@@ -1,4 +1,5 @@
 import { expect, type Page as PlaywrightPage } from "@playwright/test";
+import { APP_READY } from "@utils/budgets";
 
 /**
  * Runs `fn` inside the page against the app, retrying while the app is still coming up.
@@ -26,7 +27,7 @@ export async function evaluateOnApp<Arg, R>(
 			timeout: 5000,
 		});
 		result = await page.evaluate(fn, arg);
-	}).toPass({ timeout: options?.timeout ?? 20_000 });
+	}).toPass({ timeout: options?.timeout ?? APP_READY });
 
 	return result!;
 }

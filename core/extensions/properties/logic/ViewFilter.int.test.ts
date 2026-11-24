@@ -56,6 +56,7 @@ describe("ViewFilter фильтрует по свойствам", () => {
 			{
 				articles: [],
 				group: ["AM"],
+				groupBy: "PO",
 				subgroups: [
 					{
 						articles: [
@@ -92,7 +93,7 @@ describe("ViewFilter фильтрует по свойствам", () => {
 							},
 						],
 						group: null,
-						subgroups: undefined,
+						groupBy: undefined,
 					},
 				],
 			},

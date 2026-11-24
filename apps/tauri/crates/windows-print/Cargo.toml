@@ -1,0 +1,11 @@
+[package]
+name = "windows-print"
+version = { workspace = true }
+authors = { workspace = true }
+description = { workspace = true }
+edition = { workspace = true }
+
+# The same versions Wry builds its WebView2 on: the controller and environment Tauri hands out are these types.
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.38"
+windows-core = "0.61"

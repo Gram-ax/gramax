@@ -1,5 +1,5 @@
 import fragmentSchema from "@ext/markdown/elements/fragment/edit/model/fragmentSchema";
-import type { FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
+import type { FragmentReference, FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
 import getExtensionOptions from "@ext/markdown/logic/getExtensionOptions";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
@@ -8,7 +8,7 @@ import FragmentComponent from "../components/FragmentComponent";
 declare module "@tiptap/core" {
 	interface Commands<ReturnType> {
 		fragment: {
-			setFragment: (attrs: FragmentRenderData) => ReturnType;
+			setFragment: (attrs: FragmentRenderData & FragmentReference) => ReturnType;
 		};
 	}
 }

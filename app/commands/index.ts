@@ -8,6 +8,7 @@ import setLanguage from "@app/commands/language/set";
 import pdf from "@app/commands/pdf";
 import templates from "@app/commands/templates";
 import workspace from "@app/commands/workspace";
+import workspaceTools from "@app/commands/workspaceTools";
 import type * as Debug from "../../apps/web/src/debug";
 import type Application from "../types/Application";
 import type { Command } from "../types/Command";
@@ -68,6 +69,7 @@ const commands = {
 	updateSetting,
 	resetSetting,
 	workspace,
+	workspaceTools,
 	inbox,
 	templates,
 	quiz,

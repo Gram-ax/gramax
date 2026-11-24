@@ -1,7 +1,9 @@
 import resolveModule from "@app/resolveModule/frontend";
 import Path from "@core/FileProvider/Path/Path";
 import assert from "assert";
+import type { PDFPageProxy } from "pdfjs-dist";
 import { agentConfig } from "../../core/agentConfig";
+import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
 
 export class FileConverter {
 	private constructor() {}
@@ -19,12 +21,12 @@ export class FileConverter {
 	}
 
 	static async toAgentText(fileName: string, bytes: Uint8Array): Promise<string> {
+		if (this._hasExtension(fileName, agentConfig.spreadsheetAttachmentExtensions))
+			return this._parseSpreadsheet(bytes);
 		const extension = this._getFileExtension(fileName);
 		switch (extension) {
 			case "docx":
 				return this._parseDocx(bytes);
-			case "xlsx":
-				return this._parseXlsx(bytes);
 			case "pdf":
 				return this._parsePdf(bytes);
 			default:
@@ -52,7 +54,7 @@ export class FileConverter {
 		return result.value.trim();
 	}
 
-	private static async _parseXlsx(bytes: Uint8Array): Promise<string> {
+	private static async _parseSpreadsheet(bytes: Uint8Array): Promise<string> {
 		const xlsxLib = await import("@e965/xlsx");
 		const workbook = xlsxLib.read(bytes, { type: "array" });
 		const sections: string[] = [];
@@ -66,25 +68,76 @@ export class FileConverter {
 		return sections.join("\n\n").trim();
 	}
 
-	private static async _parsePdf(bytes: Uint8Array): Promise<string> {
-		const pdfjs = await resolveModule("getPdfjs")();
-		const document = await pdfjs.getDocument({
-			data: Uint8Array.from(bytes),
-			verbosity: 0,
-		}).promise;
-		const pages: string[] = [];
-		for (let pageIndex = 1; pageIndex <= document.numPages; pageIndex++) {
-			const page = await document.getPage(pageIndex);
-			const textContent = await page.getTextContent();
-			const parts: string[] = [];
-			for (const item of textContent.items) {
-				if (!("str" in item)) continue;
-				parts.push(item.str);
-			}
-			const text = parts.join(" ").trim();
-			if (!text) continue;
-			pages.push(text);
+	static async countPdfPages(bytes: Uint8Array): Promise<number> {
+		const document = await this._openPdf(bytes);
+		try {
+			return document.numPages;
+		} finally {
+			await document.destroy();
 		}
-		return pages.join("\n\n").trim();
+	}
+
+	static canRenderPdfPages(): boolean {
+		return typeof OffscreenCanvas !== "undefined";
+	}
+
+	static async renderPdfPages(bytes: Uint8Array, pageNumbers: number[]): Promise<Uint8Array[]> {
+		const document = await this._openPdf(bytes);
+		try {
+			for (const pageNumber of pageNumbers) {
+				assert(Number.isInteger(pageNumber), `page must be an integer, got: ${JSON.stringify(pageNumber)}`);
+				assert(
+					pageNumber >= 1 && pageNumber <= document.numPages,
+					`page ${pageNumber} is out of range: the document has ${document.numPages} pages`,
+				);
+			}
+			const images: Uint8Array[] = [];
+			for (const pageNumber of pageNumbers) {
+				images.push(await this._renderPdfPage(await document.getPage(pageNumber)));
+			}
+			return images;
+		} finally {
+			await document.destroy();
+		}
+	}
+
+	private static async _openPdf(bytes: Uint8Array) {
+		const pdfjs = await resolveModule("getPdfjs")();
+		return pdfjs.getDocument({ data: Uint8Array.from(bytes), verbosity: 0 }).promise;
+	}
+
+	private static async _renderPdfPage(page: PDFPageProxy): Promise<Uint8Array> {
+		const { width, height } = page.getViewport({ scale: 1 });
+		const viewport = page.getViewport({ scale: agentConfig.pdfPageImageMaxSidePx / Math.max(width, height) });
+		const canvas = new OffscreenCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+		const canvasContext = canvas.getContext("2d");
+		assert(canvasContext, "2d canvas context is unavailable");
+		await page.render({ canvasContext: canvasContext as unknown as CanvasRenderingContext2D, viewport }).promise;
+		const blob = await canvas.convertToBlob({ type: "image/png" });
+		return new Uint8Array(await blob.arrayBuffer());
+	}
+
+	private static async _parsePdf(bytes: Uint8Array): Promise<string> {
+		const document = await this._openPdf(bytes);
+		try {
+			const pages: string[] = [];
+			for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
+				const page = await document.getPage(pageNumber);
+				const textContent = await page.getTextContent();
+				const parts: string[] = [];
+				for (const item of textContent.items) {
+					if (!("str" in item)) continue;
+					parts.push(item.str);
+					if (item.hasEOL) parts.push("\n");
+				}
+				const text = parts.join("").trim();
+				pages.push(
+					`${MCP_PROMPT_MAP.pdfPage.heading(pageNumber, document.numPages)}\n\n${text || MCP_PROMPT_MAP.pdfPage.noText}`,
+				);
+			}
+			return pages.join("\n\n");
+		} finally {
+			await document.destroy();
+		}
 	}
 }

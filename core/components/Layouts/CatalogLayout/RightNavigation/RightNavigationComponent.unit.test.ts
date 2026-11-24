@@ -47,10 +47,10 @@ describe("RightNavigationComponent", () => {
 		expect(expandedNavigation?.contains(screen.getByTestId("right-navigation-bottom"))).toBe(false);
 		expect(expandedNavigation?.classList).toContain("hidden");
 		expect(expandedNavigation?.classList).toContain(
-			"[@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:block",
+			"[@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:contents",
 		);
 		expect(expandedNavigation?.classList).toContain(
-			"[@container_catalog-viewport_(min-width:_1284px)]:[html[data-left-sidebar-pinned=false]_&]:block",
+			"[@container_catalog-viewport_(min-width:_1284px)]:[html[data-left-sidebar-pinned=false]_&]:contents",
 		);
 	});
 });

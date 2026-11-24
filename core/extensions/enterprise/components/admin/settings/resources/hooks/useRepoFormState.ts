@@ -15,9 +15,9 @@ import {
 } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import {
 	getGroupRules,
+	limitRepositoryEditorRoles,
 	useGroupRoleRules,
 	useGuestRoleRules,
-	useUserRoleRules,
 } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
 import { resolveSsoGroupRole } from "@ext/enterprise/components/admin/settings/members/model/ssoGroupRoleRestrictions";
 import type { LoadOptionsParams, LoadOptionsResult } from "@ui-kit/AsyncSearchSelect";
@@ -36,13 +36,13 @@ export type RepoFormState = ReturnType<typeof useRepoFormState>;
 export const useRepoFormState = (args: UseRepoFormStateArgs) => {
 	const { aggregate, repo, repoCandidates } = args;
 	const isAdd = !repo;
-	const { searchBranches, settings, ssoUsersEnabled } = useSettings();
+	const { getUserRules, searchBranches, settings, ssoUsersEnabled } = useSettings();
 
 	const [repoId, setRepoId] = useState<string | undefined>(repo?.id);
 	const [branchValue, setBranchValue] = useState<string | undefined>(repo?.mainBranch);
 	const [branchProtected, setBranchProtected] = useState<boolean>(repo?.mainBranchProtected ?? false);
 
-	const { roleRules: userRoleRules } = useUserRoleRules();
+	const userRoleRules = useMemo(() => getUserRules(), [getUserRules]);
 	const { roleRules: groupRoleRules } = useGroupRoleRules();
 	const { roleRules: guestRoleRules } = useGuestRoleRules();
 
@@ -90,11 +90,17 @@ export const useRepoFormState = (args: UseRepoFormStateArgs) => {
 		return res;
 	});
 
+	const getUserRoleRules = useCallback(
+		(row: RepoUserAccess) => limitRepositoryEditorRoles(userRoleRules, row.user.isEditor),
+		[userRoleRules],
+	);
+
 	const userAccess = useAccessDraft({
 		repoId,
 		rowsMap: userRowsMap,
 		setRowsMap: setUserRowsMap,
 		roleRules: userRoleRules,
+		getRoleRules: getUserRoleRules,
 		getId: getUserAccessRowId,
 	});
 
@@ -148,14 +154,11 @@ export const useRepoFormState = (args: UseRepoFormStateArgs) => {
 	);
 
 	const loadBranchOptions = useCallback(
-		async ({ searchQuery }: LoadOptionsParams): Promise<LoadOptionsResult<SearchSelectOption>> => {
+		async (params: LoadOptionsParams): Promise<LoadOptionsResult<SearchSelectOption>> => {
 			if (!repoId) return { options: [] };
 			try {
-				const q = searchQuery.toLowerCase();
-				const branches = await searchBranches(repoId);
-				return {
-					options: branches.filter((x) => x.toLowerCase().includes(q)).map((x) => ({ value: x, label: x })),
-				};
+				const branches = await searchBranches(repoId, params);
+				return { options: branches.map((x) => ({ value: x, label: x })) };
 			} catch {
 				return { options: [] };
 			}

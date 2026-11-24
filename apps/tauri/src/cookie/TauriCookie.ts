@@ -36,4 +36,8 @@ export default class TauriCookie extends Cookie {
 	getAllNames(): string[] {
 		return Array.from(TauriCookie._encoded.keys());
 	}
+
+	protected _decryptionSecrets(): string[] {
+		return this._decryptionSecretsWithPublicFallback();
+	}
 }

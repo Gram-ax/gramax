@@ -1,10 +1,13 @@
 import { initBackendModules } from "@app/resolveModule/backend";
 import DiagramType from "@core/components/Diagram/DiagramType";
 import type Path from "@core/FileProvider/Path/Path";
+import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
+import type { FragmentReference } from "@ext/markdown/elements/fragment/edit/model/types";
 import * as extractTextsMermaidModule from "@ext/serach/modulith/parsing/extractTextsMermaid";
 import * as plantUmlToSvgModule from "@ext/serach/modulith/parsing/plantUmlToSvg";
 import RemoteSearchArticleContentParser from "@ext/serach/modulith/parsing/RemoteSearchArticleContentParser";
 import SearchArticleContentParser from "@ext/serach/modulith/parsing/SearchArticleContentParser";
+import type { SearchFragment } from "@ext/serach/modulith/parsing/SearchArticleContentParserJSONBase";
 import type { SearchArticleItems } from "@ext/serach/modulith/SearchArticle";
 import { afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import type { JSONContent } from "@tiptap/core";
@@ -49,7 +52,7 @@ beforeAll(async () => {
 	await initBackendModules();
 });
 
-const getFragmentItems = (id: string) => {
+const getFragmentItems = ({ id }: FragmentReference) => {
 	throw new Error(`getFragmentItems attempt, id: ${id}`);
 };
 
@@ -208,7 +211,7 @@ describe("SearchArticleContentParser", () => {
 		]);
 	});
 
-	it("skips plant-uml when diagramRendererServerUrl is not set", async () => {
+	it("skips plant-uml when no diagram renderer is set", async () => {
 		const content: JSONContent[] = [
 			{
 				type: "diagrams",
@@ -248,7 +251,7 @@ describe("SearchArticleContentParser", () => {
 			getFragmentItems,
 			getPropertyValue,
 			getLinkId,
-			diagramRendererServerUrl: "random-url",
+			getDiagramRendererServerUrl: async () => "random-url",
 			lang: "none",
 			articleId: "test-plantuml",
 			title: "",
@@ -473,14 +476,111 @@ describe("SearchArticleContentParser", () => {
 		]);
 	});
 
+	it("takes the note title from its noteTitle node", async () => {
+		const content: JSONContent[] = [
+			{
+				type: "note",
+				attrs: { type: "danger", collapsed: true },
+				content: [
+					{ type: "noteTitle", content: [{ type: "text", text: "Автоматической миграции нет." }] },
+					{ type: "paragraph", content: [{ type: "text", text: "Body" }] },
+				],
+			},
+		];
+		const options = {
+			items: content,
+			getFragmentItems,
+			getPropertyValue,
+			getLinkId,
+			lang: "none" as const,
+			articleId: "test-note-title-node",
+			title: "",
+		};
+		const expected = [
+			{ type: "block", title: "Автоматической миграции нет.", items: [{ type: "text", text: "Body" }] },
+		];
+		expect(toHierarchical(await new SearchArticleContentParser(options).parse())).toEqual(expected);
+	});
+
+	it("looks a nested fragment up in the catalog that owns the enclosing one", async () => {
+		const owner = {} as ReadonlyCatalog;
+		const calls: [FragmentReference, ReadonlyCatalog | undefined][] = [];
+		const paragraph = (text: string): JSONContent => ({ type: "paragraph", content: [{ type: "text", text }] });
+		const fragments: Record<string, JSONContent[]> = {
+			outer: [paragraph("Outer text"), { type: "fragment", attrs: { id: "inner" } }],
+			inner: [paragraph("Inner text")],
+		};
+
+		const actual = await new SearchArticleContentParser({
+			items: [{ type: "fragment", attrs: { id: "outer", type: "workspace" } }, paragraph("After")],
+			getFragmentItems: async (fragment, within) => {
+				calls.push([fragment, within]);
+				return { items: fragments[fragment.id], owner, path: fragment.id };
+			},
+			getPropertyValue,
+			getLinkId,
+			lang: "none",
+			articleId: "test-nested-fragment",
+			title: "",
+		}).parse();
+
+		expect(calls).toEqual([
+			[{ id: "outer", type: "workspace" }, undefined],
+			[{ id: "inner", type: undefined }, owner],
+		]);
+		expect(toHierarchical(actual)).toEqual([
+			{ type: "text", text: "Outer text" },
+			{ type: "text", text: "Inner text" },
+			{ type: "text", text: "After" },
+		]);
+	});
+
+	it.each<[string, Record<string, [string, string]>, string]>([
+		["includes itself", { self: ["Self text", "self"] }, "self"],
+		["includes itself through another one", { a: ["A text", "b"], b: ["B text", "a"] }, "a"],
+	])("expands a fragment that %s once", async (_, graph, start) => {
+		const owner = {} as ReadonlyCatalog;
+		const getFragmentItems = jest.fn(async ({ id }: FragmentReference) => {
+			const [text, next] = graph[id];
+			return {
+				items: [
+					{ type: "paragraph", content: [{ type: "text", text }] },
+					{ type: "fragment", attrs: { id: next, type: "workspace" } },
+				],
+				owner,
+				path: `fragments/${id}.md`,
+			};
+		});
+
+		const actual = await new SearchArticleContentParser({
+			items: [{ type: "fragment", attrs: { id: start, type: "workspace" } }],
+			getFragmentItems,
+			getPropertyValue,
+			getLinkId,
+			lang: "none",
+			articleId: "test-fragment-loop",
+			title: "",
+		}).parse();
+
+		expect(toHierarchical(actual)).toEqual(Object.values(graph).map(([text]) => ({ type: "text", text })));
+		expect(getFragmentItems).toHaveBeenCalledTimes(Object.keys(graph).length + 1);
+	});
+
 	it("awaits async cell content (deferred fragment) before finishing", async () => {
-		const deferredFragment = (id: string) =>
-			new Promise<JSONContent[] | undefined>((resolve) =>
+		const owner = {} as ReadonlyCatalog;
+		const deferredFragment = ({ id }: FragmentReference) =>
+			new Promise<SearchFragment | undefined>((resolve) =>
 				setTimeout(
 					() =>
 						resolve(
 							id === "frag-1"
-								? [{ type: "paragraph", content: [{ type: "text", text: "Fragment text" }] }]
+								? {
+										items: [
+											{ type: "paragraph", content: [{ type: "text", text: "Fragment text" }] },
+										],
+										owner,
+										path: "frag-1",
+									}
 								: undefined,
 						),
 					0,

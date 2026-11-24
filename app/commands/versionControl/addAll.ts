@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import { Command } from "../../types/Command";
 
@@ -7,7 +8,7 @@ const addAll: Command<{ catalogName: string }, void> = Command.create({
 
 	kind: ResponseKind.none,
 
-	middlewares: [new ReloadConfirmMiddleware()],
+	middlewares: [new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
 	async do({ catalogName }) {
 		const { wm } = this._app;

@@ -1,5 +1,5 @@
 import { useAgentChatIsOpen } from "@ext/agent/components/store/AgentChatIsOpenStore";
-import useChatStore from "@ext/agent/components/store/ChatStore";
+import useChatStore, { useChatQuote } from "@ext/agent/components/store/ChatStore";
 import { useLayoutEffect, useRef } from "react";
 
 const FOCUS_DEADLINE_MS = 3000;
@@ -9,8 +9,10 @@ const FOCUS_RETRY_DELAYS_MS = [0, 16, 50, 100, 250, 500, 1000];
 export const useAutoFocusTextarea = (disabled?: boolean) => {
 	const activeSessionId = useChatStore((s) => s.activeSessionId);
 	const isOpen = useAgentChatIsOpen();
+	const quote = useChatQuote();
 	const containerRef = useRef<HTMLDivElement>(null);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: refocus when a new quote is added
 	useLayoutEffect(() => {
 		const container = containerRef.current;
 		if (!activeSessionId || !isOpen || disabled || !container) return;
@@ -75,7 +77,7 @@ export const useAutoFocusTextarea = (disabled?: boolean) => {
 			clearTimeout(deadline);
 			guardCleanup?.();
 		};
-	}, [activeSessionId, disabled, isOpen]);
+	}, [activeSessionId, disabled, isOpen, quote]);
 
 	return containerRef;
 };

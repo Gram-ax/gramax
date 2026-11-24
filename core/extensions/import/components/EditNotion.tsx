@@ -25,7 +25,7 @@ const EditNotion = ({ onSubmit }: { onSubmit: (data: NotionSourceData) => void }
 	const startAuth = () => {
 		if (data) return;
 
-		createChildWindow(
+		void createChildWindow(
 			`${authServiceUrl}/notion?redirect=${domain}${basePath ?? ""}`,
 			450,
 			500,
@@ -67,7 +67,7 @@ const EditNotion = ({ onSubmit }: { onSubmit: (data: NotionSourceData) => void }
 			<Field
 				control={() =>
 					data ? (
-						<TextInput className="font-medium" readOnly value={data.userName} />
+						<TextInput className="font-medium" readOnly value={data.user_name} />
 					) : (
 						<Button onClick={startAuth} type="button" variant="outline">
 							<Icon className="text-base" code="notion" />

@@ -5,7 +5,7 @@ import { parseSections, seenCatalogs } from "@components/HomePage/utils/parseSec
 import { resolveWorkspaceLayout } from "@components/HomePage/utils/workspaceLayout";
 import type Context from "@core/Context/Context";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import type { WorkspaceConfig, WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
 import assert from "assert";
 import { Command } from "../../types/Command";

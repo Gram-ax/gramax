@@ -24,11 +24,11 @@ export async function runMoveCatalogItem({ app, ctx, input }: ToolExecutionConte
 		const catalog = await app.wm.current().getCatalog(catalogName, ctx);
 		const sourceItem = CatalogItemLookup.findItem(catalog, fromItemPath);
 		if (!sourceItem) {
-			return fail("Item not found");
+			return fail(AgentResourcesProvider.notFoundMessage(catalogName, fromItemPath));
 		}
 
-		const fromRef = CatalogItemLookup.fromCatalogItem(catalog, sourceItem).asPath();
-		const toRef = new Path(Path.join(catalog.name, LinkAdapter.toGramaxItemPath(toItemPath)));
+		const fromRef = sourceItem.ref.path;
+		const toRef = catalog.getItemRefPath(new Path(LinkAdapter.toGramaxItemPath(toItemPath)));
 		const targetType = LinkAdapter.isCategory(toItemPath) ? ItemType.category : ItemType.article;
 		if (fromRef.compare(toRef)) {
 			return fail("fromItemPath and toItemPath must be different");
@@ -74,6 +74,7 @@ export async function runMoveCatalogItem({ app, ctx, input }: ToolExecutionConte
 
 		let resultItem: Item;
 		if (sourceItem.type !== targetType) {
+			baseCatalog.assertCanMove(sourceItem, toItemRef, targetType);
 			const category = await baseCatalog.createCategoryByArticle(resourceUpdater, sourceItem as Article);
 			if (!category.ref.path.compare(toRef)) {
 				resultItem = await baseCatalog.moveItem(category.ref, toItemRef, resourceUpdater, [category.ref]);

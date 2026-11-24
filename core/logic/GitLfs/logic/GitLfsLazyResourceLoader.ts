@@ -30,6 +30,10 @@ type BatchState = {
 	maxTimeoutId: NodeJS.Timeout | null;
 };
 
+// A second checkout of a path rewrites the file under a concurrent unlocked read, which then sees 0 bytes.
+// Shared: every parse of an article mounts its own loader over the same repository.
+const inFlight = new Map<string, Promise<void>>();
+
 export default class GitLfsLazyResourceLoader implements EventHandlerCollection {
 	private _current: BatchState | null = null;
 
@@ -45,7 +49,16 @@ export default class GitLfsLazyResourceLoader implements EventHandlerCollection 
 
 	mount(): void {
 		this._resourceManager.events.on("content-read", async ({ path, ctx, content, out }) => {
-			if (!content || !isLikelyLfsPointer(content) || !ctx) return;
+			if (!content?.length) {
+				// The checkout deletes and rewrites the file, so a read in between gets nothing
+				const pull = inFlight.get(this._inFlightKeyOf(this._resolvePullTarget(path)));
+				if (!pull) return;
+				// a failed pull is reported to the reader that started it; this one just reads the disk again
+				await pull.catch(() => {});
+				out.out = true;
+				return;
+			}
+			if (!isLikelyLfsPointer(content) || !ctx) return;
 
 			const sourceData = await resolveGitLfsSourceData({ catalog: this._catalog, ctx, rp: this._rp });
 			if (!sourceData) return;
@@ -88,11 +101,35 @@ export default class GitLfsLazyResourceLoader implements EventHandlerCollection 
 	}
 
 	private _batched(target: PullTarget, sourceData: GitSourceData): Promise<void> {
+		const pull = inFlight.get(this._inFlightKeyOf(target));
+		if (pull) {
+			addEvent("join-in-flight", Level.Full, { path: target.path.value });
+			return pull.catch(() => this._batched(target, sourceData));
+		}
+
 		const batch = this._ensureBatch(sourceData, target.scope);
 		batch.paths.add(target.path.value);
 
 		this._armTimers(batch);
 		return batch.promise;
+	}
+
+	private _inFlightKeyOf(target: PullTarget): string {
+		return this._inFlightKey(target.path.value, treeScopeKey(target.scope));
+	}
+
+	private _inFlightKey(path: string, scopeKey: string): string {
+		return `${this._catalog.repo.path.value}:${scopeKey}:${path}`;
+	}
+
+	private _trackInFlight(batch: BatchState, paths: Path[]) {
+		const keys = paths.map((p) => this._inFlightKey(p.value, batch.scopeKey));
+		for (const key of keys) inFlight.set(key, batch.promise);
+
+		const release = () => {
+			for (const key of keys) if (inFlight.get(key) === batch.promise) inFlight.delete(key);
+		};
+		batch.promise.then(release, release);
 	}
 
 	private _ensureBatch(sourceData: GitSourceData, scope?: TreeReadScope): BatchState {
@@ -164,6 +201,7 @@ export default class GitLfsLazyResourceLoader implements EventHandlerCollection 
 			return;
 		}
 
+		this._trackInFlight(batch, paths);
 		void traced("lfs-batch-pull", { level: Level.Internal }, async () => {
 			try {
 				await pullGitLfsObjects({

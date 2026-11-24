@@ -56,4 +56,36 @@ describe("catalog/logo/get command", () => {
 			rp: {},
 		});
 	});
+
+	it("returns no logo when the LFS pull fails", async () => {
+		const ctx = { user: { isLogged: true } } as never;
+		const workspace = {
+			getBaseCatalog: jest.fn().mockResolvedValue({
+				props: { logo: "logo.png" },
+				repo: { path: new Path("/catalog") },
+				deref: { isFpReadOnly: false },
+				getRootCategoryDirectoryPath: () => new Path("/catalog"),
+				getRootCategoryRef: () => ({ storageId: "storage-id" }),
+			}),
+			getFileProvider: () => ({
+				exists: jest.fn().mockResolvedValue(true),
+				readAsBinary: jest.fn().mockResolvedValue(POINTER),
+			}),
+		};
+		jest.mocked(pullGitLfsObjects).mockRejectedValueOnce(new Error("remote: access denied"));
+
+		Reflect.set(getLogo, "_app", {
+			wm: { current: () => workspace },
+			rp: {},
+		});
+
+		await expect(
+			getLogo.do({
+				ctx,
+				catalogName: "Catalog",
+				theme: Theme.light,
+				force: false,
+			}),
+		).resolves.toBeUndefined();
+	});
 });

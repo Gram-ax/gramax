@@ -1,14 +1,23 @@
 import Path from "@core/FileProvider/Path/Path";
 import assert from "assert";
 import { agentConfig } from "../../core/agentConfig";
+import type { AgentAttachmentInput } from "../../core/attachmentStore";
+import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
+import { MarkdownDocumentParser } from "../parser";
 import { LinkAdapter } from "../parser/adapters/linkAdapter";
+import { AgentFileHandler, type FileTarget } from "../parser/agentFileHandler";
 import type { ToolExecutionContext } from "../tool";
-import { HttpRequest } from "./httpRequest";
+import { HttpRequest, type HttpRequestResult } from "./httpRequest";
 
-export type AttachmentPath =
-	| { kind: "url"; url: string }
-	| { kind: "attachment"; name: string }
-	| { kind: "resource"; catalogName: string; articleItemPath: string; resourceName: string };
+export type AttachmentPath = { kind: "url"; url: string } | { kind: "file"; address: string };
+
+export type TextAttachmentResult =
+	| { attachmentItemPath: string; text: string }
+	| {
+			attachmentItemPath: string;
+			message: string;
+			headings: ReturnType<typeof MarkdownDocumentParser.getHeadingHierarchy>;
+	  };
 
 export class Attachment {
 	private constructor() {}
@@ -30,65 +39,98 @@ export class Attachment {
 		}
 
 		const hashIndex = trimmed.indexOf("#");
-		const path = hashIndex === -1 ? trimmed : trimmed.slice(0, hashIndex);
-		const normalized = path
-			.trim()
-			.replace(/^[/\\]+/, "")
-			.replace(/\\/g, "/");
-		const prefix = agentConfig.attachmentPrefix;
-		const prefixIndex = normalized.indexOf(prefix);
-		if (prefixIndex !== -1) {
-			const name = new Path(
-				normalized.slice(prefixIndex + prefix.length).replace(/^\/+/, ""),
-			).nameWithExtension.replace(/[/\\]/g, "_");
-			assert(name, "attachmentItemPath must be @attachments/<name.ext>");
-			return { kind: "attachment", name };
-		}
+		const path = (hashIndex === -1 ? trimmed : trimmed.slice(0, hashIndex)).trim();
+		if (AgentFileHandler.isAddress(path)) return { kind: "file", address: path };
+		assert(!LinkAdapter.isFileAlias(path), `${path}: ${MCP_PROMPT_MAP.fileAddress.byName}`);
+		throw new Error("attachmentItemPath must be @attachments/a<n>, @resources/r<n>, or http(s) URL");
+	}
 
-		const resource = LinkAdapter.parseResourceHref(path);
-		assert(
-			resource,
-			"attachmentItemPath must be @attachments/<name.ext>, catalogName/itemPath@resources/<name.ext>, or http(s) URL",
-		);
-		return resource;
+	static resolveFile(
+		{ app, sessionId }: Pick<ToolExecutionContext, "app" | "sessionId">,
+		address: string,
+	): FileTarget {
+		const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
+		assert(fileHandles, `${address}: ${MCP_PROMPT_MAP.fileAddress.unknown}`);
+		return fileHandles.resolve(address);
 	}
 
 	static async load(
 		parsed: AttachmentPath,
 		{ app, ctx, commands, sessionId }: ToolExecutionContext,
-	): Promise<{ filename: string; bytes: Uint8Array }> {
+	): Promise<{ filename: string; bytes: Uint8Array; mime?: string }> {
 		if (parsed.kind === "url") {
-			const response = await HttpRequest.request({ url: parsed.url });
+			let response: HttpRequestResult;
+			try {
+				response = await HttpRequest.request({ url: parsed.url });
+			} catch (e) {
+				throw new Error(HttpRequest.describeFailure(e));
+			}
 			assert(response.ok, `HTTP request failed: ${response.status} ${parsed.url}`);
 			assert(response.bytes, "HTTP response has no bytes");
-			const bytes = response.bytes;
-			assert(
-				bytes.byteLength <= agentConfig.maxAttachmentBytes,
-				`Attachment exceeds max size: ${bytes.byteLength}`,
-			);
-			return { filename: response.filename, bytes };
+			return {
+				filename: response.filename,
+				bytes: response.bytes,
+				mime: response.contentType?.split(";")[0].trim().toLowerCase(),
+			};
 		}
 
-		if (parsed.kind === "attachment") {
+		const target = Attachment.resolveFile({ app, sessionId }, parsed.address);
+		if (target.kind === "attachment") {
 			assert(sessionId, "Session is required for attachment");
-			const bytes = await app.agentManager.attachments.getBytes(sessionId, parsed.name);
-			assert(bytes, "Attachment not found");
-			return { filename: parsed.name, bytes };
+			const attachment = await app.agentManager.attachments.read(sessionId, target.storagePath);
+			assert(attachment, `${parsed.address}: ${MCP_PROMPT_MAP.fileAddress.missing}`);
+			return attachment;
 		}
 
-		const getCmd = commands.article.resource.get;
-		const res = (await getCmd.do(
-			getCmd.params(
-				ctx,
-				{
-					src: `./${parsed.resourceName}`,
-					articlePath: Path.join(parsed.catalogName, LinkAdapter.toGramaxItemPath(parsed.articleItemPath)),
-					catalogName: parsed.catalogName,
-				},
-				undefined,
-			),
-		)) as { hashItem?: { getContentAsBinary: () => Promise<Buffer> } } | undefined;
-		assert(res?.hashItem, "Resource not found");
-		return { filename: parsed.resourceName, bytes: Uint8Array.from(await res.hashItem.getContentAsBinary()) };
+		return {
+			filename: target.resourceName,
+			bytes: Uint8Array.from(await LinkAdapter.readResource({ app, ctx, commands }, target)),
+		};
+	}
+
+	static baseName(parsed: AttachmentPath, context: Pick<ToolExecutionContext, "app" | "sessionId">): string {
+		if (parsed.kind === "url") return new Path(new URL(parsed.url).pathname).name ?? "";
+		const target = Attachment.resolveFile(context, parsed.address);
+		return new Path(target.kind === "attachment" ? target.filename : target.resourceName).name ?? "";
+	}
+
+	static async saveBytes(
+		context: ToolExecutionContext,
+		filename: string,
+		mime: string,
+		bytes: Uint8Array,
+	): Promise<string> {
+		return Attachment._put(context, { name: filename, mime, size: bytes.byteLength, content: bytes });
+	}
+
+	static async saveText(
+		context: ToolExecutionContext,
+		filename: string,
+		text: string,
+	): Promise<TextAttachmentResult> {
+		const attachmentItemPath = await Attachment._put(context, {
+			name: filename,
+			mime: "text/markdown",
+			size: Buffer.byteLength(text),
+			content: text,
+			contentEncoding: "utf-8",
+		});
+		if (text.length <= agentConfig.readMaxChars) return { attachmentItemPath, text };
+		return {
+			attachmentItemPath,
+			message: MCP_PROMPT_MAP.textAttachment.tooLarge,
+			headings: MarkdownDocumentParser.getHeadingHierarchy(text),
+		};
+	}
+
+	private static async _put({ app, sessionId }: ToolExecutionContext, input: AgentAttachmentInput): Promise<string> {
+		const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
+		assert(sessionId && fileHandles, "Session is required for attachment");
+		const [saved] = await app.agentManager.attachments.put(sessionId, [input]);
+		return fileHandles.issue({
+			kind: "attachment",
+			storagePath: saved.storagePath,
+			filename: saved.originalFilename,
+		});
 	}
 }

@@ -38,7 +38,9 @@ export class FocusItemsCollector {
 		item: { id: SearchItemRowId; url: Url; openSideEffect: LinkOpenSideEffectOptions },
 		onClick: () => void,
 	) {
-		this.addItem(createLinkFocusItem(item, onClick));
+		const focusItem = createLinkFocusItem(item, onClick);
+		this.addItem(focusItem);
+		return focusItem;
 	}
 
 	addItem(item: CollectableFocusItem) {

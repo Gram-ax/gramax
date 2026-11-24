@@ -45,7 +45,8 @@ export default class GitStashConflictResolver extends GitBaseConflictResolver {
 		await super.resolveConflictedFiles(files, state);
 
 		// to remove conflicted files in status
-		await this._repo.gvc.add(null, true);
+		await this._repo.gvc.add(this._resolvedPaths(files), true);
+		for (const landed of state.data.landedStashes ?? []) await this._repo.gvc.deleteStash(new GitStash(landed));
 		await this._repo.gvc.deleteStash(new GitStash(state.data.stashHash));
 	}
 }

@@ -8,9 +8,17 @@ import { tailwindScreens } from "./core/ui-logic/constants/breakpoints";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
+// The kit declares `touch` as a raw screen, and Tailwind 3.4 drops every `max-*` variant while any screen is raw.
+// `touch:` comes back below as a plain variant with the same media query.
+const { touch: _touchScreen, ...kitScreens } = icsPreset.theme.extend.screens;
+const preset = {
+	...icsPreset,
+	theme: { ...icsPreset.theme, extend: { ...icsPreset.theme.extend, screens: kitScreens } },
+};
+
 /** @type {import('tailwindcss').Config} */
 export default {
-	presets: [icsPreset],
+	presets: [preset],
 	content: [
 		resolve(root, "core/**/*.{ts,tsx}"),
 		resolve(root, "app/**/*.{ts,tsx}"),
@@ -49,6 +57,7 @@ export default {
 		},
 	},
 	plugins: [
+		plugin(({ addVariant }) => addVariant("touch", "@media (pointer: coarse)")),
 		plugin(({ addUtilities }) => {
 			addUtilities({
 				".backdrop-glass-clear": { backdropFilter: "var(--glass-clear)" },

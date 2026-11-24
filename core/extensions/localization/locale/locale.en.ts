@@ -2,6 +2,11 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 
 const locale = {
+	"date-placeholder": {
+		day: "d",
+		month: "m",
+		year: "y",
+	},
 	"left-navigation": {
 		expand: "Expand sidebar",
 		collapse: "Collapse sidebar",
@@ -281,8 +286,38 @@ const locale = {
 				syntax: {
 					name: "Article Markup Language",
 					description:
-						"By default, articles are saved in extended Markdown syntax. You can choose a different format: after saving the settings, all articles will be reformatted. You will only need to publish the changes",
+						"By default, articles are saved in extended Markdown syntax. You can choose a different format: after saving the settings, all articles will be reformatted. You will only need to publish the changes.",
 					placeholder: "Legacy",
+				},
+				reformat: {
+					name: "Reformat the catalog…",
+					description:
+						"Gramax will bring the catalog's files to the form in which it saves articles itself. The text of the articles does not change — only the markup does. After that, editing an article changes only what you edited in its file.",
+					team: "Reformat the catalog separately from other edits, once your colleagues have published theirs — otherwise they may get conflicts when they sync.",
+					publish: "Publish…",
+					confirm: {
+						title: "Reformat the catalog?",
+						description:
+							"The text of the articles does not change — Gramax changes only the markup in the files.",
+						unpublished:
+							"Publish your changes first — otherwise they will be included in the same publication as the reformatting.",
+						team: {
+							conflicts:
+								"If your colleagues are editing the same articles and have not published their changes yet, they may encounter conflicts when they sync. To avoid this:",
+							publish: "Ask everyone to publish their changes.",
+							reformat: "Sync the catalog and reformat it.",
+							sync: "Publish the result and ask your colleagues to sync.",
+						},
+						action: "Reformat",
+					},
+					report: {
+						title: "The catalog is reformatted",
+						nothing: "Nothing to reformat: every file is already in the form Gramax saves it in.",
+						written: "Changed articles ({{count}})",
+						skipped: "Could not be read ({{count}})",
+						"skipped-note": "These articles stayed as they were — Gramax could not parse their markup.",
+					},
+					"commit-message": "Reformatting the catalog",
 				},
 			},
 		},
@@ -341,6 +376,11 @@ const locale = {
 					placeholder: "Example: оформление отпуска",
 					description:
 						"List of phrases that will be used for searching the article. Used in search and snippet.",
+				},
+				expanded: {
+					name: "Collapse the section by default",
+					description:
+						"The section will be collapsed when the catalog is first opened. If the reader has already expanded or collapsed it, the state they chose is kept.",
 				},
 				aliases: {
 					name: "Additional Article Paths",
@@ -672,6 +712,7 @@ const locale = {
 				"check-enterprise-version": "Failed to check enterprise server version",
 				reqwest: "Failed to fetch update from the server",
 				"run-from-dmg": "Application launched from .dmg",
+				"timed-out": "The update server did not answer in time",
 			},
 		},
 		loading: "loading",
@@ -699,6 +740,10 @@ const locale = {
 				}'>GitHub</a>.</p>`,
 			},
 			"something-went-wrong": "Something went wrong",
+			"no-permission": "You don't have permission to do this",
+			"sign-in-required": "Sign in to do this",
+			"not-on-portal": "This action is not available on the documentation portal",
+			"busy-cloud-upload": "This action is unavailable while the catalog is being uploaded to the cloud",
 		},
 		"continue-in-browser": {
 			title: "Opened in Gramax application",
@@ -751,6 +796,7 @@ const locale = {
 		"no-file-selected": "No file selected",
 		disabled: "Style guide is disabled",
 		"failed-to-check": "Failed to check style article",
+		"article-changed": "The article changed during the check. Run the check again",
 		"token-descriprion":
 			"Your token remains on your device and is not transmitted to our servers. Please keep your token secure and do not share it with others.",
 		"settings-description": `<p>To upload a style guide configuration file, follow these steps:</p>
@@ -917,6 +963,52 @@ const locale = {
 		},
 	},
 	article: {
+		"raw-markdown": {
+			broken: {
+				title: "The whole file is shown",
+				desc: "The properties at the top of this file cannot be read, so Gramax shows the file as it is — normally this view holds the article's text alone. Fix the properties and save the file.",
+				save: "Save the file",
+			},
+			"not-saved": {
+				title: "The file was not saved",
+				desc: "The properties still cannot be read:",
+			},
+			repaired: {
+				title: "The properties are readable",
+				desc: "The file is saved — the article is whole again.",
+				open: "Open the article",
+			},
+		},
+		unreadable: {
+			file: "File: {{path}}",
+			reason: "Parser message:",
+			"opened-at": "The construct itself opens on line {{line}} — if it was never closed, that is where to look.",
+			mismatch: "Inside {{node}} a {{expected}} was expected here, but a {{got}} was found.",
+			"mismatch-text":
+				"Inside {{node}} a {{expected}} was expected, but Gramax read this line as ordinary text — so it did not recognise the markup on it.",
+			"open-markup": "Open the markup",
+			markup: {
+				title: "This article's markup could not be read",
+				"at-line":
+					"Gramax could not make sense of the markup on line {{line}}. The article's text is intact and the file is unchanged.",
+				somewhere:
+					"Gramax could not make sense of this article's markup. The article's text is intact and the file is unchanged.",
+				remedy: "Open the markup and fix that spot — the article will open afterwards.",
+			},
+			properties: {
+				title: "This article's properties could not be read",
+				desc: "The top of the file holds the article's title and its place in the list — Gramax could not read them. The article's text is intact and the file is unchanged.",
+				remedy: "Open the markup and fix the properties — the article will open afterwards.",
+			},
+		},
+		"save-pending": "Unsaved changes",
+		"save-done": "All changes saved",
+		width: {
+			label: "Article width",
+			drag: "Drag to change the article width",
+			expand: "Double-click for full width",
+			reset: "Double-click for normal width",
+		},
 		actions: {
 			title: "Article actions",
 			delete: {
@@ -932,16 +1024,24 @@ const locale = {
 					primary: "Delete{{count}}",
 					secondary: "Cancel",
 				},
+				"other-languages": "Its versions in other languages will be deleted too.",
 				"restore-from-trash": "You can restore it from the trash.",
 			},
 		},
 		move: {
 			"to-workspace": "Move",
 			"create-new-catalog": "Create new catalog",
-			"no-workspaces": "No other spaces",
+			"no-workspaces": "There is nowhere to move: no other workspaces",
 			"no-catalogs": "No other catalogs",
-			"cannot-move-language": "You can not move article out of catalog with multiple languages",
-			"cannot-move-template": "You can not move article created from a template",
+			"cannot-move-language": "An article cannot be moved out of a catalog with several languages",
+			"cannot-move-template": "This article uses a catalog template, and the template cannot move with it",
+			"cannot-move-template-inside":
+				"The section contains “{{title}}”, which uses a catalog template, and the template cannot move with the section",
+			"shared-templates-move": "Articles from templates in the shared materials can move within the workspace",
+			"template-taken":
+				"The article cannot be moved to {{catalog}}: its {{template}} template would replace {{shared}} from the shared materials. Choose another catalog.",
+			"template-taken-unresolved":
+				"The article cannot be moved to {{catalog}}: its template is missing, and there it would open with the {{template}} template. Choose another catalog.",
 			progress: "Moving article",
 
 			duplicate: {
@@ -988,6 +1088,7 @@ const locale = {
 					"Gramax couldn’t read the Markdown structure in the article file.\nFix the error or remove the structure.",
 				web: "Gramax couldn’t read the Markdown structure in the article file.\nClick <a href=’?mode=markdown’>Edit Markdown</a>, then fix the error or remove the structure.",
 			},
+			frontmatter: "Gramax could not read the article properties at the top of the file.",
 			"resource-too-large": {
 				title: "Unable to add file",
 				desc: "File size exceeds {{maxSizeMb}} MB. Compress it, select a smaller file, or use the desktop version.",
@@ -998,29 +1099,38 @@ const locale = {
 			},
 			"render-failed": "Failed to display the article",
 		},
-		custom: {
-			"404": {
-				title: {
-					article: "Article not found",
-					catalog: "Catalog not found",
-				},
-				"alert-title": "Check that the path is correct",
-				pathname: "Please ensure that the path `{{pathname}}` actually exists",
-				"open-in-desktop":
-					"You can also [open this path in Gramax desktop app](gramax://{{pathname}}) to edit on your computer",
+		"page-error": {
+			"article-not-found": {
+				title: "Article not found",
+				desc: "There is nothing at {{path}} in the “{{catalog}}” catalog. The article may have been deleted or renamed.",
+				"desc-no-catalog": "There is nothing at {{path}}. The article may have been deleted or renamed.",
+				remedy: "Check the link, or open the article from the list on the left.",
+				action: "Go to catalog home",
+				"open-in-desktop": "Open in desktop",
 			},
-			"403": `---
-title: 403
----
-
-[alert:warning:This is a private article]\n\nLog in with an account that has access or request permissions from the author.\n\n[/alert]`,
-			"500": {
-				title: `---
-title: Unable to display the article
----
-`,
-				body: `[alert:error:Gramax couldn’t read the Markdown structure in the article file]\n\nFix the error or remove the structure.\n\n[/alert]`,
-				"body-browser": `[alert:error:Gramax couldn’t read the Markdown structure in the article file]\n\nFix the error or remove the structure in [Edit Markdown](?mode=markdown).\n\n[/alert]`,
+			"catalog-not-found": {
+				title: "Catalog not found",
+				desc: "There is no {{path}} catalog in this workspace. It may have been deleted, renamed, or never loaded onto this device.",
+				"desc-no-path": "Gramax could not tell which catalog to open.",
+				remedy: "Check the link, or pick a catalog from the list.",
+				action: "Go to catalog list",
+			},
+			forbidden: {
+				title: "No access to this article",
+				desc: "The article is private. It is not open to everyone who can read the catalog.",
+				remedy: "Sign in with an account that has access, or ask the catalog owner for permission.",
+				action: "Sign in",
+			},
+			unknown: {
+				title: "The article could not be opened",
+				desc: "Gramax could not build this page. The article file was not touched — the failure happened while reading it.",
+				remedy: "Reload the page. If that does not help, open another article and come back to this one later.",
+				action: "Reload",
+			},
+			"read-only": {
+				title: "The article could not be opened",
+				desc: "The article is written with an error, and Gramax cannot show it.",
+				remedy: "Let the catalog author know — the article can only be repaired in its source text.",
 			},
 		},
 	},
@@ -1034,14 +1144,24 @@ title: Unable to display the article
 		actions: {
 			title: "Catalog actions",
 		},
+		report: {
+			name: "Report",
+		},
 		navigation: "Catalog navigation",
 		new: "Create new",
 		"new-2": "Create new catalog",
 		"new-3": "Stored locally until first publication",
+		unpublished: "Catalog is not published yet",
 		clone: "Load",
 		"clone-2": "Load existing",
 		"clone-3": "Clone via Link",
 		"clone-4": "From GitHub, GitLab or other storage",
+		"available-error": {
+			loading: "Loading the list of available catalogs…",
+			hint: "Click to retry",
+			title: "Couldn't load available catalogs",
+			retry: "Retry",
+		},
 		import: "Import",
 		"import-2": "Import from another system",
 		"import-3": "From Confluence or Notion",
@@ -1049,12 +1169,15 @@ title: Unable to display the article
 		views: {
 			trigger: "Catalog view",
 			editing: "Editing",
-			"name-required": "Name is required",
+			"name-required": "Enter a name",
 			sections: {
 				saved: "Saved",
+				grouping: "Grouping",
 				filters: "Filters",
 				properties: "Variables",
 			},
+			"group-by-hierarchy": "By parent",
+			"filtered-out": "Does not match the current view",
 			"temp-view": "Temporary view",
 			edit: {
 				title: {
@@ -1081,14 +1204,28 @@ title: Unable to display the article
 		},
 		delete: {
 			name: "Delete catalog",
+			title: "Delete the catalog?",
 			local: "This catalog is stored only in the app. You will not be able to restore it",
 			storage: "The catalog will be deleted only from the app. But you can reload it from storage",
 			progress: "Removing catalog",
+			device: {
+				name: "Delete from device",
+				title: "Delete the catalog from this device?",
+				confirm: "The catalog will be deleted only from this device. You can download it again from the space",
+			},
+			space: {
+				name: "Delete from space",
+				title: "Delete the catalog from the space?",
+				confirm:
+					"The catalog will disappear from the space for all members and be deleted from this device. The repository in the storage will remain — an administrator can return the catalog to the space",
+				"confirm-not-loaded":
+					"The catalog will disappear from the space for all members. The repository in the storage will remain — an administrator can return the catalog to the space",
+			},
 		},
 		move: {
 			"unavailable-in-ges": "Cannot move catalog out of Enterprise space",
 			"to-workspace": "Move",
-			"no-workspaces": "No other spaces available",
+			"no-workspaces": "There is nowhere to move: no other workspaces",
 		},
 		duplicate: {
 			title: "This catalog already exists",
@@ -1143,6 +1280,21 @@ title: Unable to display the article
 			"already-exist": "Such a catalog already exists",
 			"already-exist-2":
 				"In storage % catalog % already exists.\nChange the “Repository Name” in the catalog settings.",
+			"read-only-item": "The top-level sections of this catalog cannot be changed",
+			"no-root-articles": "Nothing new can be added to the top level of this catalog",
+			"locked-article-url": "The URL of an article in this catalog cannot be changed",
+			"registered-name": "The workspace sets this catalog's name, so it cannot be renamed",
+			"registered-move": "This catalog belongs to the workspace and cannot be moved to another one",
+			"no-new-groups": "No new top-level sections can be added to this catalog",
+			"unreadable-name": "A catalog name cannot start with a dot, contain a slash or be a service folder name",
+			"clone-in-progress": "Another repository is being cloned into this folder",
+			"top-level-article-nesting": "Articles cannot be nested under a top-level article of this catalog",
+			"folder-taken": "The folder {{path}} is not empty",
+			"no-source-data": "No credentials for the storage {{source}}",
+			"props-unreadable": {
+				title: "Could not save the catalog settings",
+				body: "<p>The {{name}} catalog file <code>{{path}}</code> cannot be read, so Gramax did not write over it. The settings in the file are intact; the new ones were not saved.</p><p>Fix the file by hand — the settings will save after that.</p>",
+			},
 		},
 	},
 	share: {
@@ -1178,13 +1330,16 @@ title: Unable to display the article
 			},
 		},
 		name: "Diagram",
+		"bpmn-editor": "BPMN diagram",
 		names: {
 			mermaid: "Mermaid",
 			puml: "PlantUml",
 			drawio: "Diagrams.net",
+			bpmn: "BPMN",
 		},
 		error: {
 			"render-failed": "Failed to render diagram",
+			"save-failed": "Could not save the diagram. The file was not written — the drawing is still in the editor.",
 			"cannot-get-data": "Check if the path is correct and if the diagram file is in the repository.",
 			"no-diagram-renderer": "Diagram renderer module is not enabled",
 			"no-internet": "Check your internet connection.",
@@ -1289,6 +1444,7 @@ title: Unable to display the article
 		paramDefaultLabel: "Default",
 		paramExampleLabel: "Example",
 		sendEmptyValue: "send as ?{name}=",
+		valueNotSet: "Not set",
 		deepObjectHint: "JSON object or key=value pairs; serialized as name[key]=value.",
 		fieldColumnName: "Field",
 		cookieParamsNotice: "Try does not send cookie parameters",
@@ -1296,6 +1452,7 @@ title: Unable to display the article
 		codeSamplesLabel: "Code samples",
 		sampleFallbackLabel: "Sample",
 		copyTitle: "Copy",
+		openLinkLabel: "Open",
 		contentTypeLabel: "Content type",
 		exampleTab: "Example",
 		schemaTab: "Schema",
@@ -1324,13 +1481,19 @@ title: Unable to display the article
 		requestBodyPrefix: "Target request body:",
 		authorizationTitle: "Authorization",
 		noAuthRequired: "No auth required.",
-		noOauthFlowsDeclared: "No OAuth2 flows declared.",
 		executeRequestButton: "Send",
 		executeSendingButton: "Sending…",
 		requiredFieldError: "Required field",
 		requestFailedTitle: "Couldn’t get a response",
 		requestFailedHint:
 			"The API is unavailable or the request was blocked. Check the server URL or try the curl command above.",
+		requestFailedMixedContent:
+			"This page is served over HTTPS and the request goes to HTTP, so the browser blocked it as mixed content. Use an HTTPS server URL.",
+		requestFailedCrossOrigin:
+			"The request goes to another origin ({origin}), and the browser reports CORS, a closed port and an unreachable host the same way. Most often the API sent no Access-Control-Allow-Origin for this page. The curl command above is not bound by CORS — if it answers, it is CORS.",
+		requestFailedNetwork:
+			"The address did not answer: the server is down, the path is wrong, or something on the way blocked the request.",
+		requestFailedReported: "The transport reported: {detail}",
 		emptyResponseLabel: "(empty response)",
 		binaryResponseSummary:
 			"Binary response ({type}), {size} bytes. Download it outside this preview to save the file.",
@@ -1348,35 +1511,61 @@ title: Unable to display the article
 		securitySchemesKicker: "Authorization method",
 		closeLabel: "Close",
 		noAuthLabel: "No auth",
-		oauthFooterNote: "OAuth 2.0 sign-in is not supported. You can still view and copy its configuration below.",
-		openIdConnectNote:
-			"OpenID Connect sign-in is not supported. You can still view and copy its configuration below.",
-		mutualTlsLabel: "Mutual TLS",
-		mutualTlsNote:
-			"Client certificates are managed by the browser or operating system and cannot be configured here.",
-		httpAuthUnsupportedNote: "HTTP {scheme} credentials cannot be configured here.",
-		authVariantUnsupportedNote: "Unavailable in Try",
-		authVariantConflictNote: "These methods use conflicting request credentials and cannot be combined.",
+		mutualTlsNote: "The browser picks the certificate when the server asks for one. There is nothing to set here.",
+		httpAuthUnsupportedNote: "HTTP {scheme} is not configured here.",
+		authVariantConflictNote: "These methods use the same place in the request and cannot be sent together.",
 		deprecatedAuthNote: "This authorization method is deprecated.",
-		requiredScopesLabel: "Required scopes",
-		availableScopesLabel: "Available scopes",
-		bearerFormatLabel: "Token format",
 		doneButton: "Save",
-		bearerTokenLabel: "Bearer token",
+		bearerTokenLabel: "Token",
 		usernameLabel: "Username",
 		passwordLabel: "Password",
-		headerValueLabel: "API key",
-		queryValueLabel: "API key",
-		cookieValueLabel: "API key",
-		apiKeyPlaceholder: "API key",
-		apiKeyNameLabel: "Name",
-		apiKeyLocationLabel: "Location",
-		apiKeyHeaderHint: "Sent in the request header {name}.",
-		apiKeyQueryHint: "Sent as query parameter {name}.",
-		apiKeyCookieHint: "Added to curl as the {name} cookie. Try does not send cookie parameters.",
-		apiKeyCookieRequestHint: "Sent in the request as the {name} cookie.",
-		metadataOnlyNote: "Metadata only.",
-		oauthMetadataOnlyNote: "OAuth2 metadata only. No flows declared.",
+		apiKeyHeaderHint: "Sent in the {name} header.",
+		apiKeyQueryHint: "Sent in the {name} query parameter.",
+		apiKeyCookieHint: "Goes into curl as the {name} cookie: {mode} does not send cookies.",
+		apiKeyCookieRequestHint: "Sent in the {name} cookie.",
+		authDialogDescription: "Used by {mode} requests. Kept while the article is open.",
+		authDialogOperationDescription: "For the operation “{operation}”. Kept while the article is open.",
+		authMethodBearer: "Bearer token",
+		authMethodBasic: "Username and password",
+		authMethodApiKey: "API key",
+		authMethodApiKeyHeader: "API key · header {name}",
+		authMethodApiKeyQuery: "API key · query parameter {name}",
+		authMethodApiKeyCookie: "API key · cookie {name}",
+		authMethodMutualTls: "Client certificate",
+		authMethodHttp: "HTTP {scheme}",
+		authMethodJoin: " and ",
+		authVariantAllNote: "The operation needs all of these at once.",
+		unsupportedAuthNote: "This method is not configured here.",
+		secretClear: "Clear value",
+		bearerHint: "Sent in the {name} header.",
+		bearerFormatHint: "{format} format. Sent in the {name} header.",
+		basicHint: "The username and password are sent in the {name} header.",
+		usernamePlaceholder: "jane.doe",
+		apiKeyLabel: "API key",
+		accessTokenLabel: "Access token",
+		oauthTokenHint: "Signing in with OAuth 2.0 is not available here: get a token from the service and paste it.",
+		openIdTokenHint:
+			"Signing in with OpenID Connect is not available here: get a token from the service and paste it.",
+		requiredScopesHint: "The operation needs the {list} scopes.",
+		oauthSettingsTitle: "OAuth 2.0 settings",
+		openIdSettingsTitle: "OpenID Connect settings",
+		collapseLabel: "Collapse",
+		expandLabel: "Expand",
+		authorizationUrlLabel: "Sign-in URL",
+		tokenUrlLabel: "Token URL",
+		refreshUrlLabel: "Refresh URL",
+		deviceAuthorizationUrlLabel: "Device sign-in URL",
+		oauthMetadataUrlLabel: "OAuth 2.0 metadata URL",
+		openIdConnectUrlLabel: "OpenID Connect discovery URL",
+		scopesLabel: "Scopes",
+		cancelLabel: "Cancel",
+		printExampleCaption: "Example: {name}",
+		printCodeSampleCaption: "Code sample: {name}",
+		printAuthLine: "Authorization: {methods}",
+		printAuthOr: " or ",
+		serverVariableColumn: "Variable",
+		serverVariableDefaultColumn: "Default",
+		serverVariableOptionsColumn: "Allowed values",
 		paramTipQuery: 'Sent in the URL query string after "?", e.g. ?page=1',
 		paramTipPath: "Substituted directly into the URL path, e.g. /users/42",
 		paramTipHeader: "Sent in the HTTP request header",
@@ -1457,8 +1646,47 @@ title: Unable to display the article
 			continueWithGoogle: "Continue with Google",
 			continueWithYandex: "Continue with Yandex",
 			continueWithoutAccount: "Continue without account",
+			continueWithEmail: "Continue with email",
+			continueWithGes: "Continue with SSO",
+			back: "Back",
 		},
 		description: "Sign in to sync across devices and collaborate",
+		"sign-in-errors": {
+			emailMissing: "Couldn't get an email address from your account. Continue with email",
+			emailMissingYandex:
+				"Your account has no email address. Add one in your Yandex ID settings or continue with email",
+			accessDenied: "Sign-in was canceled. To sign in, allow access to your account data",
+			failed: "Couldn't sign in. Try again or choose another sign-in method",
+		},
+		"email-code": {
+			emailLabel: "Email",
+			emailPlaceholder: "Enter your email",
+			sendCode: "Get code",
+			sending: "Sending the code",
+			retryIn: "Retry in {time}",
+			recentlySent: "A code was recently sent to this address",
+			serviceBusy: "Too many sign-in requests right now. Please try again later",
+			tryAgain: "Try again",
+			checkEmail: "Check your email",
+			codeSentTo: "We sent a {length}-digit code to",
+			changeEmail: "Change email",
+			codeLabel: "Code from the email",
+			verifying: "Checking the code",
+			resendCode: "Resend code",
+			resendCodeIn: "Resend in {time}",
+			sendNewCode: "Send a new code",
+			sendNewCodeIn: "Send a new code in {time}",
+			spamHint: "Didn't get the email? Check your spam folder",
+			startOver: "Start over",
+			errors: {
+				invalidEmail: "Check the email address",
+				invalidCode: "Wrong code. Attempts left: {attempts}",
+				expiredCode: "This code is no longer valid",
+				sendFailed: "Couldn't send the code. Check your connection and try again",
+				verifyFailed: "Couldn't check the code. Request a new one",
+				loginNotCompleted: "Couldn't finish signing in. Start over",
+			},
+		},
 	},
 	cloud: {
 		"publish-to-cloud": "Publish to Cloud",
@@ -1501,6 +1729,8 @@ title: Unable to display the article
 		error: {
 			"failed-to-connect": "Failed to connect to the cloud server",
 			"request-failed": "Failed to request to the cloud server",
+			"lfs-object-missing":
+				"Could not get the LFS file {{path}}: only its pointer is on this computer, and its object could not be downloaded from the storage. Check access to the repository and publish again.",
 		},
 		"delete-catalog": "The catalog will be deleted from cloud",
 	},
@@ -1613,7 +1843,7 @@ title: Unable to display the article
 		clone: {
 			progress: {
 				finish: "Downloaded",
-				downloading: "Downloading",
+				downloading: "Loading",
 				checkout: "Checking out",
 				wait: "Waiting server",
 				queue: "Pending",
@@ -1641,6 +1871,10 @@ title: Unable to display the article
 			"not-cloned": {
 				title: "Load catalog?",
 				body: "The link leads to a catalog that has not been loaded yet. To view and edit, load it from storage.",
+			},
+			"other-storage": {
+				title: "Catalog from another storage",
+				body: "This link leads to a catalog from a storage that isn't available in your current Gramax Cloud account. Sign out and open the link again.",
 			},
 			"open-in-app": "You also can open that catalog in Gramax desktop app",
 			public: {
@@ -1673,11 +1907,22 @@ title: Unable to display the article
 			},
 		},
 		checkout: {
+			"enable-transfer-tooltip": "Publish or discard local changes first, or enable transferring them",
+			"transfer-changes": "Transfer changes between branches",
+			"do-not-show-dialog-again": "Don't show this dialog again",
+			"mode-description": "You can change how branch switching works in the “…” menu of the branches panel.",
+			"transfer-title": "Transfer changes to {{branch}}?",
+			"transfer-description":
+				"You have unpublished changes in {{from}}. They will be transferred to {{to}} and remain unpublished.",
+			transfer: "Transfer",
+			"remember-choice-hint":
+				"We'll remember your choice. You can change it in the “…” menu of the branches panel.",
+			"blocked-title": "Can't switch branch",
+			"blocked-description":
+				"You have unpublished changes in {{branch}}. Publish or discard them, then try switching branches again.",
 			"change-branch": "Change branch",
 			conflict:
 				"The current branch has unpublished changes that conflict with changes in another branch. Please publish or revert them.",
-			"pathname-desc":
-				"If you have unpublished changes and they don't conflict with changes in another branch, they will be carried over.",
 			error: {
 				"local-changes-present": "Your local changes prevent branch switching",
 				conflict: "Unable to switch branch",
@@ -1703,6 +1948,8 @@ title: Unable to display the article
 					remote: "Failed to find remote branch for local branch <code>{{branch}}</code>",
 					default: "Can't find default branch to checkout",
 				},
+				"checked-out-elsewhere":
+					"This branch is already open in another copy of the repository. Switch that copy to a different branch, or choose another branch here",
 				"not-found-reload": "Could not determine the current branch. Reload the page",
 				"already-exist": "Unable to create new branch. Branch <code>{{branch}}</code> already exists",
 				"has-been-deleted": {
@@ -1788,8 +2035,8 @@ title: Unable to display the article
 				"conflict-occured": "Could not automatically resolve merge conflict",
 				"conflicts-not-found": "Failed to get conflicting files",
 				"catalog-conflict-state": "Resolve the conflict",
-				"merge-request-exists": "Cannot create a merge request because it already exists",
-				"merge-request-instant-merge": "Cannot merge branches because a merge request already exists",
+				"merge-request-exists": "A merge request for this branch already exists",
+				"merge-request-instant-merge": "This branch already has a merge request — merge through it",
 			},
 		},
 		publish: {
@@ -1799,6 +2046,8 @@ title: Unable to display the article
 			},
 			name: "Publish",
 			"to-publish": "Publish",
+			"comment-one-file": "Update file: {{path}}",
+			"comment-files": "Update {{count}} files",
 			error: {
 				"non-fast-forward": {
 					title: "Outdated catalog version",
@@ -1812,6 +2061,12 @@ title: Unable to display the article
 				"direct-publish-forbidden": "Direct publishing is prohibited.",
 				"create-branch-and-merge": "Create a new branch and merge it",
 				"resolve-conflicts": "Resolve conflicts",
+				declined: {
+					title: "Publishing rejected by the storage",
+					body: "The storage rejected the publish according to its internal rules. Your changes remain local. Fix the cause or contact the storage administrator, then publish again.",
+					"remote-message": "Storage message:",
+					"no-reason": "The storage did not give a reason. Contact its administrator.",
+				},
 				"has-conflicts-description":
 					"You can't publish right now. There are conflicts that need to be resolved first.",
 				"no-permission": "You do not have permission to publish in this catalog",
@@ -1838,8 +2093,6 @@ title: Unable to display the article
 				"all-authors": "All authors",
 				date: {
 					title: "Period",
-					placeholder: "dd.mm.yy",
-					"range-placeholder": "dd.mm.yy — dd.mm.yy",
 					today: "Today",
 					"7-days": "7 days",
 					"30-days": "30 days",
@@ -1888,7 +2141,7 @@ title: Unable to display the article
 		"lfs-migration": {
 			alert: {
 				title: "Files need to be moved to new storage",
-				body: "Storage rules for large files in this catalog have changed. Gramax will move them once automatically — your edits and texts are safe.",
+				body: "Storage rules for large files in this catalog have changed. Gramax will move them once automatically — your changes and article text will remain intact.",
 				affected: "Files to move: {count} · {size} total",
 				"details-trigger": "Technical details",
 				"details-lead": "{file} changes: ",
@@ -1905,7 +2158,7 @@ title: Unable to display the article
 		"lfs-auto-attachments": {
 			alert: {
 				title: "Move attachments to Git LFS?",
-				body: "Every attachment referenced by this catalog's articles will be moved to Git LFS. The move is recorded as a separate service commit — your edits and texts are not affected.",
+				body: "Every attachment referenced by this catalog's articles will be moved to Git LFS. The move is recorded as a separate service commit — your changes and article text will not be affected.",
 				affected: "Files to move: {count} · size: {size}",
 				"details-trigger": "Technical details",
 				"details-lead": "{file} will change: ",
@@ -1931,6 +2184,11 @@ title: Unable to display the article
 					message: `Failed to find repository <a href='{{url}}' ${
 						getExecutingEnvironment() === "tauri" ? "" : "target=_blank"
 					} rel='noreferrer'>{{name}}</a> in Git storage. It may have been deleted, moved, or you don't have enough permissions to access it`,
+				},
+				"local-repo": {
+					title: "Repository not found",
+					message:
+						"There is no Git repository in the catalog folder. The <code>.git</code> folder may have been deleted or moved. Clone the catalog from storage again, or connect it to a storage.",
 				},
 				generic: "Error code - NotFoundError. Error message - ",
 			},
@@ -1987,9 +2245,9 @@ title: Unable to display the article
 					"There is not enough free space on your disk to complete this operation. Free up some space and try again.",
 			},
 			network: {
-				title: "Unable to connect to the server",
+				title: "No connection to the server",
 				message:
-					"Publishing, synchronizing, changing branches, and other operations need access to the Git storage server. Check your connection and try again. If the problem persists, the server may be temporarily unavailable, or your network — a corporate proxy or VPN, say — may be blocking it. This is not about access rights or your token.",
+					"The storage server is not responding, or there is no network connection. Your changes are not lost — they are saved locally.\nCheck your network connection and try again.",
 			},
 			http: {
 				title: "Error when requesting Git storage",
@@ -2043,10 +2301,10 @@ title: Unable to display the article
 				"approved-tooltip": "Approved by all reviewers and ready to merge",
 			},
 			"disable-button-reason": {
-				"has-conflicts": "Conflicts need to be resolved before merging branches",
-				draft: "Can't merge a draft",
-				"not-approved": "All reviewers need to approve",
-				"not-author": "You are not the author of this merge request",
+				"has-conflicts": "Resolve the conflicts first",
+				draft: "The request is waiting to be published: publish the changes to merge",
+				"not-approved": "Not all reviewers have approved the request",
+				"not-author": "Only the author of the request can merge it",
 			},
 			"delete-confirm": {
 				title: "Delete merge request?",
@@ -2126,16 +2384,71 @@ title: Unable to display the article
 	diff: {
 		modes: "Display modes",
 		"source-text": "Source text",
-		"double-panel": "Double panel",
 		"file-too-large-for-preview": "File exceeds 1 MB and cannot be displayed",
 		"unknown-extension": "Preview is not supported for this file type",
+		deleted: {
+			column: "Deleted column",
+			tab: "Tab deleted",
+			fragment: "Fragment",
+		},
 		type: {
 			added: "Added",
 			modified: "Modified",
 			deleted: "Deleted",
+			removed: "Deleted (in the old-version preview)",
 			breadcrumb: "Article moved",
 		},
+		moved: {
+			"from-title": "Moved {direction} from here",
+			"to-title": "Moved · came here from {direction}",
+			"from-body": "The block «{preview}» used to be here.",
+			"to-body": "The block moved from its previous place; inside is the usual diff.",
+			"from-hint": "Click to go to the new place",
+			"to-hint": "Click to go back",
+			"from-direction-up": "up",
+			"from-direction-down": "down",
+			"to-direction-up": "below",
+			"to-direction-down": "above",
+		},
+		live: {
+			"baseline-error": "The previous version of the article failed to load, so it was not compared",
+		},
+		"only-changes": {
+			panel: "Change navigation",
+			title: "Changes in the article",
+			previous: "Previous change",
+			next: "Next change",
+			collapse: "Only changes: collapse paragraphs without edits",
+			expand: "Show the whole article",
+			unchanged: "unchanged:",
+			collapsed: "Collapsed",
+			"blocks-one": "block",
+			"blocks-few": "blocks",
+			"blocks-many": "blocks",
+		},
+		link: {
+			changed: "Link address changed",
+			was: "Was",
+			now: "Now",
+		},
+		inline: {
+			was: "Was",
+			deleted: "Deleted text",
+		},
+		attrs: {
+			title: "Attributes changed",
+			link: "link “{text}”",
+			"link-plain": "link",
+			"code-language": "code language",
+			"not-set": "not set",
+			image: "image",
+			heading: "heading",
+			level: "level {level}",
+			"links-removed": "Links removed",
+			"links-added": "Links added",
+		},
 		"previous-version": "Previous version",
+		"previous-version-unavailable": "The previous version could not be rendered",
 		discard: "Discard",
 	},
 	"unsupported-elements": {
@@ -2206,6 +2519,7 @@ title: Unable to display the article
 				add: "Add answer",
 				check: "Check",
 				checking: "Checking...",
+				"check-failed": "Failed to check the answers",
 				placeholder: "Answer to the question",
 			},
 		},
@@ -2272,8 +2586,6 @@ title: Unable to display the article
 				"all-authors": "all authors",
 				date: {
 					title: "Period",
-					placeholder: "dd.mm.yy",
-					"range-placeholder": "dd.mm.yy — dd.mm.yy",
 					presets: {
 						today: "Today",
 						"7-days": "7 days",
@@ -2326,6 +2638,10 @@ title: Unable to display the article
 				title: "Header column",
 				delete: "Delete entire column",
 			},
+			width: {
+				"reset-column": "Reset width",
+				"reset-all": "Reset all column widths",
+			},
 			align: {
 				name: "Alignment",
 				left: "Align to left",
@@ -2359,6 +2675,21 @@ title: Unable to display the article
 			save: "Save selected filters and sorting",
 		},
 
+		gallery: {
+			name: "Gallery",
+			view: "View",
+			caption: "Gallery caption",
+			add: "Add images",
+			ungroup: "Ungroup",
+			wrap: "Turn into gallery",
+			"drop-insert": "Add to gallery",
+			"drop-merge": "Combine into gallery",
+			mosaic: "Mosaic",
+			carousel: "Carousel",
+			previous: "Previous",
+			next: "Next",
+		},
+
 		tabs: {
 			name: "Tab",
 			add: "Add new tab",
@@ -2370,6 +2701,7 @@ title: Unable to display the article
 		video: {
 			name: "Video",
 			link: "Video link",
+			"link-description": "Paste a YouTube or Rutube link, or a direct link to a video file.",
 			"will-be-here": "Your video will be here",
 			"not-available": "Video unavailable",
 			error: {
@@ -2452,6 +2784,10 @@ title: Unable to display the article
 			forbidden: "Insufficient permissions to create repository",
 			"already-exists": "Repository with this name already exists",
 		},
+		"delete-resource": {
+			error: "Failed to delete the catalog from the space",
+			forbidden: "Insufficient permissions to delete the catalog from the space",
+		},
 		"add-reviews": {
 			forbidden: "Insufficient permissions to add reviewers",
 			"not-found": "Failed to find resource",
@@ -2509,11 +2845,14 @@ title: Unable to display the article
 				causes: {
 					offline: "Connection error",
 					unknown: "Something went wrong",
+					"workspace-editor-required": "Role not allowed",
 				},
 				descriptions: {
 					offline:
 						"No connection to the server <code>{url}</code>.<p>Check your network connection and try again.</p>",
 					unknown: "Refresh the page and try again.",
+					"workspace-editor-required":
+						"Editor and Catalog owner roles are available only to workspace editors. Refresh the page and check the roles.",
 				},
 			},
 			logout: {
@@ -2528,7 +2867,7 @@ title: Unable to display the article
 				editors: "Editors",
 				members: "Members",
 				users: "Users",
-				resources: "Repositories",
+				resources: "Catalogs",
 				mail: "Mail server",
 				guests: "External readers",
 				quiz: "Training",
@@ -2566,6 +2905,14 @@ title: Unable to display the article
 				"editor-hint": "Allows the user to log into the Gramax editing application. Uses a license.",
 				"user-only-role-hint": "This role can only be granted to users",
 				"owner-requires-editor-hint": "Requires the Editor license",
+				"workspace-editor-only-hint": "Available only to workspace editors",
+				"editor-revoke": {
+					title: "The user will no longer be an editor",
+					description: "In these catalogs the user will be downgraded to Reader:",
+					confirm: "Downgrade",
+					"catalog-column": "Catalog",
+					"role-column": "Current role",
+				},
 				find: "Search by email or name...",
 				"find-by-email": "Search by email...",
 				"email-placeholder": "Enter email",
@@ -2590,6 +2937,10 @@ title: Unable to display the article
 				workspaceOwners: "Workspace owners",
 			},
 			quiz: {
+				export: {
+					process: "Exporting test results…",
+					error: "Failed to export test results",
+				},
 				"test-info": {
 					"correct-answers-count": "Correct answers count",
 					"answers-count": "Answers count",
@@ -2620,13 +2971,13 @@ title: Unable to display the article
 			},
 			resources: {
 				"repository-permission": "Configure permissions",
-				add: "Add repository",
-				adding: "Add repository",
-				editing: "Edit repository",
-				"editing-many": "Edit repositories",
-				"select-repository-description": "Select repository from Git storage",
-				"select-repository-placeholder": "Select repository",
-				"repository-not-found": "Repository not found",
+				add: "Add catalog",
+				adding: "Add catalog",
+				editing: "Edit catalog",
+				"editing-many": "Edit catalogs",
+				"select-repository-description": "Select the catalog repository in Git storage",
+				"select-repository-placeholder": "Select catalog",
+				"repository-not-found": "Catalog not found",
 				"main-branch": "Main branch",
 				"main-branch-protection": "Publishing protection",
 				"main-branch-protection-description":
@@ -2645,12 +2996,13 @@ title: Unable to display the article
 					required: "Select at least 1 branch",
 				},
 				catalog: {
+					title: "Catalog",
 					permission: {
 						description: "Configure permissions to the catalog",
 					},
 				},
 				errors: {
-					"base-not-deletable": "Base repositories cannot be deleted",
+					"base-not-deletable": "Base catalogs cannot be deleted",
 				},
 			},
 			groups: {
@@ -2779,12 +3131,12 @@ title: Unable to display the article
 					},
 				},
 				repositories: {
-					title: "Base repositories",
+					title: "Base catalogs",
 					add: {
-						title: "Select repositories",
-						empty: "No repositories found",
-						description: "Select repositories to add",
-						label: "Repositories",
+						title: "Select catalogs",
+						empty: "No catalogs found",
+						description: "Select catalogs to add",
+						label: "Catalogs",
 					},
 				},
 			},
@@ -2842,6 +3194,7 @@ title: Unable to display the article
 			title: "Organization settings",
 			"cant-edit": "Only the organization owner or admin can edit the organization settings",
 			users: {
+				name: "Name",
 				email: "Email",
 				placeholder: "Find users",
 				invite: "Invite",
@@ -2855,15 +3208,45 @@ title: Unable to display the article
 				"invite-form": {
 					title: "Invite user",
 					description: "Enter the email of the user you want to invite",
+					role: "Role",
+					errors: {
+						"subscription-required":
+							"You've reached the editor limit on the free plan. Upgrade to a paid plan to invite a new editor",
+						"subscription-past-due": "The subscription has an overdue payment",
+						"subscription-suspended": "The subscription is suspended",
+						"seat-purchase-required":
+							"All paid editor seats are taken. Add seats to your subscription to invite a new editor",
+						"invalid-role": "This role cannot be assigned when inviting a user",
+						"admin-requires-editor-role": "An admin must also be invited as an editor",
+						"admin-requires-owner": "Only the organization owner can invite an admin",
+						"editor-role-requires-workspace-editor":
+							"Editor and catalog owner roles require the editor role",
+						"already-invited": "This email already has a pending invite",
+						generic: "Failed to invite user. Please try again later.",
+					},
 				},
+				"invite-toast": "The invitation has been sent",
+				"editor-seats": "Editor seats",
+				"buy-seats": "Buy seats",
+				"owner-always-editor-hint": "The organization owner is always an editor",
 				admin: {
 					"admin-hint": "Gives the user access to organization settings",
 					"owner-cant-be-admin-hint": "Can't set owner as admin",
-					"cant-set-invite-as-admin-hint": "Only active users can be made admins",
+					"requires-editor-hint": "An admin must also be an editor",
+					"only-owner-can-change-hint": "Only the organization owner can change admin rights",
+					"only-owner-can-change-admin-editor-hint":
+						"Only the organization owner can change an admin's editor role",
+				},
+				"ai-agent": {
+					access: "AI agent access",
+					hint: "Allows the user to use the AI agent",
+					"owner-always-has-access-hint": "The organization owner always has AI agent access",
 				},
 				roles: {
 					admin: "Admin",
 					owner: "Owner",
+					reader: "Reader",
+					editor: "Editor",
 				},
 			},
 			subscription: {
@@ -2871,7 +3254,7 @@ title: Unable to display the article
 				"required-description": "You've run out of free seats. Choose a plan to add new members.",
 				"monthly-title": "Monthly subscription",
 				"annual-title": "Annual subscription",
-				"per-month": "/ mo",
+				"per-month": "/mo",
 				"per-editor": "per editor",
 				total: "Total",
 				"seats-count": "editor(s)",
@@ -2880,24 +3263,37 @@ title: Unable to display the article
 				"current-plan": "Current plan",
 				"load-error": "Failed to load tariffs",
 				payment: {
-					title: "Confirm changes",
+					title: "Add editor seats",
+					description: "One more seat - one more editor in the organization",
 					"change-period-title": "Switch to annual plan",
+					"change-period-description": "One yearly payment instead of monthly payments",
 					seats: "editor seats",
-					"set-seats-count": "Number of seats in the organization",
+					"set-seats-count": "Number of seats to add",
 					"set-seats-count-placeholder": "Enter the number of seats",
+					"new-seats-count": "There will be {newSeatsCount} editor seats in total",
 					"not-enough-seats-error": "Enter at least {minSeatsCount} editor seats to continue.",
 					"per-editor-yearly": "Price per editor / year",
+					"annual-subscription": "Annual subscription",
+					"editor-seats-for-period": "{editorsCount} editor seats for 1 {periodUnit}",
+					"period-unit-month": "month",
+					"period-unit-year": "year",
 					"total-monthly": "New monthly total",
+					monthly: "Monthly, starting",
 					"total-yearly": "New yearly total",
+					yearly: "Yearly, starting",
+					"periodic-payment-from": "{periodicPayment} from {date}",
 					"due-today-title": "Total due today",
 					"due-now-seats": "Added seats (pro-rated)",
+					"due-now-seats-until-next-charge": "{seatsCount} × for the remaining {daysCount} days until {date}",
 					"due-today": "Total due today",
 					terms: "I agree to the terms of service",
 					pay: "Pay",
+					"pay-amount": "Pay {amount}",
 					"pay-and-enable-autorenew": "Pay and enable auto-renewal",
 					"autorenew-notice":
 						"The subscription renews automatically. The amount depends on the number of members. Auto-renewal can be disabled.",
-					"payment-method-save-notice": "The payment method will be saved for future payments.",
+					"payment-method-save-notice":
+						"The payment method will be saved for future payments. You can unlink it in the “Payment methods” tab of the organization settings.",
 					"offer-acceptance-prefix": "By clicking the button, you accept the",
 					offer: "offer",
 					"pay-by-card": "Pay by bank card",
@@ -2907,8 +3303,10 @@ title: Unable to display the article
 					"pay-error": "Failed to process payment",
 					"unused-days-credit": "Unused days credit",
 					"recover-title": "Resume subscription",
+					"recover-description": "Pay to restore access",
 					"reset-to-free-message": "The subscription will be switched to the free plan.",
 					"recover-confirm": "Switch to the free plan",
+					"autopay-success": "Payment is processing. The changes will be applied in a few seconds",
 				},
 				"payer-type": {
 					title: "How should the subscription be issued?",
@@ -3001,11 +3399,17 @@ title: Unable to display the article
 			"payment-methods": {
 				title: "Payment methods",
 				add: "Add",
+				"add-confirm": {
+					title: "Go to YooKassa",
+					description: "A YooKassa payment page will open so you can link a payment method.",
+				},
 				"set-default": "Make default",
 				delete: "Delete",
-				card: "Card",
+				method: "Payment method",
 				expiry: "Expiry",
 				type: "Type",
+				sbp: "SBP",
+				other: "Other payment method",
 				default: "Default",
 				"bind-error": "Failed to start card binding",
 				"bind-failed": "Card was not bound",
@@ -3028,11 +3432,17 @@ title: Unable to display the article
 					"amount-placeholder": "Enter amount",
 					"amount-invalid": "Enter an amount not less than {minAmount}",
 					pay: "Top up",
-					"payment-method-save-notice": "The payment method will be saved for future payments.",
 					"offer-acceptance-prefix": "By clicking the button, you accept the",
 					offer: "offer",
 					"pay-error": "Failed to process the top-up",
 					"form-error": "Impossible to send form",
+				},
+				access: {
+					title: "AI agent access",
+					description: "Choose which organization members can use the AI agent",
+					column: "AI agent access",
+					"load-error": "Failed to load AI agent access",
+					"save-error": "Failed to change AI agent access",
 				},
 			},
 			documents: {
@@ -3047,11 +3457,12 @@ title: Unable to display the article
 				resources: "Resources",
 				users: "Users",
 				billing: "Billing",
+				subscription: "Subscription",
 				"payment-methods": "Payment methods",
 				"ai-wallet": "AI credits",
 				"access-tokens": "Access tokens",
 				documents: "Documents",
-				repos: "Repositories",
+				repos: "Catalogs",
 			},
 			organization: {
 				save: "Save",
@@ -3088,9 +3499,32 @@ title: Unable to display the article
 			message:
 				"The organization invitation was sent to a different email address. Please make sure you're using the correct account.",
 		},
+		"organization-access-denied": {
+			title: "Organization not found",
+			message:
+				"It looks like you don't have access to this organization yet. Ask its owner to invite you, or sign in with an account that has access.",
+		},
+		"session-expired": {
+			title: "Session expired",
+			message: "Your Gramax Cloud session has expired. Sign out and sign in again.",
+		},
+		"link-organization-switch": {
+			title: "Catalog from another organization",
+			message: "This link leads to a catalog in the {{name}} organization. Switch to it to open the catalog?",
+			action: "Switch",
+			"load-error": "Couldn't load your organizations to open this link. Try opening it again later.",
+		},
 		"sign-out": {
 			title: "Sign out",
 			description: "Are you sure you want to sign out?",
+			"web-description":
+				"Are you sure you want to sign out? Unpublished catalogs and unpublished articles in catalogs will be deleted.",
+			"unpublished-catalogs": "Unpublished data in these catalogs will be deleted when you sign out:",
+			reason: {
+				local: "Not published",
+				changes: "Unpublished changes",
+				unchecked: "Couldn't check",
+			},
 		},
 		forms: {
 			"publish-new-catalog": {
@@ -3098,6 +3532,7 @@ title: Unable to display the article
 				description: "Set the catalog and repository names",
 				message:
 					"We’ll store this catalog in the <code>{{repositoryName}}</code> repository. The repository name will be used in the catalog URL and can’t be changed after publishing.",
+				"repository-name": "Repository name",
 			},
 		},
 		"subscription-inactive-alert": {
@@ -3112,6 +3547,9 @@ title: Unable to display the article
 			buttons: {
 				pay: "Pay",
 			},
+		},
+		"app-settings": {
+			title: "App settings",
 		},
 	},
 	network: {
@@ -3170,6 +3608,7 @@ title: Unable to display the article
 			process: "Exporting PDF",
 			canceled: "Cancelling...",
 			tocPageTitle: "Contents",
+			preview: "Print preview",
 
 			form: {
 				title: {
@@ -3185,16 +3624,30 @@ title: Unable to display the article
 					"Add a section with a table of contents, where the catalog sections and page numbers will be listed.",
 				titleNumber: "Section numbering",
 				titleNumberDescription: "Automatic numbering of article titles",
+				articleTitle: "Article title",
+				articleTitleDescription: "Print the article's title at the top of the first page.",
 				template: "Custom template",
 				templateDescription: {
 					body: "Use custom CSS styles to format the PDF.",
 					more: "More",
 				},
-				sectionTitle: "Document content and formatting",
 				openPrint: "Open print dialog",
+				savePdf: "Save PDF",
 				printDialog: 'In the print dialog select "Save as PDF"',
 				footerDescription:
 					"After exporting, the browser’s print dialog will open.\nSelect A4, and in the “Printer/Destination” field choose Save as PDF.",
+			},
+
+			saved: {
+				title: "PDF saved",
+				showInFolder: "Show in folder",
+			},
+			saveError: {
+				title: "Couldn't save the PDF",
+				diagnosis:
+					"Gramax can't write the file {name}: you don't have write access to this folder, or the file is open in another program. The catalog hasn't changed.",
+				recipe: "Choose another location or close the file, then save again.",
+				chooseAnotherLocation: "Choose another location",
 			},
 
 			error: {
@@ -3277,6 +3730,7 @@ title: Unable to display the article
 	invalid: "Invalid",
 	link2: "Link",
 	link: "Link",
+	links: "Links",
 	clickToViewDetails: "Click to view details",
 	load: "Load",
 	loading2: "Loading...",
@@ -3285,6 +3739,7 @@ title: Unable to display the article
 	local: "Local branch",
 	mail: "Email",
 	email: "Email",
+	"email-input-hint": "Enter an email and press Enter",
 	more: "More",
 	"read-more": "Read more..",
 	name: "Name",
@@ -3407,6 +3862,7 @@ title: Unable to display the article
 	"cant-get-fragment-data": "Check if the path is correct and if the fragment file is in the repository",
 	"catalog-icons-title": "Catalog icons",
 	"icon-picker": {
+		trigger: "Icon and emoji",
 		search: {
 			icons: "Search icon",
 			emoji: "Search emoji",
@@ -3499,12 +3955,13 @@ title: Unable to display the article
 	"comments-to-article": "Comment to article",
 	"commit-message": "Comment",
 	"confirm-answer-delete": "Delete comment?",
-	"confirm-comment-delete": "Delete the entire discussion thread?",
+	"comment-author-you": "You",
+	"comment-not-here": "This place takes no comment",
+	"comment-over-comment": "There is already a comment here — a second one on top is not supported yet",
 	"confirm-create-catalog-on-clone":
 		"Gramax will create a docs folder in the repository and add system catalog files to it. Then you can start working.",
 	"confirm-create-catalog-on-clone-header": "No catalog in the repository. Create?",
 	"connect-storage": "Connect storage",
-	"connect-storage-to-leave-comment": "Connect storage to leave a comment",
 	"continue-locally": "Continue locally",
 	"create-branch": "Create branch",
 	"create-files-to-edit-markdown": "Add an article to edit",
@@ -3535,6 +3992,22 @@ title: Unable to display the article
 	"error-sing-in": "Sign in error",
 	"error-occured": "An error occurred while displaying the documentation.",
 	"export-disabled": "Add an article to export",
+	"disabled-reason": {
+		"publish-no-selection": "Select the changes you want to publish",
+		"publish-no-access": "No access to the repository. Check the token in the storage settings",
+		"merge-unresolved": "Resolve all the conflicts to continue the merge",
+		"view-editing-other": "Save or cancel the changes to the current view first",
+		"storage-nothing-to-clean": "Nothing to clean up",
+		"storage-counting": "Calculating the space used",
+		"editor-not-applicable": "Unavailable for the current selection",
+		"revisions-pick-two": "Select two revisions to compare them",
+		"mode-read-only": "Unavailable in reading mode",
+		"branches-offline": "No connection. Branches come back when it does",
+		"sync-offline": "No connection. Syncing resumes when it comes back",
+		"publish-offline": "No connection. Publishing comes back when it does",
+		"inline-image-no-text": "Add a paragraph with text above or below the image",
+		"inline-image-block-parts": "Remove the caption and the image editor changes first",
+	},
 	"file-content": "File content",
 	"file-download-error-message": "It may have been moved or deleted.",
 	"file-download-error-title": "Failed to download file",
@@ -3580,7 +4053,6 @@ title: Unable to display the article
 	"no-encoding-symbols-in-url": "URL can only contain Latin letters, numbers, and the symbols '-', '_', '.'",
 	"no-encoding-symbols-in-url-no-dot": "URL can only contain Latin letters, numbers, and the symbols '-', '_'",
 	"no-headers": "(No headers)",
-	"no-schemas-block": "Do not display “Schemas” block",
 	"no-such-function": "No such function!",
 	"not-found": "Not found",
 	"not-found2": "Not found",
@@ -3614,6 +4086,7 @@ title: Unable to display the article
 	"select-all": "Select all",
 	"select-or-add-new": "Select or add new",
 	"share-access-token-not-installed": "Share Access Token not installed",
+	"send-comment": "Send comment",
 	"show-comment": "Show comment",
 	"show-comments": "Comments",
 	"show-diffs": "Changes",
@@ -3621,6 +4094,17 @@ title: Unable to display the article
 	"sing-out": "Sign out",
 	"fragment-already-exists": "A fragment with this id already exists",
 	"fragment-render-error": "Failed to render fragment",
+	"fragment-error": {
+		"not-found": "Fragment {{id}} was not found in the catalog: {{path}}",
+		"not-found-anywhere": "Fragment {{id}} was found neither in the catalog nor in {{scope}}",
+		"not-found-anywhere-at":
+			"Fragment {{id}} was found neither in the catalog nor in {{scope}}. Path in the catalog: {{path}}",
+		"unknown-scope": "Fragment {{id}} refers to the scope {{scope}}, which this workspace does not have",
+		unavailable: "Fragment {{id}} could not be read",
+		"unavailable-in": "Fragment {{id}} could not be read in {{scope}}",
+		cycle: "Fragment {{id}} includes itself: {{path}}",
+		failed: "Check the fragment file {{path}}",
+	},
 	"so-far-its-empty": "It's empty so far",
 	"storage-not-connected": "Storage not connected",
 	"sync-offline": "Offline. Click to reconnect.",
@@ -3666,6 +4150,13 @@ title: Unable to display the article
 	"do-not-show-again": "Do not show again",
 	properties: {
 		name: "Properties",
+		"article-title": "Article properties",
+		"empty-state": {
+			title: "No properties yet",
+			description: "Add properties to easily\nfilter and find articles",
+		},
+		move: "Move property",
+		edit: "Edit property",
 		add: "Add property",
 		all: "All",
 		"no-properties": "No properties",
@@ -3678,9 +4169,6 @@ title: Unable to display the article
 		"validation-errors": {
 			"all-parameters-added": "All parameters added",
 			"prop-creator": "Property with this name already exists or name is too short",
-			"no-groupby": "Select a field for grouping",
-			"no-defs": "Select at least one field for filtering",
-			"no-content": "For selected fields, there are no items in the catalog",
 		},
 		system: {
 			hierarchy: {
@@ -3712,6 +4200,16 @@ title: Unable to display the article
 				table: "Table",
 				kanban: "Kanban",
 			},
+			"empty-state": {
+				"no-content": {
+					title: "No articles found",
+					description: "No article in the catalog matches the selected filters",
+				},
+				"no-groupby": {
+					title: "No grouping",
+					description: "Select the property to lay the articles out by on the board",
+				},
+			},
 		},
 		types: {
 			Numeric: "Number",
@@ -3737,6 +4235,20 @@ title: Unable to display the article
 		"update-affected-articles": "articles will be affected",
 		"add-property": "Add property",
 		"no-values": "No values",
+		colors: {
+			red: "Red",
+			orange: "Orange",
+			yellow: "Yellow",
+			lime: "Lime",
+			green: "Green",
+			teal: "Teal",
+			sky: "Sky",
+			blue: "Blue",
+			lavender: "Lavender",
+			purple: "Purple",
+			pink: "Pink",
+			gray: "Gray",
+		},
 	},
 	"create-new": "Create new",
 	manage: "Manage",
@@ -3778,6 +4290,7 @@ title: Unable to display the article
 		},
 		"new-template": "New template",
 		"no-templates": "No templates",
+		"no-template": "No template",
 		warning: {
 			content: {
 				name: "Insert template {{template}} into article?",
@@ -3866,6 +4379,7 @@ title: Unable to display the article
 	"favorites-articles": "Favorite articles",
 	"no-favorites-in-catalog": "No favorite article in the current catalog",
 	"inline-to-block-image": "Inline to block image",
+	"block-to-inline-image": "Block to inline image",
 	"save-file": "Save file",
 	"confirm-inbox-note-delete": "Are you sure you want to delete this item?",
 	"confirm-prompts-delete": "Are you sure you want to delete this prompt?",
@@ -3884,6 +4398,8 @@ title: Unable to display the article
 	tools: "Tools",
 	"zoom-in": "Zoom in",
 	"zoom-out": "Zoom out",
+	"copy-image": "Copy image",
+	"image-copied": "Image copied",
 	write: "Enter",
 	select2: "Select",
 	"change-theme": "Change theme",
@@ -3910,12 +4426,10 @@ title: Unable to display the article
 	"shared-homepage-view-description":
 		"This view is used on the docportal and in the editor for users who have not configured a personal view.",
 	"edit-homepage-view": "Edit homepage",
-	"edit-homepage-view-disabled-duplicate-catalog":
-		"Editing the homepage is not available — a catalog is listed in more than one section",
 	"only-workspace-owner-can-edit-shared-view": "Only workspace owners can edit the shared view",
 	"configure-home-view": "Configure home view",
 	"configure-personal-view": "Configure personal view",
-	"configure-view-for-everyone": "Configure view for everyone",
+	"configure-view-for-everyone": "Configure shared view",
 	"section-title": "Section title",
 	"uncategorized-title": "Uncategorized",
 	authorization: "Authorization",
@@ -3969,7 +4483,6 @@ title: Unable to display the article
 		page: "Page",
 		pages: "Pages",
 		"preview-error": "Unfortunately, file {fileName} is not supported for preview",
-		ready: "Preview",
 		"render-error": "Failed to render this file",
 		sheet: "Sheet",
 		sheets: "Sheets",
@@ -3983,6 +4496,9 @@ title: Unable to display the article
 		previous: "Previous",
 		next: "Next",
 	},
+	"confirm-popover": {
+		click: "Click",
+	},
 	confirmation: {
 		delete: {
 			title: "Confirm deletion",
@@ -3994,10 +4510,21 @@ title: Unable to display the article
 		},
 		unsaved2: {
 			title: "Close without saving?",
-			body: "Your unsaved changes will be lost.",
+			body: "The changes are not saved. If you close now, they will be lost.",
+			discard: "Close without saving",
+			"leave-title": "Leave without saving?",
+			"leave-body": "The changes on this tab are not saved. If you go to another tab, they will be lost.",
+			"leave-discard": "Leave without saving",
+		},
+		"remove-caption": {
+			title: "Remove caption?",
+			body: "The caption text will be deleted.",
+			buttons: {
+				primary: "Remove",
+			},
 		},
 		buttons: {
-			cancel: "Back",
+			cancel: "Cancel",
 		},
 		"unsaved-comment": {
 			title: "Close without saving?",
@@ -4056,6 +4583,7 @@ title: Unable to display the article
 	"already-added": "Already added",
 	"available-changes-sync": "Available changes for synchronization",
 	comments: {
+		"assisted-by-agent": "Assisted by AI-agent",
 		answers: {
 			one: "answer",
 			few: "answers",
@@ -4199,6 +4727,13 @@ title: Unable to display the article
 		disabled: "The metrics module is disabled",
 		enabled: "The metrics module is enabled",
 		"disabled-hint": "Metrics are disabled. Enable them using the toggle above.",
+		export: {
+			process: "Exporting metrics…",
+			error: "Metrics export failed",
+			title: "Export",
+			xlsx: "Excel (.xlsx)",
+			csv: "CSV (.csv)",
+		},
 		filters: {
 			date: {
 				today: "Today",
@@ -4268,6 +4803,7 @@ title: Unable to display the article
 			visits: "Visits",
 			pageviews: "Pageviews",
 			"search-query": "Search Query",
+			"not-specified": "Not specified",
 			"search-count": "Search Count",
 			"unique-visitors": "Unique users",
 			"ctr-percent": "CTR",
@@ -4342,6 +4878,8 @@ title: Unable to display the article
 		"empty-state": {
 			title: "How can I help?",
 			description: "I read and write articles, and search\nthe web for what you need – just ask",
+			"description-read-only":
+				"I find what you need in the knowledge base\nand help you make sense of it – just ask",
 		},
 		"message-too-long": "Message is too long",
 		"view-json": "Show JSON",
@@ -4350,14 +4888,16 @@ title: Unable to display the article
 		"availability-error": {
 			enterprise: {
 				title: "AI agent is unavailable",
-				description: "Couldn’t connect to the AI agent. Contact your administrator.",
+				description: "It isn’t set up yet. Ask your administrator to finish the setup.",
 			},
 			"enterprise-cloud": {
-				title: "AI agent is temporarily unavailable",
-				description: "Couldn’t connect to the service. Try again later.",
 				"balance-empty": {
 					title: "Your organization’s AI balance is depleted.",
 					description: "Top up the balance to continue using the AI agent.",
+				},
+				"access-denied": {
+					title: "AI agent is unavailable",
+					description: "You don’t have access. Ask your organization administrator to grant it.",
 				},
 			},
 		},
@@ -4380,6 +4920,7 @@ title: Unable to display the article
 			loading: "Loading…",
 			"attach-file": "Attach file",
 			manage: "Manage skills",
+			"edit-skill": "Edit skill",
 			"search-placeholder": "Search skills...",
 			"title-placeholder": "Skill name",
 			"content-placeholder": "Skill description",
@@ -4387,17 +4928,23 @@ title: Unable to display the article
 			"no-content": "No content",
 		},
 		input: {
-			placeholder: "Enter a question or command...",
+			placeholder: "Write a message...",
+			"models-loading": "Loading models...",
 			"file-too-large": "File is too large. Maximum size is {{maxSizeMb}} MB.",
-			"file-invalid-format": "Invalid file format.",
+			"model-switch-cost-warning": "The first request after switching models may have an increased cost.",
+			"ai-disclaimer": "The AI may make mistakes. Check the agent's actions.",
 		},
 		history: {
 			empty: "No chat history",
 			"new-chat": "New chat",
-			"search-placeholder": "Search recent chats...",
+			"search-placeholder": "Search by title and content...",
 			"delete-confirm-title": "Delete chat?",
 			"delete-confirm-description": "The chat “{{title}}” and its message history will be permanently deleted.",
 		},
+		search: {
+			"not-found": "Nothing found",
+		},
+		"scroll-to-bottom": "Scroll to bottom",
 		usage: {
 			"tooltip-label": "Show context usage",
 			"tooltip-title": "Context window",
@@ -4417,28 +4964,62 @@ title: Unable to display the article
 				"context-retry": "Retry",
 			},
 		},
-		"chat-error": {
-			"session-not-found": "Chat session has been refreshed. Please try sending your message again.",
-			"session-cancelled": "Session was cancelled. Creating a new one…",
-			"empty-message": "Please enter a message.",
-			"agent-failed": "Failed to get assistant response. Please try again.",
-			"load-history-error": "Failed to load chat history.",
-			"no-active-session": "No active chat session.",
-			"send-message-error": "Failed to send message. Please try again.",
-			"get-response-error": "Failed to get response. Please try again.",
-			"chat-connection-failed": "Failed to connect to chat. Please check your connection and try again.",
-			"delete-session-error": "Failed to delete session. Please try again.",
-			"rename-session-error": "Failed to rename chat. Please try again.",
-		},
-		"error-type": {
-			unauthorized:
-				"API key is missing or invalid. Contact your administrator to check the AI service configuration.",
-			forbidden: "The AI agent requires the editor role. Contact your workspace administrator.",
-			payment_required: "Payment or subscription is required to continue.",
-			max_steps_exceeded: "The agent stopped because the maximum number of steps was exceeded.",
-			network_error: "Network error. Please check your connection and try again.",
-			unexpected: "An unexpected error occurred.",
-			"unexpected-with-message": "Unexpected error: {{message}}",
+		error: {
+			retry: "Retry",
+			"retry-in": "Retry in {{seconds}} s",
+			continue: "Continue",
+			"sign-in": "Sign in",
+			session_expired: {
+				title: "Sign-in required",
+				description: "The AI agent is available only to signed-in users.",
+			},
+			forbidden: {
+				title: "AI agent is unavailable",
+				description: "You don’t have access. Ask your administrator to grant it.",
+			},
+			balance_exhausted: {
+				title: "Not enough funds",
+				description: "Ask your administrator to top up the AI model provider account.",
+				"enterprise-cloud": {
+					title: "AI agent is temporarily unavailable",
+					description: "Choose another model or try again later.",
+				},
+			},
+			rate_limited: {
+				title: "Too many requests",
+				description: "Try again in a minute.",
+			},
+			model_overloaded: {
+				title: "The model is overloaded",
+				description: "Try again in a minute or choose another model.",
+			},
+			max_steps_exceeded: {
+				title: "Step limit reached",
+				description: "Click “Continue” and the agent will pick up where it stopped.",
+			},
+			"not-responding": {
+				title: "The AI agent isn’t responding",
+				description: "Check your internet connection and try again.",
+				"description-with-admin":
+					"Check your internet connection and try again. If that doesn’t help, contact your administrator.",
+			},
+			send_failed: {
+				title: "Couldn’t send the message",
+				description: "Check your connection and try again.",
+			},
+			unexpected: {
+				title: "Something went wrong",
+				description: "Try again. If the error persists, contact your administrator.",
+				"enterprise-cloud": {
+					title: "Something went wrong",
+					description: "Try again.",
+				},
+			},
+			file: {
+				invalid_format: "Invalid file format.",
+				too_many: "You can attach up to {{max}} files.",
+				upload_failed: "Failed to insert files",
+			},
 		},
 		"missing-secret": {
 			verb: { one: "Missing", few: "Missing", many: "Missing" },
@@ -4475,6 +5056,8 @@ title: Unable to display the article
 			"rename-session": "Rename chat",
 			"delete-session": "Delete chat",
 			"remove-quote": "Remove quote",
+			"remove-attachment": "Remove attachment",
+			"download-attachment": "Download attachment",
 		},
 		"ask-agent": "Ask agent",
 		tools: {
@@ -4507,6 +5090,7 @@ title: Unable to display the article
 			read_document: "Reading document",
 			save_chat_attachment: "Saving attachment to article",
 			transcribe_audio: "Transcribing audio",
+			recognize_image: "Recognizing image",
 			search_web: "Searching the web",
 			http_request: "Sending HTTP request",
 			mail_request: "Sending mail request",
@@ -4647,7 +5231,8 @@ title: Unable to display the article
 				title: "Update check frequency",
 				description: "How often the app automatically checks for updates. Manual check works with any setting.",
 				"every-launch": "On every launch",
-				daily: "Once a day",
+				"twice-daily": "Every 12 hours",
+				daily: "Every 24 hours",
 				weekly: "Once a week",
 				never: "Never",
 			},
@@ -4684,6 +5269,15 @@ title: Unable to display the article
 			"delete-confirm-title-token": "Delete token?",
 			"delete-confirm-title-login": "Delete login?",
 			"delete-confirm-description": "Skills that use “{{key}}” will stop working until it’s added again.",
+			"empty-state": {
+				title: "No keys or passwords yet",
+				description: "Save a token or a login with a password so the AI agent can use them in skills.",
+			},
+			"empty-search": {
+				title: "Nothing found",
+				description: "No matches for “{{query}}”. Check the spelling of the name, login or URL.",
+			},
+			"save-error": "Couldn't save keys and passwords. Check the names: they are required and must be unique.",
 			add: "Add",
 			manage: "Manage keys and passwords",
 		},
@@ -4695,6 +5289,15 @@ title: Unable to display the article
 				hybrid: "Hybrid",
 				character: "Letters",
 				word: "Words",
+			},
+			"collapse-threshold": {
+				title: "Collapse threshold",
+				description:
+					"How large an edit inside a paragraph gets tucked under a marker: 0.1 — almost any, 1 — none. A paragraph deleted whole is always collapsed.",
+			},
+			developer: {
+				title: "For developers",
+				description: "Parameters of the comparison algorithm. Leave them alone unless you know why.",
 			},
 			"min-similarity": {
 				title: "Paragraph matching",
@@ -4711,17 +5314,33 @@ title: Unable to display the article
 				description:
 					"Short fragments that survive a rewrite by coincidence still count as unchanged. Raise it to drop them and keep the highlights meaningful.",
 			},
+			"stop-word-min-blocks": {
+				title: "Common word threshold",
+				description:
+					"A word found in this many paragraphs or more does not help match an edited paragraph. Raise it if repeated paragraphs get mixed up.",
+			},
+			"cut-down-min-words": {
+				title: "Cut-down paragraph: words",
+				description:
+					"How many words must remain in a paragraph that lost most of its text for it to count as an edit rather than a deletion plus a new paragraph.",
+			},
+			"cut-down-min-kept": {
+				title: "Cut-down paragraph: share",
+				description:
+					"Which share of the remaining words must match the old paragraph. Lower it if heavily shortened paragraphs split into a deletion and an addition.",
+			},
 			preview: {
 				title: "Preview",
 				before: {
 					typo: "Gramax keeps documentation in a Git repositry.",
 					reworded:
-						"A catalog is a set of articles bound together by shared navigation and access settings for the team.",
+						"A catalog gathers articles into one tree. It has no access page of its own at all, every permission is granted in the shared team list.",
 					survivors: "To build an article, you need to press the button and wait.",
 				},
 				after: {
 					typo: "Gramax keeps documentation in a Git repository.",
-					reworded: "A catalog gathers articles into a single navigation tree.",
+					reworded:
+						"A catalog gathers articles into one tree. Permissions are now granted right on the catalog page, and the shared team list is gone.",
 					survivors: "To publish an article, you need to press the button and wait a little.",
 				},
 			},

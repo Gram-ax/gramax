@@ -22,7 +22,7 @@ const Br = Node.create<BrOptions>({
 				key: new PluginKey("Shift-Enter"),
 				props: {
 					handleKeyDown: (view, event) => {
-						if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+						if (event.key === "Enter" && (event.altKey || event.metaKey || event.ctrlKey)) {
 							return splitBlock(view.state, view.dispatch);
 						}
 					},

@@ -1,11 +1,40 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
-import { cn } from "@core-ui/utils/cn";
 import { FeatureIcon } from "@ui-kit/Icon";
 import type { Icon } from "ics-ui-kit/components/icon";
-import type { HTMLAttributes } from "react";
-import { tv } from "tailwind-variants";
+import { createContext, type HTMLAttributes, useContext } from "react";
+import { tv, type VariantProps } from "tailwind-variants";
 
-export type PanelEmptyStateProps = HTMLAttributes<HTMLDivElement>;
+const panelEmptyStateStyles = tv({
+	slots: {
+		container: "flex flex-col items-center justify-center w-full h-full pb-20",
+		title: "font-semibold text-muted",
+		description: "text-center text-muted font-normal",
+		icon: "rounded-full bg-status-neutral-bg-hover text-muted [&>svg]:shrink-0",
+	},
+	variants: {
+		size: {
+			sm: {
+				title: "mt-3 mb-2 text-sm",
+				description: "text-xs",
+				icon: "p-3.5 w-8 h-8 [&>svg]:size-4",
+			},
+			lg: {
+				title: "mt-5 mb-3 text-xl",
+				description: "text-base",
+				icon: "p-5 size-16 [&>svg]:size-6",
+			},
+		},
+	},
+	defaultVariants: {
+		size: "sm",
+	},
+});
+
+export interface PanelEmptyStateProps
+	extends HTMLAttributes<HTMLDivElement>,
+		VariantProps<typeof panelEmptyStateStyles> {}
+
+const PanelEmptyStateSizeContext = createContext<PanelEmptyStateProps["size"]>("sm");
 
 export type PanelEmptyStateDescriptionProps = HTMLAttributes<HTMLDivElement>;
 
@@ -15,29 +44,31 @@ interface PanelEmptyStateIconProps extends Omit<UiKitIconProps, "icon"> {
 	icon: IconCode;
 }
 
-export const PanelEmptyState = ({ className, ...otherProps }: PanelEmptyStateProps) => {
+export const PanelEmptyState = ({ className, size = "sm", ...otherProps }: PanelEmptyStateProps) => {
+	const { container } = panelEmptyStateStyles({ size });
 	return (
-		<div
-			className={cn("flex flex-col items-center justify-center w-full h-full pb-20", className)}
-			{...otherProps}
-		/>
+		<PanelEmptyStateSizeContext.Provider value={size}>
+			<div className={container({ className })} {...otherProps} />
+		</PanelEmptyStateSizeContext.Provider>
 	);
 };
 
 export const PanelEmptyStateTitle = ({ className, ...otherProps }: PanelEmptyStateTitleProps) => {
-	return <h2 className={cn("mt-3 font-semibold text-muted text-sm mb-2", className)} {...otherProps} />;
+	const size = useContext(PanelEmptyStateSizeContext);
+	const { title } = panelEmptyStateStyles({ size });
+	return <h2 className={title({ className })} {...otherProps} />;
 };
 
 export const PanelEmptyStateDescription = ({ className, ...otherProps }: PanelEmptyStateDescriptionProps) => {
-	return <div className={cn("text-center text-muted text-xs font-normal", className)} {...otherProps} />;
+	const size = useContext(PanelEmptyStateSizeContext);
+	const { description } = panelEmptyStateStyles({ size });
+	return <div className={description({ className })} {...otherProps} />;
 };
-
-const pageStateFeatureIconStyles = tv({
-	base: "rounded-full bg-status-neutral-bg-hover p-3.5 text-muted [&>svg]:shrink-0 w-8 h-8 [&>svg]:size-4",
-});
 
 type UiKitIconProps = React.ComponentProps<typeof Icon>;
 
 export const PanelEmptyStateIcon = ({ icon, className, ...otherProps }: PanelEmptyStateIconProps) => {
-	return <FeatureIcon className={pageStateFeatureIconStyles({ className })} icon={icon} {...otherProps} />;
+	const size = useContext(PanelEmptyStateSizeContext);
+	const { icon: iconStyles } = panelEmptyStateStyles({ size });
+	return <FeatureIcon className={iconStyles({ className })} icon={icon} {...otherProps} />;
 };

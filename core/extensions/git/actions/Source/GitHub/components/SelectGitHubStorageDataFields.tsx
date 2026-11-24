@@ -1,8 +1,8 @@
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
-import createChildWindow from "@core-ui/ChildWindow/createChildWindow";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import GitPaginatedProjectList from "@ext/git/actions/Source/Git/logic/GitPaginatedProjectList";
 import type GitHubSourceData from "@ext/git/actions/Source/GitHub/logic/GitHubSourceData";
+import useGithubInstallations from "@ext/git/actions/Source/GitHub/logic/useGithubInstallations";
 import t from "@ext/localization/locale/translate";
 import User2 from "@ext/security/components/User/User2";
 import type { SelectFormSchemaType } from "@ext/storage/logic/SourceDataProvider/model/SelectSourceFormSchema";
@@ -18,18 +18,12 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@ui-kit/Select";
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import parseStorageUrl from "../../../../../../logic/utils/parseStorageUrl";
 import CloneFields from "../../components/CloneFields";
 import { useMakeSourceApi } from "../../makeSourceApi";
 import type GithubSourceAPI from "../logic/GithubSourceAPI";
-
-type SelectOptionType = {
-	label: string;
-	value: string;
-	avatarUrl: string;
-};
 
 type SelectProps = {
 	mode?: "init" | "clone";
@@ -50,14 +44,13 @@ const SelectGitHubStorageDataFields = ({ form, source, mode }: SelectProps) => {
 	const authServiceUrl = PageDataContextService.value.settings?.services?.auth?.endpoint;
 
 	const sourceApi = useMakeSourceApi(source, authServiceUrl) as GithubSourceAPI;
-	const [options, setOptions] = useState<SelectOptionType[]>([]);
-	const [isLoading, setIsLoading] = useState(false);
-	const isLoaded = useRef(false);
+	const { options, isLoading, onOpenChange, addAccount, reloadKey } = useGithubInstallations(sourceApi, isRelease);
 
 	const { watch } = form;
 	const user = watch("user");
 	const group = user?.htmlUrl ? parseStorageUrl(user.htmlUrl).name : null;
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey rebuilds the list after an account or repository is added
 	const gitPaginatedProjectList = useMemo(
 		() =>
 			group &&
@@ -65,36 +58,8 @@ const SelectGitHubStorageDataFields = ({ form, source, mode }: SelectProps) => {
 				if (modelItem === null) return true;
 				return modelItem && modelItem.path.split("/")[0] === group;
 			}),
-		[sourceApi, group],
+		[sourceApi, group, reloadKey],
 	);
-
-	const loadInstallations = () => {
-		setIsLoading(true);
-		void sourceApi.getInstallations().then((installations) => {
-			setOptions(
-				installations.map((installation) => ({
-					value: installation.name,
-					label: installation.name,
-					...installation,
-				})),
-			);
-			setIsLoading(false);
-		});
-	};
-
-	const authorizeNewAccount = () => {
-		void createChildWindow(
-			isRelease
-				? "https://github.com/apps/gram-ax/installations/select_target"
-				: "https://github.com/apps/gramax-dev/installations/select_target",
-			700,
-			550,
-			"https://github.com/login/device/success",
-			() => {
-				void loadInstallations();
-			},
-		);
-	};
 
 	const onSelectUser = (value: string) => {
 		const user = options.find((option) => option.value === value);
@@ -102,13 +67,6 @@ const SelectGitHubStorageDataFields = ({ form, source, mode }: SelectProps) => {
 	};
 
 	const deps = useMemo(() => [user?.name], [user?.name]);
-
-	const onOpenChange = (open: boolean) => {
-		if (open && !isLoaded.current) {
-			void loadInstallations();
-			isLoaded.current = true;
-		}
-	};
 
 	return (
 		<>
@@ -144,12 +102,7 @@ const SelectGitHubStorageDataFields = ({ form, source, mode }: SelectProps) => {
 									})}
 							</SelectGroup>
 							{(isLoading || options.length > 0) && <SelectSeparator />}
-							<SelectOption
-								asChild
-								onPointerDown={() => authorizeNewAccount()}
-								role="button"
-								value="add-new-account"
-							>
+							<SelectOption asChild onPointerDown={addAccount} role="button" value="add-new-account">
 								<MenuItem>
 									<MenuItemAction icon="plus" text={t("add-account")} />
 								</MenuItem>

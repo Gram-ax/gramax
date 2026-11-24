@@ -1,5 +1,14 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { evaluateOnApp } from "@utils/app";
+import { recentSpans } from "@utils/spans";
+
+/**
+ * How long a write may take to reach the index — or a replay to reach the working copy.
+ *
+ * Generous on purpose: this is not a budget anybody is measuring, it is the point past which the
+ * write has to be called lost rather than late.
+ */
+export const INDEX_CATCHUP = 15_000;
 
 /** Mirrors `RepositoryState` — only the parts a test asserts on. */
 export type RepoStateSnapshot = {
@@ -62,24 +71,6 @@ export const readIndexChanges = async (page: Page, catalogName: string): Promise
 	);
 };
 
-/**
- * Waits for the given file names to show up in the index against HEAD.
- *
- * `Repository.stash()` decides what to stash off this same query, but the write that puts a file
- * there is a fire-and-forget event — a checkout triggered right after `write`/`move`/`delete` (or an
- * editor save) can land before that event has run, and the stash it takes then simply skips the
- * file. Call this after dirtying the working copy and before triggering the checkout that is
- * supposed to stash it.
- */
-export const waitForIndexed = async (page: Page, catalogName: string, files: string[]): Promise<void> => {
-	await expect
-		.poll(async () => {
-			const changes = await readIndexChanges(page, catalogName);
-			return files.filter((file) => changes.some((change) => change.endsWith(file))).length;
-		})
-		.toBe(files.length);
-};
-
 /** Stash oids Gramax has created for this catalog, newest first — the `WebStashCache` log. */
 export const listStashOids = async (page: Page, catalogName: string): Promise<string[]> => {
 	return await evaluateOnApp(
@@ -88,7 +79,8 @@ export const listStashOids = async (page: Page, catalogName: string): Promise<st
 			const { wm } = await window.app!;
 			const repoPath = (await wm.current().getContextlessCatalog(catalogName)).repo.gvc.getPath().value;
 			// The cache is keyed by repository path, which is the catalog directory, not its name.
-			return (window.debug.gitStashes(repoPath) ?? []).map((item) => item.oid);
+			const stashes = window.debug.gitStashes(repoPath);
+			return (Array.isArray(stashes) ? stashes : []).map((item) => item.oid);
 		},
 		catalogName,
 	);
@@ -156,6 +148,70 @@ export const readWorkdirFile = async (page: Page, path: string): Promise<string>
 			return await wm.current().getFileProvider().read(window.debug.intoPath(path));
 		},
 		path,
+	);
+};
+
+/**
+ * Waits until the index holds the paths just written behind the app's back.
+ *
+ * `Repository.stash()` decides on the index, not on the working copy — `readIndexChanges` above says
+ * so, and `WorkdirRepository` says why: "the file provider's events are fired and not awaited, so a
+ * write reaches the index some time after it reaches the disk … or it decides there is nothing to
+ * put aside while the edit is still on its way".
+ *
+ * So a case that writes and checks out straight after can hand the checkout a working copy it
+ * believes is clean. Nothing errors: no stash is taken, and the edit is gone. The failure then
+ * surfaces several steps later as content that does not match, which names neither the write nor
+ * the moment it was lost.
+ *
+ * Called at the site rather than folded into the writers: a file git was told to ignore never
+ * reaches the index and never can be seen there (`status` runs with `include_ignored(false)`), so
+ * a writer that waited unconditionally would hang on exactly the cases that are about being
+ * ignored. Pass the paths the case then expects the checkout to carry.
+ */
+export const waitForIndexed = async (page: Page, ...workdirPaths: string[]): Promise<void> => {
+	const [catalogName] = workdirPaths[0]!.split("/");
+	// The index is keyed inside the repository, the helpers take workspace paths: the catalog name
+	// is the first segment of one and absent from the other.
+	const expected = workdirPaths.map((path) => path.split("/").slice(1).join("/"));
+
+	try {
+		await expect
+			.poll(async () => (await readIndexChanges(page, catalogName!)).map((path) => path.replace(/^\/+/, "")), {
+				message: `write never reached the index: ${expected.join(", ")}`,
+				timeout: INDEX_CATCHUP,
+			})
+			.toEqual(expect.arrayContaining(expected));
+	} catch (error) {
+		// The trace shows the write and the empty polls, not what the app did in between. The spans
+		// name the git calls that ran around the write and which of them failed. A page that died
+		// cannot answer for them; the failure that brought us here still has to be the one reported.
+		try {
+			await test.info().attach("git-spans-around-the-write", {
+				body: JSON.stringify(await recentSpans(page, 80), null, 2),
+				contentType: "application/json",
+			});
+		} catch (spansError) {
+			console.warn(`could not attach spans: ${String(spansError)}`);
+		}
+		throw error;
+	}
+};
+
+/**
+ * Opens the catalog's repository in the app without navigating to the catalog.
+ *
+ * Only an open repository stages what is written: its file-provider subscription is what puts an edit
+ * into the index, and an edit written before it exists never gets there.
+ */
+export const openRepository = async (page: Page, catalogName: string): Promise<void> => {
+	await evaluateOnApp(
+		page,
+		async (catalogName: string) => {
+			const { wm } = await window.app!;
+			await wm.current().getContextlessCatalog(catalogName);
+		},
+		catalogName,
 	);
 };
 

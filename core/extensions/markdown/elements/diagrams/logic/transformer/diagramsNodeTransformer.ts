@@ -1,26 +1,29 @@
 import DiagramType from "../../../../../../logic/components/Diagram/DiagramType";
 import type NodeTransformerFunc from "../../../../core/edit/logic/Prosemirror/NodeTransformerFunc";
-import getDiagramDataByLang from "../getDiagramDataByLang";
+import getFencedDiagramAttrs from "../getFencedDiagramAttrs";
 import isDiagramName from "../isDiagramName";
+import isFenceDiagramLang from "../isFenceDiagramLang";
 
 const diagramsNodeTransformer: NodeTransformerFunc = (node) => {
-	if (node?.type === "code_block" && isDiagramName(node?.attrs?.language)) {
-		const { name, title } = getDiagramDataByLang(node?.attrs?.language);
-		node = {
+	if (node?.type === "code_block" && isFenceDiagramLang(node?.attrs?.language)) {
+		const fenced = {
 			type: "diagrams",
-			attrs: { content: node.content[0].text, diagramName: DiagramType[name], title },
+			attrs: {
+				...getFencedDiagramAttrs(node.attrs.language, node.content?.[0]?.text ?? ""),
+				...(node.attrs.comment?.id && { comment: node.attrs.comment }),
+			},
 		};
-		return { isSet: true, value: node };
+		return { isSet: true, value: fenced };
 	}
 	if (isDiagramName(node?.type)) {
-		node = {
+		const tagged = {
 			type: "diagrams",
 			attrs: {
 				...node.attrs,
 				diagramName: DiagramType[node.type],
 			},
 		};
-		return { isSet: true, value: node };
+		return { isSet: true, value: tagged };
 	}
 
 	return null;

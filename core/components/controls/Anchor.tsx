@@ -4,6 +4,7 @@ import Url from "@core-ui/ApiServices/Types/Url";
 import ArticleTooltipService from "@core-ui/ContextServices/ArticleTooltip";
 import isMobileService from "@core-ui/ContextServices/isMobileService";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import useGetHref from "@core-ui/useGetHref";
 import { cn } from "@core-ui/utils/cn";
 import type { ReactNode } from "react";
 import Icon from "../Atoms/Icon";
@@ -68,7 +69,15 @@ const Anchor = (Props: AnchorProps) => {
 		);
 	}
 
+	if (isAnchor) return <HashAnchor {...props}>{children}</HashAnchor>;
+
 	return <a {...props}>{children}</a>;
+};
+
+// A static site carries `<base>` pointing at its root, so a bare `#hash` there leaves the article.
+const HashAnchor = (props: Omit<AnchorProps, "basePath" | "onClick" | "target" | "resourcePath">) => {
+	const href = useGetHref(props.href);
+	return <a {...props} href={href} />;
 };
 
 export default Anchor;

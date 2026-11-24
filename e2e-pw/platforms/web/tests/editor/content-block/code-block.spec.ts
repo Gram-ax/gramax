@@ -1,3 +1,4 @@
+import { expect } from "@playwright/test";
 import { md } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
@@ -27,6 +28,7 @@ editorTest.describe("Code Block", () => {
 
 	editorTest("shift+enter inserts newline instead of splitting code block", async ({ editor }) => {
 		await editor.clickToolbar("code");
+		await expect(editor.editable.locator("pre")).toBeVisible();
 		await editor.type("line1");
 		await editor.press("Shift+Enter");
 		await editor.type("line2");
@@ -47,6 +49,18 @@ editorTest.describe("Code Block", () => {
 			${"\t"}testo
 			\`\`\`
 		`);
+	});
+
+	editorTest("pressing the code block button leaves the focus in the text", async ({ editor, sharedPage }) => {
+		await editor.setMarkdown("text(*)");
+		await expect(editor.proseMirror).toBeFocused();
+
+		// Held down, the button gets no click: the command that would take the focus back never runs, so a
+		// focus that left the text on press stays out and fails the check.
+		await sharedPage.getByTestId("editor-toolbar").getByTestId("tb-code").hover();
+		await sharedPage.mouse.down();
+		await expect(editor.proseMirror).toBeFocused();
+		await sharedPage.mouse.up();
 	});
 
 	editorTest("input rule", async ({ editor }) => {

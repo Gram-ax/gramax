@@ -1,14 +1,11 @@
-import IsMacService from "@core-ui/ContextServices/IsMac";
 import isMobileService from "@core-ui/ContextServices/isMobileService";
 import { useUiLanguage } from "@core-ui/ContextServices/Language";
-import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 // biome-ignore lint/style/noRestrictedImports: it's ok
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
-import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
-import { configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
 import { type Feature, getFeatureList, setFeature } from "@ext/toggleFeatures/features";
+import { useVisibleFeatures } from "@ext/toggleFeatures/logic/useVisibleFeatures";
 import { Badge } from "@ui-kit/Badge";
 import { Button } from "@ui-kit/Button";
 import { Description } from "@ui-kit/Description";
@@ -107,11 +104,8 @@ const FeatureItem = ({ feature, disabled }: { feature: Feature; disabled: boolea
 };
 
 export const FeatureList = () => {
-	const isRelease = PageDataContext.value.conf.isRelease;
-	// temp, waiting for fix in mac desktop
-	const { isTauri, isNext, isStatic } = usePlatform();
-	const isMac = IsMacService.value;
-	const canConfigure = PermissionService.useCheckPermission(configureWorkspacePermission);
+	const { isNext, isStatic } = usePlatform();
+	const features = useVisibleFeatures();
 
 	// Capture enabled state on mount; reload on unmount (settings close) if any
 	// feature changed, so toggles take effect — like the popover's reload-on-close.
@@ -124,18 +118,13 @@ export const FeatureList = () => {
 		};
 	}, []);
 
-	const featuresList = getFeatureList();
-	const features = isMac && isTauri ? featuresList.filter((f) => f.name !== "cloud") : featuresList;
-
-	if (isNext && !canConfigure) return null;
 	if (features.length === 0) return null;
 
 	return (
 		<div className="flex flex-col gap-5">
-			{features.map((feature) => {
-				if (feature.status === "in-dev" && isRelease) return null;
-				return <FeatureItem disabled={isNext || isStatic} feature={feature} key={feature.name} />;
-			})}
+			{features.map((feature) => (
+				<FeatureItem disabled={isNext || isStatic} feature={feature} key={feature.name} />
+			))}
 		</div>
 	);
 };

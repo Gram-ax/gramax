@@ -13,7 +13,7 @@ import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorB
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import { useRepositoryPermission } from "@ext/enterprise/components/RepositoryPermission/useRepositoryPermission";
 import EnterpriseService from "@ext/enterprise/EnterpriseService";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import t from "@ext/localization/locale/translate";
 import { Dialog, DialogBody, DialogContent, DialogHeaderTemplate } from "@ui-kit/Dialog";
 import { FormFooter } from "@ui-kit/Form";
@@ -42,6 +42,7 @@ const RepositoryPermission = (props: RepositoryPermissionProps) => {
 				catalogName={catalogName}
 				onClose={onClose}
 				pathName={pathName}
+				showEnterpriseElements
 				sourceName={sourceName}
 			/>
 		</SettingsProvider>
@@ -52,11 +53,12 @@ interface RepositoryPermissionModalProps {
 	pathName: string;
 	sourceName: string;
 	catalogName: string;
+	showEnterpriseElements: boolean;
 	onClose: () => void;
 }
 
-const RepositoryPermissionModal = (props: RepositoryPermissionModalProps) => {
-	const { pathName, sourceName, catalogName, onClose } = props;
+export const RepositoryPermissionModal = (props: RepositoryPermissionModalProps) => {
+	const { pathName, sourceName, catalogName, showEnterpriseElements, onClose } = props;
 	const {
 		view,
 		aggregate,
@@ -100,6 +102,7 @@ const RepositoryPermissionModal = (props: RepositoryPermissionModalProps) => {
 						onRequestClose={requestClose}
 						pathName={pathName}
 						repo={view.repo}
+						showEnterpriseElements={showEnterpriseElements}
 					/>
 				)}
 
@@ -117,6 +120,7 @@ interface RepositoryPermissionFormProps {
 	aggregate: MemberAggregate;
 	repo: GesRepo;
 	pathName: string;
+	showEnterpriseElements: boolean;
 	onApply: (changes: AccessChange[]) => Promise<void>;
 	onDirtyChange: (isDirty: boolean) => void;
 	onRequestClose: () => void;
@@ -124,7 +128,8 @@ interface RepositoryPermissionFormProps {
 }
 
 const RepositoryPermissionForm = (props: RepositoryPermissionFormProps) => {
-	const { aggregate, repo, pathName, onApply, onDirtyChange, onRequestClose, onClose } = props;
+	const { aggregate, repo, pathName, showEnterpriseElements, onApply, onDirtyChange, onRequestClose, onClose } =
+		props;
 
 	const card = useRepoCard({ aggregate, repo, repoCandidates: [], onApply, onClose });
 	const { hasChanges, saving, saveError, submit } = card.form;
@@ -142,13 +147,13 @@ const RepositoryPermissionForm = (props: RepositoryPermissionFormProps) => {
 	return (
 		<>
 			<DialogBody className="p-6 pt-0 overflow-y-auto">
-				<RepoForm showEnterpriseElements={true} state={card.repoFormState} />
+				<RepoForm showEnterpriseElements={showEnterpriseElements} state={card.repoFormState} />
 			</DialogBody>
 
 			<FormFooter
 				leftContent={
 					<div className="flex items-center">
-						<ShareAction isArticle={false} path={`/${pathName}`} variant="Button" />
+						<ShareAction copyOnly isArticle={false} path={`/${pathName}`} variant="Button" />
 					</div>
 				}
 				primaryButton={<SaveButton isSaving={saving} onClick={submit} />}

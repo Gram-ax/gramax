@@ -8,9 +8,7 @@ import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
 import type { ItemID } from "@ext/articleProvider/models/types";
 import type MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
-import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import type { JSONContent } from "@tiptap/core";
 
 declare module "@ext/articleProvider/logic/ArticleProvider" {
@@ -20,11 +18,9 @@ declare module "@ext/articleProvider/logic/ArticleProvider" {
 }
 
 export default class FragmentProvider extends ArticleProvider {
-	private _parsing = new Map<string, Promise<void>>();
-
 	constructor(fp: FileProvider, fs: FileStructure, catalog: Catalog) {
-		super(fp, fs, catalog, new Path(FRAGMENTS_DIRECTORY));
-		fs.events.on("catalog-read", async () => {
+		super("fragment", fp, fs, catalog, new Path(FRAGMENTS_DIRECTORY));
+		this._readOnCatalogRead(async () => {
 			const gramaxSnippetsPath = new Path([this._catalog.basePath.value, GRAMAX_DIRECTORY, "snippets"]);
 			await this.readArticles(gramaxSnippetsPath); // legacy: old OPFS storage path
 			await this.readArticles();
@@ -50,39 +46,6 @@ export default class FragmentProvider extends ArticleProvider {
 
 		return await fragment.parsedContent.read((p) => {
 			return p.editTree;
-		});
-	}
-
-	public async getRenderData(fragmentId: string, context: ParserContext) {
-		const fragment = this.getArticle(fragmentId);
-		if (!fragment) throw new Error("Fragment not found");
-
-		if (this._parsing.has(fragmentId)) {
-			await this._parsing.get(fragmentId);
-		} else if (await fragment.parsedContent.isNull()) {
-			let resolve: () => void;
-			const promise = new Promise<void>((res) => {
-				resolve = res;
-			});
-			this._parsing.set(fragmentId, promise);
-
-			try {
-				await fragment.parsedContent.write(async () =>
-					context.parser.parse(await fragment.getContent(), context),
-				);
-			} finally {
-				this._parsing.delete(fragmentId);
-				resolve();
-			}
-		}
-
-		return await fragment.parsedContent.read((p) => {
-			return {
-				id: fragmentId,
-				title: fragment.getTitle(),
-				content: (p.renderTree as Tag).children,
-				path: fragment.ref.path.value,
-			};
 		});
 	}
 

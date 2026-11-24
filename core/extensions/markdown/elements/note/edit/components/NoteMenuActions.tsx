@@ -1,5 +1,4 @@
-import Icon from "@components/Atoms/Icon";
-import ActionButton from "@components/controls/HoverController/ActionButton";
+import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
 import t from "@ext/localization/locale/translate";
 import getIconColor from "@ext/markdown/elements/note/edit/logic/getNoteButtonIconColor";
 import { NoteType, noteIcons } from "@ext/markdown/elements/note/render/component/Note";
@@ -12,6 +11,9 @@ import {
 	DropdownMenuRadioItem,
 	DropdownMenuTrigger,
 } from "@ui-kit/Dropdown";
+import { GlassToolbarButton, GlassToolbarIcon, GlassToolbarTriggerChevron } from "@ui-kit/GlassToolbar";
+import { Icon } from "@ui-kit/Icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 
 interface NoteMenuActionsProps {
 	editor: Editor;
@@ -23,6 +25,9 @@ interface NoteMenuActionsProps {
 const NoteMenuActions = (props: NoteMenuActionsProps) => {
 	const { editor, node, getPos, updateAttributes } = props;
 	const hasTitle = node.firstChild?.type.name === "noteTitle";
+	const titleTooltip = t("title");
+	const typeTooltip = t("type");
+	const collapseTooltip = t("collapse");
 
 	const updateType = (type: NoteType) => {
 		updateAttributes({ type });
@@ -61,11 +66,26 @@ const NoteMenuActions = (props: NoteMenuActionsProps) => {
 
 	return (
 		<>
-			<ActionButton icon="heading" onClick={toggleHeadEditor} selected={hasTitle} tooltipText={t("title")} />
+			<GlassToolbarButton
+				aria-label={titleTooltip}
+				aria-pressed={hasTitle}
+				data-state={hasTitle ? "on" : "off"}
+				onClick={toggleHeadEditor}
+				tooltipText={titleTooltip}
+			>
+				<GlassToolbarIcon icon="heading" />
+			</GlassToolbarButton>
 			<DropdownMenu>
-				<DropdownMenuTrigger asChild>
-					<ActionButton icon={noteIcons[node.attrs.type]} tooltipText={t("type")} />
-				</DropdownMenuTrigger>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<DropdownMenuTrigger asChild>
+							<GlassToolbarTriggerChevron aria-label={typeTooltip}>
+								<GlassToolbarIcon icon={noteIcons[node.attrs.type] as IconCode} />
+							</GlassToolbarTriggerChevron>
+						</DropdownMenuTrigger>
+					</TooltipTrigger>
+					<TooltipContent sideOffset={2}>{typeTooltip}</TooltipContent>
+				</Tooltip>
 				<DropdownMenuContent>
 					<DropdownMenuRadioGroup
 						indicatorIconPosition="end"
@@ -76,7 +96,7 @@ const NoteMenuActions = (props: NoteMenuActionsProps) => {
 							(value) =>
 								value !== NoteType.hotfixes && (
 									<DropdownMenuRadioItem key={value} value={value}>
-										<Icon code={noteIcons[value]} style={{ color: getIconColor(value) }} />
+										<Icon color={getIconColor(value)} icon={noteIcons[value]} />
 										<span>{t(`${value}-text`)}</span>
 									</DropdownMenuRadioItem>
 								),
@@ -84,12 +104,15 @@ const NoteMenuActions = (props: NoteMenuActionsProps) => {
 					</DropdownMenuRadioGroup>
 				</DropdownMenuContent>
 			</DropdownMenu>
-			<ActionButton
-				icon={"chevrons-down-up"}
+			<GlassToolbarButton
+				aria-label={collapseTooltip}
+				aria-pressed={node.attrs.collapsed}
+				data-state={node.attrs.collapsed ? "on" : "off"}
 				onClick={toggleCollapse}
-				selected={node.attrs.collapsed}
-				tooltipText={t("collapse")}
-			/>
+				tooltipText={collapseTooltip}
+			>
+				<GlassToolbarIcon icon="chevrons-down-up" />
+			</GlassToolbarButton>
 		</>
 	);
 };

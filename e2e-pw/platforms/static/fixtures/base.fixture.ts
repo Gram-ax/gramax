@@ -1,10 +1,10 @@
-import { type Page, test, type WebContext } from "@playwright/test";
+import { type BrowserContext, type Page, test } from "@playwright/test";
 import "@utils/async";
 import { gotoWhenReady } from "@utils/navigation";
 
 export interface BaseFixture {
 	startUrl: string;
-	sharedContext: WebContext;
+	sharedContext: BrowserContext;
 	sharedPage: Page;
 }
 

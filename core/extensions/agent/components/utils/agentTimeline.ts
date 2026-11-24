@@ -1,7 +1,14 @@
 import type { AgentErrorType } from "@ext/agent/core/agentError";
-import type { AgentAttachment } from "@ext/agent/core/attachmentStore";
+import type { ChatAttachment } from "@ext/agent/core/attachmentStore";
 import type { ToolPreview } from "@ext/agent/mcp/toolPreview";
-import type { CatalogDiff, ChatMessage, DiffBlock, DiffLine, ToolCallMessage } from "../types/chat";
+import type {
+	AgentErrorRetryWith,
+	CatalogDiff,
+	ChatMessage,
+	DiffBlock,
+	DiffLine,
+	ToolCallMessage,
+} from "../types/chat";
 
 export const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,7 +69,7 @@ export type AgentTimelineEntry =
 			content: string;
 			ts: number;
 			streaming?: boolean;
-			attachments?: AgentAttachment[];
+			attachments?: ChatAttachment[];
 			quotedText?: string;
 	  }
 	| {
@@ -83,7 +90,14 @@ export type AgentTimelineEntry =
 			fullLength: number;
 			isError: boolean;
 	  }
-	| { kind: "error"; ts: number; message: string; errorType: AgentErrorType }
+	| {
+			kind: "error";
+			ts: number;
+			message?: string;
+			errorType: AgentErrorType;
+			retryWith: AgentErrorRetryWith;
+			dismissed?: boolean;
+	  }
 	| { kind: "cancelled"; ts: number }
 	| { kind: "context_compacted"; ts: number; turnId: string; visible: boolean }
 	| { kind: "turn_duration"; ts: number };
@@ -146,12 +160,14 @@ const buildChatMessage = (entry: AgentTimelineEntry, id: string): ChatMessage | 
 				toolResultFullLength: entry.fullLength,
 			};
 		case "error":
+			if (entry.dismissed) return null;
 			return {
 				id,
 				kind: "error",
 				ts: entry.ts,
 				statusText: entry.message,
 				errorType: entry.errorType,
+				retryWith: entry.retryWith,
 			};
 		case "cancelled":
 			return { id, kind: "cancelled", ts: entry.ts };

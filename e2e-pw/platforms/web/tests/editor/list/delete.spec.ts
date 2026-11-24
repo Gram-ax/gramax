@@ -12,11 +12,10 @@ editorTest.describe("List Delete", () => {
 		`);
 		await editor.press("Delete");
 		await editor.assertMarkdown(md`
-        -  parsley
+        - parsley
+        - orange
 
-        -  orange
-
-           some text
+          some text
 		`);
 	});
 });

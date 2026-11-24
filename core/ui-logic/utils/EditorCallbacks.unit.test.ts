@@ -52,7 +52,7 @@ describe("createUpdateTitleFunction", () => {
 	);
 
 	test("an ordinary title edit (no rename) still tells the sidebar the title changed", async () => {
-		fetchMock.mockResolvedValue({ ok: true });
+		fetchMock.mockResolvedValue({ ok: true, json: async () => ({ shownTitle: "New title" }) });
 		const updateTitle = createUpdateTitleFunction();
 		const context: BaseEditorContext = { apiUrlCreator, articleProps: articleProps(), view: "1" };
 
@@ -74,6 +74,24 @@ describe("createUpdateTitleFunction", () => {
 		});
 		expect(events).toHaveLength(1);
 		expect(router.pushPath).not.toHaveBeenCalled();
+	});
+
+	test("an emptied title tells the sidebar what it shows instead: the name the server falls back to", async () => {
+		fetchMock.mockResolvedValue({ ok: true, json: async () => ({ shownTitle: "a" }) });
+		const updateTitle = createUpdateTitleFunction();
+		const context: BaseEditorContext = { apiUrlCreator, articleProps: articleProps(), view: "1" };
+
+		const shown: (string | undefined)[] = [];
+		const token = NavigationEvents.on("item-rename", (event) => {
+			shown.push(event.shownTitle);
+		});
+
+		const patch = await updateTitle(context, router, "");
+
+		NavigationEvents.off(token);
+
+		expect(patch?.title).toBe("");
+		expect(shown).toEqual(["a"]);
 	});
 
 	test("a failed request emits nothing", async () => {

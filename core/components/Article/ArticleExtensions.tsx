@@ -8,7 +8,9 @@ import { cn } from "@core-ui/utils/cn";
 import { cssMedia } from "@core-ui/utils/cssUtils";
 import AudioRecorderService from "@ext/ai/components/Audio/AudioRecorderService";
 import { ArticleAudioToolbar } from "@ext/ai/components/Audio/Toolbar";
+import { useLegacyAiAvailable } from "@ext/ai/components/useLegacyAiAvailable";
 import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevision";
+import { ArticleDiffNavigation } from "@ext/git/core/Diff/components/DiffNavigationPanel";
 import { useIsDiffView } from "@ext/git/core/Diff/logic/hooks/useIsDiffView";
 import ToolbarMenu from "@ext/markdown/core/edit/components/Menu/Menus/Toolbar";
 import ToolbarWrapper from "@ext/markdown/core/edit/components/Menu/ToolbarWrapper";
@@ -22,8 +24,7 @@ export const ARTICLE_TOOLBAR_MENU_CLASS = "flex justify-center rounded-lg";
 
 const ArticleToolbar = () => {
 	const editor = useEditorStore((s) => s.editor);
-	const pageDataContext = PageDataContext.value;
-	const isGramaxAiEnabled = pageDataContext?.conf?.ai?.enabled;
+	const isGramaxAiEnabled = useLegacyAiAvailable();
 
 	const { recorderState } = AudioRecorderService.value;
 
@@ -39,12 +40,17 @@ const ArticleToolbar = () => {
 	);
 };
 
-const ArticleExtensions = () => {
+interface ArticleExtensionsProps {
+	/** The page came in read mode, as for an item nobody can edit: there is no editor for the toolbar. */
+	isReadMode?: boolean;
+}
+
+const ArticleExtensions = ({ isReadMode }: ArticleExtensionsProps) => {
 	const isMobile = useMediaQuery(cssMedia.JSnarrow);
 	const toolbarRef = useToolbarViewport();
 	const containerRef = useRef<HTMLDivElement>(null);
 	const articleErrorCode = useArticlePropsStore((state) => state.data?.errorCode);
-	const isReadOnly = PageDataContext.value.conf.isReadOnly;
+	const isReadOnly = PageDataContext.value.conf.isReadOnly || isReadMode;
 	const isDiffView = useIsDiffView();
 	const isRevision = useIsRevision();
 	const isSmallEditor = useEditorStore((s) => s.isSmallEditor);
@@ -65,6 +71,7 @@ const ArticleExtensions = () => {
 						)}
 						ref={containerRef}
 					>
+						<ArticleDiffNavigation />
 						<ArticleToolbar />
 					</div>
 				</ToolbarWrapper>

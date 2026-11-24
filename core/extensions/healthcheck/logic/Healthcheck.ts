@@ -1,4 +1,4 @@
-import { CATEGORY_ROOT_FILENAME, GRAMAX_EDITOR_URL } from "@app/config/const";
+import { CATEGORY_ROOT_FILENAME } from "@app/config/const";
 import { type IconCode, LucideIcon } from "@components/Atoms/Icon/LucideIcon";
 import type Context from "@core/Context/Context";
 import type { AliasDiagnostic } from "@core/FileStructue/Alias/AliasIndex";
@@ -40,6 +40,7 @@ class Healthcheck {
 	constructor(
 		private _fp: FileProvider,
 		private _catalog: ContextualCatalog,
+		private _editorUrl: string,
 	) {}
 
 	private _errors: CatalogErrors;
@@ -252,7 +253,7 @@ class Healthcheck {
 	};
 
 	private _getErrorLink = async (catalog: ReadonlyBaseCatalog, item: Item): Promise<string> => {
-		return `${GRAMAX_EDITOR_URL}/${RouterPathProvider.getPathname(await catalog.getPathnameData(item)).value}`;
+		return `${this._editorUrl}/${RouterPathProvider.getPathname(await catalog.getPathnameData(item)).value}`;
 	};
 
 	private async _checkIcons(item: Article, code: string) {

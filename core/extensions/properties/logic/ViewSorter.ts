@@ -1,33 +1,8 @@
 /** biome-ignore-all lint/style/useNamingConvention: expected */
 import type { OrderValue, ProcessedArticle } from "@ext/properties/logic/ViewFilter";
-import { type Property, PropertyTypes, type ViewRenderGroup } from "@ext/properties/models";
+import { type Property, PropertyTypes } from "@ext/properties/models";
 
 class ViewSorter {
-	protected _sortGroup(groups: ViewRenderGroup[], orderby: OrderValue[], groupName: string): ViewRenderGroup[] {
-		return groups.sort((a, b) => {
-			const prop = orderby.find((order) => order.id === groupName);
-			if (!prop?.value?.length) return 0;
-
-			const aName = a.group?.[0];
-			const bName = b.group?.[0];
-
-			if (!aName && !bName) return 0;
-			if (!aName) return 1;
-			if (!bName) return -1;
-
-			const aIndex = prop.value.indexOf(aName);
-			const bIndex = prop.value.indexOf(bName);
-
-			if (aIndex === bIndex) return 0;
-			if (aIndex !== bIndex) {
-				const comparison = aIndex - bIndex;
-				if (comparison !== 0) return comparison;
-			}
-
-			return 0;
-		});
-	}
-
 	protected _sortArticle(articles: ProcessedArticle[], orderby: OrderValue[]): ProcessedArticle[] {
 		let sortedArticles = articles;
 		for (const orderProp of orderby) {

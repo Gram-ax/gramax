@@ -17,6 +17,7 @@ import type { Admin } from "@ext/enterprise/components/admin/Admin";
 import { useEnterpriseWorkspaceEdit } from "@ext/enterprise/utils/useEditEnterpriseWorkspace";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
 import t, { pluralize } from "@ext/localization/locale/translate";
+import type { AppSettingsEditorProps } from "@ext/settings/components/AppSettingsEditor";
 import { Level } from "@ext/settings/logic/settings";
 import type CreateWorkspaceForm from "@ext/workspace/components/CreateWorkspaceForm";
 import type { ClientWorkspaceConfig, WorkspacePath } from "@ext/workspace/WorkspaceConfig";
@@ -163,8 +164,9 @@ const WorkspaceItem = ({
 					}
 
 					setDropdownOpen(false);
-					ModalToOpenService.setValue(ModalToOpen.AppSettings, {
+					ModalToOpenService.setValue<AppSettingsEditorProps>(ModalToOpen.AppSettings, {
 						defaultLevel: Level.workspace,
+						workspacePath: path,
 						onClose: () => ModalToOpenService.resetValue(),
 					});
 				}}

@@ -45,7 +45,12 @@ export const createSearchQueryDetailsTableColumns = (
 					sortOrder={sortOrder}
 				/>
 			),
-			cell: ({ row }) => <TruncatedText className="text-left" text={row.original.catalogName} />,
+			cell: ({ row }) => (
+				<TruncatedText
+					className="text-left"
+					text={row.original.catalogName || t("metrics.table.not-specified")}
+				/>
+			),
 		},
 		{
 			accessorKey: "articleTitle",
@@ -68,7 +73,10 @@ export const createSearchQueryDetailsTableColumns = (
 						rel="noopener noreferrer"
 						target="_blank"
 					>
-						<TruncatedText className="text-left" text={row.original.articleTitle} />
+						<TruncatedText
+							className="text-left"
+							text={row.original.articleTitle || t("metrics.table.not-specified")}
+						/>
 					</a>
 				</div>
 			),

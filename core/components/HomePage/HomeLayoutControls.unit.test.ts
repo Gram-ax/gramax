@@ -107,7 +107,6 @@ describe("HomeLayoutControls permissions", () => {
 			activeView: "global",
 			editScope: null,
 			views: { global: { sections: [] }, personal: { sections: [] } },
-			duplicateCatalogByScope: { global: false, personal: false },
 			hasCatalogsByScope: { global: true, personal: true },
 		});
 	});
@@ -152,15 +151,6 @@ describe("HomeLayoutControls permissions", () => {
 		const { container } = renderControls({ admin: false, editor: false });
 
 		expect(container.innerHTML).toBe("");
-	});
-
-	test("a catalog shared by two sections disables the edit button with an explanation", () => {
-		useHomepageLayoutStore.setState({ duplicateCatalogByScope: { global: true, personal: false } });
-		renderControls({ admin: true, editor: true });
-
-		const editButton = screen.getByText("configure-view-for-everyone").closest("button") as HTMLButtonElement;
-		expect(editButton.disabled).toBe(true);
-		expect(screen.getByText("edit-homepage-view-disabled-duplicate-catalog")).toBeTruthy();
 	});
 
 	test("hides everything when the target view has no catalogs to organize", () => {

@@ -31,11 +31,11 @@ editorTest.describe("List Shift+Tab", () => {
 			`);
 			await editor.press("Shift+Tab");
 			await editor.assertMarkdown(md`
-				-  text
+				- text
 
 				text
 
-				-  text
+				- text
 			`);
 		});
 	});
@@ -55,15 +55,11 @@ editorTest.describe("List Shift+Tab", () => {
 			`);
 			await editor.press("Shift+Tab");
 			await editor.assertMarkdown(md`
-				-  parsley
-
-				-  green onion
-
-				   -  orange
-
-				   -  tangerine
-
-				   -  grape
+				- parsley
+				- green onion
+				  - orange
+				  - tangerine
+				  - grape
 			`);
 		});
 
@@ -82,13 +78,9 @@ editorTest.describe("List Shift+Tab", () => {
 			await editor.press("Shift+Tab");
 			await editor.assertMarkdown(md`
 				1. parsley
-
 				2. green onion
-
 				   1. orange
-
 				   2. tangerine
-
 				   3. grape
 			`);
 		});

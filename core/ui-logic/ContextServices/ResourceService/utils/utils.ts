@@ -22,6 +22,7 @@ interface LoadInternalDataProps {
 	catalogName: string;
 	id: string;
 	provider: ArticleProviderType;
+	articleScope?: string;
 	signal?: AbortSignal;
 }
 
@@ -68,8 +69,8 @@ export async function loadExternalData(src: string, signal?: AbortSignal): Promi
 }
 
 export async function loadInternalData(props: LoadInternalDataProps): Promise<ResourceFetchResult> {
-	const { src, apiUrlCreator, catalogName, id, provider, signal } = props;
-	const url = apiUrlCreator.getArticleResource(src, undefined, catalogName, id, provider);
+	const { src, apiUrlCreator, catalogName, id, provider, articleScope, signal } = props;
+	const url = apiUrlCreator.getArticleResource(src, undefined, catalogName, id, provider, articleScope);
 	try {
 		const res = await FetchService.fetch(url, undefined, MimeTypes.text, Method.POST, false, undefined, signal);
 		if (!res.ok) {

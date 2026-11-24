@@ -21,3 +21,15 @@ export const tryAcquirePull = (catalogName: string): boolean => {
 export const releasePull = (catalogName: string): void => {
 	inFlight.delete(catalogName);
 };
+
+const PULL_WAIT_MS = 100;
+
+/** Auto-pull, webhooks and fetches hold the same slot: none may run in the folder `run` replaces or deletes. */
+export const withoutPulls = async <T>(catalogName: string, run: () => Promise<T>): Promise<T> => {
+	while (!tryAcquirePull(catalogName)) await new Promise((resolve) => setTimeout(resolve, PULL_WAIT_MS));
+	try {
+		return await run();
+	} finally {
+		releasePull(catalogName);
+	}
+};

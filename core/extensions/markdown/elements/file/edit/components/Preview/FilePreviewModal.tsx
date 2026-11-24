@@ -8,8 +8,8 @@ import {
 	type FilePreviewProps,
 } from "@ext/markdown/elements/file/edit/components/Preview/FilePreview";
 import { FilePreviewModalProvider } from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewModalContext";
-import { FilePreviewModalFooter } from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewModalFooter";
 import { FilePreviewModalHeader } from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewModalHeader";
+import { FilePreviewModalToolbar } from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewModalToolbar";
 import { Overlay } from "@ui-kit/Overlay";
 import { type MouseEventHandler, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -186,12 +186,15 @@ const PreviewModal = (props: PreviewModalProps): ReactElement => {
 				<Overlay blur className="data-close" data-state={isClosing ? "closed" : "open"} />
 				<section
 					aria-label={t("file-preview.title").toString()}
-					className="relative z-50 grid h-[min(92vh,900px)] w-[min(96vw,1600px)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-lg border border-primary-border bg-secondary-bg text-primary-fg shadow-soft-xl max-[860px]:h-[calc(100vh-20px)] max-[860px]:w-[calc(100vw-20px)]"
+					className="relative z-50 grid h-[min(92vh,900px)] w-[min(96vw,1600px)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-lg border border-primary-border bg-secondary-bg text-primary-fg shadow-soft-xl max-[860px]:h-[calc(100vh-20px)] max-[860px]:w-[calc(100vw-20px)]"
 				>
 					<FilePreviewModalProvider value={context}>
 						<FilePreviewModalHeader />
-						<div className="grid min-h-0 grid-cols-[minmax(0,1fr)] bg-primary-bg">
-							<div className="min-h-0 min-w-0 overflow-auto p-6 max-[860px]:p-3" ref={previewBodyRef}>
+						<div className="relative grid min-h-0 grid-cols-[minmax(0,1fr)] bg-primary-bg">
+							<div
+								className="min-h-0 min-w-0 overflow-auto p-6 pb-20 max-[860px]:p-3 max-[860px]:pb-20"
+								ref={previewBodyRef}
+							>
 								<FilePreview
 									file={file}
 									onError={onError}
@@ -200,8 +203,8 @@ const PreviewModal = (props: PreviewModalProps): ReactElement => {
 									zoom={zoom}
 								/>
 							</div>
+							<FilePreviewModalToolbar />
 						</div>
-						<FilePreviewModalFooter />
 					</FilePreviewModalProvider>
 				</section>
 			</div>

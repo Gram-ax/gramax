@@ -68,6 +68,26 @@ if [ "$CI_MODE" = true ] && [ -n "${NPM_AUTH:-}" ]; then
     export no_proxy="nexus.ics-it.ru${no_proxy:+,${no_proxy}}"
 fi
 
+if [ "$CI_MODE" = true ] && command -v node &> /dev/null; then
+    node_prefix="$(dirname "$(dirname "$(command -v node)")")"
+    node_version="$(node -p 'process.version')"
+    gyp_line=""
+    if [ -f "$node_prefix/include/node/common.gypi" ]; then
+        gyp_line="nodedir=$node_prefix"
+    elif curl -q -fs --noproxy nexus.ics-it.ru -o /dev/null -I --max-time 5 \
+        "https://nexus.ics-it.ru/repository/raw-nodejs/$node_version/node-$node_version-headers.tar.gz"; then
+        gyp_line="dist-url=https://nexus.ics-it.ru/repository/raw-nodejs"
+    fi
+    if [ -n "$gyp_line" ]; then
+        echo "node-gyp headers: $gyp_line"
+        npmrc_files=".npmrc"
+        [ -d services ] && npmrc_files="$npmrc_files services/.npmrc"
+        for npmrc in $npmrc_files; do
+            echo "$gyp_line" >> "$npmrc"
+        done
+    fi
+fi
+
 if [ "$SKIP_NPM" = false ]; then
     install "."
     [ -f services/package.json ] && install services

@@ -6,7 +6,7 @@ import { cn } from "@core-ui/utils/cn";
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import { type ComponentProps, forwardRef, type MutableRefObject, useCallback } from "react";
-import DiagramType from "../../../../../logic/components/Diagram/DiagramType";
+import type DiagramType from "../../../../../logic/components/Diagram/DiagramType";
 
 interface DiagramProps {
 	data?: string;
@@ -50,10 +50,9 @@ const DiagramRender = forwardRef((props: DiagramProps, ref?: MutableRefObject<HT
 			resourceProvider,
 			openedElement: ref,
 			modalEdit: openEditor,
+			// Как в статье: на темной теме без подложки видно только заливки.
 			modalStyle: {
-				display: "flex",
-				justifyContent: "center",
-				backgroundColor: diagramName === DiagramType.mermaid ? "var(--color-diagram-bg)" : "transparent",
+				backgroundColor: "var(--color-diagram-bg)",
 				borderRadius: "var(--radius-large)",
 			},
 			onClose: () => {

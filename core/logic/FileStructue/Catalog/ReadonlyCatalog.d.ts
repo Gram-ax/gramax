@@ -3,6 +3,7 @@ import type { CatalogAliases } from "@core/FileStructue/Alias/CatalogAliases";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import type { ArticleFilter, Catalog } from "@core/FileStructue/Catalog/Catalog";
+import type { CatalogBehavior } from "@core/FileStructue/Catalog/CatalogBehavior";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item, ItemProps } from "@core/FileStructue/Item/Item";
@@ -10,6 +11,7 @@ import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import type PathnameData from "@core/RouterPath/model/PathnameData";
 import type AgentResourcesProvider from "@ext/agent/prompts/agentResourcesProvider";
 import type PromptProvider from "@ext/ai/logic/PromptProvider";
+import type ArticleScopes from "@ext/articleProvider/logic/ArticleScopes";
 import type CatalogViewProvider from "@ext/catalog/views/logic/CatalogViewProvider";
 import type Repository from "@ext/git/core/Repository/Repository";
 import type InboxProvider from "@ext/inbox/logic/InboxProvider";
@@ -35,6 +37,7 @@ export interface ReadonlyCatalog<P extends CatalogProps = CatalogProps> extends 
 		commentProvider: CommentProvider;
 		viewProvider: CatalogViewProvider;
 	};
+	get articleScopes(): ArticleScopes;
 
 	getRootCategory(): Category<P>;
 	getRootCategoryRef(): ItemRef;
@@ -65,11 +68,13 @@ export interface ReadonlyBaseCatalog<P extends CatalogProps = CatalogProps, I ex
 	get name(): string;
 	get basePath(): Path;
 	get props(): P;
+	get behavior(): CatalogBehavior;
 	get perms(): IPermission;
 	get repo(): Repository;
 	get deref(): BaseCatalog<P, I>;
 	getRootCategoryDirectoryPath(): Path;
 	getRelativeRootCategoryPath(): Path;
+	toCatalogRelativePath(workspaceRel: Path): Path | null;
 	getPathname(item?: Item<I>): Promise<string>;
 	getPathnameData(item: Item<I>): Promise<PathnameData>;
 }

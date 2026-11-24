@@ -1,7 +1,7 @@
 import { useDismissableToast } from "@components/Atoms/DismissableToast";
 import { useRouter } from "@core/Api/useRouter";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import { useApi } from "@core-ui/hooks/useApi";
+import { type SpecifyOrCreateApi, useApi } from "@core-ui/hooks/useApi";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import t from "@ext/localization/locale/translate";
@@ -35,13 +35,13 @@ export const useDeleteCloudCatalog = ({ onDeleted }: Omit<UseDeleteCatalogProps,
 		} finally {
 			dismiss.current?.();
 		}
-		router.pushPath("/");
+		void router.pushPath("/");
 		location.reload();
 		onDeleted?.();
-	}, [name, cloudServiceUrl, dismiss, router, show]);
+	}, [name, cloudServiceUrl, dismiss, router, show, onDeleted]);
 };
 
-export const useDeleteCatalog = ({ name, onDeleted }: UseDeleteCatalogProps) => {
+const useRemoveCatalogCall = (url: SpecifyOrCreateApi, onDeleted?: () => void) => {
 	const { dismiss, show } = useDismissableToast({
 		title: t("catalog.delete.progress"),
 		closeAction: false,
@@ -52,7 +52,7 @@ export const useDeleteCatalog = ({ name, onDeleted }: UseDeleteCatalogProps) => 
 	});
 
 	const { call: removeCatalog } = useApi({
-		url: (api) => api.removeCatalog(name),
+		url,
 		onStart: show,
 		onDone: onDeleted || (typeof window !== "undefined" ? refreshPage : () => {}),
 		onFinally: () => dismiss.current?.(),
@@ -60,3 +60,9 @@ export const useDeleteCatalog = ({ name, onDeleted }: UseDeleteCatalogProps) => 
 
 	return useCallback(() => removeCatalog(), [removeCatalog]);
 };
+
+export const useDeleteCatalog = ({ name, onDeleted }: UseDeleteCatalogProps) =>
+	useRemoveCatalogCall((api) => api.removeCatalog(name), onDeleted);
+
+export const useDeleteCatalogFromSpace = ({ name, repo, onDeleted }: UseDeleteCatalogProps & { repo?: string }) =>
+	useRemoveCatalogCall((api) => api.removeCatalogFromSpace(name, repo), onDeleted);

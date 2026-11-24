@@ -11,9 +11,9 @@ jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
 	default: { value: {} },
 }));
 jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isNext: false }) }));
+const catalogProps: { repositoryError?: unknown; resolvedView?: unknown } = {};
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
-	useCatalogPropsStore: (selector: (state: unknown) => unknown) =>
-		selector({ data: { repositoryError: undefined, resolvedView: undefined } }),
+	useCatalogPropsStore: (selector: (state: unknown) => unknown) => selector({ data: catalogProps }),
 }));
 jest.mock("@ext/localization/locale/translate", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
@@ -45,7 +45,18 @@ jest.mock("./useCurrentBranch", () => ({
 }));
 
 describe("BranchButton", () => {
-	afterEach(() => useCatalogViewportWidthStore.setState({ width: null }));
+	afterEach(() => {
+		useCatalogViewportWidthStore.setState({ width: null });
+		catalogProps.resolvedView = undefined;
+	});
+
+	it("keeps the branch visible while a view is applied", () => {
+		catalogProps.resolvedView = { id: "v", name: "v", filters: [], properties: [] };
+		const IconOnlyBranchButton = BranchButton as ComponentType<{ iconOnly: boolean }>;
+		const { getByTestId } = render(createElement(IconOnlyBranchButton, { iconOnly: true }));
+
+		expect(getByTestId("branch-trigger")).toBeTruthy();
+	});
 
 	it("renders only the branch icon in icon-only mode", () => {
 		const IconOnlyBranchButton = BranchButton as ComponentType<{ iconOnly: boolean }>;

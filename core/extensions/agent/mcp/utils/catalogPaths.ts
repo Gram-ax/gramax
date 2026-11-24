@@ -1,9 +1,14 @@
+import type Application from "@app/types/Application";
+import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
+import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
+import RuleProvider from "@ext/rules/RuleProvider";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 import assert from "assert";
 import { agentConfig } from "../../core/agentConfig";
 import { LinkAdapter } from "../parser/adapters/linkAdapter";
@@ -20,9 +25,10 @@ export class CatalogItemLookup {
 	}
 
 	static fromCatalogItem(catalog: Catalog | ContextualCatalog, item: Item): CatalogItemLookup {
+		const isRoot = catalog.getRootCategoryRef().path.value === item.ref.path.value;
 		return new CatalogItemLookup(
 			catalog.name,
-			catalog.getRepositoryRelativePath(item.ref).value,
+			isRoot ? "" : catalog.getRepositoryRelativePath(item.ref).value,
 			item.getTitle() ?? "",
 		);
 	}
@@ -49,6 +55,31 @@ export class CatalogItemLookup {
 		};
 	}
 
+	static async getReadableCatalog(
+		app: Application,
+		ctx: Context,
+		catalogName: string,
+	): Promise<ContextualCatalog | null> {
+		const catalog = await app.wm.current().getCatalog(catalogName, ctx);
+		if (!catalog || !SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)) return null;
+		return catalog;
+	}
+
+	static canRead(ctx: Context, catalog: ReadonlyCatalog, item: Item): boolean {
+		return new RuleProvider(ctx).getItemFilters().every((filter) => filter(item, catalog));
+	}
+
+	static async resolveReadable(
+		ctx: Context,
+		catalog: ContextualCatalog,
+		catalogName: string,
+		itemPath: string,
+	): Promise<{ item: Article | Category; lookup: CatalogItemLookup } | null> {
+		const resolved = await CatalogItemLookup.resolve(catalog, catalogName, itemPath);
+		if (!resolved || !CatalogItemLookup.canRead(ctx, catalog, resolved.item)) return null;
+		return resolved;
+	}
+
 	asPath(): Path {
 		return new Path(`${this.catalogName}/${this.itemPath}`);
 	}
@@ -63,7 +94,7 @@ export class CatalogItemLookup {
 
 	static findItem(catalog: Catalog | ContextualCatalog, itemPath: string): Item | null {
 		const gramaxItemPath = LinkAdapter.toGramaxItemPath(LinkAdapter.toAgentItemPath(itemPath));
-		return catalog.findItemByItemPath(new Path(Path.join(catalog.name, gramaxItemPath))) ?? null;
+		return catalog.findItemByItemPath(catalog.getItemRefPath(new Path(gramaxItemPath))) ?? null;
 	}
 
 	static parseItemPath(agentItemPath: string): {

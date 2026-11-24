@@ -12,15 +12,14 @@ mod macos {
 	use std::sync::{Arc, Mutex};
 	use std::time::{Duration, Instant};
 
-	use gramax::macos_print_test_support::{run_print_operation, PrintOutcome};
+	use gramax::macos_print_test_support::{run_print_operation, save_pdf, PrintOutcome};
 	use objc2::rc::Retained;
 	use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
 	use objc2_app_kit::{
-		NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSEventMask, NSModalResponseCancel, NSPrintInfo, NSPrintJobSavingURL,
-		NSPrintOperation, NSPrintSaveJob, NSWindow, NSWindowStyleMask,
+		NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSEventMask, NSModalResponseCancel, NSPrintInfo, NSWindow, NSWindowStyleMask,
 	};
 	use objc2_foundation::{NSCopying, NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString, NSURL};
-	use objc2_pdf_kit::PDFDocument;
+	use objc2_pdf_kit::{PDFDisplayBox, PDFDocument};
 	use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 
 	// The copy the paginator lays out is hidden on screen and shown to print media only
@@ -45,8 +44,7 @@ mod macos {
 		app.finishLaunching();
 		let page = Page::load(mtm, PAGE);
 
-		let pdf = output.path().join("article.pdf");
-		let (outcome, text) = page.save_as_pdf(&pdf);
+		let (outcome, pdf) = page.save_pdf(&output.path().join("article.pdf"));
 		let cancelled = page.cancel_print_panel();
 
 		let results = [
@@ -57,8 +55,13 @@ mod macos {
 			),
 			check(
 				"the PDF holds the print view, not a blank sheet, by the time the operation reports done",
-				text.contains("Printed article") && !text.contains("Application screen"),
-				&format!("PDF text: {text:?}"),
+				pdf.text.contains("Printed article") && !pdf.text.contains("Application screen"),
+				&format!("PDF text: {:?}", pdf.text),
+			),
+			check(
+				"the PDF is laid out on A4 sheets",
+				(pdf.sheet.width - 595.28).abs() < 1.0 && (pdf.sheet.height - 841.89).abs() < 1.0,
+				&format!("sheet: {:?}", pdf.sheet),
 			),
 			check(
 				"cancelling the print panel is reported as cancelled, not as a failure",
@@ -103,24 +106,27 @@ mod macos {
 			Self { mtm, window, webview }
 		}
 
-		/// What the reader gets from the panel's "Save as PDF", without the panel: the job writes `pdf`.
-		fn save_as_pdf(&self, pdf: &Path) -> (PrintOutcome, String) {
-			let info = NSPrintInfo::sharedPrintInfo().copy();
-			unsafe {
-				info.setJobDisposition(NSPrintSaveJob);
-				info
-					.dictionary()
-					.insert(NSPrintJobSavingURL, &NSURL::fileURLWithPath(&NSString::from_str(&pdf.to_string_lossy())));
-			}
-			let operation = self.operation(&info, false);
-
-			let pdf = pdf.to_path_buf();
-			self.run(&operation, || {}, move |outcome| (outcome, pdf_text(&pdf)))
+		fn save_pdf(&self, path: &Path) -> (PrintOutcome, PdfFile) {
+			// The reader's printer is set to US Letter: the shared print info carries its paper.
+			NSPrintInfo::sharedPrintInfo().setPaperSize(NSSize::new(612.0, 792.0));
+			let written = path.to_path_buf();
+			self.until_done(
+				|report| {
+					save_pdf(&self.webview, &self.window, path, move |outcome| {
+						report((outcome, PdfFile::read(&written)))
+					})
+				},
+				|| {},
+			)
 		}
 
 		fn cancel_print_panel(&self) -> PrintOutcome {
-			let operation = self.operation(&NSPrintInfo::sharedPrintInfo().copy(), true);
-			self.run(&operation, || self.press_cancel_in_print_panel(), |outcome| outcome)
+			let operation = unsafe { self.webview.printOperationWithPrintInfo(&NSPrintInfo::sharedPrintInfo().copy()) };
+			operation.setShowsProgressPanel(false);
+			self.until_done(
+				|report| run_print_operation(&operation, &self.window, report),
+				|| self.press_cancel_in_print_panel(),
+			)
 		}
 
 		fn press_cancel_in_print_panel(&self) {
@@ -129,37 +135,37 @@ mod macos {
 			self.window.endSheet_returnCode(&panel, NSModalResponseCancel);
 		}
 
-		fn operation(&self, info: &NSPrintInfo, shows_panel: bool) -> Retained<NSPrintOperation> {
-			let operation = unsafe { self.webview.printOperationWithPrintInfo(info) };
-			operation.setShowsPrintPanel(shows_panel);
-			operation.setShowsProgressPanel(false);
-			operation
-		}
-
-		fn run<T: Send + 'static>(
-			&self,
-			operation: &NSPrintOperation,
-			while_running: impl FnOnce(),
-			on_done: impl FnOnce(PrintOutcome) -> T + Send + 'static,
-		) -> T {
+		fn until_done<T: Send + 'static>(&self, start: impl FnOnce(Box<dyn FnOnce(T) + Send>), while_running: impl FnOnce()) -> T {
 			let done = Arc::new(Mutex::new(None));
 			let reported = done.clone();
-			run_print_operation(operation, &self.window, move |outcome| {
-				*reported.lock().unwrap() = Some(on_done(outcome));
-			});
+			start(Box::new(move |value| *reported.lock().unwrap() = Some(value)));
 			while_running();
 			pump_until(self.mtm, || done.lock().unwrap().is_some());
-			let result = done.lock().unwrap().take().unwrap();
-			result
+			let value = done.lock().unwrap().take().unwrap();
+			value
 		}
 	}
 
-	fn pdf_text(pdf: &Path) -> String {
-		let url = NSURL::fileURLWithPath(&NSString::from_str(&pdf.to_string_lossy()));
-		unsafe { PDFDocument::initWithURL(PDFDocument::alloc(), &url) }
-			.and_then(|document| unsafe { document.string() })
-			.map(|text| text.to_string())
-			.unwrap_or_default()
+	struct PdfFile {
+		text: String,
+		sheet: NSSize,
+	}
+
+	impl PdfFile {
+		fn read(path: &Path) -> Self {
+			let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+			let document = unsafe { PDFDocument::initWithURL(PDFDocument::alloc(), &url) };
+			let text = document
+				.as_ref()
+				.and_then(|document| unsafe { document.string() })
+				.map(|text| text.to_string());
+			let first_page = document.as_ref().and_then(|document| unsafe { document.pageAtIndex(0) });
+			let sheet = first_page.map(|page| unsafe { page.boundsForBox(PDFDisplayBox::MediaBox) }.size);
+			Self {
+				text: text.unwrap_or_default(),
+				sheet: sheet.unwrap_or(NSSize::new(0.0, 0.0)),
+			}
+		}
 	}
 
 	fn pump_until(mtm: MainThreadMarker, mut ready: impl FnMut() -> bool) {

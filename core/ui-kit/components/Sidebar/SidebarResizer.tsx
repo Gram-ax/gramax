@@ -1,5 +1,5 @@
 import { Resizable } from "re-resizable";
-import type { CSSProperties, MouseEventHandler, PointerEventHandler } from "react";
+import type { CSSProperties, MouseEventHandler, PointerEventHandler, ReactElement } from "react";
 
 const HANDLE_WIDTH = 6;
 
@@ -17,6 +17,8 @@ type SidebarResizerProps = {
 	onPointerEnter?: PointerEventHandler<HTMLDivElement>;
 	onPointerLeave?: PointerEventHandler<HTMLDivElement>;
 	handleOffset?: number;
+	handleInset?: { top: CSSProperties["top"]; bottom: CSSProperties["bottom"] };
+	handle?: ReactElement;
 	zIndex?: CSSProperties["zIndex"];
 };
 
@@ -32,6 +34,8 @@ export const SidebarResizer = ({
 	onPointerEnter,
 	onPointerLeave,
 	handleOffset = 0,
+	handleInset,
+	handle,
 	zIndex,
 }: SidebarResizerProps) => (
 	// re-resizable mutates and measures its parent on every move; keep that parent out of the article layout.
@@ -51,6 +55,7 @@ export const SidebarResizer = ({
 			{...{ onDoubleClick, onPointerEnter, onPointerLeave }}
 			enable={{ right: enabled }}
 			handleClasses={{ right: HANDLE_CLASS }}
+			handleComponent={handle && { right: handle }}
 			handleStyles={{
 				right: {
 					width: HANDLE_WIDTH,
@@ -58,6 +63,7 @@ export const SidebarResizer = ({
 					cursor: "ew-resize",
 					pointerEvents: "auto",
 					zIndex: 20,
+					...(handleInset && { ...handleInset, height: "auto" }),
 				},
 			}}
 			maxWidth={maxWidth}

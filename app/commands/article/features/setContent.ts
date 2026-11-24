@@ -5,14 +5,17 @@ import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddlewar
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
-import parseContent from "@core/FileStructue/Article/parseContent";
+import { parseWrittenContent } from "@core/FileStructue/Article/parseContent";
+import { assertItemChangeable } from "@core/FileStructue/Catalog/CatalogBehavior";
 import getArticleWithTitle from "@ext/markdown/elements/article/edit/logic/getArticleWithTitle";
 import type { JSONContent } from "@tiptap/core";
 import { Command } from "../../../types/Command";
 
+export type SetContentResult = { editTree: JSONContent };
+
 const setContent: Command<
 	{ ctx: Context; catalogName: string; articlePath: Path; content: string; rawMarkdown: boolean },
-	JSONContent
+	SetContentResult
 > = Command.create({
 	path: "article/features/setContent",
 
@@ -27,14 +30,14 @@ const setContent: Command<
 		const catalog = await workspace.getCatalog(catalogName, ctx);
 		const article = catalog.findItemByItemPath<Article>(articlePath);
 		if (!article) return;
+		assertItemChangeable(catalog, article);
 		if (rawMarkdown) await article.rawUpdateContent(content ?? "");
-		else await article.updateContent(content ?? "");
+		else await article.editContent(content ?? "");
 		await article.events.emit("item-update-content", { item: article });
 
-		await parseContent(article, catalog, ctx, parser, parserContextFactory);
-		const editTree = await article.parsedContent.read((p) => p.editTree);
+		const { editTree } = await parseWrittenContent(article, catalog, ctx, parser, parserContextFactory);
 
-		return getArticleWithTitle(article.props.title, editTree);
+		return { editTree: getArticleWithTitle(article.props.title, editTree) };
 	},
 
 	params(ctx, q, body) {

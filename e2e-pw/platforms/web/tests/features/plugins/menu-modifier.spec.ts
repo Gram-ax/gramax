@@ -12,7 +12,6 @@ catalogTest.use({
 catalogTest.describe("Menu modifier plugin", () => {
 	catalogTest.beforeEach(async ({ catalogPage }) => {
 		await catalogPage.raw.reload({ waitUntil: "domcontentloaded" });
-		await catalogPage.waitForLoad();
 	});
 
 	catalogTest("adds a custom item to catalog actions menu", async ({ catalogPage }) => {

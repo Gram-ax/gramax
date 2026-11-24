@@ -1,6 +1,7 @@
 import { ARCHIVE_MERGE_REQUEST_PATH, MERGE_REQUEST_DIRECTORY_PATH, OPEN_MERGE_REQUEST_PATH } from "@app/config/const";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import isSameEmail from "@core/utils/isSameEmail";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { MergeRequestErrorCode } from "@ext/git/core/GitMergeRequest/errors/types";
 import LibGit2MergeRequestCommands from "@ext/git/core/GitMergeRequest/logic/LibGit2MergeRequestCommands";
@@ -101,7 +102,7 @@ export default class MergeRequestProvider {
 
 		assert(mergeRequest, "merge request is required to set approval");
 
-		const approver = mergeRequest.approvers?.find((a) => a.email === data.userEmail);
+		const approver = mergeRequest.approvers?.find((a) => isSameEmail(a.email, data.userEmail));
 		assert(approver, "you need to be assigned to this merge request");
 
 		approver.approvedAt = approve ? new Date() : null;
@@ -117,8 +118,8 @@ export default class MergeRequestProvider {
 
 	async afterSync(prev: MergeRequest, data: GitSourceData) {
 		if (!prev) return;
-		if (prev.creator.email === data.userEmail) return;
-		if (!prev.approvers?.find((a) => a.email === data.userEmail)) return;
+		if (isSameEmail(prev.creator.email, data.userEmail)) return;
+		if (!prev.approvers?.find((a) => isSameEmail(a.email, data.userEmail))) return;
 
 		const currentBranch = await this._repo.gvc.getCurrentBranch();
 		const remoteBranchWasDeleted = !currentBranch.getData().remoteName;
@@ -137,7 +138,7 @@ export default class MergeRequestProvider {
 		const mr = await this.findBySource(branch.toString());
 		assert(mr, `no merge request found at ${branch.toString()}`);
 
-		if (mr.creator.email !== data?.userEmail)
+		if (!isSameEmail(mr.creator.email, data?.userEmail))
 			throw new DefaultError("You are not the author of this merge request or storage is not connected");
 
 		if (validateMerge) await this._repo.validateMerge();

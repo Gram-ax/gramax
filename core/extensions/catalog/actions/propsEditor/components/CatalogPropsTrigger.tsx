@@ -9,7 +9,8 @@ import PageDataContext from "../../../../../ui-logic/ContextServices/PageDataCon
 import type GesCloudAppSettingsEditor from "../../../../enterprise-cloud/components/GesCloudAppSettingsEditor";
 
 const CatalogPropsTrigger = ({ children }: { children?: ReactNode }) => {
-	const isCloud = Boolean(PageDataContext.value.conf.enterpriseCloud.url);
+	const { url, enabled } = PageDataContext.value.conf.enterpriseCloud;
+	const isCloud = Boolean(url && enabled);
 
 	const onSelect = () => {
 		if (isCloud) {

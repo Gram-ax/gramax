@@ -13,10 +13,6 @@ env.optional = (name: string) => {
 	return process.env[name] || null;
 };
 
-export const sleep = async (ms: number) => {
-	await new Promise((resolve) => setTimeout(resolve, ms));
-};
-
 export function md(strings: TemplateStringsArray, ...values: unknown[]): string {
 	let result = strings[0];
 	for (let i = 0; i < values.length; i++) {

@@ -2,7 +2,9 @@ import t from "@ext/localization/locale/translate";
 import { getViewArticleItem } from "@ext/markdown/elements/view/pdf/view";
 import { COLOR_CONFIG } from "@ext/pdfExport/config";
 import type { pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
-import type { ViewRenderGroup } from "@ext/properties/models";
+import getCatalogPropertyMap from "@ext/properties/logic/grouping/getCatalogPropertyMap";
+import getGroupTitle from "@ext/properties/logic/grouping/getGroupTitle";
+import type { Property, PropertyID, ViewRenderGroup } from "@ext/properties/models";
 import type { Content } from "pdfmake/interfaces";
 
 interface TableCell {
@@ -33,9 +35,10 @@ export const getTableWithGrouping = (
 	context: pdfRenderContext,
 	groupby: string[],
 ): Content => {
-	const headers = createTableHeaders(groupby);
+	const props = getCatalogPropertyMap(context.catalog);
+	const headers = createTableHeaders(groupby, props);
 
-	const body = createTableBody(data, context);
+	const body = createTableBody(data, context, props);
 
 	body.unshift(headers);
 
@@ -49,17 +52,27 @@ export const getTableWithGrouping = (
 	return table;
 };
 
-const createTableHeaders = (groupby: string[]): Content[] => {
-	return groupby.map((key) => ({ text: key, bold: true })).concat({ text: t("article2"), bold: true });
+const createTableHeaders = (groupby: string[], props: Map<PropertyID, Property>): Content[] => {
+	return groupby
+		.map((key) => ({ text: props.get(key)?.name ?? key, bold: true }))
+		.concat({ text: t("article2"), bold: true });
 };
 
-const createTableBody = (data: ViewRenderGroup[], context: pdfRenderContext): Content[][] => {
-	return data.flatMap((group) => processGroupForTable(group, context, group.group || []));
+const groupValuesOf = (group: ViewRenderGroup, props: Map<PropertyID, Property>): string[] =>
+	group.group?.length ? [getGroupTitle(group, props)] : [];
+
+const createTableBody = (
+	data: ViewRenderGroup[],
+	context: pdfRenderContext,
+	props: Map<PropertyID, Property>,
+): Content[][] => {
+	return data.flatMap((group) => processGroupForTable(group, context, props, groupValuesOf(group, props)));
 };
 
 const processGroupForTable = (
 	group: ViewRenderGroup,
 	context: pdfRenderContext,
+	props: Map<PropertyID, Property>,
 	currentGroupValues: (string | null)[] = [],
 ): TableCell[][] => {
 	const rows: TableCell[][] = [];
@@ -80,8 +93,8 @@ const processGroupForTable = (
 
 	if (group.subgroups?.length > 0) {
 		group.subgroups.forEach((subgroup) => {
-			const subgroupValues = [...currentGroupValues, ...(subgroup.group || [])];
-			rows.push(...processGroupForTable(subgroup, context, subgroupValues));
+			const subgroupValues = [...currentGroupValues, ...groupValuesOf(subgroup, props)];
+			rows.push(...processGroupForTable(subgroup, context, props, subgroupValues));
 		});
 	}
 

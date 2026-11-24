@@ -63,12 +63,20 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 	const printWaitRef = useRef<PrintWait>(null);
 	const callbackRef = useRef(callback);
 	const callbackAbortControllerRef = useRef<AbortController>(null);
-	const { id, provider, update } = useResourceStore(
-		(state) => ({ id: state.id, provider: state.provider, update: state.update }),
+	const errorDeliveredRef = useRef(false);
+	const { id, provider, articleScope, articleCatalog, update } = useResourceStore(
+		(state) => ({
+			id: state.id,
+			provider: state.provider,
+			articleScope: state.articleScope,
+			articleCatalog: state.articleCatalog,
+			update: state.update,
+		}),
 		"shallow",
 	);
 	const apiUrlCreator = ApiUrlCreator.value;
-	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const currentCatalogName = useCatalogPropsStore((state) => state.data?.name);
+	const catalogName = articleCatalog ?? currentCatalogName;
 
 	const beginPrintWait = useCallback((): symbol | undefined => {
 		if (!isPrint) return;
@@ -79,8 +87,8 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 			resolve = promiseResolve;
 		});
 		printWaitRef.current = { token, promise, resolve };
-		ResourceService._loadingPromises.add(promise);
-		void promise.finally(() => ResourceService._loadingPromises.delete(promise));
+		ResourceService.pendingLoads.add(promise);
+		void promise.finally(() => ResourceService.pendingLoads.delete(promise));
 		previousWait?.resolve();
 		return token;
 	}, [isPrint]);
@@ -94,8 +102,8 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 
 	const loadInternalDataCallback = useCallback(
 		async (src: string, signal: AbortSignal): Promise<ResourceFetchResult> =>
-			loadInternalData({ src, apiUrlCreator, catalogName, id, provider, signal }),
-		[id, provider, catalogName],
+			loadInternalData({ src, apiUrlCreator, catalogName, id, provider, articleScope, signal }),
+		[id, provider, articleScope, catalogName],
 	);
 
 	const wrappedCallback = useCallback(
@@ -119,6 +127,7 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 	const setError = useCallback(
 		(result: ResourceLoadResult) => {
 			if (!result?.error) return;
+			errorDeliveredRef.current = true;
 			void wrappedCallback(undefined, result.error);
 		},
 		[wrappedCallback],
@@ -207,11 +216,17 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 		const deliver = (buffer: Buffer) => {
 			hasDelivered = true;
 			const lfsError = checkLfsPointer(buffer, src);
+			errorDeliveredRef.current = !!lfsError;
 			void wrappedCallback(lfsError ? undefined : buffer, lfsError);
 		};
 
 		const unsubscribe = store?.subscribe((state, previousState) => {
-			if (state.id !== previousState.id || state.provider !== previousState.provider) {
+			if (
+				state.id !== previousState.id ||
+				state.provider !== previousState.provider ||
+				state.articleScope !== previousState.articleScope ||
+				state.articleCatalog !== previousState.articleCatalog
+			) {
 				beginPrintWait();
 				callbackAbortControllerRef.current?.abort();
 				return;
@@ -226,7 +241,9 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 			const buffer = state.data?.[src];
 			const resourceChanged = state.resourceVersions[src] !== previousState.resourceVersions[src];
 			const restoredForPrint = isPrint && hasDelivered && !previousState.data?.[src] && !!buffer;
-			if (!resourceChanged && !restoredForPrint && (!buffer || hasDelivered)) return;
+			// The consumer shows the error until a buffer reaches it, so bytes it was given before are news again
+			const retryAfterError = errorDeliveredRef.current && !!buffer && buffer !== previousState.data?.[src];
+			if (!resourceChanged && !restoredForPrint && !retryAfterError && (!buffer || hasDelivered)) return;
 			if (buffer) {
 				deliver(buffer);
 				return;
@@ -244,5 +261,17 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 			finishPrintWait();
 			unsubscribe?.();
 		};
-	}, [src, content, skipLoad, store, id, provider, isPrint, beginPrintWait, finishPrintWait]);
+	}, [
+		src,
+		content,
+		skipLoad,
+		store,
+		id,
+		provider,
+		articleScope,
+		articleCatalog,
+		isPrint,
+		beginPrintWait,
+		finishPrintWait,
+	]);
 };

@@ -1,10 +1,12 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
+import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useApi, useDeferApi } from "@core-ui/hooks/useApi";
-import t from "@ext/localization/locale/translate";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	clearActiveSessionId,
+	dropSessionsOfOtherOwner,
 	getActiveSessionId,
 	getSessions,
 	removeSession as storeRemoveSession,
@@ -14,7 +16,7 @@ import {
 	useStoredSessions,
 } from "../store/AgentStore";
 import { setChatState } from "../store/ChatStore";
-import type { SessionStatePayload, SessionTabItem } from "../types/chat";
+import type { AgentSessionError, SessionStatePayload, SessionTabItem } from "../types/chat";
 
 const LIST_OPTS = { consumeError: true } as const;
 const POST_OPTS = {
@@ -31,8 +33,9 @@ export const useAgentSessions = () => {
 	const [sessions, setSessions] = useState<SessionTabItem[]>([]);
 	const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 	const [sessionLoading, setSessionLoading] = useState(true);
-	const [sessionError, setSessionError] = useState<string | null>(null);
+	const [sessionError, setSessionError] = useState<AgentSessionError | null>(null);
 	const storedSessions = useStoredSessions();
+	const userId = PageDataContextService.value.user.info?.id ?? "";
 
 	useEffect(() => {
 		setSessions((prev) => {
@@ -88,7 +91,7 @@ export const useAgentSessions = () => {
 
 	const fetchSessions = useCallback(async (): Promise<SessionTabItem[]> => {
 		try {
-			const data = await callList();
+			const data = getExecutingEnvironment() === "next" ? { sessions: getSessions() } : await callList();
 			if (data && Array.isArray(data.sessions)) {
 				const mappedSessions: SessionTabItem[] = data.sessions
 					.flatMap((s) => {
@@ -129,7 +132,9 @@ export const useAgentSessions = () => {
 			});
 
 			if (!data?.id) {
-				setSessionError(t("agent.chat-error.chat-connection-failed"));
+				setSessionError({
+					retry: () => void createSessionRef.current(),
+				});
 				return null;
 			}
 
@@ -139,6 +144,7 @@ export const useAgentSessions = () => {
 					? prev
 					: [{ id: newId, title: data.title ?? "", createdAt: Date.now(), hasUserMessage: false }, ...prev],
 			);
+			upsertSession(data);
 			activate(newId);
 
 			return newId;
@@ -166,8 +172,9 @@ export const useAgentSessions = () => {
 
 	useEffect(() => {
 		const initSessions = async () => {
+			if (getExecutingEnvironment() === "next") dropSessionsOfOtherOwner(userId);
 			const preferredSessionId = getActiveSessionId();
-			if (!sessionsRestored) {
+			if (!sessionsRestored && getExecutingEnvironment() !== "next") {
 				sessionsRestored = true;
 				await restoreSessions();
 			}
@@ -178,12 +185,13 @@ export const useAgentSessions = () => {
 			await ensureActiveSession(resolvedActiveId);
 		};
 		void initSessions();
-	}, [fetchSessions, restoreSessions, ensureActiveSession]);
+	}, [fetchSessions, restoreSessions, ensureActiveSession, userId]);
 
 	const selectSession = useCallback((id: string) => activate(id), [activate]);
 
 	const deleteSession = useCallback(
 		async (id: string) => {
+			setSessionError(null);
 			const prevSessions = sessions;
 			const prevStoreSessions = getSessions();
 			const prevActiveSessionId = activeSessionId;
@@ -208,7 +216,9 @@ export const useAgentSessions = () => {
 				setSessions(prevSessions);
 				storeSetSessions(prevStoreSessions);
 				activate(prevActiveSessionId);
-				setSessionError(t("agent.chat-error.delete-session-error"));
+				setSessionError({
+					retry: () => void deleteSessionRef.current(id),
+				});
 				return;
 			}
 
@@ -222,6 +232,7 @@ export const useAgentSessions = () => {
 			const title = rawTitle.trim();
 			const session = sessions.find((s) => s.id === id);
 			if (!title || !session || session.title === title) return;
+			setSessionError(null);
 
 			const prevTitle = session.title;
 			const applyTitle = (next: string) => {
@@ -242,7 +253,9 @@ export const useAgentSessions = () => {
 
 			if (!failed) return;
 			applyTitle(prevTitle);
-			setSessionError(t("agent.chat-error.rename-session-error"));
+			setSessionError({
+				retry: () => void renameSessionRef.current(id, title),
+			});
 		},
 		[callRename, sessions],
 	);

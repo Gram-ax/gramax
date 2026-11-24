@@ -1,14 +1,12 @@
-import type { HomePageBreadcrumb } from "@core/SitePresenter/SitePresenter";
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage } from "@ui-kit/Breadcrumb";
 import { Button } from "@ui-kit/Button";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import BreadcrumbTrail from "./BreadcrumbTrail";
 import FolderCardsGrid from "./FolderCardsGrid";
 
 interface FolderPageProps {
-	breadcrumb: HomePageBreadcrumb[];
-	onNavigate: (item: HomePageBreadcrumb, index: number) => void;
+	title: string;
 	onBack: () => void;
 	editMode?: boolean;
 	items: string[];
@@ -20,8 +18,7 @@ interface FolderPageProps {
 }
 
 const FolderPage = ({
-	breadcrumb,
-	onNavigate,
+	title,
 	onBack,
 	editMode,
 	items,
@@ -41,7 +38,13 @@ const FolderPage = ({
 			>
 				{t("go-back")}
 			</Button>
-			<BreadcrumbTrail items={breadcrumb} onNavigate={onNavigate} />
+			<Breadcrumb>
+				<BreadcrumbList className="list-none">
+					<BreadcrumbItem>
+						<BreadcrumbPage>{title}</BreadcrumbPage>
+					</BreadcrumbItem>
+				</BreadcrumbList>
+			</Breadcrumb>
 		</div>
 		{extra}
 		<FolderCardsGrid

@@ -22,7 +22,7 @@ const ArticleFragment = ({ item }: { item: ProviderItemProps }) => {
 			mutable.preventGoto = true;
 			await FragmentUpdateService.updateContent(item.id, apiUrlCreator);
 			FragmentService.closeItem();
-			router.pushPath(path);
+			void router.pushPath(path, undefined, { keepSticky: true });
 		};
 
 		const clickToken = NavigationEvents.on("item-click", listener);

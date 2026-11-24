@@ -15,7 +15,7 @@ export const SearchInScopeTrigger = ({ itemLink, isCategory }: { itemLink: ItemL
 		<DropdownMenuItem
 			onSelect={() => {
 				requestOpen("article");
-				router.setUrl(Url.from({ pathname: itemLink.pathname }));
+				router.setUrl(Url.from({ pathname: itemLink.pathname }), { keepSticky: true });
 			}}
 		>
 			<Icon code="search" />

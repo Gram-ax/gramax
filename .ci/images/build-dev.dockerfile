@@ -6,6 +6,9 @@ SHELL ["/bin/bash","-euo","pipefail","-c"]
 ARG TARGETARCH
 ARG KUBECTL_VERSION="v1.33.0"
 
+ARG NEXUS_APT_MIRROR
+COPY --chmod=755 .ci/scripts/apt-get-mirror.sh /usr/local/bin/apt-get
+
 RUN printf 'retry = 3\nretry-delay = 2\nretry-connrefused\nretry-all-errors\n' > /root/.curlrc \
  && printf 'Acquire::Retries "3";\n' > /etc/apt/apt.conf.d/80-retries
 

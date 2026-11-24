@@ -78,6 +78,7 @@ const FragmentLinkMenuButton = ({ editor }: FragmentLinkMenuButtonProps) => {
 					active={isActive || isOpen}
 					data-qa="fragment-link-button"
 					disabled={disabled}
+					disabledReason={t("disabled-reason.editor-not-applicable")}
 					tooltipText={t("fragment-link")}
 				>
 					<GlassToolbarIcon icon="square-dashed-bottom" />

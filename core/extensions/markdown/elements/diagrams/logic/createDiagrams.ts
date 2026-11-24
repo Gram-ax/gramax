@@ -1,40 +1,21 @@
 import type PageDataContext from "@core/Context/PageDataContext";
+import Diagrams from "@core/components/Diagram/Diagrams";
+import type DiagramType from "@core/components/Diagram/DiagramType";
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
-import getMermaidDiagram from "@ext/markdown/elements/diagrams/diagrams/mermaid/getMermaidDiagram";
-import getPlantUmlDiagram from "@ext/markdown/elements/diagrams/diagrams/plantUml/getPlantUmlDiagram";
+import { getDiagramDescriptor } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 import getNaturalSize from "@ext/markdown/elements/diagrams/logic/getNaturalSize";
 import type { Editor } from "@tiptap/core";
-import DiagramType from "../../../../../logic/components/Diagram/DiagramType";
-import { startMermaid } from "../diagrams/mermaid/mermaidData";
-import { startPlantUmlText } from "../diagrams/plantUml/plantUmlData";
 
-const DIAGRAM_FUNCTIONS = {
-	[DiagramType.mermaid]: getMermaidDiagram,
-	[DiagramType["plant-uml"]]: getPlantUmlDiagram,
-};
-
-const createDiagrams = async (
+const createDiagramFile = async (
 	editor: Editor,
 	fileName: string,
 	resourceService: ResourceServiceType,
 	diagramName: DiagramType,
 	pageDataContext: PageDataContext,
+	content: string,
 ) => {
-	let file = "";
-	let extension = "";
-	switch (diagramName) {
-		case DiagramType.mermaid:
-			extension = "mermaid";
-			file = startMermaid;
-			break;
-		case DiagramType["plant-uml"]:
-			extension = "puml";
-			file = startPlantUmlText;
-			break;
-	}
-
-	const name = `${fileName}.${extension}`;
-	const newName = await resourceService.setResource(name, file);
+	const name = `${fileName}.${getDiagramDescriptor(diagramName).extension}`;
+	const newName = await resourceService.setResource(name, content);
 
 	if (!newName) return;
 
@@ -43,14 +24,10 @@ const createDiagrams = async (
 		diagramName,
 	};
 	try {
-		const newSize = getNaturalSize(
-			await DIAGRAM_FUNCTIONS?.[diagramName](
-				file,
-				pageDataContext.settings?.services?.["diagram-renderer"]?.endpoint,
-			),
-		);
+		const diagramsServiceUrl = pageDataContext.settings?.services?.["diagram-renderer"]?.endpoint;
+		const newSize = getNaturalSize(await new Diagrams(diagramsServiceUrl).getDiagram(diagramName, content));
 
-		if (newSize) {
+		if (newSize?.width && newSize?.height) {
 			attributes.width = `${newSize.width}px`;
 			attributes.height = `${newSize.height}px`;
 		}
@@ -59,6 +36,32 @@ const createDiagrams = async (
 	}
 
 	editor.chain().setDiagrams(attributes).run();
+};
+
+// A file costs a second entry in the catalog and in the publish diff; a dropped file stays a file.
+const createDiagrams = async (
+	editor: Editor,
+	fileName: string,
+	resourceService: ResourceServiceType,
+	diagramName: DiagramType,
+	pageDataContext: PageDataContext,
+	diagramContent?: string,
+) => {
+	const { template, inlineFence } = getDiagramDescriptor(diagramName);
+
+	if (inlineFence && diagramContent === undefined) {
+		editor.chain().setDiagrams({ content: template, diagramName }).run();
+		return;
+	}
+
+	await createDiagramFile(
+		editor,
+		fileName,
+		resourceService,
+		diagramName,
+		pageDataContext,
+		diagramContent ?? template,
+	);
 };
 
 export default createDiagrams;

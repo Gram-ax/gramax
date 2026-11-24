@@ -145,7 +145,7 @@ describe("pickLfsPatternFor", () => {
 			...ResourceExtensions.diagrams.map((extension) => `*.${extension}`),
 			"*.html",
 		]);
-		expect(DEFAULT_LFS_EXCLUDE).toEqual(["*.svg", "*.puml", "*.yaml", "*.mermaid", "*.html"]);
+		expect(DEFAULT_LFS_EXCLUDE).toEqual(["*.svg", "*.puml", "*.yaml", "*.mermaid", "*.bpmn", "*.html"]);
 	});
 
 	test("a service file mints no mask, even with the exclusions cleared", () => {

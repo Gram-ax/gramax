@@ -6,6 +6,7 @@ import { changedList } from "@ext/enterprise/utils/changedList";
 export interface BuildGroupChangesArgs {
 	id: string;
 	name: string;
+	originalName: string | undefined;
 	source: GroupSource;
 	isAdd: boolean;
 	accesses: MemberAccess[];
@@ -20,6 +21,9 @@ export const buildGroupChanges = (args: BuildGroupChangesArgs): AccessChange[] =
 	const changes: AccessChange[] = [];
 
 	if (args.isAdd && args.id) changes.push({ kind: "createGroup", groupId: args.id, groupName: args.name });
+
+	if (!args.isAdd && args.source === GroupSource.GX_GROUPS && args.name !== args.originalName)
+		changes.push({ kind: "renameGroup", groupId: args.id, groupName: args.name });
 
 	changes.push(...diffGroupAccess(args.id, args.source, args.originalAccesses, args.accesses));
 

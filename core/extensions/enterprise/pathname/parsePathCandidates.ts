@@ -1,7 +1,7 @@
 import type Path from "@core/FileProvider/Path/Path";
 import type PathnameData from "@core/RouterPath/model/PathnameData";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
-import { expandShortEditorPath, isShortEditorPath } from "./EnterpriseRouterPathEvents";
+import { expandShortEditorPath, isShortEditorPath } from "./shortEditorPath";
 
 export const parsePathCandidates = (path: string[] | string | Path): PathnameData[] => {
 	const segments = RouterPathProvider.parseItemLogicPath(

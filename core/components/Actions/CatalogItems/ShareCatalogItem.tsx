@@ -4,13 +4,14 @@ import type { ReactNode } from "react";
 
 interface ShareCatalogItemProps {
 	children?: ReactNode;
+	copyOnly?: boolean;
 }
 
-const ShareCatalogItem = ({ children }: ShareCatalogItemProps) => {
+const ShareCatalogItem = ({ children, copyOnly }: ShareCatalogItemProps) => {
 	const { pathName } = useCatalogActionsContext();
 
 	return (
-		<ShareAction isArticle={false} path={`/${pathName}`}>
+		<ShareAction copyOnly={copyOnly} isArticle={false} path={`/${pathName}`}>
 			{children}
 		</ShareAction>
 	);

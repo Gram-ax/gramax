@@ -69,15 +69,11 @@ catalogTest("a renamed article stays where it was scrolled to", async ({ basePag
 	await container.evaluate((el) => {
 		el.scrollTop = 900;
 	});
-	await expect(async () => {
-		expect(await scrollTop(sharedPage)).toBeGreaterThan(500);
-	}).toPass({ timeout: 5_000 });
+	await expect.poll(() => scrollTop(sharedPage)).toBeGreaterThan(500);
 
-	await sharedPage.waitForURL(/scrolled-title/, { timeout: 25_000 });
+	await expect(sharedPage).toHaveURL(/scrolled-title/);
 	await basePage.waitForLoad();
 
 	// Moving the address does not touch where the reader is looking.
-	await expect(async () => {
-		expect(await scrollTop(sharedPage)).toBeGreaterThan(500);
-	}).toPass({ timeout: 10_000 });
+	await expect.poll(() => scrollTop(sharedPage)).toBeGreaterThan(500);
 });

@@ -1,10 +1,13 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { NetworkConnectMiddleware } from "@core/Api/middleware/NetworkConnectMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
+import { withoutPulls } from "@core/AutoPull/PullDebounce";
 import MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
 import type ClientSyncResult from "@ext/git/core/model/ClientSyncResult";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type { RepositoryMergeConflictState } from "@ext/git/core/Repository/state/RepositoryState";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import { AuthorizeMiddleware } from "../../../core/logic/Api/middleware/AuthorizeMiddleware";
 import type Context from "../../../core/logic/Context/Context";
 import { Command } from "../../types/Command";
@@ -14,7 +17,12 @@ const sync: Command<{ ctx: Context; catalogName: string }, ClientSyncResult> = C
 
 	kind: ResponseKind.json,
 
-	middlewares: [new NetworkConnectMiddleware(), new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+	middlewares: [
+		new NetworkConnectMiddleware(),
+		new AuthorizeMiddleware(),
+		new WorkspacePermissionMiddleware(configureCatalogPermission),
+		new ReloadConfirmMiddleware(),
+	],
 
 	async do({ ctx, catalogName }) {
 		const { wm, rp, logger } = this._app;
@@ -27,10 +35,10 @@ const sync: Command<{ ctx: Context; catalogName: string }, ClientSyncResult> = C
 		if (!storage) return;
 
 		const sourceData = rp.getSourceData<GitSourceData>(ctx, await storage.getSourceName());
-		await storage.fetch(sourceData, false, false);
+		await withoutPulls(catalog.name, () => storage.fetch(sourceData, false, false));
 
 		const syncCount = await storage.getSyncCount();
-		if (!syncCount.pull) {
+		if (!syncCount.pull && !syncCount.push) {
 			const version = (await catalog.repo.gvc.getCurrentVersion()).toString();
 			return { mergeData: { ok: true }, isVersionChanged: false, before: version, after: version };
 		}

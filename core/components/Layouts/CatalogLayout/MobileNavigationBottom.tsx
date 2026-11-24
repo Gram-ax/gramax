@@ -1,9 +1,12 @@
+import ConnectStorageToolbar from "@components/Layouts/CatalogLayout/LeftNavigation/ConnectStorageToolbar";
 import PublishButton from "@components/Layouts/CatalogLayout/LeftNavigation/PublishButton";
 import { BranchButton } from "@components/Layouts/CatalogLayout/RightNavigation/BranchButton";
 import { HistoryButton } from "@components/Layouts/CatalogLayout/RightNavigation/HistoryButton";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import useIsOffline from "@ext/errorHandlers/hooks/useIsOffline";
 import Sync from "@ext/git/actions/Sync/components/Sync";
+import t from "@ext/localization/locale/translate";
+import { useIsStorageConnected } from "@ext/storage/logic/utils/useStorage";
 import { GlassToolbar, GlassToolbarSeparator } from "@ui-kit/GlassToolbar";
 import { VIEWPORT_PADDING } from "../../../ui-kit/lib/floating";
 
@@ -14,25 +17,35 @@ interface MobileNavigationBottomProps {
 const MobileNavigationBottom = ({ closeNavigation }: MobileNavigationBottomProps) => {
 	const isOffline = useIsOffline();
 	const { isNext } = usePlatform();
+	const isStorageConnected = useIsStorageConnected();
 
 	return (
 		<div
-			className="flex justify-center"
+			className="flex justify-center lg:hidden"
 			data-qa="qa-status-bar"
 			data-testid="mobile-navigation-bottom"
 			style={{ paddingInline: VIEWPORT_PADDING, paddingBottom: VIEWPORT_PADDING }}
 		>
-			<GlassToolbar className="relative w-fit max-w-full overflow-visible pr-1">
-				<Sync disable={isOffline} />
-				<BranchButton disabled={isOffline} iconOnly onToggle={closeNavigation} />
-				{!isNext && (
-					<>
-						<HistoryButton onToggle={closeNavigation} />
-						<GlassToolbarSeparator />
-						<PublishButton disable={isOffline} iconOnly onToggle={closeNavigation} />
-					</>
-				)}
-			</GlassToolbar>
+			{isStorageConnected ? (
+				<GlassToolbar className="relative w-fit max-w-full overflow-visible pr-1">
+					<Sync disable={isOffline} />
+					<BranchButton disabled={isOffline} iconOnly onToggle={closeNavigation} />
+					{!isNext && (
+						<>
+							<HistoryButton onToggle={closeNavigation} />
+							<GlassToolbarSeparator />
+							<PublishButton
+								disable={isOffline}
+								disabledReason={isOffline ? t("disabled-reason.publish-offline") : undefined}
+								iconOnly
+								onToggle={closeNavigation}
+							/>
+						</>
+					)}
+				</GlassToolbar>
+			) : (
+				<ConnectStorageToolbar />
+			)}
 		</div>
 	);
 };

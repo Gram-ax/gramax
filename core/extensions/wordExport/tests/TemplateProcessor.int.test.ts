@@ -208,6 +208,81 @@ describe("TemplateProcessor private methods", () => {
 			expect(result.newNumElements).toContain('numId="20"');
 		});
 
+		describe("ordered list start numbers", () => {
+			const templateMap = new Map([
+				[
+					"OrderedList",
+					'<w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:start w:val="1"/></w:lvl></w:abstractNum>',
+				],
+			]);
+			const generate = (placeholders: string[], map = templateMap) =>
+				(processor as any)._generateNumberingEntries({
+					placeholders: new Set(placeholders),
+					templateAbstractNums: map,
+					startAbstractId: 10,
+					startNumId: 20,
+				});
+
+			test("_extractPlaceholders finds a placeholder with a start and a level", () => {
+				const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:numId w:val="{orderedList-7-0-12}"/></w:document>`;
+				expect((processor as any)._extractPlaceholders(xml)).toEqual(new Set(["{orderedList-7-0-12}"]));
+			});
+
+			test("the start goes into the generated w:num as an override, the clone stays as in the template", () => {
+				const result = generate(["{orderedList-7-0-12}"]);
+				expect(result.newNumElements).toContain(
+					'<w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/></w:lvlOverride>',
+				);
+				expect(result.newAbstractNumElements).toContain('abstractNumId="10"');
+				expect(result.newAbstractNumElements).not.toContain('w:val="7"');
+				expect(result.placeholderToNewId.get("{orderedList-7-0-12}")).toBe("20");
+			});
+
+			test("a nested start overrides its own level", () => {
+				expect(generate(["{orderedList-3-1-13}"]).newNumElements).toContain(
+					'<w:lvlOverride w:ilvl="1"><w:startOverride w:val="3"/></w:lvlOverride>',
+				);
+			});
+
+			test("zero on the top level becomes 1, as in the plain export", () => {
+				expect(generate(["{orderedList-0-0-14}"]).newNumElements).toContain('<w:startOverride w:val="1"/>');
+			});
+
+			test("a list without a start gets no override", () => {
+				expect(generate(["{orderedList-5}"]).newNumElements).not.toContain("lvlOverride");
+			});
+
+			test("a numStyleLink definition without levels takes the override as well", () => {
+				const map = new Map([
+					[
+						"OrderedList",
+						'<w:abstractNum w:abstractNumId="4"><w:numStyleLink w:val="OrderedList"/></w:abstractNum>',
+					],
+				]);
+				expect(generate(["{orderedList-7-0-12}"], map).newNumElements).toContain(
+					'<w:startOverride w:val="7"/>',
+				);
+			});
+
+			test("_fixNumIdInZip resolves start placeholders end to end", async () => {
+				const JSZip = (await import("jszip")).default;
+				const zip = new JSZip();
+				zip.file(
+					"word/document.xml",
+					`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="{orderedList-7-0-12}"/></w:numPr></w:pPr></w:p></w:document>`,
+				);
+				zip.file(
+					"word/numbering.xml",
+					`<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1"><w:styleLink w:val="OrderedList"/><w:lvl w:ilvl="0"><w:start w:val="1"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
+				);
+				await (processor as any)._fixNumIdInZip(zip);
+				const documentXml = await zip.file("word/document.xml").async("string");
+				const numberingXml = await zip.file("word/numbering.xml").async("string");
+				expect(documentXml).not.toContain("{");
+				expect(numberingXml).toContain('<w:startOverride w:val="7"/>');
+			});
+		});
+
 		test("_replacePlaceholdersInDocXml swaps numbering ids", () => {
 			const doc = `<w:numId w:val="{orderedList-0}"/>`;
 			const replaced = (processor as any)._replacePlaceholdersInDocXml(doc, new Map([["{orderedList-0}", "42"]]));

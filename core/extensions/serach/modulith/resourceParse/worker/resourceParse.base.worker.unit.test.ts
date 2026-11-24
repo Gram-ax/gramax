@@ -72,4 +72,22 @@ describe("resource parse worker", () => {
 		);
 		expect((pdfToArticleItems as jest.Mock).mock.calls.at(-1)[2]).not.toBeInstanceOf(Buffer);
 	});
+
+	it("hands the PDF parser the file itself, not a copy of it", async () => {
+		const data = Buffer.from(new ArrayBuffer(16));
+
+		await handleMessage(
+			{
+				type: "parseResource",
+				requestId: "request-3",
+				articleId: "article-1" as never,
+				title: "resource.pdf",
+				format: "pdf",
+				data,
+			},
+			{ isNode: true, postMessage: jest.fn() },
+		);
+
+		expect((pdfToArticleItems as jest.Mock).mock.calls.at(-1)[2].buffer).toBe(data.buffer);
+	});
 });

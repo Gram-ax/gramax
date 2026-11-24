@@ -1,5 +1,6 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import Path from "@core/FileProvider/Path/Path";
 import type { GitStatus } from "@ext/git/core/GitWatcher/model/GitStatus";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -10,7 +11,7 @@ const fileStatus: Command<{ catalogName: string; articlePath: Path }, GitStatus>
 
 	kind: ResponseKind.json,
 
-	middlewares: [new AuthorizeMiddleware()],
+	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
 	async do({ catalogName, articlePath }) {
 		if (!articlePath.value) return;

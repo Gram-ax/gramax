@@ -21,6 +21,7 @@ clap = { version = "4.5.41", default-features = false, features = [
 elasticsearch = { version = "9.0.0-alpha.1", default-features = false, features = [
   "rustls-tls",
 ] }
+mime = "0.3.17"
 nanoid = { workspace = true }
 prometheus-client = "0.24.0"
 quick-xml = "0.41.0"

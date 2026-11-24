@@ -100,6 +100,7 @@ const loadNestedStructure = (parsed: Record<string, unknown>): MetricsFiltersSto
 				sortOrder: articleRatingTable?.sortOrder ?? defaults.search.articleRatingTable.sortOrder,
 			},
 			selectedCatalogs: searchData.selectedCatalogs ?? defaults.search.selectedCatalogs,
+			selectedUserEmails: searchData.selectedUserEmails ?? defaults.search.selectedUserEmails,
 		},
 	};
 };

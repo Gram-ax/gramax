@@ -1,3 +1,4 @@
+import { PRINT_PREVIEW } from "@utils/budgets";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 import { expect, type Locator, type Page } from "playwright/test";
 
@@ -16,6 +17,9 @@ catalogTest.use({
 
 // `rules_input.csv`, the third and widest example — 18 columns against an article column of ~750px.
 const widestTable = (page: Page): Locator => page.locator('[data-testid="open-api"] .description table').nth(2);
+
+/** The widest table in the fixture: eighteen columns of a firewall rule list (wide-table/csv-tables.yaml). */
+const COLUMNS = 18;
 
 /** The box that scrolls, and the one the shadows hang on. */
 const widestScroll = (page: Page): Locator =>
@@ -53,6 +57,9 @@ catalogTest.describe("Wide table in an OpenAPI description", () => {
 			}),
 		);
 
+		// The count first: a filter over an empty list is empty too, so without this the check would pass on a
+		// table that lost its head altogether — which is the failure it exists to catch.
+		expect(headers.map((header) => header.text).filter(Boolean)).toHaveLength(COLUMNS);
 		expect(headers.filter((header) => header.lines !== 1)).toEqual([]);
 	});
 
@@ -63,6 +70,8 @@ catalogTest.describe("Wide table in an OpenAPI description", () => {
 
 		const cells = await measureCells(table);
 
+		// Same reason as above: nothing measured is not the same as nothing wrong.
+		expect(cells.length).toBeGreaterThan(COLUMNS);
 		expect(cells.filter((cell) => cell.lines > cell.parts)).toEqual([]);
 	});
 
@@ -112,8 +121,9 @@ catalogTest.describe("Wide table in an OpenAPI description", () => {
 // base.fixture) stops the export just before `window.print()`, leaving the paginated pages in the document.
 catalogTest.describe("Wide table in a printed OpenAPI description", () => {
 	catalogTest.afterEach(async ({ sharedPage }) => {
-		const close = sharedPage.locator(".print-debug-close");
-		if (await close.count()) await close.click();
+		// Без условия: условный клик молча пропускал закрытие, пока пагинация шла, и тест ждал исчезновения
+		// `.print-body`, которое под `NO_PRINT` само не наступает.
+		await sharedPage.locator(".print-debug-close").click();
 		await expect(sharedPage.locator(".print-body")).toHaveCount(0);
 	});
 
@@ -125,7 +135,7 @@ catalogTest.describe("Wide table in a printed OpenAPI description", () => {
 		await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
 		await sharedPage.getByRole("menuitem", { name: /Catalog to PDF/i }).click();
 		await sharedPage.getByRole("button", { name: /Open print dialog/i }).click();
-		await expect(sharedPage.locator(".print-body")).toBeVisible({ timeout: 60_000 });
+		await expect(sharedPage.locator(".print-debug-preview")).toBeVisible({ timeout: PRINT_PREVIEW });
 
 		const printed = sharedPage.locator(".print-body openapi-doc .markdown table").nth(2);
 		await expect(printed).toBeAttached();
@@ -134,12 +144,37 @@ catalogTest.describe("Wide table in a printed OpenAPI description", () => {
 			const header = el.querySelector("th") as HTMLElement;
 			const range = document.createRange();
 			range.selectNodeContents(header);
+
+			// The scale the table actually needs: the page it has to fit into, over the narrowest it can be
+			// while every value still breaks only where it has a break.
+			const port = el.parentElement;
+			const zoom = Number.parseFloat(getComputedStyle(el).zoom) || 1;
+			const ownZoom = el.style.zoom;
+			const ownWidth = el.style.width;
+			const ownMaxWidth = el.style.maxWidth;
+			const available = port?.getBoundingClientRect().width ?? 0;
+			el.style.zoom = "1";
+			el.style.width = "min-content";
+			el.style.maxWidth = "none";
+			const needed = available / el.getBoundingClientRect().width;
+			el.style.zoom = ownZoom;
+			el.style.width = ownWidth;
+			el.style.maxWidth = ownMaxWidth;
+
 			return {
 				columnsCutOff: Math.max(0, el.scrollWidth - el.clientWidth),
 				headerLines: range.getClientRects().length,
+				zoom,
+				needed,
 			};
 		});
 
-		expect(onPaper).toEqual({ columnsCutOff: 0, headerLines: 1 });
+		expect(onPaper.columnsCutOff).toBe(0);
+		expect(onPaper.headerLines).toBe(1);
+
+		// Not just "it fits": a table ground down to a fraction of the scale it needed also fits, and that is
+		// exactly what a second pass measuring `scrollWidth` inside its own zoomed space used to produce —
+		// the ratio came out as the first factor again and multiplied into it, printing `factor²`.
+		expect(onPaper.zoom).toBeGreaterThan(onPaper.needed * 0.9);
 	});
 });

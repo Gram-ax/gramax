@@ -5,15 +5,29 @@ import { useRouter } from "@core/Api/useRouter";
 import type { HomePageData } from "@core/SitePresenter/SitePresenter";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { GlobalAudioToolbar } from "@ext/ai/components/Audio/Toolbar";
-import { SignInGesCloudForm } from "@ext/enterprise-cloud/components/GesCloudSignInFormModal";
 import { GesCloudTopMenu } from "@ext/enterprise-cloud/components/HomePage/GesCloudTopMenu";
+import {
+	parseSignInErrorCode,
+	SIGN_IN_ERROR_PARAM_NAME,
+} from "@ext/enterpriseCommon/components/signIn/GesCloudSignInError";
+import { useEffect, useState } from "react";
+import { SignInGesCloudForm } from "../GesCloudSignInFormModal";
 
 export const GesCloudEditorHomePage = ({ data }: { data: HomePageData }) => {
 	const { conf, isLogged } = PageDataContextService.value;
 	const { enabled } = conf.enterpriseCloud;
 	const router = useRouter();
-	const inviteId = router.query.inviteId;
-	const showCatalogs = isLogged || !enabled;
+	const { inviteId, returnTo } = router.query;
+	const [signInError] = useState(() => parseSignInErrorCode(router.query[SIGN_IN_ERROR_PARAM_NAME]));
+	const isSignInRequired = Boolean(inviteId || returnTo);
+	const showCatalogs = !isSignInRequired && (isLogged || !enabled);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the error is read once on mount
+	useEffect(() => {
+		if (!(SIGN_IN_ERROR_PARAM_NAME in router.query)) return;
+		const { [SIGN_IN_ERROR_PARAM_NAME]: _, ...query } = router.query;
+		router.pushQuery(query);
+	}, []);
 
 	return (
 		<HomePageWrapper>
@@ -21,8 +35,12 @@ export const GesCloudEditorHomePage = ({ data }: { data: HomePageData }) => {
 			{showCatalogs ? (
 				<HomePageCatalogListContent data={data} />
 			) : (
-				<div className="flex justify-center items-center h-screen">
-					<SignInGesCloudForm allowContinueWithoutAccount={!inviteId} />
+				<div className="flex justify-center items-center h-screen px-4">
+					<SignInGesCloudForm
+						allowContinueWithoutAccount={!isSignInRequired}
+						className="w-full max-w-[24rem]"
+						signInError={signInError}
+					/>
 				</div>
 			)}
 			<BottomInfo />

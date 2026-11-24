@@ -23,6 +23,10 @@
 	caret-color: transparent;
 }
 
+.ProseMirror:not(.ProseMirror-hideselection) ::selection {
+	background: var(--color-selection-bg);
+}
+
 .ProseMirror img.ProseMirror-separator {
 	display: inline !important;
 	margin: 0 !important;
@@ -38,6 +42,10 @@
 
 [data-iseditable="true"] .ProseMirror-selectednode .focus-pointer-events {
 	pointer-events: auto !important;
+}
+
+[data-iseditable="true"] .ProseMirror-selectednode [data-video-player="idle"] .video-js.focus-pointer-events {
+	pointer-events: none !important;
 }
 
 [data-iseditable="true"] .ProseMirror-selectednode [data-focusable="true"] {
@@ -78,14 +86,14 @@
 .ProseMirror [data-comment="true"]:not([data-comment-block="true"]) {
 	color: var(--color-comment-fg);
 	cursor: pointer;
-	background: var(--color-comment-bg);
+	background: var(--color-comment-tint);
 	border-bottom: 2px solid var(--color-comment-border);
 }
 
 .ProseMirror [data-comment="true"].active,
 .ProseMirror [data-comment="true"] .active,
 .ProseMirror .active [data-comment="true"] {
-	background: var(--color-comment-hover-bg);
+	background: var(--color-comment-hover-tint);
 	border-bottom-color: var(--color-comment-block-hover-border);
 }
 
@@ -95,12 +103,43 @@
 	cursor: default !important;
 	outline: 2px solid var(--color-comment-block-border);
 	border-bottom: none !important;
+}
+
+:where(.ProseMirror .has-comment [data-comment="true"]) {
 	border-radius: inherit;
 }
 
 .ProseMirror .active [data-comment-block="true"] {
 	outline: 2px solid var(--color-comment-block-hover-border);
 	background: unset;
+}
+
+.ProseMirror [data-gallery-items] > * > * :is([data-focusable="true"], [data-comment-block="true"]) {
+	outline: none !important;
+}
+
+.ProseMirror [data-gallery-items] > * > *.has-comment::before {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+	content: "";
+	border-radius: inherit;
+	box-shadow: inset 0 0 0 2px var(--color-comment-block-border);
+}
+
+.ProseMirror [data-gallery-items] > * > *.has-comment.active::before {
+	box-shadow: inset 0 0 0 2px var(--color-comment-block-hover-border);
+}
+
+.ProseMirror [data-gallery-items] > * > *.ProseMirror-selectednode::after {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+	content: "";
+	border-radius: inherit;
+	box-shadow: inset 0 0 0 2px var(--color-focus);
 }
 
 .ProseMirror .fragment-link-mark {
@@ -146,9 +185,21 @@
 	box-sizing: border-box;
 }
 
+[is-template="true"] > * {
+	caret-color: transparent !important;
+}
+
+[is-template="true"] [data-editable="true"] {
+	caret-color: auto !important;
+}
+
 .ProseMirror table {
 	margin: 0;
 	border-collapse: collapse;
+}
+
+[is-template="true"] > * {
+	caret-color: transparent !important;
 }
 
 .ProseMirror table td,
@@ -193,9 +244,9 @@
 [data-qa="article-editor"] > .ProseMirror note-title.is-empty::before {
 	float: left;
 	height: 0;
+	color: hsl(var(--muted));
 	pointer-events: none;
 	content: attr(data-placeholder);
-	opacity: 0.4;
 }
 
 [data-qa="article-editor"] > .tiptap.ProseMirror {
@@ -212,14 +263,6 @@
 	line-height: 1.3 !important;
 	color: var(--color-article-heading-text);
 	caret-color: var(--color-article-heading-text) !important;
-}
-
-[is-template="true"] > * {
-	caret-color: transparent !important;
-}
-
-[is-template="true"] [data-editable="true"] {
-	caret-color: auto !important;
 }
 
 .ProseMirror gr-file {
@@ -257,50 +300,4 @@
 	color: inherit;
 	padding: 5px 0;
 	box-decoration-break: clone;
-}
-
-.ProseMirror .diff-inserted {
-	background: var(--color-added-bg);
-}
-
-.ProseMirror .diff-deleted-block,
-.ProseMirror .diff-deleted {
-	color: var(--color-removed-text);
-	text-decoration: line-through;
-	background: var(--color-removed-bg);
-}
-
-/* Border has only resourcable nodes */
-.ProseMirror .diff-deleted-block:is(.node-image, .node-drawio, .node-diagrams, .node-openapi),
-.ProseMirror .diff-deleted:is(.node-image, .node-drawio, .node-diagrams, .node-openapi) {
-	width: 100%;
-	margin-block: 2px;
-	border: 2px solid color-mix(in srgb, var(--color-status-deleted) 45%, transparent);
-	border-radius: var(--radius-small);
-}
-
-.ProseMirror .diff-moved {
-	background: color-mix(in srgb, var(--color-status-modified) 20%, transparent);
-}
-
-.ProseMirror .diff-inline-inserted {
-	background: var(--color-added-bg);
-}
-
-.ProseMirror .diff-inline-deleted {
-	color: var(--color-removed-text);
-	text-decoration: line-through;
-	background: var(--color-removed-bg);
-}
-
-.ProseMirror .diff-inline-replaced {
-	background: var(--color-added-bg);
-}
-
-.ProseMirror .diff-mark-changed {
-	background: color-mix(in srgb, var(--color-status-rename) 20%, transparent);
-}
-
-.ProseMirror .diff-attr-changed {
-	outline: 2px solid color-mix(in srgb, var(--color-status-modified) 50%, transparent);
 }

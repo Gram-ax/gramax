@@ -30,7 +30,6 @@ editorTest.describe("Join Lists", () => {
 		await editor.press("Backspace");
 		await editor.assertMarkdown(md`
 			1. text
-
 			2. text
 		`);
 	});
@@ -46,11 +45,11 @@ editorTest.describe("Join Lists", () => {
 
 			1. text
 		`);
+		await sharedPage.getByRole("table").hover();
 		await sharedPage.getByTestId("table-select-all").click();
 		await editor.press("Backspace");
 		await editor.assertMarkdown(md`
 			1. text
-
 			2. text
 		`);
 	});
@@ -68,11 +67,13 @@ editorTest.describe("Join Lists", () => {
 				1. text
 			`);
 		const drawio = sharedPage.getByTestId("drawio");
-		await drawio.hover();
-		await sharedPage.getByTestId("action-delete").click();
+		await drawio.click();
+		await sharedPage
+			.locator('[role="article-inline-toolbar"]')
+			.getByRole("button", { name: "Delete", exact: true })
+			.click();
 		await editor.assertMarkdown(md`
 				1. text
-
 				2. text
 			`);
 	});

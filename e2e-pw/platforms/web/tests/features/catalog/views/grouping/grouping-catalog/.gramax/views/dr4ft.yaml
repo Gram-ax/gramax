@@ -1,0 +1,8 @@
+id: dr4ft
+name: Without drafts
+filters:
+  - id: st4tus
+    value:
+      - Draft
+properties: []
+options: {}

@@ -179,7 +179,12 @@ const AddFilter = (props: AddFilterProps) => {
 
 	return (
 		<div className="view-filter-row">
-			<ViewButton empty={!noAssignedProperties.length} icon={icon} tooltipText={tooltipText}>
+			<ViewButton
+				active={properties.length > 0}
+				empty={!noAssignedProperties.length}
+				icon={icon}
+				tooltipText={tooltipText}
+			>
 				<FilterMenu
 					availableValues={availableValues}
 					closeOnSelection={closeOnSelection}

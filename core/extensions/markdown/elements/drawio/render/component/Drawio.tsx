@@ -4,6 +4,7 @@ import type { ResourceError } from "@core-ui/ContextServices/ResourceService/err
 import { useGetResource } from "@core-ui/ContextServices/ResourceService/hooks/useGetResource";
 import { useAdjustedElementSize } from "@core-ui/hooks/useAdjustedElementSize";
 import useElementInViewport from "@core-ui/hooks/useElementInViewport";
+import useObjectUrl from "@core-ui/hooks/useObjectUrl";
 import { resolveFileKind } from "@core-ui/utils/resolveFileKind";
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
@@ -35,14 +36,9 @@ const Drawio = forwardRef((props: DrawioProps, refT: MutableRefObject<HTMLImageE
 		enabled: !isPrint,
 	});
 
-	const [imageSrc, setImageSrc] = useState<string>(null);
+	const { url: imageSrc, setBlob } = useObjectUrl();
 	const [isLoaded, setIsLoaded] = useState<boolean>(false);
 	const [error, setError] = useState<ResourceError>(null);
-
-	const setSrc = (newSrc: Blob) => {
-		if (imageSrc) URL.revokeObjectURL(imageSrc);
-		setImageSrc(URL.createObjectURL(newSrc));
-	};
 
 	const onLoad = () => {
 		if (!imageSrc) return;
@@ -61,8 +57,9 @@ const Drawio = forwardRef((props: DrawioProps, refT: MutableRefObject<HTMLImageE
 	useGetResource(
 		(buffer, resourceError) => {
 			if (resourceError) return setError(resourceError);
+			setError(null);
 			setIsLoaded(false);
-			setSrc(new Blob([buffer as BlobPart], { type: resolveFileKind(buffer) }));
+			setBlob(new Blob([buffer as BlobPart], { type: resolveFileKind(buffer) }));
 		},
 		src,
 		undefined,
@@ -74,7 +71,7 @@ const Drawio = forwardRef((props: DrawioProps, refT: MutableRefObject<HTMLImageE
 	if (!src || error) return <DiagramError diagramName="diagrams.net" error={error} />;
 
 	const diagram = (
-		<BlockCommentView commentId={commentId} style={{ borderRadius: "var(--radius-large)" }}>
+		<BlockCommentView className="rounded-lg" commentId={commentId}>
 			<Skeleton
 				height={size?.height}
 				isLoaded={isLoaded}

@@ -15,12 +15,9 @@ interface IconPickerColorProps {
 }
 
 const markerStyles = tv({
-	base: "",
+	// In the default theme the trigger carries `dark`, so the dark palette resolves here: primary-fg is the light one
+	base: "text-primary-fg",
 	variants: {
-		theme: {
-			default: "text-inverse-primary-fg",
-			inverse: "text-primary-fg",
-		},
 		color: {
 			yellow: "[&>path:last-child]:fill-[var(--color-icon-yellow)]",
 			green: "[&>path:last-child]:fill-[var(--color-icon-green)]",
@@ -83,7 +80,7 @@ export const IconPickerColor = ({ iconColor, setIconColor }: IconPickerColorProp
 					size="sm"
 					variant="outline"
 				>
-					<Icon className={markerStyles({ theme, color: iconColor })} icon="color-highlighter" />
+					<Icon className={markerStyles({ color: iconColor })} icon="color-highlighter" />
 				</PopoverTriggerButton>
 				<PopoverContent className={popoverContentStyles({ theme })} side="top">
 					<div className="flex items-center gap-1 p-1.5 justify-center">

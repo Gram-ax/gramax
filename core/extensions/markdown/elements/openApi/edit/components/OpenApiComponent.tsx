@@ -1,9 +1,10 @@
-import BlockActionPanel from "@components/BlockActionPanel";
 import useWatch from "@core-ui/hooks/useWatch";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
+import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
 import OpenApiActions from "@ext/markdown/elements/openApi/edit/components/OpenApiActions";
 import buildNavigationFromSpec from "@ext/markdown/elements/openApi/edit/logic/buildNavigationFromSpec";
+import dragFromChromeOnly from "@ext/markdown/elements/openApi/edit/logic/dragFromChromeOnly";
 import { createOpenApiTocItemsResolver } from "@ext/markdown/elements/openApi/edit/logic/OpenApiTocItemsStore";
 import { useOpenApiTocItemsStore } from "@ext/markdown/elements/openApi/edit/logic/OpenApiTocItemsStore.provider";
 import OpenApi from "@ext/markdown/elements/openApi/render/OpenApi";
@@ -13,7 +14,7 @@ import * as yaml from "js-yaml";
 import { type ReactElement, useCallback, useRef } from "react";
 
 const OpenApiComponent = (props: NodeViewProps): ReactElement => {
-	const { node, getPos, editor, updateAttributes } = props;
+	const { node, editor, updateAttributes } = props;
 	const hoverElement = useRef<HTMLDivElement>(null);
 	const isEditable = editor.isEditable;
 	const isFirstRender = useRef(true);
@@ -61,25 +62,28 @@ const OpenApiComponent = (props: NodeViewProps): ReactElement => {
 		[setTocItemsData, node.attrs.src],
 	);
 
+	useBlockToolbar(
+		props,
+		isEditable && <OpenApiActions editor={editor} node={node} updateAttributes={updateAttributes} />,
+		{ comment: true },
+	);
+
 	return (
-		<NodeViewContextableWrapper data-drag-handle draggable={true} props={props} ref={hoverElement}>
-			<BlockActionPanel
-				actionsOptions={{ comment: true }}
-				getPos={getPos}
-				hoverElementRef={hoverElement}
-				rightActions={
-					isEditable && <OpenApiActions editor={editor} node={node} updateAttributes={updateAttributes} />
-				}
-				selected={false}
-				updateAttributes={updateAttributes}
-			>
+		<NodeViewContextableWrapper
+			data-drag-handle
+			draggable={false}
+			onMouseDownCapture={dragFromChromeOnly}
+			props={props}
+			ref={hoverElement}
+		>
+			<>
 				<OpenApi
 					{...node.attrs}
 					commentId={node.attrs.comment?.id}
 					isEditing={editor.isEditable}
 					onSpecLoaded={handleSpecLoaded}
 				/>
-			</BlockActionPanel>
+			</>
 		</NodeViewContextableWrapper>
 	);
 };

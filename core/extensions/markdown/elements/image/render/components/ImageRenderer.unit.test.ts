@@ -21,11 +21,6 @@ jest.mock("@components/Atoms/Image/Image", () => ({
 	__esModule: true,
 	default: () => null,
 }));
-jest.mock("@components/controls/HoverController/HoverableActions", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: passthrough(),
-}));
 jest.mock("@ext/article/Components/ArticleComponentResizer", () => ({
 	ArticleComponentResizer: passthrough(),
 }));
@@ -99,7 +94,7 @@ describe("ImageRenderer", () => {
 		expect(container.querySelector(".object-container")?.classList.contains("isolate")).toBe(true);
 	});
 
-	it("keeps the reserved aspect ratio when loading fails", async () => {
+	it("drops the reserved aspect ratio when loading fails", async () => {
 		const { container } = render(
 			createElement(ImageRenderer, {
 				height: "1600px",
@@ -110,7 +105,8 @@ describe("ImageRenderer", () => {
 
 		await act(() => mockResourceCallback(undefined, new ResourceError("Image error", "image.png")));
 
-		expect(container.querySelector("svg[data-image-placeholder]")).not.toBeNull();
+		expect(container.querySelector("svg[data-image-placeholder]")).toBeNull();
+		expect(container.querySelector("[data-layout-reserved]")).toBeNull();
 	});
 
 	it("reserves fallback space when intrinsic dimensions are unknown", () => {

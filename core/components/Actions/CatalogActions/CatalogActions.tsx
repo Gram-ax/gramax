@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTriggerButton } from "@u
 import { Icon } from "@ui-kit/Icon";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { type FC, Fragment, type ReactNode, useEffect, useState } from "react";
-import { buildCatalogMenu, type MenuItemDescriptorApp } from "./buildCatalogMenu";
+import { buildCatalogMenu, hasCatalogMenuItems, type MenuItemDescriptorApp } from "./buildCatalogMenu";
 import { CatalogActionsProvider, useCatalogActionsContext } from "./CatalogActionsContext";
 
 interface CatalogActionsProps {
@@ -23,9 +23,9 @@ interface CatalogActionsProps {
 type RenderPropsFunction = (props: any) => ReactNode;
 type MenuChildrenContent = ReactNode | RenderPropsFunction | undefined;
 
-const renderMenuItems = (items: MenuItemDescriptorApp[]): ReactNode => {
+export const renderMenuItems = (items: MenuItemDescriptorApp[]): ReactNode => {
 	return items
-		.filter((item) => item.visible)
+		.filter((item) => item.visible !== false)
 		.map((item) => {
 			let childrenContent: MenuChildrenContent;
 
@@ -57,7 +57,7 @@ const CatalogActionsMenu: FC = () => {
 			setMenuItems(modifiedItems);
 		};
 		void applyModifiers();
-	}, [ctx.pluginContext, ctx.isAgentAvailable, ctx.renderDeleteCatalog]);
+	}, [ctx.pluginContext, ctx.isLegacyAiAvailable, ctx.renderDeleteCatalog]);
 
 	return renderMenuItems(menuItems);
 };
@@ -91,24 +91,33 @@ const CatalogActions: FC<CatalogActionsProps> = ({ isCatalogExist, currentTab })
 			renderDeleteCatalog={renderDeleteCatalog}
 			setCurrentTab={setCurrentTab}
 		>
-			<ComponentVariantProvider variant="glass">
-				<DropdownMenu modal={false} onOpenChange={handleOpenChange}>
-					<DropdownMenuTriggerButton
-						className="aspect-square shrink-0 p-0"
-						data-qa="qa-catalog-actions"
-						data-testid="catalog-actions"
-						size="sm"
-						tooltip={t("catalog.actions.title")}
-						variant="ghost"
-					>
-						<Icon className="size-4" icon="ellipsis" />
-					</DropdownMenuTriggerButton>
-					<DropdownMenuContent align="start" side="right">
-						<CatalogActionsMenu />
-					</DropdownMenuContent>
-				</DropdownMenu>
-			</ComponentVariantProvider>
+			<CatalogActionsDropdown onOpenChange={handleOpenChange} />
 		</CatalogActionsProvider>
+	);
+};
+
+const CatalogActionsDropdown = ({ onOpenChange }: { onOpenChange: (open: boolean) => void }) => {
+	const ctx = useCatalogActionsContext();
+	if (!hasCatalogMenuItems(buildCatalogMenu(ctx))) return null;
+
+	return (
+		<ComponentVariantProvider variant="glass">
+			<DropdownMenu modal={false} onOpenChange={onOpenChange}>
+				<DropdownMenuTriggerButton
+					className="aspect-square shrink-0 p-0"
+					data-qa="qa-catalog-actions"
+					data-testid="catalog-actions"
+					size="sm"
+					tooltip={t("catalog.actions.title")}
+					variant="ghost"
+				>
+					<Icon className="size-4" icon="ellipsis" />
+				</DropdownMenuTriggerButton>
+				<DropdownMenuContent align="start" side="right">
+					<CatalogActionsMenu />
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</ComponentVariantProvider>
 	);
 };
 

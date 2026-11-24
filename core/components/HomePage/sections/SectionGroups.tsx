@@ -3,14 +3,13 @@ import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { ContentDivider } from "@ui-kit/Divider";
 import { type Dispatch, Fragment, type SetStateAction, useMemo } from "react";
-import { confirmConvertSectionToFolder, confirmHomepageDelete } from "../confirmations";
 import { GROUP_ID_PREFIX } from "../dnd/ids";
 import type { DropIndicator } from "../dnd/types";
 import Group from "../Group";
 import { type HomeGroupContextValue, HomeGroupProvider } from "../HomeGroupContext";
 import { useHomepageLayoutStore } from "../store/homepageLayoutStore";
 import { type HomeSection, type HomeSections, isHomeFolder, UNCATEGORIZED_ID } from "../utils/homeLayoutTypes";
-import type { RenameState, SectionDragHandleProps, SectionEditActions, SortableGroupComponent } from "./sectionTypes";
+import type { SectionEditActions, SortableGroupComponent } from "./sectionTypes";
 
 interface SectionGroupsProps {
 	dndSections: HomeSections;
@@ -54,11 +53,7 @@ const SectionGroups = ({
 			layoutAnimationTick,
 			overTargetId: editMode ? dropIndicator?.targetId : undefined,
 			onConvertFolderToSection: editMode ? convertFolderToSection : undefined,
-			onDeleteFolder: editMode
-				? async (folderId) => {
-						if (await confirmHomepageDelete("folder")) deleteFolder(folderId);
-					}
-				: undefined,
+			onDeleteFolder: editMode ? deleteFolder : undefined,
 			onOpenFolder: (folder) => setPreviewFolderId(folder.id),
 			onRenameFolder: editMode ? renameFolder : undefined,
 		}),
@@ -90,37 +85,32 @@ const SectionGroups = ({
 			editMode && !isUncategorized
 				? {
 						convertToFolderDisabled: !section.items.some((item) => item.type === "catalog"),
-						onConvertToFolder: async () => {
+						convertToFolderNeedsConfirm: section.items.some(isHomeFolder),
+						onConvertToFolder: () => {
 							if (!section.items.some((item) => item.type === "catalog")) return;
-							const hasFolders = section.items.some(isHomeFolder);
-							if (hasFolders && !(await confirmConvertSectionToFolder())) return;
 							convertSectionToFolder(key);
 						},
-						onDelete: async () => {
-							if (await confirmHomepageDelete("section")) deleteGroup(key);
-						},
+						onDelete: () => deleteGroup(key),
 						onTitleChange: (newTitle: string) => setGroupTitle(key, newTitle),
 					}
 				: undefined;
-		const buildGroupNode = (renameState?: RenameState, dragHandleProps?: SectionDragHandleProps) => (
+		const group = (
 			<Group
 				catalogLinks={linksOf(section)}
 				containerKey={key}
-				dragHandleProps={dragHandleProps}
 				editActions={editActions}
 				items={section.items}
-				renameState={renameState}
 				title={section.title}
 			/>
 		);
 		const wrappedGroup =
 			SortableGroup && !isUncategorized ? (
 				<SortableGroup id={`${GROUP_ID_PREFIX}${key}`} key={key} scrollKey={key}>
-					{(renameState, dragHandleProps) => buildGroupNode(renameState, dragHandleProps)}
+					{group}
 				</SortableGroup>
 			) : (
 				<div className="scroll-mt-[52px] relative" data-group-key={key} key={key}>
-					{buildGroupNode()}
+					{group}
 				</div>
 			);
 		return (

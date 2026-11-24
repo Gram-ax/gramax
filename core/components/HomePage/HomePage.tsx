@@ -10,19 +10,18 @@ import TopMenuWrapper, {
 	TopMenuLeftSideActions,
 	TopMenuRightSide,
 } from "@components/HomePage/TopMenu/Components/TopMenuWrapper";
+import { HomeStatusIndicator } from "@components/HomePage/TopMenu/HomeStatusIndicator";
 import type { HomePageData, Section } from "@core/SitePresenter/SitePresenter";
-import IsMacService from "@core-ui/ContextServices/IsMac";
-import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { GlobalAudioToolbar } from "@ext/ai/components/Audio/Toolbar";
 import AddCatalogMenu from "@ext/catalog/actions/AddCatalogMenu";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
 import { GesCloudEditorHomePage } from "@ext/enterprise-cloud/components/HomePage/GesCloudEditorHomePage";
+import { useIsGesCloudMode } from "@ext/enterprise-cloud/utils/useIsGesCloudMode";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
-import { editCatalogPermission, readPermission } from "@ext/security/logic/Permission/Permissions";
+import { editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import UserMenu from "@ext/settings/components/UserMenu";
-import { feature } from "@ext/toggleFeatures/features";
 import SwitchWorkspace from "@ext/workspace/components/SwitchWorkspace";
 import type React from "react";
 import { HomeLogo } from "../../../apps/web/src/components/Atoms/HomeLogo";
@@ -44,33 +43,25 @@ const StaticTopMenu = () => {
 };
 
 const TauriTopMenu = ({ section }: { section?: Section }) => {
-	const isMac = IsMacService.value;
 	const hasEditCatalogPermission = PermissionService.useCheckPermission(
 		editCatalogPermission,
 		WorkspaceService.current().path,
 	);
-	const hasReadCatalogContentPermission = PermissionService.useCheckAnyCatalogPermission(readPermission);
-	const shouldCheckCatalogPermissions = useIsEnterprise();
-	const canEditCatalogContent = !shouldCheckCatalogPermissions || hasEditCatalogPermission;
-	const canCloneCatalog = !shouldCheckCatalogPermissions || hasReadCatalogContentPermission;
+	const isEnterprise = useIsEnterprise();
+	const canEditCatalogContent = !isEnterprise || hasEditCatalogPermission;
 	const hasWorkspace = WorkspaceService.hasActive();
 
 	return (
-		<TopMenuWrapper className={isMac ? "pt-4" : ""}>
+		<TopMenuWrapper>
 			<TopMenuLeftSide>
 				<HomeLogo />
 				<TopMenuLeftSideActions>
 					{hasWorkspace && <SwitchWorkspace />}
-					{(canEditCatalogContent || canCloneCatalog) && (
-						<AddCatalogMenu
-							canCloneCatalog={canCloneCatalog}
-							canCreateCatalog={canEditCatalogContent}
-							canImportCatalog={canEditCatalogContent}
-						/>
-					)}
+					{canEditCatalogContent && <AddCatalogMenu canCloneCatalog={!isEnterprise} />}
 				</TopMenuLeftSideActions>
 			</TopMenuLeftSide>
 			<TopMenuRightSide>
+				{hasWorkspace && <HomeStatusIndicator />}
 				{hasWorkspace && <TopMenuSearch section={section} />}
 				<TopMenuSwitchUiLanguageButton />
 				<TopMenuThemeToggle />
@@ -107,11 +98,9 @@ const StaticHomePage = ({ data }: { data: HomePageData }) => {
 };
 
 const TauriHomePage = ({ data }: { data: HomePageData }) => {
-	const { conf, isLogged } = PageDataContextService.value;
-	const { url: gesCloudUrl, enabled } = conf.enterpriseCloud;
-	const gesCloudMode = feature("ges-cloud") && gesCloudUrl && enabled && isLogged;
+	const isGesCloudMode = useIsGesCloudMode();
 
-	if (gesCloudMode) return <GesCloudEditorHomePage data={data} />;
+	if (isGesCloudMode) return <GesCloudEditorHomePage data={data} />;
 
 	return (
 		<HomePageWrapper>

@@ -10,6 +10,14 @@ type MailRequestInput = {
 	auth?: { username: string; password: string };
 };
 
+const errorMessage = (error: unknown): string => {
+	if (error instanceof Error) return error.message;
+	if (typeof error === "object" && error && "message" in error && typeof error.message === "string") {
+		return error.message;
+	}
+	return String(error);
+};
+
 export async function runMailRequest({ input }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { url, command, body, auth } = input as MailRequestInput;
 	if (!url?.trim()) return fail("url is required");
@@ -34,7 +42,6 @@ export async function runMailRequest({ input }: ToolExecutionContext): Promise<T
 		});
 		return ok(result);
 	} catch (e) {
-		const msg = e instanceof Error ? e.message : String(e);
-		return fail(`Mail request failed: ${msg}`);
+		return fail(`Mail request failed: ${errorMessage(e)}`);
 	}
 }

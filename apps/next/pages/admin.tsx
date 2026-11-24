@@ -2,6 +2,7 @@ import AdminLoginLayout from "@ext/admin/AdminLayout";
 import Head from "next/head";
 import { ApplyPageMiddleware } from "../logic/Api/ApplyMiddleware";
 import { getNodeQuery } from "../logic/pageQueryUtils";
+import { toSerializableProps } from "../logic/serializableProps";
 
 export default () => {
 	return (
@@ -35,7 +36,7 @@ export function getServerSideProps({ req, res, query }) {
 		});
 
 		return {
-			props: data,
+			props: toSerializableProps(data),
 		};
 	})({ req, res, query: nodeQuery });
 }

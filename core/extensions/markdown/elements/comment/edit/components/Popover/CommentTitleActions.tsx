@@ -17,14 +17,14 @@ export const CommentTitleActions = (props: CommentTitleActionsProps) => {
 	if (!showActions) return null;
 
 	return (
-		<div className="flex items-center gap-0.5 ml-auto flex-shrink-0" style={{ marginRight: "-0.5rem" }}>
+		<div className="flex items-center gap-0.5 ml-auto flex-shrink-0 -mr-1">
 			{isCurrentUser && (
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<IconButton
-							className="h-auto w-5 h-5 p-0"
-							icon="ellipsis-vertical"
-							iconClassName="h-4 w-4"
+							className="h-[30px] w-[30px] p-0"
+							icon="ellipsis"
+							iconClassName="h-3.5 w-3.5 shrink-0"
 							size="xs"
 							variant="text"
 						/>

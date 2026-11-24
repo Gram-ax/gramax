@@ -1,7 +1,10 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type Context from "@core/Context/Context";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import assert from "assert";
 import type {
@@ -15,6 +18,8 @@ const initNewCatalog: Command<
 	InitNewCatalogResult
 > = Command.create({
 	path: "enterpriseCloud/initNewCatalog",
+
+	middlewares: [new AuthorizeMiddleware(), new WorkspacePermissionMiddleware(configureCatalogPermission)],
 
 	kind: ResponseKind.json,
 
@@ -41,9 +46,10 @@ const initNewCatalog: Command<
 			catalogName: repositoryName,
 		});
 
+		const currentCatalog = await workspace.getCatalog(repositoryName, ctx);
 		return {
 			success: true,
-			catalogProps: await sitePresenterFactory.fromContext(ctx).serializeCatalogProps(catalog),
+			catalogProps: await sitePresenterFactory.fromContext(ctx).serializeCatalogProps(currentCatalog),
 		};
 	},
 

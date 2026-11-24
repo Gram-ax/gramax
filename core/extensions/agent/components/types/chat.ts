@@ -1,8 +1,9 @@
 import type { AgentBrowserSessionMeta } from "@ext/agent/browser/browserHost";
 import type { AgentErrorType, AgentWarningType } from "@ext/agent/core/agentError";
-import type { AgentAttachment } from "@ext/agent/core/attachmentStore";
+import type { ChatAttachment, StoredAttachment } from "@ext/agent/core/attachmentStore";
 import type { AgentEvent, AgentQuote } from "@ext/agent/core/events";
 import type { AgentUsage } from "@ext/agent/core/session";
+import type { SelectedModel } from "@ext/agent/llm";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 
@@ -47,7 +48,7 @@ type ToolMessageBase = ChatMessageBase & {
 export type UserChatMessage = ChatMessageBase & {
 	kind: "user";
 	userText: string;
-	attachments?: AgentAttachment[];
+	attachments?: ChatAttachment[];
 	quotedText?: string;
 };
 
@@ -57,10 +58,17 @@ export type AssistantChatMessage = ChatMessageBase & {
 	isLoading?: boolean;
 };
 
+export interface AgentSessionError {
+	retry: () => void;
+}
+
+export type AgentErrorRetryWith = "send" | "retry";
+
 export type ErrorMessage = ChatMessageBase & {
 	kind: "error";
-	statusText: string;
+	statusText?: string;
 	errorType?: AgentErrorType;
+	retryWith: AgentErrorRetryWith;
 };
 
 export type WarningMessage = ChatMessageBase & {
@@ -102,26 +110,25 @@ export type ChatMessage =
 	| ToolCallMessage
 	| ToolResultMessage;
 
-export type AgentDraftAttachment = {
-	name: string;
-	mime: string;
-	size: number;
-	content: string;
-};
-
 export type AgentDraftSnapshot = {
 	text: string;
 	selectedSkillName: string | null;
 	updatedAt: number;
-	attachments?: AgentDraftAttachment[];
+	attachments?: StoredAttachment[];
 	quote?: AgentQuote | null;
 };
 
 export type AgentDraftType = {
 	text: string;
 	skill: string | null;
-	attachments: AgentDraftAttachment[];
+	attachments: StoredAttachment[];
 	quote: AgentQuote | null;
+};
+
+export type ChatMessageJump = {
+	sessionId: string;
+	ts: number;
+	turnTs: number;
 };
 
 export type SessionTabItem = {
@@ -141,6 +148,9 @@ export type SessionStatePayload = {
 	openItemPath?: string | null;
 	cancelled?: boolean;
 	lastError?: string | null;
+	/** The model the backend last actually sent a message with for this session. */
+	lastUsedModel?: SelectedModel | null;
+	browserAllowed?: boolean | null;
 	usage?: AgentUsage;
 	itemLinks?: ItemLink[] | null;
 	skills?: ProviderItemProps[] | null;

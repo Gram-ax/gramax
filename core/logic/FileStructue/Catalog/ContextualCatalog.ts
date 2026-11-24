@@ -5,6 +5,7 @@ import type { CatalogAliases } from "@core/FileStructue/Alias/CatalogAliases";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import type { ArticleFilter, Catalog } from "@core/FileStructue/Catalog/Catalog";
+import type { CatalogBehavior } from "@core/FileStructue/Catalog/CatalogBehavior";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { Category } from "@core/FileStructue/Category/Category";
@@ -59,8 +60,16 @@ export default class ContextualCatalog<P extends CatalogProps = CatalogProps> im
 		return mutableProps.props;
 	}
 
+	get behavior(): CatalogBehavior {
+		return this.deref.behavior;
+	}
+
 	get customProviders() {
 		return this.deref.customProviders;
+	}
+
+	get articleScopes() {
+		return this.deref.articleScopes;
 	}
 
 	get repo() {
@@ -85,6 +94,10 @@ export default class ContextualCatalog<P extends CatalogProps = CatalogProps> im
 
 	getRelativeRootCategoryPath(): Path {
 		return this.deref.getRelativeRootCategoryPath();
+	}
+
+	toCatalogRelativePath(workspaceRel: Path): Path | null {
+		return this.deref.toCatalogRelativePath(workspaceRel);
 	}
 
 	getRepositoryRelativePath(ref: Path | ItemRef): Path {

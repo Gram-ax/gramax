@@ -18,7 +18,7 @@ export type EffectiveSettings<S> = {
 
 /**
  * Dot-notation path keys derived from a settings schema.
- * E.g. "general.language" | "services.git-proxy" | "enterprise.endpoint"
+ * E.g. "general.language" | "services.git-proxy"
  */
 type SettingsKeyImpl<S, Prefix extends string = ""> = {
 	[K in keyof S & string]: S[K] extends SettingEntry<infer _T>

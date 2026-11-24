@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240">
+	<rect width="400" height="240" rx="8" fill="#eef2ff"/>
+	<rect x="24" y="24" width="352" height="52" rx="6" fill="#c7d2fe"/>
+	<rect x="24" y="96" width="220" height="16" rx="4" fill="#a5b4fc"/>
+	<rect x="24" y="128" width="300" height="16" rx="4" fill="#a5b4fc"/>
+	<rect x="24" y="160" width="180" height="16" rx="4" fill="#a5b4fc"/>
+	<text x="200" y="58" font-family="sans-serif" font-size="22" fill="#3730a3" text-anchor="middle">картинка с размерами</text>
+</svg>

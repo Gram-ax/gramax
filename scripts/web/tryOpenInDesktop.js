@@ -1,4 +1,4 @@
-(async () => {
+void (async () => {
 	const DESKTOP_APP_LISTENING_ADDRESS = "http://127.0.0.1:52055";
 
 	delete window.desktopOpened;
@@ -16,12 +16,14 @@
 	};
 
 	if (
-		typeof window.opener != "undefined" &&
+		typeof window.opener !== "undefined" &&
 		window.location.pathname.length > 1 &&
 		!window.location.search.includes("?web") &&
 		!window.localStorage.getItem("NO_DESKTOP")
 	) {
-		if (await tryOpen(DESKTOP_APP_LISTENING_ADDRESS + window.location.pathname)) {
+		// The desktop reads `linkHost` to tell which storage (e.g. which GES Cloud organization) the link belongs to.
+		const linkHost = encodeURIComponent(window.location.hostname);
+		if (await tryOpen(`${DESKTOP_APP_LISTENING_ADDRESS}${window.location.pathname}?linkHost=${linkHost}`)) {
 			window.close();
 			window.desktopOpened = true;
 			return;

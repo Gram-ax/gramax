@@ -1,4 +1,5 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
+import MetricsExportActionsMenu from "@ext/enterprise/components/admin/settings/metrics/export/MetricsExportActionsMenu";
 import { FilterMultiSelect } from "@ext/enterprise/components/admin/settings/quiz/components/filters/QuizFilterMultiSelect";
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import t from "@ext/localization/locale/translate";
@@ -130,6 +131,22 @@ const ResultSelect = memo((props: MultiSelectFilterProps<"result">) => {
 	);
 });
 
+const ExportMenu = ({ filters, disabled }: Omit<TableControlProps, "setFilters">) => {
+	const { exportQuizResults } = useSettings();
+
+	return (
+		<MetricsExportActionsMenu
+			disabled={disabled}
+			fileName={`quiz-results-${new Date().toISOString().slice(0, 10)}`}
+			onExport={(format, locale, signal) => exportQuizResults({ format, filters, locale }, signal)}
+			titles={{
+				process: t("enterprise.admin.quiz.export.process"),
+				error: t("enterprise.admin.quiz.export.error"),
+			}}
+		/>
+	);
+};
+
 export const TableControls = (props: TableControlProps) => {
 	const { setFilters, filters, disabled } = props;
 
@@ -146,6 +163,7 @@ export const TableControls = (props: TableControlProps) => {
 			<Button className="ml-auto" disabled={disabled} onClick={onClear} startIcon="eraser" variant="outline">
 				{t("clear")}
 			</Button>
+			<ExportMenu disabled={disabled} filters={filters} />
 		</div>
 	);
 };

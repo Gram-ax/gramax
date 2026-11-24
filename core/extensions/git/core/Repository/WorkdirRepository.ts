@@ -1,16 +1,19 @@
+import type ApplicationCache from "@app/cache/ApplicationCache";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
-import Path from "@core/FileProvider/Path/Path";
+import type Path from "@core/FileProvider/Path/Path";
 import GitAttributes from "@core/GitLfs/logic/GitAttributes";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type GitMergeResult from "@ext/git/actions/MergeConflictHandler/model/GitMergeResult";
 import type { GitMergeResultContent } from "@ext/git/actions/MergeConflictHandler/model/GitMergeResultContent";
 import MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { StashInfo } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
+import type { DiffTree2TreeFile } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import type GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
 import type { GitStatus } from "@ext/git/core/GitWatcher/model/GitStatus";
@@ -31,6 +34,7 @@ import RepositoryStateProvider, {
 	type RepositoryStashConflictState,
 	type RepositorySyncingState,
 } from "@ext/git/core/Repository/state/RepositoryState";
+import t from "@ext/localization/locale/translate";
 import { Level, span, trace } from "@ext/loggers/opentelemetry";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
@@ -59,14 +63,23 @@ export default class WorkdirRepository extends Repository {
 	 */
 	private _staging: Promise<void> = Promise.resolve();
 
+	/**
+	 * Sync and checkout, one at a time. Both remember HEAD before they pull and reset to it when the pull
+	 * fails, so a pull failing while the other runs would take back the commit the other has just pulled.
+	 * The wait has no bound of its own: a pull stuck in the network holds the repository lock in crates/git
+	 * (`run_write`), and the next one would wait there just the same.
+	 */
+	private _pulling: Promise<unknown> = Promise.resolve();
+
 	constructor(
 		repoPath: Path,
 		fp: FileProvider,
 		gvc: GitVersionControl,
 		storage: Storage,
+		cache: ApplicationCache,
 		disableMergeRequests?: boolean,
 	) {
-		super(repoPath, fp, gvc, storage, disableMergeRequests);
+		super(repoPath, fp, gvc, storage, cache, disableMergeRequests);
 		this._state = new RepositoryStateProvider(this, this._repoPath, this._fp);
 	}
 
@@ -168,12 +181,16 @@ export default class WorkdirRepository extends Repository {
 
 	@trace({ level: Level.Full })
 	async status(cached = true): Promise<GitStatus[]> {
-		if (cached) return this.gvc.getCachedStatus("workdir");
+		if (cached) return this.gvc.getCachedStatus("workdir") ?? (await this.gvc.getChanges("workdir"));
 		return await this.gvc.getChanges("workdir");
 	}
 
 	@trace({ level: Level.Internal })
-	async sync({ data, onPull, onPush }: SyncOptions): Promise<SyncResult> {
+	sync(options: SyncOptions): Promise<SyncResult> {
+		return this._oneAtATime(() => this._sync(options));
+	}
+
+	private async _sync({ data, onPull, onPush }: SyncOptions): Promise<SyncResult> {
 		let toPush = (await this.storage.getSyncCount()).push;
 		if (toPush > 0) {
 			// TODO:
@@ -204,7 +221,27 @@ export default class WorkdirRepository extends Repository {
 	}
 
 	@trace({ level: Level.Internal })
-	async checkout({ data, branch, onCheckout, onPull, force }: CheckoutOptions): Promise<GitMergeResultContent[]> {
+	checkout(options: CheckoutOptions): Promise<GitMergeResultContent[]> {
+		return this._oneAtATime(() => this._checkout(options));
+	}
+
+	private async _checkout({
+		data,
+		branch,
+		onCheckout,
+		onPull,
+		force,
+		transferChanges = true,
+	}: CheckoutOptions): Promise<GitMergeResultContent[]> {
+		if (!transferChanges && (await this.status(false)).length > 0) {
+			throw new DefaultError(
+				t("git.checkout.error.local-changes-present"),
+				undefined,
+				undefined,
+				true,
+				t("git.checkout.error.conflict"),
+			);
+		}
 		const oldVersion = await this.gvc.getCurrentVersion();
 		const oldBranch = await this.gvc.getCurrentBranch();
 		const allBranches = (await this.gvc.getAllBranches()).map((b) => b.getData().remoteName ?? b.getData().name);
@@ -323,6 +360,7 @@ export default class WorkdirRepository extends Repository {
 		// first time the catalog is being opened. What it was doing is answered by `refs/stash`, which is
 		// where the stash itself is — the state file only ever held a pointer to it, and never held one
 		// at all when the interrupted operation was a checkout.
+		if (repState.inner.value === "syncing") await this._undoPartialPull(await this.gvc.getHeadCommit());
 		if (repState.inner.value === "checkout" || repState.inner.value === "syncing") await this._state.resetState();
 
 		await this._replayStashesLeftBehind();
@@ -384,7 +422,9 @@ export default class WorkdirRepository extends Repository {
 	 * only record that is always there. `gc` does not collect it: a ref points at it.
 	 *
 	 * Replayed against the index, not `HEAD`: by now the user may have been editing, and those edits
-	 * are in the index. A conflict is handed to the same interface a sync conflict goes to.
+	 * are in the index. A conflict is handed to the same interface a sync conflict goes to, but only on
+	 * an open with nothing of the user's to put aside: raised over their work, it would keep that work
+	 * in `refs/stash` for as long as the conflict stays open. Until then the replay is backed out.
 	 *
 	 * What the user has written since goes aside first, into a stash of its own. Everything then lands
 	 * on a working copy that matches `HEAD`, and a conflict can be abandoned the way every other stash
@@ -420,12 +460,25 @@ export default class WorkdirRepository extends Repository {
 			return;
 		}
 
-		for (const stash of replaying) {
+		for (const [index, stash] of replaying.entries()) {
 			try {
 				const conflicts = await this.gvc.applyStash(stash, { deleteAfterApply: false, againstIndex: true });
 
 				if (conflicts.length) {
-					await this._applyStashConflictState(stash, conflicts, commitHeadBefore, branchNameBefore);
+					if (ownWork && stash !== ownWork) {
+						span()?.addEvent("stash-replay-postponed", { stash: stash.toString() });
+						await this.gvc.reset({ mode: "hard", head: commitHeadBefore });
+						await this._putOwnWorkBack(ownWork);
+						return;
+					}
+
+					await this._applyStashConflictState(
+						stash,
+						conflicts,
+						commitHeadBefore,
+						branchNameBefore,
+						replaying.slice(0, index),
+					);
 					return;
 				}
 			} catch (error) {
@@ -497,6 +550,7 @@ export default class WorkdirRepository extends Repository {
 		conflicts: GitMergeResult[],
 		commitHeadBefore: GitVersion,
 		branchNameBefore: string,
+		landed: GitStash[] = [],
 	): Promise<void> {
 		const state: RepositoryStashConflictState = {
 			value: "stashConflict",
@@ -506,6 +560,7 @@ export default class WorkdirRepository extends Repository {
 				conflictFiles: conflicts,
 				reverseMerge: true,
 				stashHash: stashOid.toString(),
+				...(landed.length && { landedStashes: landed.map((stash) => stash.toString()) }),
 			},
 		};
 
@@ -535,13 +590,11 @@ export default class WorkdirRepository extends Repository {
 	}
 
 	private async _stagePaths(p: Path[]) {
-		const paths = p.filter(
-			(x) =>
-				x?.value?.length &&
-				x?.rootDirectory?.value === this._repoPath.rootDirectory.value &&
-				x.value !== this._repoPath.value &&
-				x.value !== this._repoPath.join(new Path(".git")).value,
-		);
+		const paths = p.filter((x) => {
+			if (!x?.value?.length || x.value === this._repoPath.value) return false;
+			const relative = this._repoPath.subDirectory(x)?.value;
+			return relative && relative !== ".git" && !relative.startsWith(".git/");
+		});
 
 		if (paths.length === 0) return;
 
@@ -556,7 +609,7 @@ export default class WorkdirRepository extends Repository {
 			return;
 		}
 
-		const gitPaths = paths.map((x) => this._repoPath.rootDirectory.subDirectory(x));
+		const gitPaths = paths.map((x) => this._repoPath.subDirectory(x));
 
 		try {
 			await this.gvc.add(gitPaths);
@@ -633,6 +686,59 @@ export default class WorkdirRepository extends Repository {
 		return this._state.stashConflictResolver.convertToMergeResultContent(stashResult);
 	}
 
+	/**
+	 * Takes back what a pull that died halfway had written. Its checkout writes files before the index and
+	 * HEAD, and the browser reads changes from the index alone: the leftovers were invisible, blocked every
+	 * later pull, and went into the user's changes once something staged the whole working copy.
+	 *
+	 * The index is put back on every path the pull could touch — the stash left it at HEAD there. On disk
+	 * only what is exactly as upstream has it goes back: anything else may be the user's.
+	 */
+	private async _undoPartialPull(head: GitVersion): Promise<void> {
+		try {
+			const upstreamRef = await this.gvc.getUpstreamRef();
+			if (!upstreamRef) return;
+			const upstream = await this.gvc.getHeadCommit(upstreamRef);
+
+			const { files } = await this.gvc.diff({
+				compare: { type: "tree", old: head, new: upstream },
+				renames: false,
+				useMergeBase: false,
+			});
+			if (!files.length) return;
+
+			await this.gvc.restore(
+				true,
+				files.map((file) => file.path),
+			);
+
+			const writtenByPull: Path[] = [];
+			for (const file of files) if (await this._isAsUpstream(file, upstream)) writtenByPull.push(file.path);
+			if (writtenByPull.length) await this.gvc.restore(false, writtenByPull);
+
+			span()?.addEvent("partial-pull-undone", {
+				"paths.count": writtenByPull.length,
+				paths: writtenByPull.slice(0, 50).map((path) => path.value),
+			});
+		} catch (error) {
+			span()?.addEvent("partial-pull-undo-failed", { error: String(error) });
+		}
+	}
+
+	private async _isAsUpstream(file: DiffTree2TreeFile, upstream: GitVersion): Promise<boolean> {
+		const path = this._repoPath.join(file.path);
+		const exists = await this._fp.exists(path);
+		if (file.status === FileStatus.delete) return !exists;
+		if (!exists) return false;
+		return (await this._fp.read(path)) === (await this.gvc.showFileContent(file.path, upstream));
+	}
+
+	private _oneAtATime<T>(run: () => Promise<T>): Promise<T> {
+		const result = this._pulling.then(run);
+		this._pulling = result.catch(() => undefined);
+		return result;
+	}
+
 	@trace({ level: Level.Internal })
 	private async _pull({
 		data,
@@ -651,16 +757,14 @@ export default class WorkdirRepository extends Repository {
 		const stashOid = existingStash ?? (await this.stash());
 		await this._addDeletedStatusEvent("git-status-before-pull");
 
-		if (stashOid) {
-			const syncingState: RepositorySyncingState = {
-				value: "syncing",
-				data: {
-					stashHash: stashOid.toString(),
-					commitHeadBefore: commitHeadBefore.toString(),
-				},
-			};
-			await this._state.saveState(syncingState);
-		}
+		const syncingState: RepositorySyncingState = {
+			value: "syncing",
+			data: {
+				stashHash: stashOid?.toString(),
+				commitHeadBefore: commitHeadBefore.toString(),
+			},
+		};
+		await this._state.saveState(syncingState);
 
 		let pullConflicts: GitMergeResult[] = [];
 
@@ -676,6 +780,7 @@ export default class WorkdirRepository extends Repository {
 			const headAfter = await this.gvc.getCurrentVersion();
 			if (headAfter.toString() !== commitHeadBefore.toString())
 				await this.gvc.reset({ mode: "hard", head: commitHeadBefore });
+			await this._undoPartialPull(commitHeadBefore);
 
 			if (stashOid) await this.gvc.applyStash(stashOid);
 			await this._state.resetState();

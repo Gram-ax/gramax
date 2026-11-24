@@ -1,4 +1,5 @@
 import { ArticleComponent } from "@components/Article/ArticleComponent";
+import ArticlePageError from "@components/Article/ArticlePageError";
 import type {
 	ArticleDiffData,
 	ArticlePageData,
@@ -32,7 +33,15 @@ const Article = ({ data }: { data: ArticlePageData }) => {
 
 	if (!pageDataContext.isArticle) return null;
 
-	return <ArticleComponent data={data} isReadOnly={pageDataContext.conf.isReadOnly} />;
+	if (data.pageError) return <ArticlePageError error={data.pageError} />;
+
+	// The whole-file source view is where unreadable properties are repaired, so it is the one
+	// place such an article is not read-only. A `pageError` never reaches this view: the markdown
+	// mode shows the real article, and the stand-ins carry the error instead.
+	const isRepairView = data.mode === "markdown" && Boolean(data.isWholeFile);
+	const isReadOnly = pageDataContext.conf.isReadOnly || (Boolean(data.articleProps?.errorCode) && !isRepairView);
+
+	return <ArticleComponent data={data} isReadOnly={isReadOnly} />;
 };
 
 export default Article;

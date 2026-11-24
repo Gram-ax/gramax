@@ -2,8 +2,9 @@
  * @jest-environment node
  */
 import type { Section } from "@core/SitePresenter/SitePresenter";
+import homeSections from "@core/utils/homeSections";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import { WorkspaceView } from "@ext/workspace/WorkspaceConfig";
+import { type WorkspaceLayoutItem, WorkspaceView } from "@ext/workspace/WorkspaceConfig";
 import Style from "../Cards/model/Style";
 import { buildState } from "../utils/homeLayoutBuilders";
 import {
@@ -35,6 +36,7 @@ const catalogLink = (name: string, title: string): CatalogLink => ({
 	group: "",
 	order: 0,
 	description: "",
+	status: "ready",
 });
 
 const initialState = useHomepageLayoutStore.getState();
@@ -82,7 +84,7 @@ describe("homepageLayoutStore undo/redo history", () => {
 		expect(useHomepageLayoutStore.getState().views.personal.sections[0].id).toBe("personal");
 	});
 
-	test("records which view has a catalog duplicated in the layout visible to the UI", () => {
+	test("shows a catalog listed in several sections once and still enters edit mode", () => {
 		const shared = catalogLink("shared", "Shared");
 
 		useHomepageLayoutStore.getState().init(
@@ -95,16 +97,45 @@ describe("homepageLayoutStore undo/redo history", () => {
 			},
 			emptySection,
 		);
-
-		expect(useHomepageLayoutStore.getState().duplicateCatalogByScope).toEqual({ global: true, personal: false });
-	});
-
-	test("does not enter edit mode for a view with catalogs duplicated across sections", () => {
-		useHomepageLayoutStore.setState({ duplicateCatalogByScope: { global: true, personal: false } });
-
 		useHomepageLayoutStore.getState().beginEdit("global");
 
-		expect(useHomepageLayoutStore.getState().editScope).toBeNull();
+		const placed = useHomepageLayoutStore
+			.getState()
+			.views.global.sections.map((section) => [section.id, section.items.map((item) => item.type)]);
+		expect(placed).toEqual([
+			["a", ["catalog"]],
+			["b", []],
+			["__uncategorized__", []],
+		]);
+		expect(useHomepageLayoutStore.getState().editScope).toBe("global");
+	});
+
+	test("allows editing when a catalog's doc-root group differs from its section in the workspace layout", () => {
+		const layout: WorkspaceLayoutItem[] = [
+			{
+				type: "section",
+				id: "a",
+				title: "A",
+				view: WorkspaceView.section,
+				items: [{ type: "catalog", name: "other" }],
+			},
+			{
+				type: "section",
+				id: "b",
+				title: "B",
+				view: WorkspaceView.section,
+				items: [{ type: "catalog", name: "guide" }],
+			},
+		];
+		const root = homeSections.buildHomeLayout(
+			[{ ...catalogLink("guide", "Guide"), group: "a" }, catalogLink("other", "Other")],
+			layout,
+		);
+
+		useHomepageLayoutStore.getState().init(root);
+		useHomepageLayoutStore.getState().beginEdit("personal");
+
+		expect(useHomepageLayoutStore.getState().editScope).toBe("personal");
 	});
 
 	test("does not reset the draft when page data is refreshed during edit mode", () => {
@@ -178,7 +209,17 @@ describe("homepageLayoutStore undo/redo history", () => {
 		expect(useHomepageLayoutStore.getState()).not.toHaveProperty("sections");
 	});
 
+	test("a layout mutation outside edit mode changes nothing", () => {
+		const before = sectionIds();
+
+		useHomepageLayoutStore.getState().addGroup();
+
+		expect(sectionIds()).toEqual(before);
+		expect(useHomepageLayoutStore.getState().history).toHaveLength(0);
+	});
+
 	test("a layout mutation pushes exactly one history snapshot", () => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		setSections("a", "b");
 		expect(useHomepageLayoutStore.getState().history).toHaveLength(1);
 
@@ -187,6 +228,7 @@ describe("homepageLayoutStore undo/redo history", () => {
 	});
 
 	test("undo() restores the previous order", () => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		setSections("a", "b");
 		setSections("b", "a");
 
@@ -196,6 +238,7 @@ describe("homepageLayoutStore undo/redo history", () => {
 	});
 
 	test("redo() re-applies a change that was just undone", () => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		setSections("a", "b");
 		setSections("b", "a");
 		useHomepageLayoutStore.getState().undo();
@@ -207,6 +250,7 @@ describe("homepageLayoutStore undo/redo history", () => {
 	});
 
 	test("a new change after undo drops the redo stack", () => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		setSections("a", "b");
 		setSections("b", "a");
 		useHomepageLayoutStore.getState().undo();
@@ -219,6 +263,7 @@ describe("homepageLayoutStore undo/redo history", () => {
 	});
 
 	test("setting a new sections reference with the same content does not record a layout change", () => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		setSections("a", "b");
 		expect(useHomepageLayoutStore.getState().history).toHaveLength(1);
 
@@ -228,6 +273,7 @@ describe("homepageLayoutStore undo/redo history", () => {
 	});
 
 	test("setting sections with different content records the layout change", () => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		setSections("a", "b");
 		expect(useHomepageLayoutStore.getState().history).toHaveLength(1);
 
@@ -237,6 +283,7 @@ describe("homepageLayoutStore undo/redo history", () => {
 	});
 
 	test("a mutator that returns the active sections reference does not push a history snapshot", () => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		setSections("a", "b");
 		expect(useHomepageLayoutStore.getState().history).toHaveLength(1);
 
@@ -246,6 +293,7 @@ describe("homepageLayoutStore undo/redo history", () => {
 	});
 
 	test("reordering a folder into the order it already has does not push a history snapshot", () => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		useHomepageLayoutStore.getState().setSections(sectionsWithFolder(["first", "second"]));
 		expect(useHomepageLayoutStore.getState().history).toHaveLength(1);
 
@@ -255,6 +303,7 @@ describe("homepageLayoutStore undo/redo history", () => {
 	});
 
 	test("removing a catalog the folder does not contain changes nothing", () => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		useHomepageLayoutStore.getState().setSections(sectionsWithFolder(["first", "second"]));
 
 		useHomepageLayoutStore.getState().removeFromFolder("main", "folder", "not-in-folder");
@@ -264,11 +313,14 @@ describe("homepageLayoutStore undo/redo history", () => {
 	});
 
 	test.each<[string, () => void]>([
-		["beginEdit", () => useHomepageLayoutStore.getState().beginEdit("global")],
 		["commitEdit", () => useHomepageLayoutStore.getState().commitEdit()],
 		["cancelEdit", () => useHomepageLayoutStore.getState().cancelEdit()],
-		["init", () => useHomepageLayoutStore.getState().init(emptySection)],
+		[
+			"init with another workspace",
+			() => useHomepageLayoutStore.getState().init(emptySection, emptySection, false, "another-workspace"),
+		],
 	])("%s clears the undo/redo history", (_name, action) => {
+		useHomepageLayoutStore.getState().beginEdit("global");
 		setSections("a", "b");
 		setSections("b", "a");
 		useHomepageLayoutStore.getState().undo();
@@ -299,6 +351,8 @@ describe("undoing a real editing session", () => {
 	];
 
 	const layoutNow = () => selectHomeSections(useHomepageLayoutStore.getState());
+
+	beforeEach(() => store().beginEdit("global"));
 
 	test("stepping back through four different edits returns the exact starting layout", () => {
 		store().setSections(startingLayout());

@@ -21,24 +21,24 @@ export default class LocalizationRules implements RuleCollection, EventHandlerCo
 		this._nav.events.on("filter-item", ({ catalog, item }) => {
 			if (item.parent.parent || !catalog.props.language) return true;
 
-			if (item.type == ItemType.category) {
+			if (item.type === ItemType.category) {
 				const maybeItemLanguage = ContentLanguage[item.getFileName()];
 				return catalog.props.supportedLanguages.includes(maybeItemLanguage)
-					? this._currentLanguage == maybeItemLanguage
+					? this._currentLanguage === maybeItemLanguage
 					: true;
 			}
 
-			if (item.type == ItemType.article) {
-				return !this._currentLanguage || this._currentLanguage == catalog.props.language;
+			if (item.type === ItemType.article) {
+				return !this._currentLanguage || this._currentLanguage === catalog.props.language;
 			}
 		});
 
 		this._nav.events.on("before-build-nav-tree", ({ catalog, mutableRoot }) => {
 			if (!catalog.props.language) return;
-			if (!this._currentLanguage || this._currentLanguage == catalog.props.language) return;
+			if (!this._currentLanguage || this._currentLanguage === catalog.props.language) return;
 
 			const root = catalog.findArticle(`${catalog.name}/${this._currentLanguage}`, [
-				(i) => i.type == ItemType.category,
+				(i) => i.type === ItemType.category,
 			]);
 
 			mutableRoot.root = <Category>root || mutableRoot.root;
@@ -46,11 +46,11 @@ export default class LocalizationRules implements RuleCollection, EventHandlerCo
 
 		this._nav.events.on("resolve-root-category", ({ catalog, mutableRef }) => {
 			if (!catalog.props.language) return;
-			if (!this._currentLanguage || this._currentLanguage == catalog.props.language) return;
+			if (!this._currentLanguage || this._currentLanguage === catalog.props.language) return;
 
 			const article = catalog.findArticle(
 				`${catalog.name}/${this._currentLanguage}`,
-				[(i) => i.type == ItemType.category],
+				[(i) => i.type === ItemType.category],
 				catalog.getRootCategory(),
 			);
 
@@ -65,7 +65,7 @@ export default class LocalizationRules implements RuleCollection, EventHandlerCo
 
 			if (options?.requireExactLanguageMatch) return isExactLanguageMatch(item, this._currentLanguage);
 
-			if (item.type == ItemType.category) {
+			if (item.type === ItemType.category) {
 				return isSupportedCategoryLanguage(item, catalog, this._currentLanguage);
 			}
 
@@ -74,7 +74,7 @@ export default class LocalizationRules implements RuleCollection, EventHandlerCo
 
 		if (this._customArticlePresenter) {
 			rule.getErrorArticle = (pathname: string) =>
-				this._customArticlePresenter.getArticle("Article404", { pathname });
+				this._customArticlePresenter.getArticle("Article404", { path: pathname });
 		}
 		return rule;
 	}

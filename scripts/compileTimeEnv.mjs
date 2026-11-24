@@ -27,11 +27,21 @@ const getBuiltInVariables = () => Object.keys(env).reduce((obj, x) => ({ ...obj,
 
 const parseReleaseBranch = () => {
 	const branch = process.env.CI_COMMIT_BRANCH || "";
-	const match = branch.match(/^release\/(\d{4})-(\d{2})$/);
+	const match = branch.match(/^release\/(\d{4})[.-](\d{1,2})$/);
 	if (!match) return null;
-	const [, year, month] = match;
+	const year = match[1];
+	const month = match[2].padStart(2, "0");
 	const lastDay = new Date(Number(year), Number(month), 0).getDate();
 	return { year, month, lastDay };
+};
+
+// Same rule as buildDate in .ci/build/src/util.ts, which names the images:
+// today inside the release month, its first day before it, its last day after it.
+export const releaseDate = ({ year, month, lastDay }, today = new Date()) => {
+	const current = today.getFullYear() * 12 + today.getMonth() + 1;
+	const target = Number(year) * 12 + Number(month);
+	const day = current === target ? today.getDate() : current < target ? 1 : lastDay;
+	return `${year}.${Number(month)}.${day}`;
 };
 
 const getVersionData = (filePath = "./gramaxVersionData.json") => {
@@ -43,7 +53,7 @@ const getVersionData = (filePath = "./gramaxVersionData.json") => {
 	if (release) {
 		const after = `${release.year}-${release.month}-01T00:00:00`;
 		commitCount = execSync(`git rev-list --count --date=local --after="${after}" HEAD`, { shell: "bash" }).toString();
-		currentDate = `${release.year}.${Number(release.month)}.${release.lastDay}\n`;
+		currentDate = `${releaseDate(release)}\n`;
 	} else {
 		commitCount = execSync('git rev-list --count --date=local --after="$(date +"%Y-%m-01T00:00:00")" HEAD', {
 			shell: "bash",

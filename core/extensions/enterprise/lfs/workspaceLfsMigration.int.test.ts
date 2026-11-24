@@ -4,6 +4,7 @@
  */
 
 import { execSync } from "node:child_process";
+import ApplicationCache from "@app/cache/ApplicationCache";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import {
@@ -29,9 +30,11 @@ const mockUserData: SourceData = {
 };
 
 const path = (p: string) => new Path(p);
-const repPath = (p: string) => new Path(["testLfsRep", p]);
 const dfp = new DiskFileProvider(__dirname);
-const sh = (cmd: string) => execSync(cmd, { cwd: dfp.rootPath.join(path("testLfsRep")).value }).toString();
+let fixturePath: Path;
+let fixtureIndex = 0;
+const repPath = (p: string) => fixturePath.join(new Path(p));
+const sh = (cmd: string) => execSync(cmd, { cwd: dfp.rootPath.join(fixturePath).value }).toString();
 const treeFiles = () => sh("git ls-tree -r --name-only HEAD").split("\n").filter(Boolean).sort();
 const blob = (file: string) => sh(`git show HEAD:${file}`);
 const isLfsPointer = (file: string) => blob(file).includes("version https://git-lfs.github.com/spec/v1");
@@ -41,7 +44,7 @@ let repo: WorkdirRepository;
 const makeCatalog = () =>
 	({
 		repo,
-		getRootCategoryPath: () => path("testLfsRep"),
+		getRootCategoryPath: () => fixturePath,
 		getRelativeRootCategoryPath: () => new Path(""),
 	}) as any;
 
@@ -66,11 +69,12 @@ const seedForeignMask = async () => {
 describe("workspaceLfsMigration", () => {
 	beforeEach(async () => {
 		await RepositoryProvider.resetRepo();
-		await dfp.mkdir(path("testLfsRep"));
-		await GitVersionControl.init(dfp, path("testLfsRep"), mockUserData);
-		const gvc = new GitVersionControl(path("testLfsRep"), dfp);
-		const storage = new GitStorage(path("testLfsRep"), dfp);
-		repo = new WorkdirRepository(path("testLfsRep"), dfp, gvc, storage);
+		fixturePath = path(`testLfsRep-${process.pid}-${fixtureIndex++}`);
+		await dfp.mkdir(fixturePath);
+		await GitVersionControl.init(dfp, fixturePath, mockUserData);
+		const gvc = new GitVersionControl(fixturePath, dfp);
+		const storage = new GitStorage(fixturePath, dfp);
+		repo = new WorkdirRepository(fixturePath, dfp, gvc, storage, new ApplicationCache());
 		await dfp.write(repPath("article.md"), "# hi");
 		await repo.publish({ commitMessage: "init", data: mockUserData, filesToPublish: [path("article.md")] });
 		// the initial fixture publish above also calls storage.push — clear it here so
@@ -80,7 +84,7 @@ describe("workspaceLfsMigration", () => {
 
 	afterEach(async () => {
 		await RepositoryProvider.resetRepo();
-		await dfp.delete(path("testLfsRep"));
+		await dfp.delete(fixturePath);
 		repo = null;
 	});
 

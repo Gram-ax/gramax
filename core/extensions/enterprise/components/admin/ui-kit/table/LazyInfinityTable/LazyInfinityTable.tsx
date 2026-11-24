@@ -200,7 +200,10 @@ const LazyInfinityTableComponent = <T,>(props: LazyInfinityTableProps<T>) => {
 				shadowTopClassName="header-shadow"
 			>
 				<Wrapper>
-					<Table className={cn("h-full", responsive && "min-w-full")}>
+					<Table
+						className={cn("h-full", responsive && "min-w-full")}
+						containerClassName="border-0 rounded-none"
+					>
 						<colgroup>
 							{columns.map((col) => {
 								const size = col.size;

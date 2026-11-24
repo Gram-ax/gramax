@@ -45,9 +45,9 @@ class TemplateService implements ProviderContextService {
 		const res = await FetchService.fetch(url);
 
 		if (!res.ok) return;
-		const templates = await res.json();
+		const templates: ProviderItemProps[] = await res.json();
 
-		this.setItems(templates);
+		this.setItems(templates.map((template) => ({ ...this._templates.get(template.id), ...template })));
 	}
 
 	setItems(templates: TemplateItemProps[]) {

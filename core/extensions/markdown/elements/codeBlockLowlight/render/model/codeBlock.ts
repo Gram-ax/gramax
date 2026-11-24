@@ -6,7 +6,7 @@ import {
 	Tag,
 } from "../../../../core/render/logic/Markdoc/index";
 import getDiagramTagByFence from "../../../diagrams/logic/getDiagramTag";
-import isDiagramName from "../../../diagrams/logic/isDiagramName";
+import isFenceDiagramLang from "../../../diagrams/logic/isFenceDiagramLang";
 
 export const fence: Schema = {
 	render: "Fence",
@@ -18,7 +18,7 @@ export const fence: Schema = {
 	transform: (node: Node): RenderableTreeNodes => {
 		const lang = node.attributes.language;
 		const content = node.attributes.content;
-		if (isDiagramName(lang)) return getDiagramTagByFence(lang, content);
+		if (isFenceDiagramLang(lang)) return getDiagramTagByFence(lang, content);
 		return new Tag("Fence", { lang: lang, value: content });
 	},
 };

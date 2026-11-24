@@ -5,9 +5,7 @@ import DeleteItem from "@ext/item/actions/DeleteItem";
 import t from "@ext/localization/locale/translate";
 import TemplateService from "@ext/templates/components/TemplateService";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@ui-kit/Dropdown";
-import { FloatingTriggerButton } from "@ui-kit/FloatingPanel";
-import { Icon } from "@ui-kit/Icon";
-import type { MouseEvent } from "react";
+import { PanelListItemActionsTrigger } from "@ui-kit/FloatingPanel";
 import type { TemplateItemProps } from "./types/constants";
 
 type TemplateActionsProps = {
@@ -37,36 +35,28 @@ export const TemplateActions = ({ template, onRefresh }: TemplateActionsProps) =
 	};
 
 	const deleteTemplate = async () => {
-		if (!confirm(t("confirm-templates-delete"))) return;
-
 		await FetchService.fetch(apiUrlCreator.removeFileInGramaxDir(template.id, "template"));
 		if (selectedID === template.id) TemplateService.closeItem();
 		await onRefresh();
 	};
 
-	const stopRowClick = (event: MouseEvent<HTMLDivElement>) => event.stopPropagation();
-
 	return (
-		<div onClick={stopRowClick}>
-			<DropdownMenu modal={false}>
-				<DropdownMenuTrigger asChild>
-					<FloatingTriggerButton
-						aria-label={t("templates-panel-actions")}
-						className="opacity-0 transition-opacity group-hover/template:opacity-100 data-[state=open]:opacity-100"
-					>
-						<Icon icon="ellipsis" />
-					</FloatingTriggerButton>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="start">
-					<EditMarkdownTrigger
-						isCurrentItem
-						isTemplate={false}
-						loadContent={loadContent}
-						saveContent={saveContent}
-					/>
-					<DeleteItem onConfirm={() => void deleteTemplate()} />
-				</DropdownMenuContent>
-			</DropdownMenu>
-		</div>
+		<DropdownMenu modal={false}>
+			<DropdownMenuTrigger asChild>
+				<PanelListItemActionsTrigger aria-label={t("templates-panel-actions")} />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start">
+				<EditMarkdownTrigger
+					isCurrentItem
+					isTemplate={false}
+					loadContent={loadContent}
+					saveContent={saveContent}
+				/>
+				<DeleteItem
+					confirm={{ title: t("confirm-templates-delete"), confirmText: t("delete"), icon: "trash-2" }}
+					onConfirm={deleteTemplate}
+				/>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 };

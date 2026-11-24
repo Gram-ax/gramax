@@ -1,11 +1,11 @@
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
-import { BROADCAST_CHANNEL_NAME, type FsEventDto } from "@ext/Watchers/FsEvent";
+import { BROADCAST_CHANNEL_NAME, type FsEventBroadcast, type FsEventDto } from "@ext/Watchers/FsEvent";
 
 let channel: BroadcastChannel | undefined;
-let pending: FsEventDto[] = [];
+let pending = new Map<string, FsEventDto[]>();
 let flushScheduled = false;
 
-export const broadcastFsEvent = (event: FsEventDto): void => {
+export const broadcastFsEvent = (root: string, event: FsEventDto): void => {
 	if (typeof BroadcastChannel === "undefined") return;
 	if (!channel) {
 		channel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
@@ -13,15 +13,15 @@ export const broadcastFsEvent = (event: FsEventDto): void => {
 		// Webs don't expose unref, so guard the call.
 		(channel as unknown as { unref?: () => void }).unref?.();
 	}
-	pending.push(event);
-	addEvent("fs.broadcast.queue", Level.Internal, { kind: event.kind.type, relPath: event.relPath });
+	if (!pending.has(root)) pending.set(root, []);
+	pending.get(root).push(event);
+	addEvent("fs-broadcast-queue", Level.Internal, { kind: event.kind.type, relPath: event.relPath });
 	if (flushScheduled) return;
 	flushScheduled = true;
 	queueMicrotask(() => {
-		const events = pending;
-		pending = [];
+		const batches = pending;
+		pending = new Map();
 		flushScheduled = false;
-		channel?.postMessage({ events });
-		addEvent("fs.broadcast.flush", Level.Internal, { count: events.length });
+		for (const [root, events] of batches) channel?.postMessage({ root, events } satisfies FsEventBroadcast);
 	});
 };

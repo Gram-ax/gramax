@@ -1,6 +1,7 @@
 import resolveModule from "@app/resolveModule/frontend";
 import getLogo from "@components/HomePage/logos/getLogo";
 import { getSrc } from "@components/HomePage/logos/utils";
+import { EmptyWelcome } from "@components/HomePage/Welcome/Empty";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
@@ -15,12 +16,14 @@ import styled from "@emotion/styled";
 import CreateCatalog from "@ext/catalog/actions/CreateCatalog";
 import { useButtonsHandlers } from "@ext/catalog/actions/logic/useButtonsHandlers";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
+import { useIsGesCloudMode } from "@ext/enterprise-cloud/utils/useIsGesCloudMode";
 import t from "@ext/localization/locale/translate";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
-import { editCatalogPermission, readPermission } from "@ext/security/logic/Permission/Permissions";
+import { editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import { useSetting } from "@ext/settings/logic/hooks";
 import { Button, RichButton } from "@ui-kit/Button";
 import { ContentDivider } from "@ui-kit/Divider";
+import { Loader } from "@ui-kit/Loader";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { memo } from "react";
 
@@ -130,7 +133,7 @@ const WorkspacePath = () => {
 	);
 };
 
-export const EditorWelcome = () => {
+export const EditorWelcome = ({ isLoadingAvailableCatalogs }: { isLoadingAvailableCatalogs: boolean }) => {
 	const hasWorkspace = !!PageDataContextService.value.workspace.current;
 	const workspacePath = WorkspaceService?.current()?.path;
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
@@ -142,14 +145,16 @@ export const EditorWelcome = () => {
 	const canEditCatalog = workspacePath
 		? PermissionService.useCheckPermission(editCatalogPermission, workspacePath, catalogName)
 		: true;
-	const hasReadCatalogContentPermission = PermissionService.useCheckAnyCatalogPermission(readPermission);
-	const shouldCheckCatalogPermissions = useIsEnterprise();
-	const canCloneCatalog = !shouldCheckCatalogPermissions || hasReadCatalogContentPermission;
+	const isEnterprise = useIsEnterprise();
+	const isGesCloudMode = useIsGesCloudMode();
+	const canCloneCatalog = !isEnterprise && !isGesCloudMode;
 
 	const canWorkWithCatalog = (() => {
 		if (isStatic) return false;
 		return canEditCatalog || canCloneCatalog;
 	})();
+
+	if (isEnterprise && !canEditCatalog) return <EmptyWelcome />;
 
 	return (
 		<Container className={cn("mb-8", breakpoint === "sm" && "mobile")}>
@@ -164,7 +169,12 @@ export const EditorWelcome = () => {
 					/>
 				</TopContainerWrapper>
 			</div>
-			{canWorkWithCatalog && (
+			{canWorkWithCatalog && isLoadingAvailableCatalogs && (
+				<div className="container mx-auto flex justify-center">
+					<Loader aria-label={t("catalog.available-error.loading")} size="3xl" />
+				</div>
+			)}
+			{canWorkWithCatalog && !isLoadingAvailableCatalogs && (
 				<div className="container mx-auto">
 					{canEditCatalog && (
 						<IsReadOnlyHOC>

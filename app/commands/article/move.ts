@@ -9,9 +9,11 @@ import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import ArticleParser from "@core/FileStructue/Article/ArticleParser";
+import { assertCanMoveItem } from "@core/FileStructue/Catalog/CatalogBehavior";
 import type { Category } from "@core/FileStructue/Category/Category";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import LastVisited from "@core/SitePresenter/LastVisited";
+import { assertTemplatesMovable } from "@ext/templates/logic/templatesOnMove";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import assert from "assert";
 
@@ -64,6 +66,14 @@ const move: Command<MoveProps, { redirectTo: string }> = Command.create({
 		assert(sourceItem, `source article of catalog ${sourceCatalog.name} not found: ${articlePath.value}`);
 
 		const targetRootCategory = targetCatalog.getRootCategory();
+		assertCanMoveItem({
+			source: sourceCatalog,
+			item: sourceItem,
+			target: targetCatalog,
+			parent: targetRootCategory,
+			asType: ItemType.category,
+		});
+		await assertTemplatesMovable(sourceCatalog, sourceItem, targetCatalog);
 
 		const maybeTargetItem = targetRootCategory.items.find((item) => {
 			return item.getFileName() === setName || item.getTitle() === setTitle;
@@ -100,7 +110,12 @@ const move: Command<MoveProps, { redirectTo: string }> = Command.create({
 		// `sourceCategory`, not `sourceItem`: the article was turned into a category above — the old
 		// item is gone and a new one took its place in the tree. This used to rely on the catalog
 		// looking the new one up again by the same `logicPath`.
-		await sourceCatalog.updateItemProps(sourceCategory, { title: setTitle }, resourceUpdaterFactory);
+		// Every prop, not the title alone: the ones left out are deleted, `template` among them.
+		await sourceCatalog.updateItemProps(
+			sourceCategory,
+			{ ...sourceCategory.props, title: setTitle },
+			resourceUpdaterFactory,
+		);
 
 		const to = targetCatalog.getRootCategoryPath().join(new Path(setName));
 		await current.getFileProvider().move(sourceCategory.ref.path.parentDirectoryPath, to);

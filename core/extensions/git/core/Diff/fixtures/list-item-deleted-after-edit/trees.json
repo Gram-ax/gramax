@@ -1,0 +1,156 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Вы можете просмотреть историю изменений по статье. В ней содержится:"
+					}
+				]
+			},
+			{
+				"type": "bulletList",
+				"attrs": {
+					"tight": true,
+					"containTaskList": false
+				},
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Имя и почта автора изменения."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Дата изменения."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Сами изменения, подсвеченные в тексте."
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Подсветка работает по всему документу."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Вы можете просмотреть историю изменений по статье. В ней содержится:"
+					}
+				]
+			},
+			{
+				"type": "bulletList",
+				"attrs": {
+					"tight": true,
+					"containTaskList": false
+				},
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Имя и почта автора изменения, дата изменения."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Сами изменения, подсвеченные в тексте."
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Подсветка работает по всему документу."
+					}
+				]
+			}
+		]
+	}
+}

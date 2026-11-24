@@ -15,7 +15,7 @@ import {
 } from "@ext/enterprise/components/admin/settings/members/hooks/useBulkLinkedDraft";
 import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
 import {
-	emailKey,
+	findGroupMember,
 	type GesRepo,
 	type GroupMember,
 	getBulkRepoRowId,
@@ -39,6 +39,7 @@ import {
 	isSsoGroupRoleRestricted,
 	resolveSsoGroupRole,
 } from "@ext/enterprise/components/admin/settings/members/model/ssoGroupRoleRestrictions";
+import { useResourceCatalogs } from "@ext/enterprise/components/admin/settings/resources/hooks/useResourceCatalogs";
 import { repoColumn, repoColumnId } from "@ext/enterprise/components/admin/settings/resources/model/repoColumn";
 import { useRowSelectionWithData } from "@ext/enterprise/components/admin/ui-kit/table/useRowSelection";
 import { useEditorSheet } from "@ext/enterpriseCommon/hooks/useEditorSheet";
@@ -73,6 +74,7 @@ const getBulkGroupRules = (row: BulkAccessRow<GesRepo, GroupMember>) => {
 };
 
 export const useBulkGroupsCard = (args: UseBulkGroupsCardArgs) => {
+	const catalogs = useResourceCatalogs();
 	const { groups, aggregate, onApply, onClose } = args;
 
 	const { ssoUsersEnabled } = useSettings();
@@ -142,11 +144,12 @@ export const useBulkGroupsCard = (args: UseBulkGroupsCardArgs) => {
 	const accessColumns = useMemo(
 		() => [
 			repoColumn<BulkAccessRow<GesRepo, GroupMember>>({
+				catalogs,
 				getValue: (row) => row.ent.id,
 			}),
 			...baseColumns,
 		],
-		[baseColumns],
+		[catalogs, baseColumns],
 	);
 
 	const {
@@ -202,7 +205,7 @@ export const useBulkGroupsCard = (args: UseBulkGroupsCardArgs) => {
 				const users = aggregate.groupToUsers.get(g.id);
 				if (!users) continue;
 				for (const a of users) {
-					const user = aggregate.usersByValue.get(emailKey(a));
+					const user = findGroupMember(aggregate, a);
 					if (!user) continue;
 					let ex = next.get(a);
 					if (!ex) {
@@ -222,7 +225,7 @@ export const useBulkGroupsCard = (args: UseBulkGroupsCardArgs) => {
 			}
 			return next;
 		});
-	}, [aggregate.groupToUsers, groups, aggregate.usersByValue]);
+	}, [aggregate, groups]);
 
 	const {
 		rows: userRows,

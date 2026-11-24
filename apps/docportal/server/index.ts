@@ -5,6 +5,7 @@ import api from "./handlers/api";
 import auth from "./handlers/auth";
 import clientAssets from "./handlers/clientAssets";
 import health from "./handlers/health";
+import metrics from "./handlers/metrics";
 import page from "./handlers/page";
 import publicApi from "./handlers/publicApi";
 import seo from "./handlers/seo";
@@ -12,35 +13,27 @@ import DocportalApiRequest from "./logic/DocportalApiRequest";
 import DocportalApiResponse from "./logic/DocportalApiResponse";
 import ServerContext from "./types/ServerContext";
 import { applyBasePath } from "./utils/basePath";
+import gzip from "./utils/gzip";
 import parseRequestBody from "./utils/parseRequestBody";
-
-const gzip = async (req: Request, res: Response): Promise<Response> => {
-	if (!req.headers.get("Accept-Encoding")?.includes("gzip")) return res;
-	const compressed = Bun.gzipSync(await res.arrayBuffer());
-	const headers = new Headers(res.headers);
-	headers.set("Content-Encoding", "gzip");
-	headers.set("Content-Length", String(compressed.byteLength));
-	return new Response(compressed, { status: res.status, headers });
-};
 
 const server = Bun.serve({
 	port: Number(process.env.PORT ?? 3000),
 	idleTimeout: 30,
 	development: isProduction() ? undefined : { hmr: true },
-	async fetch(req) {
+	async fetch(req, server) {
 		const app = await getApp();
 		const url = new URL(req.url);
 		const redirect = applyBasePath(url);
 		if (redirect) return redirect;
 		const ctx = new ServerContext(
 			url,
-			new DocportalApiRequest(req, await parseRequestBody(req)),
+			new DocportalApiRequest(req, await parseRequestBody(req), server.requestIP(req)?.address ?? null),
 			new DocportalApiResponse(new Response()),
 			app,
 			getCommands(app),
 		);
 
-		for (const handler of [seo, publicApi, auth, health, clientAssets, api, page]) {
+		for (const handler of [seo, metrics, publicApi, auth, health, clientAssets, api, page]) {
 			const response = await handler(ctx);
 			if (response) return gzip(req, response);
 		}
@@ -48,5 +41,8 @@ const server = Bun.serve({
 		return new Response("Not Found", { status: 404 });
 	},
 });
+
+// The app is built lazily by the first request; building it now lets `readiness` turn healthy without waiting for one.
+void getApp().catch((error) => console.error("Failed to start the application:", error));
 
 console.log(`Server started at http://localhost:${server.port}`);

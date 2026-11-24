@@ -24,7 +24,6 @@ catalogTest.use({
 catalogTest.describe("Disabled plugin", () => {
 	catalogTest.beforeEach(async ({ catalogPage }) => {
 		await catalogPage.raw.reload({ waitUntil: "domcontentloaded" });
-		await catalogPage.waitForLoad();
 	});
 
 	catalogTest("disabled plugin is not loaded", async ({ catalogPage }) => {

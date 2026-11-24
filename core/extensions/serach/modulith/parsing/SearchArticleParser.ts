@@ -7,10 +7,13 @@ import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog
 import { XxHash } from "@core/Hash/Hasher";
 import type ResourceManager from "@core/Resource/ResourceManager";
 import DbDiagram from "@core-ui/DbDiagram";
+import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
 import { resolveLanguage } from "@ext/localization/core/model/Language";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
+import type { FragmentReference } from "@ext/markdown/elements/fragment/edit/model/types";
 import { getFragmentLegacyPath } from "@ext/markdown/elements/fragment/logic/getFragmentLegacyPath";
+import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
 import type { PropertyValue } from "@ext/properties/models";
 import { extractTextsSvg } from "@ext/serach/modulith/parsing/extractTextsSvg";
 import { getArticleId, getResourceArticleId } from "@ext/serach/modulith/parsing/getArticleId";
@@ -18,7 +21,10 @@ import RemoteSearchArticleContentParser from "@ext/serach/modulith/parsing/Remot
 import SearchArticleContentParser from "@ext/serach/modulith/parsing/SearchArticleContentParser";
 import {
 	isResourceParseFormat,
+	RESOURCE_PARSE_PARALLEL_LIMIT,
 	type ResourceParseClient,
+	type ResourceParseFileArgs,
+	type ResourceParseFileResult,
 } from "@ext/serach/modulith/resourceParse/ResourceParseClient";
 import type {
 	RemoteSearchArticle,
@@ -26,21 +32,26 @@ import type {
 	SearchArticleArticleMetadata,
 	SearchArticleFileMetadata,
 	SearchArticleItemMetadata,
-	SearchArticleItems,
 } from "@ext/serach/modulith/SearchArticle";
 import type { FoundArticle } from "@ext/serach/modulith/search/ModulithSearchClient";
 import { getLang } from "@ext/serach/modulith/utils/getLang";
+import { getTransferableBuffer } from "@ext/serach/modulith/utils/getTransferableBuffer";
+import { releaseBuffer } from "@ext/serach/modulith/utils/releaseBuffer";
 import type { TableDB } from "@ext/tableDB/table";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import type { Article as ModulithArticle } from "@ics/article-search/article";
-import { AggregateProgress, type MultiLock, type ProgressCallback } from "@ics/article-search-utils";
+import { AggregateProgress, type MultiLock, type ProgressCallback, SemaphoreLock } from "@ics/article-search-utils";
 import type { SemVer } from "semver";
 
+/**
+ * Lives until every attachment of the catalog is parsed, which takes minutes on a large catalog. So it keeps the
+ * resource manager and not the parsed article: the parse trees of all its articles would stay in memory as long.
+ */
 export type ResourcesInfo = {
 	fp: FileProvider;
 	article: Article;
 	resources: Path[];
-	parsedContent: Content | undefined;
+	resourceManager: ResourceManager | undefined;
 	properties: Record<string, unknown>;
 };
 
@@ -50,13 +61,36 @@ export interface SearchArticleParserOptions {
 	parser: MarkdownParser;
 	parserContextFactory: ParserContextFactory;
 	resourceParseClient: ResourceParseClient | undefined;
-	diagramRendererServerUrl?: string;
 	remoteVersion?: SemVer;
 	tablesManager: TableDB;
 }
 
 export class SearchArticleParser {
+	private readonly _mainThreadResourceLock = new SemaphoreLock(RESOURCE_PARSE_PARALLEL_LIMIT);
+	private _resourceParsingPause: Promise<void> | undefined;
+	private _resourceParsesInFlight = 0;
+	private _onResourceParsesDone: (() => void) | undefined;
+
 	constructor(private readonly _options: SearchArticleParserOptions) {}
+
+	/**
+	 * Runs `task` once the attachments being parsed are done, and starts no new one until it ends. A save of a large
+	 * index takes 1-2 GB on top of the index for a few seconds, a parse of a large file hundreds of MB; at the same
+	 * time they add up.
+	 */
+	async withResourceParsingPaused<T>(task: () => Promise<T>): Promise<T> {
+		let resume = () => {};
+		const pause = new Promise<void>((resolve) => (resume = resolve));
+		this._resourceParsingPause = pause;
+		try {
+			if (this._resourceParsesInFlight > 0)
+				await new Promise<void>((resolve) => (this._onResourceParsesDone = resolve));
+			return await task();
+		} finally {
+			if (this._resourceParsingPause === pause) this._resourceParsingPause = undefined;
+			resume();
+		}
+	}
 
 	async getSearchArticles(
 		wsPath: WorkspacePath,
@@ -105,7 +139,7 @@ export class SearchArticleParser {
 					fp,
 					article,
 					resources,
-					parsedContent,
+					resourceManager: parsedContent?.parsedContext.getResourceManager(),
 					properties: searchArticle.metadata.properties,
 				});
 			}
@@ -169,39 +203,38 @@ export class SearchArticleParser {
 						const id = getResourceArticleId(wsPath, article.logicPath, x.nameWithExtension);
 						const exHash = hashById.get(id);
 						const client = this._options.resourceParseClient;
-						let hash: string;
-						let items: SearchArticleItems | undefined;
+						const args = {
+							articleId: id,
+							title: x.nameWithExtension,
+							format: x.extension,
+							knownHash: exHash,
+						};
+						let result: ResourceParseFileResult | null;
 						if (client.parseResourceFile) {
 							const fallbackPath = getFragmentLegacyPath(rm.basePath, rm.rootPath)?.(x);
-							const workerResult = await client.parseResourceFile(
-								{
-									source: resolveResourceReadSource(
-										fp,
-										fallbackPath ? [rm.getAbsolutePath(x), fallbackPath] : [rm.getAbsolutePath(x)],
-									),
-									articleId: id,
-									title: x.nameWithExtension,
-									format: x.extension,
-									knownHash: exHash,
-								},
-								pc,
+							result = await this._whileResourceParsingAllowed(() =>
+								client.parseResourceFile!(
+									{
+										source: resolveResourceReadSource(
+											fp,
+											fallbackPath
+												? [rm.getAbsolutePath(x), fallbackPath]
+												: [rm.getAbsolutePath(x)],
+										),
+										...args,
+									},
+									pc,
+								),
 							);
-							if (!workerResult) return null;
-							hash = workerResult.hash;
-							if (exHash && exHash === hash) {
-								unchangedResources.push(id);
-								return null;
-							}
-							items = workerResult.items;
 						} else {
-							const data = await rm.getContent(x);
-							if (!data) return null;
-							hash = String(XxHash.single(data));
-							if (exHash && exHash === hash) {
-								unchangedResources.push(id);
-								return null;
-							}
-							items = await client.parseResource(id, x.nameWithExtension, x.extension, data, pc);
+							result = await this._parseResourceOnMainThread(client, rm, x, args, pc);
+						}
+						if (!result) return null;
+
+						const { hash, items } = result;
+						if (exHash && exHash === hash) {
+							unchangedResources.push(id);
+							return null;
 						}
 
 						if (!items) return null;
@@ -253,6 +286,48 @@ export class SearchArticleParser {
 		await this._options.resourceParseClient?.terminate();
 	}
 
+	private async _whileResourceParsingAllowed<T>(parse: () => Promise<T>): Promise<T> {
+		while (this._resourceParsingPause) await this._resourceParsingPause;
+		this._resourceParsesInFlight++;
+		try {
+			return await parse();
+		} finally {
+			if (--this._resourceParsesInFlight === 0) {
+				this._onResourceParsesDone?.();
+				this._onResourceParsesDone = undefined;
+			}
+		}
+	}
+
+	// The slot is taken before the read: a file read ahead of a free worker waits for it in memory.
+	private async _parseResourceOnMainThread(
+		client: ResourceParseClient,
+		rm: ResourceManager,
+		resource: Path,
+		{ articleId, title, format, knownHash }: Omit<ResourceParseFileArgs, "source">,
+		progressCallback: ProgressCallback,
+	): Promise<ResourceParseFileResult | null> {
+		const release = await this._mainThreadResourceLock.lock();
+		try {
+			return await this._whileResourceParsingAllowed(async () => {
+				const data = await rm.getContent(resource);
+				if (!data) return null;
+				const hash = String(XxHash.single(data));
+				if (knownHash === hash) {
+					// After a reload the unchanged files are read back to back: each one goes as soon as it is hashed
+					const buffer = getTransferableBuffer(data);
+					if (buffer) releaseBuffer(buffer);
+					return { hash, items: undefined };
+				}
+
+				const items = await client.parseResource(articleId, title, format, data, progressCallback);
+				return { hash, items: items ?? undefined };
+			});
+		} finally {
+			release();
+		}
+	}
+
 	private async _createSearchArticle(
 		wsPath: WorkspacePath,
 		fp: FileProvider,
@@ -272,10 +347,10 @@ export class SearchArticleParser {
 
 		const resources: Path[] = [];
 
-		const getFragmentItems = async (id: string) => {
-			const fragmentContent = catalog.customProviders.fragmentProvider.getArticle(id)?.parsedContent;
-			if (!fragmentContent) return undefined;
-			return (await fragmentContent.read())?.editTree?.content ?? undefined;
+		const getFragmentItems = async ({ id, type }: FragmentReference, within?: ReadonlyCatalog) => {
+			const resolved = await ArticleProvider.resolve(within ?? catalog, "fragment", id, getFragmentScope(type));
+			const items = resolved && (await resolved.article.parsedContent.read())?.editTree?.content;
+			return items ? { items, owner: resolved.owner, path: resolved.article.ref.path.value } : undefined;
 		};
 
 		const getPropertyValue = (id: string) => {
@@ -340,7 +415,7 @@ export class SearchArticleParser {
 					getLinkId,
 					readResource,
 					getDbDiagramTexts,
-					diagramRendererServerUrl: this._options.diagramRendererServerUrl,
+					getDiagramRendererServerUrl: () => this._options.parserContextFactory.getDiagramRendererServerUrl(),
 					lang: articleLang,
 				}).parse()
 			: undefined;
@@ -382,7 +457,7 @@ export class SearchArticleParser {
 
 	private async _parseArticleContent(article: Article, catalog: ReadonlyCatalog): Promise<Content | undefined> {
 		const parsed = await article.parsedContent.read();
-		if (parsed) return parsed;
+		if (parsed && !article.isParseStale()) return parsed;
 
 		const parseCtx = await this._options.parserContextFactory.fromArticle(article, catalog, resolveLanguage());
 		try {

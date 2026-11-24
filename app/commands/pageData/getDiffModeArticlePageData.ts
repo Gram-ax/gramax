@@ -32,7 +32,6 @@ const getDiffModeArticlePageData: Command<ArticlePageDataParams, ArticlePageData
 		const isReadOnly =
 			this._app.conf.isReadOnly ||
 			!!scope ||
-			!!catalog?.props?.resolvedView ||
 			(catalog?.basePath && workspace.getFileProvider().at(catalog.basePath).isReadOnly) ||
 			(workspaceGesUrl && (await isReadOnlyEnterprise(ctx.user, catalog)));
 

@@ -423,6 +423,44 @@ describe("buildMemberAggregate", () => {
 
 			expect(result.users.some((u) => u.value === "member@test.com")).toBe(true);
 		});
+
+		const guestInGroupDraft = (guestsModule: boolean) =>
+			applyAccessChanges(
+				{
+					...emptyDraft(),
+					workspace: { ...baseWorkspace, modules: { guests: guestsModule } },
+					groups: {
+						"group-1": { name: "G1", members: [{ value: "Guest@test.com" }, { value: "user@test.com" }] },
+					},
+				},
+				[
+					{ kind: "setResource", resourceId: "repo-1", mainBranch: "main", branchProtected: false },
+					{ kind: "setGuestAccess", userId: "guest@test.com", resourceId: "repo-1" },
+				],
+			);
+
+		it("keeps an external reader in a group among guests, not users", async () => {
+			const result = await buildMemberAggregate({
+				draft: guestInGroupDraft(true),
+				searchUsersByEmails: emptySearchUsers,
+				searchGroupsByIds: emptySearchGroups,
+			});
+
+			expect(result.users.map((u) => u.value)).toEqual(["user@test.com"]);
+			expect(result.guests.map((g) => g.value)).toEqual(["guest@test.com"]);
+			expect(result.userToGroups.get("guest@test.com")).toEqual(["group-1"]);
+		});
+
+		it("lists an external reader in a group as a user while one-time password sign-in is off", async () => {
+			const result = await buildMemberAggregate({
+				draft: guestInGroupDraft(false),
+				searchUsersByEmails: emptySearchUsers,
+				searchGroupsByIds: emptySearchGroups,
+			});
+
+			expect(result.users.map((u) => u.value)).toEqual(["Guest@test.com", "user@test.com"]);
+			expect(result.guests.map((g) => g.value)).toEqual(["guest@test.com"]);
+		});
 	});
 
 	describe("editors", () => {

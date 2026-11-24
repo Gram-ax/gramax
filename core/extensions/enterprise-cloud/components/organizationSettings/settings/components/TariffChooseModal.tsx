@@ -114,7 +114,7 @@ interface TariffPanelProps {
 const TariffPanel = ({ title, tariff, yearly, current, disabled, onContinue }: TariffPanelProps) => {
 	if (!tariff) return null;
 
-	const priceLabel = `${formatCurrency(tariff.pricePerMonth, tariff.currency)} ${t("enterprise-cloud.org-settings.subscription.per-month")}`;
+	const priceLabel = `${formatCurrency(tariff.pricePerMonth, tariff.currency)}${t("enterprise-cloud.org-settings.subscription.per-month")}`;
 
 	return (
 		<div className="flex flex-1 flex-col gap-2 rounded-lg border p-4">

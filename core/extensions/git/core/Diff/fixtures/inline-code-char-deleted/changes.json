@@ -1,0 +1,10 @@
+{
+	"note": "Из inline-кода удален один символ: удаленная «6» стоит зачеркнутой внутри того же кода, код не разрезается на три куска.",
+	"expected": [
+		{
+			"type": "modified",
+			"node": "paragraph",
+			"text": "Epics carry the Plan property (e.g. 202-q3) for live views."
+		}
+	]
+}

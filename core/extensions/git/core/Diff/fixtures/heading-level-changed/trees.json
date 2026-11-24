@@ -1,0 +1,58 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "heading",
+				"attrs": {
+					"level": 2,
+					"id": null,
+					"isCustomId": false
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "Раздел"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Текст раздела."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "heading",
+				"attrs": {
+					"level": 3,
+					"id": null,
+					"isCustomId": false
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "Раздел"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Текст раздела."
+					}
+				]
+			}
+		]
+	}
+}

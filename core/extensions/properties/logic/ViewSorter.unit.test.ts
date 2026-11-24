@@ -1,37 +1,15 @@
-import Style from "@components/HomePage/Cards/model/Style";
-import AttributeFormatter from "@ext/markdown/elements/view/render/logic/attributesFormatter";
 import type { OrderValue, ProcessedArticle } from "@ext/properties/logic/ViewFilter";
 import ViewSorter from "@ext/properties/logic/ViewSorter";
-import { PropertyTypes, type ViewRenderGroup } from "@ext/properties/models";
+import { PropertyTypes } from "@ext/properties/models";
+import PropertyColor from "@ext/properties/models/PropertyColor";
 
 class TestViewSorter extends ViewSorter {
-	public sortGroup(groups: ViewRenderGroup[], orderby: OrderValue[], groupName: string) {
-		return this._sortGroup(groups, orderby, groupName);
-	}
-
 	public sortArticle(articles: ProcessedArticle[], orderby: OrderValue[]) {
 		return this._sortArticle(articles, orderby);
 	}
 }
 
 describe("ViewSorter", () => {
-	test("does not throw for legacy orderby entries without values when sorting groups", () => {
-		const formatter = new AttributeFormatter();
-		const orderby = formatter.parse({ orderby: "status=" }).orderby as OrderValue[];
-		const sorter = new TestViewSorter();
-
-		expect(() =>
-			sorter.sortGroup(
-				[
-					{ group: ["B"], articles: [] },
-					{ group: ["A"], articles: [] },
-				],
-				orderby,
-				"status",
-			),
-		).not.toThrow();
-	});
-
 	test("falls back to catalog values when enum sorting has no explicit order", () => {
 		const sorter = new TestViewSorter();
 
@@ -50,7 +28,7 @@ describe("ViewSorter", () => {
 									id: "status",
 									name: "status",
 									type: PropertyTypes.enum,
-									style: Style.green,
+									style: PropertyColor.green,
 									value: ["done"],
 									values: ["todo", "done"],
 								},
@@ -67,7 +45,7 @@ describe("ViewSorter", () => {
 									id: "status",
 									name: "status",
 									type: PropertyTypes.enum,
-									style: Style.green,
+									style: PropertyColor.green,
 									value: ["todo"],
 									values: ["todo", "done"],
 								},
@@ -91,7 +69,7 @@ describe("ViewSorter", () => {
 				id: "due",
 				name: "due",
 				type: PropertyTypes.date,
-				style: Style.green,
+				style: PropertyColor.green,
 				value,
 			},
 		],

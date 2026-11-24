@@ -1,4 +1,5 @@
 import { expect, type Locator } from "@playwright/test";
+import { CATALOG_REINDEX } from "@utils/budgets";
 import type CatalogPage from "./catalog.page";
 
 /**
@@ -44,7 +45,7 @@ export class SearchPom {
 	/** Waits for a result to show up (the index is built asynchronously) and opens it. */
 	async openResult(result: Locator): Promise<void> {
 		const first = result.first();
-		await expect(first).toBeVisible({ timeout: 30_000 });
+		await expect(first).toBeVisible({ timeout: CATALOG_REINDEX });
 		await first.click();
 		await expect(this.modal).toBeHidden();
 		await this._page.waitForLoad();

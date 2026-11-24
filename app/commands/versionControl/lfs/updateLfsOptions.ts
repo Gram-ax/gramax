@@ -1,12 +1,17 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type { LfsOptions } from "@core/GitLfs/options";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import assert from "assert";
 
 const updateLfsOptions: Command<{ catalogName: string; opts: LfsOptions }, void> = Command.create({
 	path: "versionControl/lfs/updateLfsOptions",
+
+	middlewares: [new AuthorizeMiddleware(), new WorkspacePermissionMiddleware(configureCatalogPermission)],
 	kind: ResponseKind.json,
 
 	async do({ catalogName, opts }) {

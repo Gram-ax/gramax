@@ -22,12 +22,13 @@ export const TreeIndicatorBar = forwardRef<HTMLSpanElement, Omit<ComponentProps<
 );
 TreeIndicatorBar.displayName = "TreeIndicatorBar";
 
-export const TreeCheckbox = ({ className }: { className?: string }) => {
+export const TreeCheckbox = ({ label, className }: { label: string; className?: string }) => {
 	const { isSelected, onSelect } = useTreeRow();
 	if (!onSelect) return null;
 
 	return (
 		<Checkbox
+			aria-label={label}
 			checked={isSelected}
 			className={cn("absolute left-2 !shadow-none", className)}
 			onCheckedChange={onSelect}
@@ -52,11 +53,20 @@ export const TreeTrailing = ({ children, className }: { children?: ReactNode; cl
 export const TreeMeta = ({ children, className }: { children?: ReactNode; className?: string }) =>
 	children ? <div className={cn("flex items-center", className)}>{children}</div> : null;
 
-export const TreeActions = ({ children, className }: { children?: ReactNode; className?: string }) =>
+export const TreeActions = ({
+	children,
+	className,
+	isPinned,
+}: {
+	children?: ReactNode;
+	className?: string;
+	isPinned?: boolean;
+}) =>
 	children ? (
 		<div
 			className={cn(
 				"flex w-0 items-center justify-end overflow-hidden opacity-0 transition-[width,padding-left,opacity] duration-100 ease-in-out group-hover:w-8 group-hover:pl-2 group-hover:opacity-100",
+				isPinned && "w-8 pl-2 opacity-100",
 				className,
 			)}
 		>

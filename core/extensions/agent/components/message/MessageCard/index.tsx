@@ -54,6 +54,7 @@ export const MessageCard = memo(
 						attachments={message.attachments}
 						quotedText={message.quotedText}
 						stickyUserPrompt={stickyUserPrompt}
+						ts={message.ts}
 						userPromptAnchorRef={userPromptAnchorRef}
 						userText={message.userText}
 					/>
@@ -62,8 +63,11 @@ export const MessageCard = memo(
 				return (
 					<ErrorStatusMessage
 						errorType={message.errorType}
+						messageId={message.id}
 						responseRef={responseRef}
+						retryWith={message.retryWith}
 						statusText={message.statusText}
+						ts={message.ts}
 					/>
 				);
 			case "warning":

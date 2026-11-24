@@ -27,7 +27,8 @@ resizerTest.describe("Resizer — Mermaid diagram", () => {
 			await dragResizer(60);
 			await editor.forceSave();
 
-			await editor.assertMarkdownContains(/scale="\d+px"/);
+			// The diagram lives in the article, so its width lives in the info string of its fence.
+			await editor.assertMarkdownContains(/```mermaid \{scale=\d+px\}/);
 		},
 	);
 });

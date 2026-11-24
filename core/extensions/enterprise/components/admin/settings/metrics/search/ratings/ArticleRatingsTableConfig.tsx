@@ -44,7 +44,12 @@ export const createArticleRatingsTableColumns = (
 					sortOrder={sortOrder}
 				/>
 			),
-			cell: ({ row }) => <TruncatedText className="text-left" text={row.original.catalogName} />,
+			cell: ({ row }) => (
+				<TruncatedText
+					className="text-left"
+					text={row.original.catalogName || t("metrics.table.not-specified")}
+				/>
+			),
 		},
 		{
 			accessorKey: "articleTitle",
@@ -67,7 +72,7 @@ export const createArticleRatingsTableColumns = (
 						rel="noopener noreferrer"
 						target="_blank"
 					>
-						<TruncatedText text={row.original.articleTitle} />
+						<TruncatedText text={row.original.articleTitle || t("metrics.table.not-specified")} />
 					</a>
 				</div>
 			),

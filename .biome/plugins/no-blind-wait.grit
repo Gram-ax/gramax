@@ -1,0 +1,14 @@
+language js
+
+// Слепое ожидание в e2e: и собственный хелпер, и playwright'овский эквивалент.
+// Ждать нужно наблюдаемое состояние — барьер `waitForLoad`/`idle` или сам селектор.
+or {
+	`sleep($_)`,
+	`$_.waitForTimeout($_)`
+} as $call where {
+	register_diagnostic(
+		span = $call,
+		message = "Blind wait. Wait on observable state instead: waitForLoad()/idle(), or the locator itself.",
+		severity = "warn"
+	)
+}

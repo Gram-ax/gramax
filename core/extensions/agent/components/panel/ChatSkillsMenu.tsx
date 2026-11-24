@@ -1,6 +1,6 @@
 import { AGENT_CHAT_PANEL_ID } from "@ext/agent/components/store/AgentChatIsOpenStore";
 import { AGENT_SKILLS_PANEL_ID } from "@ext/agent/components/types/constants";
-import type { AgentSkill } from "@ext/agent/core/agentResourcesProvider";
+import type { AgentSkill, UserAgentSkill } from "@ext/agent/core/agentResourcesProvider";
 import t from "@ext/localization/locale/translate";
 import {
 	DropdownMenuEmptyItem,
@@ -18,12 +18,14 @@ import { getPanelPositionByTrigger } from "@ui-kit/FloatingPanel/utils/getPanelP
 import { Icon } from "@ui-kit/Icon";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { useMemo } from "react";
+import { ChatSkillActions } from "./ChatSkillActions";
 
 type ChatSkillsMenuProps = {
-	skills: AgentSkill[];
+	skills: (AgentSkill | UserAgentSkill)[];
 	isLoading: boolean;
 	selectedSkillName: string | null;
 	onSkillChange: (name: string | null) => void;
+	onSkillDeleted: (skill: UserAgentSkill) => void;
 	onClose: () => void;
 };
 
@@ -32,6 +34,7 @@ export const ChatSkillsMenu = ({
 	isLoading,
 	selectedSkillName,
 	onSkillChange,
+	onSkillDeleted,
 	onClose,
 }: ChatSkillsMenuProps) => {
 	const { open } = usePanelToggle(AGENT_SKILLS_PANEL_ID);
@@ -104,9 +107,12 @@ export const ChatSkillsMenu = ({
 									onSelect={() => skill.name && onSkillChange(isSelected ? null : skill.name)}
 									textValue={skill.label}
 								>
-									<TextOverflowTooltip className="truncate whitespace-nowrap">
+									<TextOverflowTooltip className="min-w-0 flex-1 truncate whitespace-nowrap">
 										{skill.label}
 									</TextOverflowTooltip>
+									{"id" in skill && (
+										<ChatSkillActions onClose={onClose} onDeleted={onSkillDeleted} skill={skill} />
+									)}
 								</DropdownMenuItem>
 							);
 						})

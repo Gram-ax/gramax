@@ -1,6 +1,8 @@
 import MdParser from "@ext/markdown/core/Parser/MdParser/MdParser";
 import type { Mark, Node } from "prosemirror-model";
 
+export const CONTAINER_INDENT = "  ";
+
 export type NodeSerializerSpec = (
 	state: MarkdownSerializerState,
 	node: Node,
@@ -35,6 +37,9 @@ export type MarkSerializerSpec = {
 	/// non-escaping mark has to have the highest precedence (must
 	/// always be the innermost mark).
 	escape?: boolean;
+	/// When it returns `true`, the mark is written as one piece that holds no other mark, as a link written `<url>`:
+	/// the mixable marks on its text are written outside it.
+	holdsNoMarks?: (state: MarkdownSerializerState, mark: Mark, parent: Node, index: number) => boolean;
 };
 
 export type GlobalFormatter = (
@@ -98,6 +103,8 @@ export class MarkdownSerializerState {
 	atBlockStart = false;
 	/// @internal
 	inTightList = false;
+	/// @internal
+	private _listMarkers = new WeakMap<Node, string>();
 
 	/// @internal
 	constructor(
@@ -128,6 +135,36 @@ export class MarkdownSerializerState {
 			}
 			this.closed = null;
 		}
+	}
+
+	async wrapContainer(
+		openTag: string,
+		closeTag: string,
+		node: Node,
+		renderBody: () => void | Promise<void>,
+		indent = true,
+	) {
+		if (!indent) {
+			this.write(`${openTag}\n\n`);
+			await this.renderContent(node);
+			this.write(closeTag);
+			this.closeBlock(node);
+			return;
+		}
+
+		await this.writeContainer(openTag, closeTag, renderBody);
+		this.closeBlock(node);
+	}
+
+	/// The tags on lines of their own and the body one level deeper, for a body that closes its own blocks.
+	async writeContainer(openTag: string, closeTag: string, renderBody: () => void | Promise<void>) {
+		this.write(`${openTag}\n`);
+		const old = this.delim;
+		this.delim += CONTAINER_INDENT;
+		await renderBody();
+		this.flushClose(1);
+		this.delim = old;
+		this.write(closeTag);
 	}
 
 	/// Render a block, prefixing each line with `delim`, and the first
@@ -169,8 +206,8 @@ export class MarkdownSerializerState {
 	}
 
 	/// Add the given text to the document. When escape is not `false`,
-	/// it will be escaped.
-	text(text: string, escape = true) {
+	/// it will be escaped; `typography` escapes what the reader turns into arrows and dashes as well.
+	text(text: string, escape = true, typography = false) {
 		const lines = text.split("\n");
 		for (let i = 0; i < lines.length; i++) {
 			this.write();
@@ -178,7 +215,7 @@ export class MarkdownSerializerState {
 			// eslint-disable-next-line no-useless-escape
 			if (!escape && lines[i][0] === "[" && /(^|[^\\])!$/.test(this.out))
 				this.out = `${this.out.slice(0, this.out.length - 1)}\\!`;
-			this.out += escape ? this.esc(lines[i], this.atBlockStart) : lines[i];
+			this.out += escape ? this.esc(lines[i], this.atBlockStart, typography) : lines[i];
 			if (i !== lines.length - 1) this.out += "\n";
 		}
 	}
@@ -190,6 +227,14 @@ export class MarkdownSerializerState {
 			throw new Error(`Token type \`${node.type.name}\` not supported by Markdown renderer`);
 		await this.nodes[node.type.name](this, node, parent, index);
 		if (node.type.name === "table_simple") this.out = formatTable(this.out, this.delim);
+	}
+
+	/// Blank lines inside a container separate blocks of content, not its structural children.
+	async renderStructuralChildren(parent: Node) {
+		for (let i = 0; i < parent.childCount; i++) {
+			if (i) this.flushClose(1);
+			await this.render(parent.child(i), parent, i);
+		}
 	}
 
 	/// Render the contents of `parent` as block nodes.
@@ -250,9 +295,13 @@ export class MarkdownSerializerState {
 				}
 			}
 
-			const inner = marks.length ? marks[marks.length - 1] : null;
-			const noEsc = inner && this.marks[inner.type.name].escape === false;
+			// The schema ranks `code` below `strong`, so the non-escaping mark is put innermost here, not found last.
+			const inner = marks.find((mark) => this.marks[mark.type.name].escape === false);
+			const noEsc = !!inner;
+			if (noEsc) marks = marks.filter((mark) => mark !== inner).concat(inner);
 			const len = marks.length - (noEsc ? 1 : 0);
+
+			marks = this.nestAroundLink(marks, len, active, parent, index);
 
 			// Try to reorder 'mixable' marks, such as em and strong, which
 			// in Markdown may be opened and closed in different order, so
@@ -305,7 +354,7 @@ export class MarkdownSerializerState {
 				if (noEsc && curNode.isText)
 					this.text(
 						this.markString(inner, true, parent, index) +
-							curNode.text +
+							this.escapeExtra(curNode.text) +
 							this.markString(inner, false, parent, index + 1),
 						false,
 					);
@@ -322,15 +371,59 @@ export class MarkdownSerializerState {
 		this.atBlockStart = false;
 	}
 
+	/// A link closed and reopened becomes two links, a mixable mark stays one. So a mark that outlasts the link, or
+	/// is already open around it, is written outside it; one that ends inside it is written inside.
+	nestAroundLink(marks: readonly Mark[], len: number, active: readonly Mark[], parent: Node, index: number) {
+		const isLink = (mark: Mark) =>
+			!this.marks[mark.type.name].mixable && this.marks[mark.type.name].escape !== false;
+		const linkAt = marks.slice(0, len).findIndex(isLink);
+		if (linkAt < 0) return marks;
+		const link = marks[linkAt];
+
+		const lastIndex = (mark: Mark) => {
+			let last = index;
+			while (last + 1 < parent.childCount && mark.isInSet(parent.child(last + 1).marks)) last++;
+			return last;
+		};
+		const activeAt = (mark: Mark) => active.findIndex((other) => other.eq(mark));
+		const linkEnd = lastIndex(link);
+		const isOutside = (mark: Mark, at: number) => {
+			if (!this.marks[mark.type.name].mixable) return at < linkAt;
+			if (activeAt(link) >= 0) return activeAt(mark) >= 0 && activeAt(mark) < activeAt(link);
+			const end = lastIndex(mark);
+			if (activeAt(mark) >= 0) return end >= linkEnd;
+			if (end !== linkEnd) return end > linkEnd;
+			return at < linkAt || (this.marks[link.type.name].holdsNoMarks?.(this, link, parent, index) ?? false);
+		};
+
+		const others = marks.slice(0, len).map((mark, at) => ({ mark, outside: isOutside(mark, at) }));
+		return [
+			...others.filter(({ mark, outside }) => outside && mark !== link).map(({ mark }) => mark),
+			link,
+			...others.filter(({ mark, outside }) => !outside && mark !== link).map(({ mark }) => mark),
+			...marks.slice(len),
+		];
+	}
+
 	/// Render a node's content as a list. `delim` should be the extra
 	/// indentation added to all lines except the first in an item,
 	/// `firstDelim` is a function going from an item index to a
 	/// delimiter for the first line of the item.
-	async renderList(node: Node, delim: (index: number) => string, firstDelim: (index: number) => string) {
-		if (this.closed && this.closed.type === node.type) this.flushClose(3);
-		else if (this.inTightList) this.flushClose(1);
+	// The legacy `{% table %}` renders its cells through here, and there the blank line between
+	// items separates cells: written tight, the table reads back as one cell. It asks for `tight = false`.
+	async renderList(
+		node: Node,
+		delim: (index: number) => string,
+		firstDelim: (index: number, otherMarker: boolean) => string,
+		tight = true,
+	) {
+		// CommonMark starts a new list only on a new marker: two lists with one marker read back as one, blank lines or not.
+		const markerChar = (otherMarker: boolean) => firstDelim(0, otherMarker).trim().slice(-1);
+		const otherMarker = this.closed !== null && this._listMarkers.get(this.closed) === markerChar(false);
+		this._listMarkers.set(node, markerChar(otherMarker));
+		if (this.inTightList) this.flushClose(1);
 
-		const isTight = typeof node.attrs.tight !== "undefined" ? node.attrs.tight : this.options.tightLists;
+		const isTight = tight;
 		const prevTight = this.inTightList;
 		this.inTightList = isTight;
 
@@ -342,7 +435,12 @@ export class MarkdownSerializerState {
 		for (let i = 0; i < node.childCount; i++) {
 			const child = node.child(i);
 			if (i && isTight) this.flushClose(1);
-			await this.wrapBlock(delim(i), firstDelim(i), node, async () => await this.render(child, node, i));
+			await this.wrapBlock(
+				delim(i),
+				firstDelim(i, otherMarker),
+				node,
+				async () => await this.render(child, node, i),
+			);
 		}
 
 		this.inTightList = prevTight;
@@ -351,8 +449,16 @@ export class MarkdownSerializerState {
 	/// Escape the given string so that it can safely appear in Markdown
 	/// content. If `startOfLine` is true, also escape characters that
 	/// have special meaning only at the start of the line.
-	esc(str: string, startOfLine = false) {
+	// A `|` left bare even inside a code mark splits a Markdown table row on the next read.
+	escapeExtra(str: string) {
+		const extra = this.options.escapeExtraCharacters;
+		return extra ? str.replace(extra, "\\$&") : str;
+	}
+
+	esc(str: string, startOfLine = false, typography = false) {
 		let newStr = MarkdownSerializerState.escape(str);
+		// `MdParser` reads `->`, `-->` and `--` in text as `→` and `—`: a literal one is written escaped.
+		if (typography) newStr = newStr.replace(/(?<!-)--(?![->])|->/g, "\\$&");
 		if (startOfLine) newStr = newStr.replace(/^[#\-*+>]/, "\\$&").replace(/^(\s*\d+)([.)])/, "$1\\$2");
 		if (this.options.escapeExtraCharacters) newStr = newStr.replace(this.options.escapeExtraCharacters, "\\$&");
 		return newStr;
@@ -430,28 +536,16 @@ const splitTableRow = (line: string) => {
 	return parts;
 };
 
+// No padding to the widest value: it would rewrite every row whenever one cell grows.
 export const formatTable = (table: string, delim: string) => {
 	const newTable = new MdParser().backParse(table);
 	const lines = newTable.trim().split("\n");
+	const [header, separator, ...rows] = lines;
 
-	const headers = splitTableRow(lines[0]);
-	const dataLines = lines.slice(2);
-	const data = dataLines.map(splitTableRow);
+	const writeRow = (line: string) =>
+		`${delim}| ${splitTableRow(line)
+			.map((cell) => cell.trim())
+			.join(" | ")} |`;
 
-	const columnWidths = headers.map((header, index) => {
-		return Math.max(1, header.length, ...data.map((row) => row[index]?.length || 0));
-	});
-
-	const formattedHeaders = headers.map((header, index) => header.padEnd(columnWidths[index])).join(" | ");
-
-	const separator = columnWidths.map((width) => "-".repeat(width)).join("-|-");
-
-	const formattedRows = data.map((row) => {
-		return row.map((cell, index) => (cell || "").padEnd(columnWidths[index])).join(" | ");
-	});
-
-	const formattedTable =
-		`| ${formattedHeaders} |\n${delim}|-${separator}-|\n` +
-		formattedRows.map((row) => `${delim}| ${row} |`).join("\n");
-	return formattedTable;
+	return [writeRow(header).slice(delim.length), `${delim}${separator.trim()}`, ...rows.map(writeRow)].join("\n");
 };

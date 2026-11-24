@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { resolveFileKind } from "@core-ui/utils/resolveFileKind";
+import withObjectUrl from "@core-ui/utils/withObjectUrl";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
 import { resolveFloat } from "@ext/markdown/elements/float/edit/logic/resolveFloat";
 import Image from "@ext/markdown/elements/image/edit/components/Image";
@@ -25,15 +26,14 @@ const ImageComponent = (props: NodeViewProps): ReactElement => {
 				const buffer = resourceService.getBuffer(node.attrs.src);
 
 				if (buffer) {
-					const urlToImage = URL.createObjectURL(
-						new Blob([buffer as any], { type: resolveFileKind(buffer) }),
+					const newSize = await withObjectUrl(
+						new Blob([buffer as BlobPart], { type: resolveFileKind(buffer) }),
+						getNaturalSize,
 					);
-					const newSize = await getNaturalSize(urlToImage);
 					if (newSize) {
 						attributes.width = `${newSize.width}px`;
 						attributes.height = `${newSize.height}px`;
 					}
-					URL.revokeObjectURL(urlToImage);
 				}
 			}
 

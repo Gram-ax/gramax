@@ -5,7 +5,7 @@ import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog
 import type FileStructure from "@core/FileStructue/FileStructure";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import generateUniqueID from "@core/utils/generateUniqueID";
-import type { Comment, CommentBlock } from "@core-ui/CommentBlock";
+import { type Comment, type CommentBlock, type CommentUser, NO_AUTHOR } from "@core-ui/CommentBlock";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
@@ -31,6 +31,7 @@ export type PushArticleCommentFn = (value: string, key: string) => void;
 class CommentProvider {
 	private _assignedComments: Map<string, Set<string>> = new Map();
 	private _comments: Map<string, CommentData> = new Map();
+	private _writes: Map<string, Promise<unknown>> = new Map();
 	private _commentCountCache: CommentsCountCache;
 	private _commentSearchCache: CommentsSearchCache;
 
@@ -43,6 +44,7 @@ class CommentProvider {
 		this._commentCountCache = this._useCache ? new CommentsCountCache(_fp, fs, _catalog, this) : null;
 		this._commentSearchCache = this._useCache ? new CommentsSearchCache(_fp, fs, _catalog, this) : null;
 
+		_catalog.events.on("author-resolved", ({ user }) => this.fillMissingAuthors(user));
 		_catalog.events.on("checkout", () => this._onCheckout());
 		_catalog.events.on("sync", () => this._onCheckout());
 
@@ -90,6 +92,44 @@ class CommentProvider {
 	}
 
 	async saveComment(id: string, comment: CommentBlock, articlePath: Path, context: ParserContext) {
+		return this._serialize(articlePath, () => this._saveComment(id, comment, articlePath, context));
+	}
+
+	/**
+	 * Signs the comments left before there was an account. The missing `user` field is the mark, so a
+	 * pass that dies halfway is finished by the next one.
+	 */
+	async fillMissingAuthors(user: CommentUser) {
+		if (!user?.mail) return;
+		let signed = false;
+
+		for (const article of this._catalog.getContentItems()) {
+			await this._serialize(article.ref.path, async () => {
+				const comments = await this._read(article.ref.path);
+				let filled = false;
+
+				for (const block of Object.values(comments)) {
+					for (const comment of [block.comment, ...(block.answers ?? [])]) {
+						if (!comment || comment.user) continue;
+						comment.user = { mail: user.mail, name: user.name };
+						filled = true;
+					}
+				}
+
+				// `_read` gives an empty map for a file that failed to parse; writing it back would erase the comments
+				if (!filled) return;
+
+				await this._write(article.ref.path, comments);
+				this._comments.delete(article.ref.path.value);
+				signed = true;
+			});
+		}
+
+		if (!signed) return;
+		await Promise.all([this._commentCountCache?.invalidate(), this._commentSearchCache?.invalidate()]);
+	}
+
+	private async _saveComment(id: string, comment: CommentBlock, articlePath: Path, context: ParserContext) {
 		const articlePathString = articlePath.value;
 		if (!this._comments.has(articlePathString)) await this._parseComments(articlePath, context);
 		const allComments = this._comments.get(articlePathString);
@@ -109,6 +149,7 @@ class CommentProvider {
 		await this._commentSearchCache?.updateArticle(articlePath, allStringifiedComments, newContent);
 	}
 
+	/** `copyPath` and `articlePath` are workspace file paths, not URL paths. */
 	async copyComment(
 		id: string,
 		copyPath: Path,
@@ -117,11 +158,10 @@ class CommentProvider {
 		parserContextFactory: ParserContextFactory,
 		ctx: Context,
 	): Promise<boolean> {
-		const copyCatalogName = copyPath.rootDirectory.value;
-		const copyCatalog = await workspace.getCatalog(copyCatalogName, ctx);
+		const copyCatalog = await workspace.getCatalog(workspace.getBaseCatalogByPath(copyPath)?.name, ctx);
 		if (!copyCatalog) return false;
 
-		const copyArticle = copyCatalog.findArticle(copyPath.value, []);
+		const copyArticle = copyCatalog.findItemByItemPath<Article>(copyPath);
 		if (!copyArticle) return false;
 
 		const context = await parserContextFactory.fromArticle(
@@ -136,7 +176,7 @@ class CommentProvider {
 		let newComment = await this.getComment(id, copyArticle.ref.path, context);
 
 		if (!newComment) return false;
-		const currentCatalog = await workspace.getCatalog(articlePath.rootDirectory.value, ctx);
+		const currentCatalog = await workspace.getCatalog(workspace.getBaseCatalogByPath(articlePath)?.name, ctx);
 
 		const currentArticle = currentCatalog.findItemByItemPath<Article>(articlePath);
 		if (!currentArticle) return false;
@@ -205,10 +245,7 @@ class CommentProvider {
 				const comment = await this.getComment(id, articlePath, parserContext);
 				if (!comment || existedCommentIds.has(id)) return;
 
-				const mail = comment.comment.user?.mail;
-				if (!mail) return;
-
-				pushArticleComment(mail, id);
+				pushArticleComment(comment.comment.user?.mail ?? "", id);
 				existedCommentIds.add(id);
 			}
 
@@ -335,7 +372,24 @@ class CommentProvider {
 		return result;
 	}
 
-	async getCommentsByAuthors(parser: MarkdownParser, parserContextFactory: ParserContextFactory, ctx: Context) {
+	async getCommentsByAuthors(
+		parser: MarkdownParser,
+		parserContextFactory: ParserContextFactory,
+		ctx: Context,
+		user?: CommentUser,
+	): Promise<AuthoredCommentsByAuthor> {
+		const result = await this._collectCommentsByAuthors(parser, parserContextFactory, ctx);
+		if (!result[NO_AUTHOR.mail] || !user?.mail) return result;
+
+		await this.fillMissingAuthors(user);
+		return this._collectCommentsByAuthors(parser, parserContextFactory, ctx);
+	}
+
+	private async _collectCommentsByAuthors(
+		parser: MarkdownParser,
+		parserContextFactory: ParserContextFactory,
+		ctx: Context,
+	) {
 		const contextualCatalog = this._catalog.ctx(ctx);
 		const result: AuthoredCommentsByAuthor = {};
 		const currentCommentCache = await this._commentCountCache?.getCommentsCache();
@@ -418,6 +472,7 @@ class CommentProvider {
 	private async _parseComment(comment: Comment<string>, context: ParserContext): Promise<Comment> {
 		return {
 			...comment,
+			user: comment.user ?? NO_AUTHOR,
 			content: (await context.parser.editParse(comment.content, createPrivateParserContext(context))).content,
 		};
 	}
@@ -435,8 +490,11 @@ class CommentProvider {
 	}
 
 	private async _stringifyComment(comment: Comment, context: ParserContext): Promise<Comment<string>> {
+		const { user, ...rest } = comment;
 		return {
-			...comment,
+			...rest,
+			// the missing field is what marks a comment left before there was an account
+			...(user?.mail ? { user } : {}),
 			content: await context.formatter.render({ type: "doc", content: [comment.content] }, context),
 		};
 	}
@@ -539,6 +597,16 @@ class CommentProvider {
 				}))),
 			],
 		};
+	}
+
+	private _serialize<T>(articlePath: Path, work: () => Promise<T>): Promise<T> {
+		const key = articlePath.value;
+		const next = (this._writes.get(key) ?? Promise.resolve()).then(work, work);
+		this._writes.set(
+			key,
+			next.catch(() => {}),
+		);
+		return next;
 	}
 
 	private _onCheckout() {

@@ -1,7 +1,8 @@
 import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import Workspace from "@core-ui/ContextServices/Workspace";
-import { useApi } from "@core-ui/hooks/useApi";
+import { BACKGROUND_READ, useApi } from "@core-ui/hooks/useApi";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import t from "@ext/localization/locale/translate";
 import type { AnswerType, AnswerValueType, TypedAnswer } from "@ext/markdown/elements/answer/types";
 import {
 	type QuestionStorage,
@@ -190,7 +191,11 @@ export const useCheckAnswers = () => {
 		},
 		onStart: () => setState({ type: "checking" }),
 		onError: () => {
-			toast("Error checking answers", { status: "error", icon: "triangle-alert", duration: 10000 });
+			toast(t("editor.question.answer.check-failed"), {
+				status: "error",
+				icon: "triangle-alert",
+				duration: 10000,
+			});
 			setState({ type: "answering" });
 		},
 		onDone: (result) => {
@@ -206,7 +211,7 @@ export const useCheckAnswers = () => {
 	return checkAnswers;
 };
 
-export const useIsAnsweredToTest = (deps: DependencyList) => {
+export const useIsAnsweredToTest = (deps: DependencyList, enabled: boolean) => {
 	const workspace = Workspace.current();
 	const user = PageDataContext.value?.user?.info;
 	const catalogExist = useCatalogPropsStore((state) => !!state.data?.name);
@@ -221,8 +226,13 @@ export const useIsAnsweredToTest = (deps: DependencyList) => {
 
 	const { call: isAnswered } = useApi<StoredQuizResult>({
 		url: (api) => api.isAnsweredTest(),
+		opts: BACKGROUND_READ,
 		onError: () => {
-			toast("Error checking answers", { status: "error", icon: "triangle-alert", duration: 10000 });
+			toast(t("editor.question.answer.check-failed"), {
+				status: "error",
+				icon: "triangle-alert",
+				duration: 10000,
+			});
 			setState({ type: "answering" });
 		},
 		onDone: (result) => {
@@ -237,9 +247,9 @@ export const useIsAnsweredToTest = (deps: DependencyList) => {
 	});
 
 	useLayoutEffect(() => {
-		if (!workspace?.enterprise?.modules?.quiz || !user?.mail || !catalogExist) return;
+		if (!enabled || !workspace?.enterprise?.modules?.quiz || !user?.mail || !catalogExist) return;
 		void isAnswered();
-	}, [workspace?.enterprise?.modules?.quiz, isAnswered, user, catalogExist, ...deps]);
+	}, [enabled, workspace?.enterprise?.modules?.quiz, isAnswered, user, catalogExist, ...deps]);
 
 	return isAnswered;
 };

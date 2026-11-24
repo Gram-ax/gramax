@@ -10,6 +10,7 @@ import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPres
 import type GitVersionData from "@ext/git/core/model/GitVersionData";
 import t from "@ext/localization/locale/translate";
 import { AvatarFallback, AvatarLabel, AvatarLabelAvatar, AvatarLabelTitle, getAvatarFallback } from "@ui-kit/Avatar";
+import { Loader } from "@ui-kit/Loader";
 import { MenuItem } from "@ui-kit/MenuItem";
 import { Popover, PopoverAnchor, PopoverContent } from "@ui-kit/Popover";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
@@ -22,6 +23,7 @@ type RevisionBaseProps = {
 	variant?: "yellow" | "green";
 	selected?: boolean;
 	last?: boolean;
+	opening?: boolean;
 };
 
 type RevisionListItemComponentProps = GitVersionData & RevisionBaseProps & HTMLAttributes<HTMLDivElement>;
@@ -51,6 +53,9 @@ const revisionListItemVariants = tv({
 		selected: {
 			true: "",
 		},
+		opening: {
+			true: "",
+		},
 		variant: {
 			yellow: "",
 			green: "",
@@ -61,6 +66,11 @@ const revisionListItemVariants = tv({
 			slots: ["indicator"],
 			selected: true,
 			class: "border-[var(--color-status-modified)] border-4",
+		},
+		{
+			slots: ["indicator"],
+			opening: true,
+			class: "border-0 text-muted",
 		},
 		{
 			slots: ["base"],
@@ -84,14 +94,24 @@ const revisionListItemVariants = tv({
 });
 
 const RevisionListItemComponent = forwardRef<HTMLDivElement, RevisionListItemComponentProps>((props, ref) => {
-	const { author, timestamp, oid, summary, parents, stat, last, selected, variant, onClick, ...rest } = props;
+	const { author, timestamp, oid, summary, parents, stat, last, selected, opening, variant, onClick, ...rest } =
+		props;
 	const { indicator, base, separator } = revisionListItemVariants({ variant });
 	const articles = stat.changedFiles;
 
 	return (
 		<StepperItem className="relative w-full focus-visible:ring-0" onClick={onClick}>
 			<StepperTrigger className="items-start rounded w-full gap-1 focus-visible:ring-0">
-				<StepperIndicator className={indicator({ selected })} />
+				<StepperIndicator asChild className={indicator({ selected, opening })}>
+					{opening && (
+						<Loader
+							aria-label={t("loading")}
+							className="px-0 text-muted animate-in fade-in-0 duration-150 motion-reduce:animate-none"
+							role="status"
+							size="xs"
+						/>
+					)}
+				</StepperIndicator>
 				<MenuItem className={base({ selected, variant })} ref={ref} {...rest}>
 					<div className="w-full min-w-0">
 						<div className="flex items-center gap-2 w-full">
@@ -151,10 +171,14 @@ export const RevisionListItem = memo((props: RevisionListItemProps) => {
 	const { revision, last, selected, onClick, isDiffTreeLoading, diffTree, onPopoverOpenChange, variant } = props;
 
 	const gotoRevision = useGotoRevision();
-	const status = useRevisionCatalogStore((state) => state.status);
+	const { status, opening } = useRevisionCatalogStore((state) => ({
+		status: state.status,
+		opening: state.openingRevision === revision.oid,
+	}));
 
 	const {
 		open,
+		close,
 		frozenRect,
 		triggerRef,
 		contentRef,
@@ -170,18 +194,21 @@ export const RevisionListItem = memo((props: RevisionListItemProps) => {
 	const handleClick = useCallback(() => {
 		onClick?.();
 		if (status === "comparing") return;
-		gotoRevision(revision.oid);
-	}, [gotoRevision, revision.oid, status, onClick]);
+		close();
+		void gotoRevision(revision.oid);
+	}, [gotoRevision, revision.oid, status, onClick, close]);
 
 	return (
 		<ComponentVariantProvider variant="glass">
 			<RevisionListItemComponent
 				{...revision}
 				aria-expanded={open}
+				data-qa="qa-revision-item"
 				last={last}
 				onClick={handleClick}
 				onMouseEnter={handleTriggerMouseEnter}
 				onMouseLeave={handleTriggerMouseLeave}
+				opening={opening}
 				ref={triggerRef}
 				selected={selected}
 				variant={variant}

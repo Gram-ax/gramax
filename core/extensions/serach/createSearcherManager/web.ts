@@ -32,9 +32,10 @@ export const createSearcherManager = async ({
 				parserContextFactory,
 				resourceParseClient,
 				localClient,
-				diagramRendererServerUrl: (await wm.maybeCurrent()?.config())?.services?.diagramRenderer?.url,
 				tablesManager,
 				resourceSearchEnabled: config.search.resourceSearchEnabled,
+				// The index lives in memory, and each commit serializes it whole
+				pauseResourceParsingOnCommit: true,
 			});
 
 			return new SearcherManager(new ModulithSearcher(modulithService), chatBotSearcher);

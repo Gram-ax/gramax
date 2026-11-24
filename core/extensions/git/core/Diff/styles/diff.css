@@ -1,0 +1,718 @@
+.ProseMirror .diff-inserted {
+	background: none;
+}
+
+.ProseMirror .diff-deleted-block,
+.ProseMirror .diff-deleted {
+	color: var(--color-removed-text);
+	background: var(--color-removed-bg);
+}
+
+.ProseMirror :is(alert-react-component, tabs-react-component):is(.diff-deleted-block, .diff-deleted) {
+	display: block;
+}
+
+.ProseMirror .diff-deleted-block:is(.node-image, .node-drawio, .node-diagrams, .node-openapi),
+.ProseMirror .diff-deleted:is(.node-image, .node-drawio, .node-diagrams, .node-openapi) {
+	width: 100%;
+	padding: 0.5em;
+	margin-block: 0 0.5em;
+	border: 2px solid color-mix(in srgb, var(--color-status-deleted) 45%, transparent);
+	border-radius: var(--radius-small);
+}
+
+.ProseMirror .diff-deleted-block:is(.node-image, .node-drawio, .node-diagrams, .node-openapi) > *,
+.ProseMirror .diff-deleted:is(.node-image, .node-drawio, .node-diagrams, .node-openapi) > * {
+	margin-block: 0;
+}
+
+.ProseMirror .diff-moved {
+	background: none;
+}
+
+.ProseMirror :is(.diff-inline-inserted, .diff-inline-deleted, .diff-inline-replaced, .diff-mark-changed) {
+	padding: 1px 0;
+	border-radius: 2px;
+	box-decoration-break: clone;
+}
+
+.ProseMirror .diff-inline-inserted {
+	color: var(--color-added-text);
+	background: var(--color-added-bg);
+}
+
+.ProseMirror .diff-inline-deleted {
+	color: var(--color-removed-text);
+	background: var(--color-removed-bg);
+}
+
+.ProseMirror .diff-inline-replaced {
+	color: var(--color-added-text);
+	background: var(--color-added-bg);
+}
+
+.ProseMirror a :is(.diff-inline-inserted, .diff-inline-replaced, .diff-mark-changed) {
+	color: var(--color-link);
+}
+
+.ProseMirror .diff-mark-changed {
+	color: var(--color-added-text);
+	background: var(--color-added-bg);
+}
+
+.diff-previous-version .ProseMirror .diff-mark-changed {
+	color: var(--color-removed-text);
+	background: var(--color-removed-bg);
+}
+
+.ProseMirror .diff-inline-changed {
+	outline: 2px solid var(--color-status-modified);
+	outline-offset: -2px;
+	border-radius: var(--radius-small);
+}
+
+.ProseMirror .diff-attr-changed {
+	outline: none;
+}
+
+.ProseMirror
+	.diff-deleted-block:is(
+		.node-paragraph,
+		.node-heading,
+		.node-blockquote,
+		.node-code_block,
+		.node-bullet_list,
+		.node-ordered_list
+	) {
+	display: grid;
+	grid-template-rows: 1fr;
+	transition: grid-template-rows 0.18s ease;
+}
+
+.ProseMirror .diff-deleted-block.diff-deleted-settling {
+	transition: none;
+}
+
+.ProseMirror
+	.diff-deleted-block:is(
+		.node-paragraph,
+		.node-heading,
+		.node-blockquote,
+		.node-code_block,
+		.node-bullet_list,
+		.node-ordered_list
+	)
+	> *:not(.diff-deleted-marker) {
+	min-height: 0;
+	overflow: hidden;
+}
+
+.ProseMirror
+	.diff-deleted-block.diff-deleted-collapsed:is(
+		.node-paragraph,
+		.node-heading,
+		.node-blockquote,
+		.node-code_block,
+		.node-bullet_list,
+		.node-ordered_list
+	) {
+	grid-template-rows: 0fr;
+	grid-auto-rows: 0fr;
+	gap: 0;
+	padding: 0;
+	margin-block: 0;
+	background: none;
+	border: none;
+}
+
+.ProseMirror
+	.diff-deleted-block.diff-deleted-collapsed:is(
+		.node-paragraph,
+		.node-heading,
+		.node-blockquote,
+		.node-code_block,
+		.node-bullet_list,
+		.node-ordered_list
+	)
+	> *:not(.diff-deleted-marker) {
+	padding-block: 0;
+	margin-block: 0;
+	background: none;
+	border: none;
+}
+
+.ProseMirror [data-component="tabs"]:not(.diff-deleted-block *) .diff-deleted-block.node-tab {
+	display: none;
+}
+
+.ProseMirror .diff-deleted-tab {
+	display: inline-flex;
+	align-items: center;
+	height: 2rem;
+	padding: 0 0.5rem;
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1;
+	color: var(--color-status-deleted);
+	cursor: default;
+	user-select: none;
+	border-radius: var(--radius-medium);
+	opacity: 0.75;
+}
+
+.ProseMirror .case.diff-tab-changed > *::after {
+	flex-shrink: 0;
+	width: 6px;
+	height: 6px;
+	margin-left: 6px;
+	content: "";
+	background: var(--color-status-modified);
+	border-radius: 50%;
+}
+
+.ProseMirror .diff-deleted-title {
+	display: block;
+	font-weight: 500;
+}
+
+.ProseMirror hr.diff-deleted-block {
+	overflow: visible;
+}
+
+/* The stripe starts where the triangle ends, so they read as one marker. */
+.ProseMirror .diff-deleted-block:not(.diff-deleted-collapsed)::before {
+	position: absolute;
+	top: calc(var(--diff-seam, -5.5px) + var(--diff-triangle, 5.5px) - 1px);
+	bottom: 1px;
+	left: calc(var(--diff-column-axis) - 1.5px - var(--diff-marker-shift, 0px));
+	width: 3px;
+	content: "";
+	background: var(--color-status-deleted);
+	border-radius: 2px;
+}
+
+.ProseMirror .diff-deleted-block {
+	position: relative;
+}
+
+.ProseMirror .diff-deleted-restore {
+	position: absolute;
+	top: calc(var(--diff-seam, -5.5px) + var(--diff-triangle, 5.5px) - 1px);
+	bottom: 1px;
+	left: calc(var(--diff-column-axis) - 10px - var(--diff-marker-shift, 0px));
+	z-index: 2;
+	width: 20px;
+	cursor: pointer;
+}
+
+.ProseMirror .diff-deleted-collapsed .diff-deleted-restore {
+	display: none;
+}
+
+/* A ::before on `tr` becomes an anonymous table cell and adds a column,
+   so the (unpositioned) host cell draws the bar instead. */
+.ProseMirror .diff-deleted-block.diff-deleted-continued:not(.diff-deleted-collapsed)::before {
+	top: calc(-1 * var(--diff-run-gap, 0px));
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+
+.ProseMirror .diff-deleted-block.diff-deleted-continues:not(.diff-deleted-collapsed)::before {
+	bottom: 0;
+	border-bottom-right-radius: 0;
+	border-bottom-left-radius: 0;
+}
+
+.ProseMirror tr.diff-deleted-block:not(.diff-deleted-collapsed)::before {
+	content: none;
+}
+
+.ProseMirror tr.diff-deleted-block:not(.diff-deleted-collapsed) > .diff-marker-host::before {
+	position: absolute;
+	top: 7px;
+	bottom: 6px;
+	left: calc(var(--diff-column-axis) - 1.5px - var(--diff-marker-shift, 0px));
+	width: 3px;
+	content: "";
+	background: var(--color-status-deleted);
+	border-radius: 2px;
+}
+
+.ProseMirror
+	.diff-deleted-block.diff-deleted-collapsed:not(
+		.node-paragraph,
+		.node-heading,
+		.node-blockquote,
+		.node-code_block,
+		.node-bullet_list,
+		.node-ordered_list,
+		.node-tab
+	) {
+	display: block;
+	width: 100%;
+	height: 0;
+	min-height: 0;
+	padding: 0;
+	margin-block: 0;
+	overflow: visible;
+	background: none;
+	border: none;
+}
+
+.ProseMirror
+	.diff-deleted-block.diff-deleted-collapsed:not(
+		.node-paragraph,
+		.node-heading,
+		.node-blockquote,
+		.node-code_block,
+		.node-bullet_list,
+		.node-ordered_list,
+		.node-tab
+	)
+	> :not(.diff-deleted-marker, .diff-marker-host) {
+	display: none;
+}
+
+/* Must stay static: the marker must be positioned against the row, not the first cell. */
+.ProseMirror tr.diff-deleted-block > .diff-marker-host {
+	position: static;
+}
+
+/* A marker as a direct child of `tr` creates an anonymous cell; hide the host cell's
+   content, never the host cell itself. */
+.ProseMirror tr.diff-deleted-block.diff-deleted-collapsed > .diff-marker-host {
+	display: block;
+	height: 0;
+	padding: 0;
+	overflow: visible;
+}
+
+.ProseMirror tr.diff-deleted-block.diff-deleted-collapsed > .diff-marker-host > :not(.diff-deleted-marker) {
+	display: none;
+}
+
+/* No separate marker element here: a foreign node inside a ProseMirror paragraph
+   breaks position mapping, so the widget draws the flag itself. */
+.ProseMirror .diff-inline-collapsible {
+	position: relative;
+}
+
+.ProseMirror .diff-inline-collapsible.diff-inline-collapsed {
+	display: inline-block;
+	width: 0;
+	height: 0;
+	overflow: visible;
+	font-size: 0;
+	/* Inherited px line-height lifts the empty inline-block to the text top;
+	   0 keeps its baseline on the text baseline. */
+	line-height: 0;
+	vertical-align: baseline;
+	cursor: pointer;
+	background: none;
+}
+
+.ProseMirror .diff-inline-collapsible::before {
+	position: absolute;
+	top: -15px;
+	left: -2px;
+	width: 2px;
+	height: 19px;
+	content: "";
+	background: var(--color-status-deleted);
+	border-radius: 1px;
+	transition: opacity 0.15s ease;
+}
+
+.ProseMirror .diff-inline-collapsible::after {
+	position: absolute;
+	top: -1px;
+	left: -7px;
+	width: 12px;
+	height: 8px;
+	content: "";
+	background: var(--color-status-deleted);
+	clip-path: polygon(50% 0, 100% 100%, 0 100%);
+	transform-origin: 50% 50%;
+	transition: transform 0.18s ease;
+}
+
+/* padding, not margin: pseudo-elements are placed from the box edge. */
+.ProseMirror .diff-inline-collapsible:not(.diff-inline-collapsed) {
+	padding-left: 8px;
+	cursor: pointer;
+}
+
+.ProseMirror .diff-inline-collapsible:not(.diff-inline-collapsed)::before {
+	opacity: 0;
+}
+
+.ProseMirror .diff-inline-collapsible:not(.diff-inline-collapsed)::after {
+	top: 13px;
+	transform: rotate(90deg);
+}
+
+/* Keep in sync with `DiffExtension._getLeft`. */
+.ProseMirror {
+	--diff-column-axis: -16px;
+}
+
+/* The marker must live inside the deletion widget: a sibling node makes ProseMirror's
+   observer re-render in a loop until the tab runs out of memory. */
+.ProseMirror .diff-deleted-marker {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: var(--diff-marker-span, 100%);
+	height: 0;
+	cursor: pointer;
+	user-select: none;
+	opacity: 0.75;
+	transition: opacity 0.15s ease;
+}
+.ProseMirror tr.diff-deleted-block .diff-deleted-marker {
+	top: 5.5px;
+	z-index: 11;
+}
+
+.ProseMirror .diff-deleted-marker:hover {
+	opacity: 1;
+}
+
+/* `--diff-seam` is where the seam runs relative to the block top and `--diff-triangle` is half the triangle's height;
+   the triangle, the seam line, the hit area and the stripe are all placed from them. */
+.ProseMirror .diff-deleted-marker::before {
+	position: absolute;
+	top: calc(var(--diff-seam, -5.5px) - var(--diff-triangle, 5.5px));
+	left: calc(var(--diff-column-axis) - var(--diff-triangle, 5.5px) * 0.727 - var(--diff-marker-shift, 0px));
+	content: "";
+	border-color: transparent transparent transparent var(--color-status-deleted);
+	border-style: solid;
+	border-width: var(--diff-triangle, 5.5px) 0 var(--diff-triangle, 5.5px) calc(var(--diff-triangle, 5.5px) * 1.455);
+	transform-origin: center;
+	transition: transform 0.18s ease;
+}
+
+.ProseMirror .diff-deleted-marker[aria-expanded="true"]::before {
+	transform: rotate(90deg);
+}
+
+.ProseMirror .diff-deleted-marker::after {
+	position: absolute;
+	top: calc(var(--diff-seam, -5.5px) - 3.5px);
+	right: 0;
+	left: calc(var(--diff-column-axis) - 1.5px - var(--diff-marker-shift, 0px));
+	height: 7px;
+	content: "";
+	background: linear-gradient(
+		to bottom,
+		transparent 3px,
+		var(--color-status-deleted) 3px,
+		var(--color-status-deleted) 4px,
+		transparent 4px
+	);
+	transition: opacity 0.15s ease;
+}
+
+.ProseMirror .diff-deleted-marker:hover::after {
+	background: linear-gradient(
+		to bottom,
+		transparent 2.5px,
+		var(--color-status-deleted) 2.5px,
+		var(--color-status-deleted) 4.5px,
+		transparent 4.5px
+	);
+}
+
+.ProseMirror .diff-deleted-marker[aria-expanded="true"]::after {
+	pointer-events: none;
+	opacity: 0;
+}
+
+.ProseMirror .diff-moved-marker {
+	position: relative;
+	display: block;
+	height: 0;
+	cursor: pointer;
+	user-select: none;
+}
+
+.ProseMirror .diff-moved-marker svg {
+	position: absolute;
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+.ProseMirror .diff-moved-from {
+	color: var(--color-status-deleted);
+}
+
+.ProseMirror .diff-moved-triangle {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 0;
+}
+
+.ProseMirror .diff-moved-triangle::before {
+	position: absolute;
+	top: -11px;
+	left: calc(var(--diff-column-axis) - 4px - var(--diff-marker-shift, 0px));
+	content: "";
+	border-color: transparent transparent transparent var(--color-status-deleted);
+	border-style: solid;
+	border-width: 5.5px 0 5.5px 8px;
+}
+
+.ProseMirror .diff-moved-to {
+	color: var(--color-status-modified);
+}
+
+.ProseMirror .diff-moved-to svg {
+	top: var(--diff-moved-top, -20px);
+	left: calc(var(--diff-column-axis) - 13.6px - var(--diff-marker-shift, 0px));
+}
+
+.ProseMirror .diff-moved-from::after {
+	position: absolute;
+	top: -6px;
+	right: 0;
+	left: calc(var(--diff-column-axis) - 1.5px - var(--diff-marker-shift, 0px));
+	min-width: 12ch;
+	height: 9px;
+	margin-top: -4px;
+	content: "";
+	background: repeating-linear-gradient(to right, var(--color-status-deleted) 0 6px, transparent 6px 12px);
+	background-repeat: no-repeat;
+	background-position: 0 4px;
+	background-size: 100% 1px;
+}
+
+.ProseMirror .diff-moved-to.diff-moved-up svg {
+	top: var(--diff-moved-top, -29.2px);
+	transform: scaleY(-1);
+}
+
+.ProseMirror .diff-moved-marker.diff-moved-target svg,
+.ProseMirror .diff-moved-marker.diff-moved-target .diff-moved-triangle::before {
+	animation: diff-moved-pulse 0.4s ease-in-out 3;
+}
+
+@keyframes diff-moved-pulse {
+	50% {
+		opacity: 0.15;
+	}
+}
+
+/* Hidden blocks stay in the doc: this mode must stay read-only, or selection
+   captures invisible text. */
+.ProseMirror .diff-collapsed-block {
+	display: none;
+}
+
+.ProseMirror .diff-collapsed {
+	position: relative;
+	margin: 4px 0 16px;
+	font-size: 0.75em;
+	line-height: 18px;
+	color: var(--color-placeholder);
+	text-align: center;
+	cursor: pointer;
+	user-select: none;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='6'%3E%3Cpath d='M0 5 6 1 12 5 18 1 24 5' fill='none' stroke='%23808da1' stroke-opacity='0.55' stroke-width='1'/%3E%3C/svg%3E")
+		repeat-x 0 50%;
+}
+
+.ProseMirror .diff-collapsed-label {
+	display: inline-block;
+	padding: 0 12px;
+	white-space: nowrap;
+	background: var(--color-article-bg);
+}
+
+.ProseMirror .diff-collapsed-preview {
+	position: absolute;
+	top: 100%;
+	left: 50%;
+	z-index: 2;
+	visibility: hidden;
+	min-width: 16em;
+	max-width: 32em;
+	padding: 0.5em 0.75em;
+	background: var(--color-article-bg);
+	border: 1px solid var(--color-line);
+	border-radius: 4px;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+	opacity: 0;
+	transform: translateX(-50%);
+	transition:
+		opacity 0.12s ease,
+		visibility 0s linear;
+	transition-delay: 0s;
+}
+
+.ProseMirror .diff-collapsed:hover .diff-collapsed-preview {
+	visibility: visible;
+	opacity: 1;
+	transition-delay: var(--diff-preview-delay);
+}
+
+.ProseMirror .diff-collapsed-caption {
+	margin-bottom: 0.25em;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.diff-lines-layer > [data-type="diff-line"].diff-line-target > div > div {
+	outline: 2px solid var(--color-status-modified);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+
+/* List items are closer than a full triangle is tall: a smaller one centred in the gap clears both neighbours' bars. */
+.ProseMirror li.diff-deleted-block {
+	--diff-seam: -0.2em;
+	--diff-triangle: 3.5px;
+}
+
+/* The list counter is skipped for deleted items in `article.css`. */
+.article .article-body ol > li.diff-deleted-block::before,
+.article .article-body ul > li.diff-deleted-block::before {
+	content: none;
+}
+
+.ProseMirror li.diff-deleted-block:not(.diff-deleted-collapsed):not(.diff-deleted-block .diff-deleted-block)::after {
+	position: absolute;
+	top: calc(var(--diff-seam, -5.5px) + var(--diff-triangle, 5.5px) - 1px);
+	bottom: 1px;
+	left: calc(var(--diff-column-axis) - 1.5px - var(--diff-marker-shift, 0px));
+	width: 3px;
+	content: "";
+	background: var(--color-status-deleted);
+	border-radius: 2px;
+}
+
+.ProseMirror .diff-deleted-block .diff-deleted-block {
+	background: none;
+}
+
+.ProseMirror .diff-deleted-block .diff-deleted-block:not(li)::before,
+.ProseMirror .diff-inline-deleted .diff-deleted-block::before {
+	content: none;
+}
+
+.ProseMirror .diff-deleted-hit {
+	position: absolute;
+	top: calc(var(--diff-seam, -5.5px) - 12px);
+	left: calc(var(--diff-column-axis) - 12px - var(--diff-marker-shift, 0px));
+	width: 24px;
+	height: 24px;
+}
+
+.ProseMirror .diff-inline-deleted .diff-deleted-block {
+	outline: 2px solid color-mix(in srgb, var(--color-status-deleted) 60%, transparent);
+	outline-offset: 1px;
+	border-radius: var(--radius-small);
+	opacity: 0.6;
+}
+
+.ProseMirror .diff-deleted-block [data-component="tabs"] .switch {
+	background: transparent;
+}
+
+.ProseMirror
+	li.diff-deleted-block.diff-deleted-continued:not(.diff-deleted-collapsed):not(
+		.diff-deleted-block .diff-deleted-block
+	)::after {
+	top: calc(-1 * var(--diff-run-gap, 0px));
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+
+.ProseMirror
+	li.diff-deleted-block.diff-deleted-continues:not(.diff-deleted-collapsed):not(
+		.diff-deleted-block .diff-deleted-block
+	)::after {
+	bottom: 0;
+	border-bottom-right-radius: 0;
+	border-bottom-left-radius: 0;
+}
+
+/* The table's colgroup has no column for a deleted cell, so it would get no width at all. */
+.ProseMirror .diff-deleted-cell {
+	position: relative;
+	width: 10em;
+	min-width: 10em;
+	color: var(--color-removed-text);
+	background: var(--color-removed-bg);
+}
+
+.ProseMirror :is(.diff-deleted-cell, .diff-deleted-column-cell).diff-deleted-cell-collapsed {
+	width: 0;
+	min-width: 0;
+	max-width: 0;
+	padding: 0;
+	cursor: pointer;
+	background: none;
+}
+
+.ProseMirror
+	:is(.diff-deleted-cell, .diff-deleted-column-cell).diff-deleted-cell-collapsed
+	> :not(.diff-column-marker) {
+	display: none;
+}
+
+.ProseMirror :is(.diff-deleted-cell, .diff-deleted-column-cell).diff-deleted-cell-collapsed::before {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -1px;
+	width: 2px;
+	content: "";
+	background: var(--color-status-deleted);
+}
+
+/* Above the header cell, pointing down at the column line, like row markers point at theirs. */
+.ProseMirror .diff-column-marker {
+	position: absolute;
+	top: -14px;
+	left: -6px;
+	z-index: 11;
+	width: 12px;
+	height: 12px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.ProseMirror .diff-column-marker::before {
+	position: absolute;
+	inset: 2px;
+	content: "";
+	background: var(--color-status-deleted);
+	clip-path: polygon(0 0, 100% 0, 50% 100%);
+	transition: transform 0.18s ease;
+}
+
+.ProseMirror .diff-column-marker[aria-expanded="true"]::before {
+	transform: rotate(180deg);
+}
+
+.ProseMirror .diff-column-restore {
+	position: absolute;
+	inset: 0;
+}
+
+.ProseMirror .diff-marker-room {
+	padding-left: var(--diff-marker-room);
+	margin-left: calc(var(--diff-marker-own-margin, 0px) - var(--diff-marker-room));
+}
+
+/* A code block scrolls itself, and that clipping hid the marker drawn left of it. */
+.ProseMirror pre.diff-deleted-block.node-code_block {
+	overflow: visible;
+}
+
+.ProseMirror pre.diff-deleted-block.node-code_block > code {
+	overflow-x: auto;
+}

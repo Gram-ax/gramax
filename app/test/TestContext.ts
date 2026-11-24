@@ -43,8 +43,11 @@ class TestContext implements Context {
 		return "test://";
 	}
 
+	// The real context hands out one mutable object: applying a view writes into it.
+	private readonly _viewId: AppliedCatalogsView = {};
+
 	get viewId(): AppliedCatalogsView {
-		return null;
+		return this._viewId;
 	}
 
 	toSpan() {

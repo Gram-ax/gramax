@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import CustomLogoDriver from "@core/utils/CustomLogoDriver";
@@ -24,6 +25,8 @@ const hasTemplateBuffer = (template: { bufferBase64?: string | null }): template
 
 const addWorkspace: Command<{ ctx: Context; oneTimeCode: string }, UserSettings> = Command.create({
 	path: "enterprise/addWorkspace",
+
+	middlewares: [new DesktopModeMiddleware()],
 
 	kind: ResponseKind.json,
 
@@ -64,6 +67,7 @@ const addWorkspace: Command<{ ctx: Context; oneTimeCode: string }, UserSettings>
 			layout: enterpriseWorkspace.layout,
 			sections: enterpriseWorkspace.sections,
 			services: enterpriseWorkspace.services,
+			toolsRepository: userSettings.toolsRepository,
 			enterprise: {
 				gesUrl: enterpriseConfig.gesUrl,
 				modules: userSettings.workspace.modules,
@@ -101,6 +105,8 @@ const addWorkspace: Command<{ ctx: Context; oneTimeCode: string }, UserSettings>
 
 		if (userSettings.ai) {
 			await this._commands.ai.server.setAiData.do({ ctx, workspacePath: path, ...userSettings.ai });
+		} else {
+			await this._commands.ai.server.removeAiData.do({ ctx, workspacePath: path });
 		}
 
 		if (userSettings.workspace.style?.css) {

@@ -55,9 +55,8 @@ editorTest.describe("Move Nodes", () => {
 			await editor.assertMarkdown(md`
 				Parsley
 
-				-  Garlic
-
-				-  Green onion
+				- Garlic
+				- Green onion
 
 				Dill
 			`);
@@ -75,9 +74,8 @@ editorTest.describe("Move Nodes", () => {
 			`);
 			await editor.press("ControlOrMeta+ArrowUp ControlOrMeta+ArrowUp");
 			await editor.assertMarkdown(md`
-				-  Garlic
-
-				-  Green onion
+				- Garlic
+				- Green onion
 
 				Parsley
 
@@ -100,9 +98,7 @@ editorTest.describe("Move Nodes", () => {
 			await editor.press("ControlOrMeta+ArrowUp");
 			await editor.assertMarkdown(md`
 				<note title="Fruits">
-
-				Nectarine
-
+				  Nectarine
 				</note>
 
 				Parsley
@@ -124,9 +120,7 @@ editorTest.describe("Move Nodes", () => {
 				Parsley
 
 				<note title="Fruits">
-
-				Nectarine
-
+				  Nectarine
 				</note>
 			`);
 		});
@@ -147,15 +141,11 @@ editorTest.describe("Move Nodes", () => {
 			`);
 			await editor.press("ControlOrMeta+ArrowDown ControlOrMeta+ArrowDown");
 			await editor.assertMarkdown(md`
-				-  parsley
-
-				-  orange
-
-				-  tangerine
-
-				-  green onion
-
-				-  grape
+				- parsley
+				- orange
+				- tangerine
+				- green onion
+				- grape
 			`);
 		});
 
@@ -173,15 +163,11 @@ editorTest.describe("Move Nodes", () => {
 			`);
 			await editor.press("ControlOrMeta+ArrowUp ControlOrMeta+ArrowUp");
 			await editor.assertMarkdown(md`
-				-  parsley
-
-				-  tangerine
-
-				-  green onion
-
-				-  orange
-
-				-  grape
+				- parsley
+				- tangerine
+				- green onion
+				- orange
+				- grape
 			`);
 		});
 	});
@@ -203,17 +189,13 @@ editorTest.describe("Move Nodes", () => {
 			`);
 			await editor.press("ControlOrMeta+ArrowUp ControlOrMeta+ArrowUp");
 			await editor.assertMarkdown(md`
-				-  parsley
+				- parsley
+				  - green onion
+				    - orange
+				      - grape
+				      - tangerine
+				      -  
 
-				   -  green onion
-
-				      -  orange
-
-				         -  grape
-
-				         -  tangerine
-
-				         -
 			`);
 		});
 
@@ -233,17 +215,13 @@ editorTest.describe("Move Nodes", () => {
 			`);
 			await editor.press("ControlOrMeta+ArrowDown ControlOrMeta+ArrowDown");
 			await editor.assertMarkdown(md`
-				-  parsley
+				- parsley
+				  - green onion
+				    - orange
+				      - tangerine
+				      - grape
+				      -  
 
-				   -  green onion
-
-				      -  orange
-
-				         -  tangerine
-
-				         -  grape
-
-				         -
 			`);
 		});
 	});

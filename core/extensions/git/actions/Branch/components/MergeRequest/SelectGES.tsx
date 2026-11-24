@@ -3,7 +3,7 @@ import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import { useDebounce } from "@core-ui/hooks/useDebounce";
 import AuthorInfoCodec from "@core-ui/utils/authorInfoCodec";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import { SelectApproversInput } from "@ext/git/actions/Branch/components/MergeRequest/SelectApproversInput";
 import type { Signature } from "@ext/git/core/model/Signature";
 import t from "@ext/localization/locale/translate";
@@ -72,7 +72,11 @@ const SelectGES = ({ approvers, onChange, isEnabledGetUsers }: SelectGESProps) =
 	);
 
 	return (
-		<SelectApproversInput approvers={approvers} onChange={onChange}>
+		<SelectApproversInput
+			approvers={approvers}
+			onChange={onChange}
+			placeholder={isEnabledGetUsers ? t("git.merge.add-user") : t("email-input-hint")}
+		>
 			{isEnabledGetUsers && (
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>

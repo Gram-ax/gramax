@@ -61,6 +61,7 @@ opentelemetry_sdk = { workspace = true }
 
 
 [target.'cfg(target_os = "windows")'.dependencies]
+windows-print = { path = "../crates/windows-print" }
 windows-sys = { version = "0.59.0", features = [
   "Win32_System_LibraryLoader",
   "Win32_Foundation",
@@ -82,10 +83,13 @@ rlimit = "0.10.2"
 android-intent = { git = "https://github.com/pashokitsme/android-intent.git" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+gramax-git = { path = "../../../crates/git" }
+rustls-native-certs = "0.8.4"
 objc2-web-kit = "0.3.1"
 objc2 = "0.6.3"
 objc2-foundation = "0.3.2"
 objc2-app-kit = "0.3.2"
+block2 = "0.6.2"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

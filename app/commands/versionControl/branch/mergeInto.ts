@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
@@ -22,7 +23,7 @@ const mergeInto: Command<MergeIntoParams, MergeData> = Command.create({
 
 	kind: ResponseKind.json,
 
-	middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
 	async do({ ctx, catalogName, branchName, deleteAfterMerge, validateMerge, squash, isMergeRequest }) {
 		const { rp, wm } = this._app;

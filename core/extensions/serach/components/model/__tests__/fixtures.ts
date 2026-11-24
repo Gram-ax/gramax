@@ -1,6 +1,6 @@
-import type Style from "@components/HomePage/Cards/model/Style";
 import type { NDJsonReadStream } from "@core/utils/readNDJson";
 import { type Property, PropertyTypes } from "@ext/properties/models";
+import type PropertyColor from "@ext/properties/models/PropertyColor";
 import type { SearchGateway } from "@ext/serach/components/model/searchGateway";
 import type { SearchParams, SearchParamsInput } from "@ext/serach/components/model/searchParams";
 import type { FilterablePropertyItem } from "@ext/serach/components/propertyFilter/propertyFilterModel";
@@ -11,7 +11,7 @@ export const makeProperty = (id: string, type = PropertyTypes.enum, values = ["a
 	id,
 	name: id,
 	type,
-	style: {} as Style,
+	style: {} as PropertyColor,
 	values,
 });
 

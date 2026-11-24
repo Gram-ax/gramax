@@ -1,8 +1,8 @@
-import BlockActionPanel from "@components/BlockActionPanel";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
+import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import HTMLActions from "@ext/markdown/elements/html/edit/components/HTMLActions";
 import HTML from "@ext/markdown/elements/html/render/components/HTML";
@@ -10,7 +10,7 @@ import type { NodeViewProps } from "@tiptap/core";
 import { type ReactElement, useCallback, useRef } from "react";
 
 const HTMLComponent = (props: NodeViewProps): ReactElement => {
-	const { node, getPos, editor, updateAttributes, selected } = props;
+	const { node, editor, updateAttributes, selected } = props;
 	const hoverElement = useRef<HTMLDivElement>(null);
 	const isEditable = editor.isEditable;
 
@@ -29,6 +29,10 @@ const HTMLComponent = (props: NodeViewProps): ReactElement => {
 		[updateAttributes],
 	);
 
+	useBlockToolbar(props, isEditable && <HTMLActions openEditor={openEditor} />, {
+		comment: true,
+	});
+
 	return (
 		<NodeViewContextableWrapper
 			as={"div"}
@@ -45,19 +49,11 @@ const HTMLComponent = (props: NodeViewProps): ReactElement => {
 				scale={node.attrs.scale}
 				selected={selected}
 			>
-				<BlockActionPanel
-					actionsOptions={{
-						comment: true,
-					}}
-					getPos={getPos}
-					hoverElementRef={hoverElement}
-					rightActions={isEditable && <HTMLActions openEditor={openEditor} />}
-					updateAttributes={updateAttributes}
-				>
+				<>
 					<BlockCommentView commentId={node.attrs?.comment?.id}>
 						<HTML content={node.attrs.content} inEditor />
 					</BlockCommentView>
-				</BlockActionPanel>
+				</>
 			</ArticleComponentResizer>
 		</NodeViewContextableWrapper>
 	);

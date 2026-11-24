@@ -59,7 +59,7 @@ const GesCloudDocumentsComponent = () => {
 	if (isLoading) return <TabInitialLoader />;
 
 	return (
-		<div className="p-6">
+		<>
 			<StickyHeader title={t("enterprise-cloud.org-settings.documents.title")} />
 
 			<FloatingAlert message={saveError} show={Boolean(saveError)} />
@@ -67,7 +67,7 @@ const GesCloudDocumentsComponent = () => {
 			<div>
 				<TableComponent<GesCloudInvoice> columns={columns} table={table} />
 			</div>
-		</div>
+		</>
 	);
 };
 

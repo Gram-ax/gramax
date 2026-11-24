@@ -1,5 +1,7 @@
 import type ResourceManager from "@core/Resource/ResourceManager";
+import type { ResolvedArticle } from "@ext/articleProvider/logic/ArticleScopes";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
+import { parseFragment } from "@ext/markdown/elements/fragment/logic/resolveFragment";
 import type { AddOptionsWord } from "@ext/wordExport/options/WordTypes";
 
 const getWordResourceManager = async (
@@ -8,32 +10,17 @@ const getWordResourceManager = async (
 	resourceManager: ResourceManager,
 ) => {
 	return (
-		(addOptions?.fragmentId && (await getFragmentResourceManager(addOptions.fragmentId, parserContext))) ||
+		(addOptions?.fragment && (await getFragmentResourceManager(addOptions.fragment, parserContext))) ||
 		resourceManager
 	);
 };
 
 const getFragmentResourceManager = async (
-	fragmentId: string,
+	{ article, owner }: ResolvedArticle,
 	parserContext: ParserContext,
-): Promise<ResourceManager | undefined> => {
-	const catalog = parserContext?.getCatalog?.();
-	const fragmentProvider = catalog?.customProviders?.fragmentProvider;
-	if (!fragmentProvider) return;
-
-	const fragmentArticle = fragmentProvider.getArticle(fragmentId);
-	if (!fragmentArticle) return;
-
-	const readResourceManager = () => fragmentArticle.parsedContent.read((p) => p?.parsedContext?.getResourceManager());
-
-	let resourceManager = await readResourceManager();
-	if (resourceManager) return resourceManager;
-
-	const fragmentContext = parserContext.createContext(fragmentArticle);
-	await fragmentProvider.getRenderData(fragmentId, fragmentContext);
-
-	resourceManager = await readResourceManager();
-	return resourceManager;
+): Promise<ResourceManager> => {
+	const content = await parseFragment(article, parserContext.createContext(article, owner));
+	return content.parsedContext.getResourceManager();
 };
 
 export default getWordResourceManager;

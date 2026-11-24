@@ -1,13 +1,40 @@
 import { classNames } from "@components/libs/classNames";
 import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
+import { ARTICLE_SCREEN_WIDTH_VAR } from "@core-ui/ContextServices/ArticleWidth/ArticleWidthStore";
+import useArticleScreenWidthVar from "@core-ui/ContextServices/ArticleWidth/useArticleScreenWidthVar";
 import { cn } from "@core-ui/utils/cn";
 import { cssMedia } from "@core-ui/utils/cssUtils";
 // biome-ignore lint/style/noRestrictedImports: needs
 import styled from "@emotion/styled";
 import { ArticleBreadcrumbDiffLine } from "@ext/git/core/Diff/components/ArticleBreadcrumbDiffLine";
 import { PAGE_WIDTH_PDF } from "@ext/print/const";
-import { useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
+import { RIGHT_NAVIGATION_PANEL_INSET } from "../RightNavigation/constants";
+import { holdTransitionWhilePrinting, PRINTING_ATTRIBUTE } from "./holdTransitionWhilePrinting";
+import { smoothAnchorJumps } from "./smoothAnchorJumps";
 import { ArticleDimensionsContext, createArticleDimensions } from "./useArticleDimensions";
+
+// Never narrower than the normal column; print keeps --article-max-width because this applies on screen only.
+const SCREEN_COLUMN_MAX_WIDTH = `max(var(--article-max-width), var(${ARTICLE_SCREEN_WIDTH_VAR}, 0px))`;
+
+// Isolates the article for the inset animation. Not on the scroller itself: containment makes an element
+// the containing block of its `position: fixed` descendants, and inside the scroller they would scroll away
+// with the content (the sticky table header). This box does not scroll, so they stay in place.
+const ArticleContainment = styled.div`
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	contain: layout paint;
+
+	${cssMedia.medium} {
+		height: 100%;
+	}
+
+	@media print {
+		display: contents;
+	}
+`;
 
 export interface ArticleLayoutProps {
 	article: JSX.Element;
@@ -19,6 +46,7 @@ export interface ArticleLayoutProps {
 const ArticleLayout = (props: ArticleLayoutProps) => {
 	const articleRef = ArticleRefService.value;
 	const dimensions = useMemo(createArticleDimensions, []);
+	useArticleScreenWidthVar();
 
 	const { article, useArticleDefaultStyles, className } = props;
 
@@ -29,30 +57,43 @@ const ArticleLayout = (props: ArticleLayoutProps) => {
 		return dimensions.observe(articleContentWrapper, dimensions.setWidth);
 	}, [dimensions]);
 
+	useEffect(() => {
+		if (articleRef.current) return holdTransitionWhilePrinting(articleRef.current);
+	}, []);
+
+	useEffect(() => {
+		if (articleRef.current) return smoothAnchorJumps(articleRef.current);
+	}, []);
+
 	return (
 		<ArticleDimensionsContext.Provider value={dimensions}>
-			<div
-				className={classNames(cn("article-layout", className), {
-					article: useArticleDefaultStyles,
-				})}
-				data-testid="article-scroll-container"
-				ref={articleRef}
-				tabIndex={-1}
-			>
+			<ArticleContainment>
 				<div
-					className={cn("article-content-wrapper", useArticleDefaultStyles && "px-4 md:px-5 lg:px-6 lg:pt-6")}
-					id="article"
+					className={classNames(cn("article-layout", className), {
+						article: useArticleDefaultStyles,
+					})}
+					data-testid="article-scroll-container"
+					ref={articleRef}
+					tabIndex={-1}
 				>
 					<div
-						className={classNames("article-content", {
-							"article-default-content": useArticleDefaultStyles,
-						})}
+						className={cn(
+							"article-content-wrapper",
+							useArticleDefaultStyles && "px-4 md:px-5 lg:px-6 lg:pt-6",
+						)}
+						id="article"
 					>
-						{article}
+						<div
+							className={classNames("article-content", {
+								"article-default-content": useArticleDefaultStyles,
+							})}
+						>
+							{article}
+						</div>
+						<ArticleBreadcrumbDiffLine />
 					</div>
-					<ArticleBreadcrumbDiffLine />
 				</div>
-			</div>
+			</ArticleContainment>
 		</ArticleDimensionsContext.Provider>
 	);
 };
@@ -63,6 +104,10 @@ export default styled(ArticleLayout)`
 	padding-right: var(--right-zone-underlay-width, var(--article-layout-side-inset, 0px));
 	transition: padding 300ms ease-out;
 
+	&[${PRINTING_ATTRIBUTE}] {
+		transition: none;
+	}
+
 	&:focus {
 		outline: none;
 	}
@@ -72,9 +117,13 @@ export default styled(ArticleLayout)`
 	overflow-y: auto;
 	overflow-x: hidden;
 	overflow-anchor: none;
-	contain: layout paint;
 	justify-content: center;
 	background: var(--color-article-bg);
+
+	/* The top controls and the macOS drag region float over the scroller's top right corner and swallow the pointer. */
+	&::-webkit-scrollbar-track {
+		margin-top: calc(var(--catalog-titlebar-offset-right, 0rem) + ${RIGHT_NAVIGATION_PANEL_INSET}px);
+	}
 
 	.article-content-wrapper {
 		position: relative;
@@ -95,6 +144,12 @@ export default styled(ArticleLayout)`
 		max-width: var(--article-max-width);
 		min-height: 100%;
 		flex-direction: column;
+	}
+
+	@media screen {
+		.article-default-content {
+			max-width: ${SCREEN_COLUMN_MAX_WIDTH};
+		}
 	}
 
 	${cssMedia.medium} {
@@ -122,7 +177,7 @@ export default styled(ArticleLayout)`
 			width: 100%;
 			display: flex;
 			min-width: 0px;
-			max-width: var(--article-max-width);
+			max-width: ${SCREEN_COLUMN_MAX_WIDTH};
 			height: 100%;
 			min-height: 100%;
 			flex-direction: column;
@@ -156,7 +211,6 @@ export default styled(ArticleLayout)`
 	}
 
 	@media print {
-		contain: none;
 		margin-right: 0px;
 		background: #fff;
 

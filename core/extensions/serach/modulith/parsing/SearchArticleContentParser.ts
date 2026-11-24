@@ -1,5 +1,6 @@
 import DiagramType from "@core/components/Diagram/DiagramType";
 import Path from "@core/FileProvider/Path/Path";
+import { extractTextsBpmn } from "@ext/serach/modulith/parsing/extractTextsBpmn";
 import { extractTextsMermaid } from "@ext/serach/modulith/parsing/extractTextsMermaid";
 import { extractTextsSvg } from "@ext/serach/modulith/parsing/extractTextsSvg";
 import { plantUmlToSvg } from "@ext/serach/modulith/parsing/plantUmlToSvg";
@@ -21,7 +22,7 @@ import type { JSONContent } from "@tiptap/core";
 export interface SearchArticleContentParserOptions extends SearchArticleContentParserJSONBaseOptions {
 	articleId: ArticleId;
 	title: string;
-	diagramRendererServerUrl?: string;
+	getDiagramRendererServerUrl?: () => Promise<string | undefined>;
 	getDbDiagramTexts?: (src: string, tags: string, primary: string) => Promise<string[] | undefined>;
 	getLinkId: (fileName: Path) => string | undefined;
 	lang: ArticleLanguage;
@@ -50,9 +51,9 @@ export default class SearchArticleContentParser extends SearchArticleContentPars
 	}
 
 	protected async _handleNote(note: JSONContent): Promise<void> {
-		const title = note.attrs?.title;
-		if (title) this._collector.enterBlock(note.attrs?.title ?? "");
-		await this._parseItems(note.content);
+		const { title, body } = this._splitNote(note);
+		if (title) this._collector.enterBlock(title);
+		await this._parseItems(body);
 		if (title) this._collector.exitBlock();
 	}
 
@@ -101,9 +102,14 @@ export default class SearchArticleContentParser extends SearchArticleContentPars
 		if (item.attrs?.diagramName === DiagramType.mermaid) {
 			await this._addDiagramTexts(item, item.attrs.diagramName, (def) => extractTextsMermaid(def));
 		}
+		if (item.attrs?.diagramName === DiagramType.bpmn) {
+			await this._addDiagramTexts(item, item.attrs.diagramName, (def) => extractTextsBpmn(def));
+		}
 		if (item.attrs?.diagramName === DiagramType["plant-uml"]) {
+			const diagramRendererServerUrl = await this._options.getDiagramRendererServerUrl?.();
+			if (!diagramRendererServerUrl) return;
 			await this._addDiagramTexts(item, item.attrs.diagramName, async (def) => {
-				const svg = await plantUmlToSvg(def, this._options.diagramRendererServerUrl);
+				const svg = await plantUmlToSvg(def, diagramRendererServerUrl);
 				return extractTextsSvg(svg);
 			});
 		}

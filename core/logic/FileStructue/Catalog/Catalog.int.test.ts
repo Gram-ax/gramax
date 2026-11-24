@@ -9,6 +9,8 @@ import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import FSCollisionHealEvents from "@core/FileStructue/events/FSCollisionHealEvents";
 import FileStructure from "@core/FileStructue/FileStructure";
 import ResourceUpdater from "@core/Resource/ResourceUpdater";
+import type { CategoryLink, ItemLink } from "@ext/navigation/NavigationLinks";
+import User from "@ext/security/logic/User/User";
 import type { Workspace } from "@ext/workspace/Workspace";
 import { resolve } from "path";
 
@@ -65,6 +67,15 @@ describe("Каталог", () => {
 		await dfp.write(p("colf/foo/_index.md"), "---\ntitle: Foo\n---\n");
 		await dfp.write(p("colf/foo/child.md"), "# child\n\nbody\n");
 
+		await dfp.write(p(".workspace/nested/.doc-root.yaml"), "");
+		await dfp.write(p(".workspace/nested/a.md"), "");
+		await dfp.write(p(".workspace/nested/b/_index.md"), "");
+
+		await dfp.write(p("navmv/.doc-root.yaml"), "");
+		await dfp.write(p("navmv/src/_index.md"), "# src\n\nbody\n");
+		await dfp.write(p("navmv/src/item.md"), "# item\n\nbody\n");
+		await dfp.write(p("navmv/other.md"), "# other\n\nbody\n");
+
 		await dfp.write(p("del/.doc-root.yaml"), "");
 		await dfp.write(p("del/ok.md"), "# ok\n\nbody\n");
 		// Abbreviation markdown produces an unsupported `html_open` token → parse throws ParseError,
@@ -105,6 +116,31 @@ describe("Каталог", () => {
 		await expect(fp.exists(p("y/x/a.md"))).resolves.toBe(false);
 	});
 
+	test("отдаёт навигацию с перемещённой статьёй, даже если её строили до перемещения", async () => {
+		const catalog = await workspace.getContextlessCatalog("navmv");
+		// A base user reads everything: CI sets GES_URL, whose anonymous user would read nothing.
+		const ctx = { ...(await app.contextFactory.fromWeb({ language: "ru" })), user: new User() };
+		const navPaths = async () => {
+			const links = await app.sitePresenterFactory.fromContext(ctx).getCatalogNav(catalog, "");
+			const walk = (items: ItemLink[]): string[] =>
+				items.flatMap((i) => [i.ref.path, ...walk((i as CategoryLink).items ?? [])]);
+			return walk(links);
+		};
+		expect(await navPaths()).toContain("navmv/src/item.md");
+
+		const item = catalog.findItemByItemPath(p("navmv/src/item.md"));
+		await catalog.moveItem(
+			item.ref,
+			{ path: p("navmv/item.md"), storageId: item.ref.storageId },
+			await getMakeResourceUpdater(),
+			[],
+		);
+
+		const paths = await navPaths();
+		expect(paths).toContain("navmv/item.md");
+		expect(paths).not.toContain("navmv/src/item.md");
+	});
+
 	test("перемещает с ресурсом", async () => {
 		const catalog = await workspace.getContextlessCatalog("res");
 		await catalog.updateProps({ docroot: "f", title: "res", url: "res" }, await getMakeResourceUpdater());
@@ -128,6 +164,17 @@ describe("Каталог", () => {
 
 		await expect(fp.exists(p("nc/article-top.md"))).resolves.toBe(false);
 		await expect(fp.exists(p("nc/support/_index.md"))).resolves.toBe(false);
+	});
+
+	test("перемещает docroot каталога, лежащего не в корне пространства", async () => {
+		await workspace.addCatalog(await workspace.getFileStructure().getCatalogByPath(p(".workspace/nested")));
+		const catalog = await workspace.getContextlessCatalog("nested");
+		await catalog.updateProps({ docroot: "z", title: "nested", url: "nested" }, await getMakeResourceUpdater());
+
+		await expect(fp.exists(p(".workspace/nested/z/.doc-root.yaml"))).resolves.toBe(true);
+		await expect(fp.exists(p(".workspace/nested/z/a.md"))).resolves.toBe(true);
+		await expect(fp.exists(p(".workspace/nested/z/b/_index.md"))).resolves.toBe(true);
+		await expect(fp.exists(p("nested"))).resolves.toBe(false);
 	});
 
 	// In jest the executing environment aliases `next`, so the app-wired FileStructure is read-only

@@ -1,4 +1,5 @@
-import type { CommentBlock, CommentUser } from "@core-ui/CommentBlock";
+import isSameEmail from "@core/utils/isSameEmail";
+import { type CommentBlock, type CommentUser, isUnsigned } from "@core-ui/CommentBlock";
 import useWatch from "@core-ui/hooks/useWatch";
 import t from "@ext/localization/locale/translate";
 import { CommentContent } from "@ext/markdown/elements/comment/edit/components/Popover/CommentContent";
@@ -6,7 +7,6 @@ import { CommentHeader } from "@ext/markdown/elements/comment/edit/components/Po
 import { CommentMessage } from "@ext/markdown/elements/comment/edit/components/Popover/CommentMessage";
 import GlobalEditorIsEditable from "@ext/markdown/elements/comment/edit/logic/GlobalIsEditable";
 import type { JSONContent } from "@tiptap/core";
-import { Divider } from "@ui-kit/Divider";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { useCallback, useContext, useEffect, useRef } from "react";
 
@@ -112,49 +112,60 @@ export const Comment = (props: CommentProps) => {
 	if (isNewComment) {
 		return (
 			<CommentContent aria-label={t("comment")} data-qa="qa-add-comment" ref={containerRef} role="dialog">
-				<div>
-					<CommentMessage
-						autofocus
-						editable
-						index={0}
-						isCurrentUser
-						last
-						onConfirm={onCreateComment}
-						showAvatar={false}
-						showName={false}
-						user={user}
-					/>
-				</div>
+				<CommentMessage
+					autofocus
+					className="p-2 pl-4 border-t-0 border-b-0"
+					editable
+					index={0}
+					isCurrentUser
+					onConfirm={onCreateComment}
+					showAvatar={false}
+					showName={false}
+					user={user}
+				/>
 			</CommentContent>
 		);
 	}
 
-	const isCurrentUser = isEditable ? data.comment.user.mail === user.mail : false;
+	const isMine = (author: CommentUser) => isEditable && (isUnsigned(author) || isSameEmail(author.mail, user.mail));
 
 	return (
-		<CommentContent aria-label={t("comment")} ref={containerRef} role="dialog">
-			<CommentHeader commentId={commentId} onClose={onClose} onResolve={onDelete} renderDeleteIcon={isEditable} />
-			<ScrollShadowContainer className="scroll-area" ref={scrollShadowContainerRef}>
-				<div className="px-1 py-1">
+		<CommentContent
+			aria-label={t("comment")}
+			header={
+				<CommentHeader
+					commentId={commentId}
+					onClose={onClose}
+					onResolve={onDelete}
+					renderDeleteIcon={isEditable}
+				/>
+			}
+			ref={containerRef}
+			role="dialog"
+		>
+			<ScrollShadowContainer className="min-h-0 flex-1 overflow-x-hidden" ref={scrollShadowContainerRef}>
+				<div className="flex flex-col">
 					{data.comment && (
 						<CommentMessage
+							assistedByAgent={data.comment.assistedByAgent}
 							containerRef={containerRef}
 							content={data.comment.content}
 							date={data.comment.dateTime}
 							index={0}
-							isCurrentUser={isCurrentUser}
+							isCurrentUser={isMine(data.comment.user)}
 							last={!data?.answers?.length}
 							onConfirm={onEditMainComment}
 							user={data.comment.user}
 						/>
 					)}
-					{data?.answers.map((answer, index) => (
+					{data.answers.map((answer, index) => (
 						<CommentMessage
+							assistedByAgent={answer.assistedByAgent}
 							containerRef={containerRef}
 							content={answer.content}
 							date={answer.dateTime}
 							index={index + 1}
-							isCurrentUser={isEditable ? answer.user.mail === user.mail : false}
+							isCurrentUser={isMine(answer.user)}
 							key={answer.dateTime}
 							last={index === data.answers.length - 1}
 							onConfirm={onAddCommentAnswer}
@@ -165,20 +176,17 @@ export const Comment = (props: CommentProps) => {
 				</div>
 			</ScrollShadowContainer>
 			{isEditable && (
-				<>
-					<Divider />
-					<CommentMessage
-						className="flex-shrink-0 p-1"
-						containerRef={containerRef}
-						editable
-						index={data.answers.length + 1}
-						isCurrentUser
-						last
-						onConfirm={onAddCommentAnswer}
-						showName={false}
-						user={user}
-					/>
-				</>
+				<CommentMessage
+					className="shrink-0 bg-secondary-bg/50"
+					containerRef={containerRef}
+					editable
+					index={data.answers.length + 1}
+					isCurrentUser
+					last
+					onConfirm={onAddCommentAnswer}
+					showName={false}
+					user={user}
+				/>
 			)}
 		</CommentContent>
 	);

@@ -1,20 +1,20 @@
 import HomeLayoutControls from "@components/HomePage/HomeLayoutControls";
 import { leaveEditModeGuard } from "@components/HomePage/leaveEditModeGuard";
+import { GlassAvatarToggleButton } from "@components/UserAvatar";
 import { useRouter } from "@core/Api/useRouter";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
-import { cn } from "@core-ui/utils/cn";
 import useDesktopEnterpriseSession from "@ext/enterprise/components/SingInOut/hooks/useDesktopEnterpriseSession";
+import { relocateToUrl } from "@ext/enterprise/components/SingInOut/hooks/useSignIn";
 import useSignOut from "@ext/enterprise/components/SingInOut/hooks/useSignOut";
 import { useEnterpriseSignIn } from "@ext/enterprise/components/SingInOut/SignInEnterprise";
-import type SignOutGesCloud from "@ext/enterprise-cloud/components/SignInOut/GesCloudSignOutModal";
 import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import t from "@ext/localization/locale/translate";
 import { Level } from "@ext/settings/logic/settings";
-import { feature } from "@ext/toggleFeatures/features";
+import { WorkspaceToolsAccountItem } from "@ext/workspaceTools/components"; // workspace-tools seam
 import {
 	Avatar,
 	AvatarFallback,
@@ -37,7 +37,7 @@ import {
 import { GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
 import { Icon } from "@ui-kit/Icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import { type ComponentProps, useCallback, useState } from "react";
+import { useState } from "react";
 import { openAppSettings } from "./AppSettingsTrigger";
 import { ThemeMenuItem } from "./ThemeMenuItem";
 
@@ -57,58 +57,33 @@ const UserMenu = ({
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	const pageDataContext = PageDataContextService.value;
 	const { isCurrentEnterpriseSession, shouldOpenTauriGesModal } = useDesktopEnterpriseSession();
-	const { onLogoutClick, canLogoutEnterprise } = useSignOut();
+	const { onLogoutClick } = useSignOut();
 	const userInfo = pageDataContext?.user?.info;
 	const gesUrl = pageDataContext?.conf?.activeGesUrl;
-	const isGesCloudEnabled = feature("ges-cloud");
-	const isGesCloudLoggedIn = Boolean(isGesCloudEnabled && pageDataContext?.isLogged && !isCurrentEnterpriseSession);
-	const isLogged = !!isCurrentEnterpriseSession || isGesCloudLoggedIn;
+	const isLogged = isCurrentEnterpriseSession;
 	const [dropdownOpen, setDropdownOpen] = useState(false);
 	// Sign-in entry is shown only where it actually applies (enterprise endpoint
 	// available, or a Tauri GES sign-in modal). Plain OSS/static have none.
 	const canSignIn = !!gesUrl || (isTauri && shouldOpenTauriGesModal);
-	const canSignInGesCloud = isTauri && isGesCloudEnabled && !pageDataContext?.isLogged;
-	const hasEnterpriseSignInAction = !isLogged && canSignIn;
-	const hasGesCloudSignInAction = !isLogged && canSignInGesCloud;
-	const hasLogoutAction = isLogged && (canLogoutEnterprise || isGesCloudLoggedIn);
-	const hasAuthAction = hasEnterpriseSignInAction || hasGesCloudSignInAction || hasLogoutAction;
-	const currentWorkspaceName = pageDataContext.workspace.current;
-	const workspaceConfig = pageDataContext.workspace.workspaces.find(
-		(workspace) => workspace.path === currentWorkspaceName,
-	);
+	const hasAuthAction = isLogged || canSignIn;
 
 	const enterpriseSignIn = useEnterpriseSignIn({ gesUrl, isWeb, isTauri, apiUrlCreator, router });
 
 	const handleSignIn = async () => {
 		if (isTauri && shouldOpenTauriGesModal) {
-			ModalToOpenService.setValue(ModalToOpen.TauriGesSignIn);
+			const gesCloudUrl = await GesCloudApi.getCloudInstanceUrl();
+
+			ModalToOpenService.setValue(ModalToOpen.TauriGesSignIn, { gesCloudUrl });
 			return;
 		}
 		if (!gesUrl) return;
 		await enterpriseSignIn();
 	};
 
-	const handleGesCloudSignIn = useCallback(async () => {
-		const gesCloudUrl = await GesCloudApi.getCloudInstanceUrl();
-		if (!gesCloudUrl) return;
-
-		const modalId = ModalToOpenService.addModal(ModalToOpen.GesCloudSignIn, {
-			gesCloudUrl,
-			allowContinueWithoutAccount: false,
-			onClose: () => ModalToOpenService.removeModal(modalId),
-		});
-	}, []);
-
-	const handleGesCloudLogout = useCallback(() => {
-		if (!workspaceConfig) return;
-		const modalId = ModalToOpenService.addModal<ComponentProps<typeof SignOutGesCloud>>(
-			ModalToOpen.GesCloudSignOut,
-			{
-				workspaceConfig,
-				onClose: () => ModalToOpenService.removeModal(modalId),
-			},
-		);
-	}, [workspaceConfig]);
+	// The portal has no editor workspace to leave: sign-out goes through its own `/api/auth/logout`.
+	const handleSignOut = isNext
+		? () => relocateToUrl(apiUrlCreator.getAuthUrl(router, true).toString())
+		: onLogoutClick;
 
 	const openSettings = () => openAppSettings(Level.app);
 	const onOpenChange = async (open: boolean) => {
@@ -134,18 +109,15 @@ const UserMenu = ({
 				<TooltipTrigger asChild>
 					{triggerVariant === "glass" ? (
 						<DropdownMenuTrigger asChild>
-							<GlassToolbarToggleButton
-								active={dropdownOpen}
-								aria-label={t("account")}
-								className={cn(
-									triggerVariant === "glass" &&
-										isLogged &&
-										"relative size-10 !p-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:content-[''] hover:after:bg-alpha-high-90 data-[state=on]:after:bg-alpha-high-80",
-								)}
-								focusable
-							>
-								{avatar}
-							</GlassToolbarToggleButton>
+							{isLogged ? (
+								<GlassAvatarToggleButton active={dropdownOpen} aria-label={t("account")}>
+									{avatar}
+								</GlassAvatarToggleButton>
+							) : (
+								<GlassToolbarToggleButton active={dropdownOpen} aria-label={t("account")} focusable>
+									{avatar}
+								</GlassToolbarToggleButton>
+							)}
 						</DropdownMenuTrigger>
 					) : (
 						<DropdownMenuTriggerButton
@@ -188,24 +160,17 @@ const UserMenu = ({
 							{t("app-settings.title")}
 						</DropdownMenuItem>
 					)}
+					{/* workspace-tools seam */}
+					<WorkspaceToolsAccountItem />
 					{hasAuthAction && <DropdownMenuSeparator />}
-					{hasEnterpriseSignInAction && (
-						<DropdownMenuItem className="rounded-lg" onSelect={handleSignIn}>
+					{!isLogged && canSignIn && (
+						<DropdownMenuItem onSelect={handleSignIn}>
 							<Icon icon="log-in" />
 							{t("sing-in")}
 						</DropdownMenuItem>
 					)}
-					{hasGesCloudSignInAction && (
-						<DropdownMenuItem className="rounded-lg" onSelect={handleGesCloudSignIn}>
-							<Icon icon="cloud" />
-							{t("sing-in")}
-						</DropdownMenuItem>
-					)}
-					{hasLogoutAction && (
-						<DropdownMenuItem
-							className="rounded-lg"
-							onSelect={canLogoutEnterprise ? onLogoutClick : handleGesCloudLogout}
-						>
+					{isLogged && (
+						<DropdownMenuItem className="rounded-lg" onSelect={handleSignOut}>
 							<Icon icon="log-out" />
 							{t("sing-out")}
 						</DropdownMenuItem>

@@ -1,5 +1,5 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
-import { getAutoPullSourceData, getWebhookSourceData } from "@core/AutoPull/AutoPull";
+import { getWebhookSourceData } from "@core/AutoPull/AutoPull";
 import type Context from "@core/Context/Context";
 import type Path from "@core/FileProvider/Path/Path";
 import type BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
@@ -41,7 +41,7 @@ export async function resolveGitLfsSourceData({
 	return (
 		(rp.getSourceData(ctx, sourceName) as GitSourceData) ??
 		(getExecutingEnvironment() === "next"
-			? getAutoPullSourceData(sourceName, await catalog.repo.storage.getType())
+			? getWebhookSourceData(sourceName, await catalog.repo.storage.getType())
 			: null)
 	);
 }

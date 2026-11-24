@@ -8,6 +8,11 @@ import {
 
 const mockListCall = jest.fn();
 
+jest.mock("@app/resolveModule/env", () => ({
+	...jest.requireActual("@app/resolveModule/env"),
+	getExecutingEnvironment: () => "web",
+}));
+
 jest.mock("@core-ui/hooks/useApi", () => ({
 	useDeferApi: (props: { url: (api: Record<string, () => string>) => string }) => {
 		const endpoint = props.url({

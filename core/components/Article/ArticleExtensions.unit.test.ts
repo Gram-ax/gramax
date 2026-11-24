@@ -32,6 +32,7 @@ jest.mock("@ext/ai/components/Audio/AudioRecorderService", () => ({
 	default: { value: { recorderState: null } },
 }));
 jest.mock("@ext/ai/components/Audio/Toolbar", () => ({ ArticleAudioToolbar: () => null }));
+jest.mock("@ext/ai/components/useLegacyAiAvailable", () => ({ useLegacyAiAvailable: () => false }));
 jest.mock("@ext/git/actions/Revisions/logic/hooks/useIsRevision", () => ({ useIsRevision: () => false }));
 jest.mock("@ext/git/core/Diff/logic/hooks/useIsDiffView", () => ({ useIsDiffView: () => false }));
 jest.mock("@ext/markdown/core/edit/components/Menu/Menus/Toolbar", () => ({
@@ -58,6 +59,12 @@ describe("ArticleExtensions", () => {
 		expect(container.contains(toolbar)).toBe(true);
 		expect(positionWrapper).not.toBeNull();
 		expect(positionWrapper?.classList.contains("fixed")).toBe(false);
+	});
+
+	it("shows no toolbar on a page sent in read mode, as for an item that cannot be edited", () => {
+		render(createElement(ArticleExtensions, { isReadMode: true }));
+
+		expect(screen.queryByTestId("toolbar-content")).toBeNull();
 	});
 
 	it("keeps the desktop sticky toolbar in the article scroll context", () => {

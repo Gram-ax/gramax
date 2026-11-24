@@ -1,8 +1,12 @@
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
+import withObjectUrl from "@core-ui/utils/withObjectUrl";
+import { canAddToGallery } from "@ext/markdown/elements/gallery/edit/logic/addToGallery";
+import createGallery, { addImagesToGallery } from "@ext/markdown/elements/gallery/edit/logic/createGallery";
 import getNaturalSize from "@ext/markdown/elements/image/edit/logic/getNaturalSize";
+import { storeImageFile } from "@ext/markdown/elements/image/edit/logic/saveImageFile";
 import { MAX_INLINE_IMAGE_HEIGHT } from "@ext/markdown/elements/inlineImage/edit/models/node";
 import type { Attrs, ResolvedPos } from "@tiptap/pm/model";
-import { Selection, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Selection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "prosemirror-view";
 
 const createBlockImage = (view: EditorView, From: ResolvedPos, attributes: Attrs): Transaction => {
@@ -17,7 +21,7 @@ const createBlockImage = (view: EditorView, From: ResolvedPos, attributes: Attrs
 	return tr;
 };
 
-const createInlineImage = (view: EditorView, From: ResolvedPos, attributes: Attrs): Transaction => {
+const createInlineImage = (view: EditorView, attributes: Attrs): Transaction => {
 	const tr = view.state.tr;
 
 	const node = view.state.schema.nodes.inlineImage.create(attributes);
@@ -31,38 +35,48 @@ const createImages = async (
 	view: EditorView,
 	fileName: string,
 	resourceService: ResourceServiceType,
+	caption?: string,
 ) => {
-	files = files.filter((f) => f);
-	if (!files.length) return;
+	const filteredFiles = files.filter((f) => f);
+	if (!filteredFiles.length) return;
 
-	for (const file of files) {
+	const images = filteredFiles.filter((file) => file.type.startsWith("image"));
+	if (images.length > 1 && view.state.schema.nodes.gallery) {
+		const { selection, doc } = view.state;
+		if (selection instanceof NodeSelection && canAddToGallery(doc, selection.from))
+			return addImagesToGallery(images, view, selection.node, fileName, resourceService);
+		return createGallery(images, view, fileName, resourceService);
+	}
+
+	for (const file of filteredFiles) {
 		if (!file.type.startsWith("image")) continue;
 
 		const { $from, $to } = view.state.selection;
-		const attributes: Record<string, any> = { src: "" };
+		let attributes: Attrs = { src: "" };
 
-		const urlToImage = URL.createObjectURL(file);
-		const newSize = await getNaturalSize(urlToImage);
-		URL.revokeObjectURL(urlToImage);
+		const newSize = await withObjectUrl(file, getNaturalSize);
 
 		let isInline = false;
 
-		if ($from.parent.isTextblock && $from.parent.childCount) isInline = true;
+		if (!caption && $from.parent.isTextblock && $from.parent.childCount) isInline = true;
 		if (newSize) {
-			attributes.width = newSize.width + "px";
-			attributes.height = newSize.height + "px";
+			attributes = {
+				...attributes,
+				width: `${newSize.width}px`,
+				height: `${newSize.height}px`,
+			};
 
-			if (!isInline) isInline = newSize.height <= MAX_INLINE_IMAGE_HEIGHT;
+			if (!isInline && !caption) isInline = newSize.height <= MAX_INLINE_IMAGE_HEIGHT;
 		}
 
 		if (isInline && ($from.parent === view.state.doc.firstChild || $to.parent === view.state.doc.firstChild))
 			continue;
 
-		const name = `${fileName}.${file.name.split(".").pop()}`;
-		const newName = await resourceService.setResource(name, Buffer.from(await file.arrayBuffer()));
-		attributes.src = newName;
+		attributes = { ...attributes, src: await storeImageFile(file, fileName, resourceService) };
 
-		const tr = isInline ? createInlineImage(view, $from, attributes) : createBlockImage(view, $from, attributes);
+		const tr = isInline
+			? createInlineImage(view, attributes)
+			: createBlockImage(view, $from, { ...attributes, title: caption });
 		view.dispatch(tr);
 	}
 };

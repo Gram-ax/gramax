@@ -104,6 +104,11 @@ export const createAppSettingsFormSchema = () =>
 			minSimilarity: z.number().min(0).max(1),
 			debounce: z.number().min(0).max(1000),
 			minMatchLength: z.number().min(1).max(10),
+			stopWordMinBlocks: z.number().min(1).max(64),
+			cutDownMinWords: z.number().min(1).max(20),
+			cutDownMinKept: z.number().min(0.5).max(1),
+			// Min above 0: at 0 every typo would collapse.
+			collapseThreshold: z.number().min(0.1).max(1),
 		}),
 	});
 
@@ -122,6 +127,10 @@ const APP_LEVEL_KEYS = {
 		"contentCompare.minSimilarity",
 		"contentCompare.debounce",
 		"contentCompare.minMatchLength",
+		"contentCompare.stopWordMinBlocks",
+		"contentCompare.cutDownMinWords",
+		"contentCompare.cutDownMinKept",
+		"contentCompare.collapseThreshold",
 	],
 } as const;
 

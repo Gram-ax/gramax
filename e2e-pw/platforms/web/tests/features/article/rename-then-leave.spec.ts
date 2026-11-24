@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { addRootArticleButton, navItem } from "@utils/catalogTree";
+import { navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 
 // Text typed right after the title is saved by a write that waits for the rename to answer. The
@@ -36,25 +36,21 @@ catalogTest(
 		await basePage.waitForLoad();
 		await sharedPage.evaluate(delayRenameResponse, RENAME_RESPONSE_DELAY);
 
-		await addRootArticleButton(sharedPage).click();
-		await basePage.waitForLoad();
+		await catalogPage.createRootArticle();
 
 		await sharedPage.keyboard.type("Alpha");
 		await sharedPage.keyboard.press("Enter");
 		await sharedPage.keyboard.type("left behind");
-		// The body write is debounced; once it fires it waits for the rename, which is stuck.
-		await sharedPage.waitForTimeout(800);
 
+		// Leaving at once, with the body write still only armed: closing the editor writes it out, and
+		// that write waits for the stuck rename the same way a fired one would.
 		await navItem(sharedPage, "Start").click();
-		await expect(async () => expect(sharedPage.url()).toContain("/start")).toPass({ timeout: 10_000 });
-		await basePage.waitForLoad();
+		await expect(sharedPage).toHaveURL(/\/start/);
 
 		// The tree follows the rename once it lands; the renamed article then holds the text.
-		await navItem(sharedPage, "Alpha").click({ timeout: 20_000 });
-		await expect(async () => expect(sharedPage.url()).toContain("/alpha")).toPass({ timeout: 10_000 });
-		await basePage.waitForLoad();
-		await expect(async () => {
-			expect((await catalogPage.currentArticleContent()).md).toContain("left behind");
-		}).toPass({ timeout: 20_000 });
+		await expect(navItem(sharedPage, "Alpha")).toBeVisible();
+		await navItem(sharedPage, "Alpha").click();
+		await expect(sharedPage).toHaveURL(/\/alpha/);
+		await expect.poll(async () => (await catalogPage.currentArticleContent()).md).toContain("left behind");
 	},
 );

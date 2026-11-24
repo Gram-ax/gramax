@@ -9,7 +9,7 @@ Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: tr
 
 const mockOpenAgentSecretsSettings = jest.fn();
 jest.mock("@ext/agent/components/utils/openAgentSecretsSettings", () => ({
-	openAgentSecretsSettings: () => mockOpenAgentSecretsSettings(),
+	useOpenAgentSecretsSettings: () => () => mockOpenAgentSecretsSettings(),
 }));
 
 /** Mirrors MissingSecretWarning's own title formula so assertions stay locale-agnostic. */

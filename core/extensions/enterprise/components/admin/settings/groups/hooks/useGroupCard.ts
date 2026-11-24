@@ -8,7 +8,7 @@ import { useLinkedItems } from "@ext/enterprise/components/admin/settings/member
 import { useMemberAccessDraft } from "@ext/enterprise/components/admin/settings/members/hooks/useMemberAccessDraft";
 import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
 import {
-	emailKey,
+	findGroupMember,
 	type GroupMember,
 	getAccessRowId,
 	getUserRowId,
@@ -46,7 +46,7 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 
 	const wasWorkspaceOwner = group?.isWorkspaceOwner ?? false;
 	const [isOwner, setIsOwner] = useState(isSso ? false : wasWorkspaceOwner);
-	const groupId = isAdd ? name : group.id;
+	const groupId = isAdd ? name.trim() : group.id;
 
 	const accessPickerState = useOpenState({ keyBase: "access" });
 	const userPickerState = useOpenState({ keyBase: "user" });
@@ -99,7 +99,7 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 	);
 
 	const [userRowsMap, setUserRowsMap] = useState(() => {
-		const origUsers = originalUserEmails.map((x) => aggregate.usersByValue.get(emailKey(x))).filter(Boolean);
+		const origUsers = originalUserEmails.map((x) => findGroupMember(aggregate, x)).filter(Boolean);
 		return new Map(origUsers.map((x) => [x.value, x]));
 	});
 
@@ -142,6 +142,7 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 			userBadgesColumn({
 				isEditor: (row) => row.isEditor,
 				isWorkspaceOwner: (row) => row.isWorkspaceOwner,
+				isGuest: (row) => row.isGuest,
 			}),
 		],
 		[ssoUsersEnabled],
@@ -151,7 +152,8 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 		return buildGroupChanges({
 			isAdd,
 			id: groupId,
-			name: name,
+			name: name.trim(),
+			originalName: group?.name,
 			source: group?.source ?? GroupSource.GX_GROUPS,
 			accesses: accessRows,
 			originalAccesses: originalAccesses,
@@ -170,16 +172,20 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 		isOwner,
 		wasWorkspaceOwner,
 		group?.source,
+		group?.name,
 		name,
 	]);
 
 	const isDuplicate = useCallback(
 		(id: string) => {
 			const trimmed = id.trim();
-			if (!trimmed || trimmed === group?.id) return false;
-			return aggregate.groupsById.has(trimmed);
+			if (!trimmed) return false;
+			return (
+				(isAdd && aggregate.groupsById.has(trimmed)) ||
+				aggregate.groups.some((existing) => existing.id !== group?.id && existing.name === trimmed)
+			);
 		},
-		[aggregate.groupsById, group?.id],
+		[aggregate.groupsById, aggregate.groups, group?.id, isAdd],
 	);
 
 	const validateName = useCallback(
@@ -230,7 +236,7 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 			setName: handleNameChange,
 			nameError,
 			onNameBlur: handleNameBlur,
-			nameReadonly: !isAdd,
+			nameReadonly: isSystemOrSso,
 			isWorkspaceOwner: isOwner,
 			isWorkspaceOwnerDisabled: isSso,
 			setWorkspaceOwner: setIsOwner,

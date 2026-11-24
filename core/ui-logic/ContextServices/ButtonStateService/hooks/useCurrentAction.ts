@@ -9,19 +9,20 @@ import type { Attrs, ButtonState, Mark, NodeType, NodeValues } from "./types";
 export const ListGroup = ["orderedList", "bulletList", "taskList"];
 export const BlockPlus = ["table", "cut", "tab", "tabs", "blockquote"];
 
-const BlockOutContent = ["drawio", "diagrams", "image", "video", "code_block", "fragment", OPEN_API_NAME];
+const BlockOutContent = ["drawio", "diagrams", "image", "video", "gallery", "code_block", "fragment", OPEN_API_NAME];
 export const WrappableBlocks = ["note"];
 
+/** Marks that cannot share the same characters. A comment may cover a link, a file or a code whole: its boundary moves to fit them. */
 const disabledMarkRule: Record<Mark, Mark[]> = {
-	code: ["link", "file", "comment", "fragment-link"],
-	comment: ["link", "file", "comment", "code", "fragment-link"],
-	file: ["link", "file", "comment", "code", "fragment-link"],
-	link: ["file", "comment", "code", "fragment-link"],
+	code: ["link", "file", "fragment-link"],
+	comment: ["comment"],
+	file: ["link", "file", "code", "fragment-link"],
+	link: ["file", "code", "fragment-link"],
 	strong: ["code"],
 	em: ["code"],
 	s: [],
 	highlight: ["code"],
-	"fragment-link": ["link", "file", "comment", "code"],
+	"fragment-link": ["link", "file", "code"],
 };
 
 const disableBlockBySelection = {
@@ -29,9 +30,10 @@ const disableBlockBySelection = {
 	noteTitle: () => true,
 };
 
-const disabledMarkByAction = {
+const disabledMarkByAction: Record<string, (buttonMark: Mark) => boolean> = {
 	noteTitle: () => true,
-	code_block: () => true,
+	// no mark survives inside a code block — except a comment, which is stored on the node itself
+	code_block: (buttonMark) => buttonMark !== "comment",
 };
 
 function changeResultByAction(activeNode: NodeType, buttonNode: NodeType, result: ButtonState) {
@@ -68,7 +70,7 @@ function changeResultByAttrs(contextAttrs: Partial<Attrs>, buttonAttrs: Partial<
 
 function changeResultByMark(activeNode: NodeType, buttonMark, result: ButtonState) {
 	if (!result.disabled && buttonMark) {
-		result.disabled = disabledMarkByAction[activeNode]?.();
+		result.disabled = disabledMarkByAction[activeNode]?.(buttonMark) ?? false;
 	}
 }
 

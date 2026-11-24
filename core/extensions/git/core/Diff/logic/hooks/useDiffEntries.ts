@@ -7,6 +7,7 @@ import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/l
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import { DiffEntriesLoadStage } from "@ext/git/core/Diff/components/Changes/DiffEntries";
 import type GitBranchData from "@ext/git/core/GitBranch/model/GitBranchData";
+import type { CommitScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import type { MergeRequest } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import type { WithMergeBase } from "@ext/VersionControl/model/Diff";
@@ -16,20 +17,25 @@ export const useDiffEntries = () => {
 	const apiUrlCreator = ApiUrlCreatorService.value;
 
 	const [changes, setChanges] = useState<WithMergeBase<DiffTree>>(null);
+	const [sourceScope, setSourceScope] = useState<CommitScope>(null);
 	const [stage, setLoadStage] = useState(DiffEntriesLoadStage.NotLoaded);
 	const gitStatus = GitIndexService.getStatus();
 	const apiUrlCreatorRef = useRef<ApiUrlCreator>(apiUrlCreator);
 	const mergeRequest = useRef<MergeRequest>(null);
 
-	const requestChanges = useCallback((targetRef: string) => {
+	const requestChanges = useCallback((targetRef: string, sourceCommit: string | undefined) => {
 		return (async () => {
 			setLoadStage(DiffEntriesLoadStage.Loading);
 			try {
-				const url = apiUrlCreatorRef.current.getVersionControlDiffTreeUrl({ reference: targetRef });
+				// A merge request shows what its branch has published: merge base → the branch head commit. Local
+				// changes that are not published yet are not part of it, so the index is not read.
+				const newScope: CommitScope = sourceCommit ? { commit: sourceCommit } : null;
+				const url = apiUrlCreatorRef.current.getVersionControlDiffTreeUrl({ reference: targetRef }, newScope);
 				const res = await FetchService.fetch<WithMergeBase<DiffTree>>(url);
 				if (res.ok) {
 					const data = await res.json();
 					setChanges(data);
+					setSourceScope(newScope);
 					setLoadStage(DiffEntriesLoadStage.Ready);
 				} else {
 					setLoadStage(DiffEntriesLoadStage.NotLoaded);
@@ -54,7 +60,7 @@ export const useDiffEntries = () => {
 				(stage === DiffEntriesLoadStage.Ready || stage === DiffEntriesLoadStage.Loading)
 			) {
 				mergeRequest.current = branch.mergeRequest;
-				void requestChanges(branch.mergeRequest.targetBranchRef);
+				void requestChanges(branch.mergeRequest.targetBranchRef, branch.lastCommitOid);
 			}
 		};
 		BranchUpdaterService.addListener(handler);
@@ -64,7 +70,7 @@ export const useDiffEntries = () => {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
 		if (!mergeRequest.current) return;
-		void requestChanges(mergeRequest.current.targetBranchRef);
+		void requestChanges(mergeRequest.current.targetBranchRef, BranchUpdaterService.branch?.lastCommitOid);
 	}, [gitStatus, requestChanges]);
 
 	useEffect(() => {
@@ -78,13 +84,14 @@ export const useDiffEntries = () => {
 			}
 			if (!mr) return;
 			mergeRequest.current = mr;
-			await requestChanges(mr.targetBranchRef);
+			await requestChanges(mr.targetBranchRef, BranchUpdaterService.branch?.lastCommitOid);
 		};
 		void handler();
 	}, [requestChanges]);
 
 	return {
 		changes,
+		sourceScope,
 		stage,
 	};
 };

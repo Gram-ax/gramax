@@ -41,7 +41,7 @@ export const CatalogCardPreview = ({ form }: CatalogCardPreviewProps) => {
 
 	const getLogo = (): CatalogLogo => {
 		const isDark = theme === Theme.dark;
-		const formEntry = isDark ? (formLogo?.dark ?? formLogo?.light) : (formLogo?.light ?? formLogo?.dark);
+		const formEntry = isDark ? (formLogo?.dark ?? formLogo?.light) : formLogo?.light;
 
 		const logo = getCatalogLogo(formEntry);
 		if (logo) return logo;
@@ -64,6 +64,7 @@ export const CatalogCardPreview = ({ form }: CatalogCardPreviewProps) => {
 		group: null,
 		order: 0,
 		pathname: catalogName,
+		status: "ready",
 	};
 
 	return (
@@ -89,14 +90,7 @@ export const CatalogCardPreview = ({ form }: CatalogCardPreviewProps) => {
 					)}
 					data-theme={theme}
 				>
-					<CardView
-						brokenCloneFailed
-						className="w-64"
-						isReadOnly
-						link={link}
-						logo={getLogo()}
-						name={catalogName}
-					/>
+					<CardView className="w-64" isReadOnly link={link} logo={getLogo()} state="ready" />
 				</div>
 			</TabsContent>
 		</Tabs>

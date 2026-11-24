@@ -4,6 +4,7 @@ import SilentError from "@ext/errorHandlers/silent/SilentError";
 import t from "@ext/localization/locale/translate";
 import { Level, trace } from "@ext/loggers/opentelemetry";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
+import renderTableDBHtml from "@ext/tableDB/renderTableDBHtml";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
 import yaml from "js-yaml";
 
@@ -200,7 +201,7 @@ export class TableDB {
 	private async _parseToMd(str: string): Promise<string> {
 		if (!str) return str;
 		const content = await this._parser.parse(str);
-		return this._parser.getHtml(content.renderTree);
+		return renderTableDBHtml(content.renderTree);
 	}
 
 	private async _parseTableToMd(table: Table): Promise<void> {

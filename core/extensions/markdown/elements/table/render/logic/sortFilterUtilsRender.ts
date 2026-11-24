@@ -5,7 +5,7 @@ import {
 	type TableDataExtended,
 } from "@ext/markdown/elements/table/edit/model/tableTypes";
 import compareCellValues from "@ext/markdown/elements/table/render/logic/compareCellValues";
-import React, { type ReactElement } from "react";
+import React, { Children, type ReactElement } from "react";
 
 type RowMoveMap = Record<number, number>;
 
@@ -60,7 +60,7 @@ const getRowMoves = (tableData: TableDataExtended, activeSort: SortRecord, sorti
 };
 
 const canSortTable = ({ headerRow, rowsArray }: { headerRow: ReactElement; rowsArray: ReactElement[] }) => {
-	const cells: ReactElement[] = headerRow.props.children || [];
+	const cells = Children.toArray(headerRow.props.children) as ReactElement[];
 	cells.concat(rowsArray.flatMap((row) => row.props.children || []));
 	return cells.every(
 		(c: ReactElement) => (!c.props.colspan || c.props.colspan === 1) && (!c.props.rowspan || c.props.rowspan === 1),
@@ -71,7 +71,7 @@ const getSaved = (headerRow: ReactElement) => {
 	const filter: FilterState = {};
 	const sort: SortRecord = {};
 
-	const cells = headerRow.props.children || [];
+	const cells = Children.toArray(headerRow.props.children) as ReactElement[];
 
 	cells.forEach((cell: ReactElement, colIndex: number) => {
 		const colFilter = cell.props.filter;

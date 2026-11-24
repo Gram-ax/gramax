@@ -32,9 +32,98 @@ describe("MarkdownDocumentParser", () => {
 		const child = first.children[0]!;
 		const second = headings[1]!;
 
-		expect([first.id, child.id, second.id]).toEqual(["a", "b", "a-2"]);
+		expect([first.id, child.id, second.id]).toEqual(["a", "b", "a-1"]);
 		expect([first.lineStart, child.lineStart, second.lineStart]).toEqual([1, 3, 5]);
 		expect([first.lineEnd, child.lineEnd, second.lineEnd]).toEqual([4, 4, 6]);
+	});
+
+	test("getHeadingHierarchy takes ids and titles from article anchors in heading order", () => {
+		const markdown = "## Итоги {#summary}\ntext\n### **Шаг** 2\n## Итоги";
+		const anchors = [
+			{ id: "summary", title: "Итоги" },
+			{ id: "шаг-2", title: "Шаг 2" },
+			{ id: "итоги", title: "Итоги" },
+		];
+		const headings = MarkdownDocumentParser.getHeadingHierarchy(markdown, true, anchors);
+
+		expect(headings.map((h) => [h.id, h.title, h.lineStart, h.lineEnd])).toEqual([
+			["summary", "Итоги", 1, 3],
+			["итоги", "Итоги", 4, 4],
+		]);
+		expect(headings[0]!.children.map((h) => [h.id, h.title])).toEqual([["шаг-2", "Шаг 2"]]);
+	});
+
+	test("getHeadingHierarchy fails when article anchors do not match markdown headings", () => {
+		expect(() => MarkdownDocumentParser.getHeadingHierarchy("## A\n## B", true, [{ id: "a", title: "A" }])).toThrow(
+			"Article has 1 headings, but its markdown has 2.",
+		);
+	});
+
+	test("getHeadingSectionMarkdown finds chapter by article anchor id", () => {
+		const markdown = "## Итоги\nfirst\n## Итоги\nsecond";
+		const anchors = [
+			{ id: "итоги", title: "Итоги" },
+			{ id: "итоги-1", title: "Итоги" },
+		];
+
+		expect(MarkdownDocumentParser.getHeadingSectionMarkdown(markdown, "итоги-1", true, anchors)).toBe(
+			"## Итоги\nsecond",
+		);
+	});
+
+	test("getHeadingHierarchy ignores hash lines inside code", () => {
+		const markdown = "## A\n```bash\n# A\n```bash\n# A\n```\n    # A\ntext\n~~~~\n## A\n~~~~\n## B";
+		const headings = MarkdownDocumentParser.getHeadingHierarchy(markdown);
+
+		expect(headings.map((h) => [h.id, h.lineStart, h.lineEnd])).toEqual([
+			["a", 1, 11],
+			["b", 12, 12],
+		]);
+	});
+
+	test("getHeadingHierarchy skips headings the article parser hides", () => {
+		const markdown = [
+			"## A",
+			"<!--",
+			"## H",
+			"-->",
+			"## B",
+			"<pre>",
+			"# H",
+			"</pre>",
+			"## C",
+			"[html]",
+			"# H",
+			"[/html]",
+			"## D",
+			"<html>",
+			"# H",
+			"</html>",
+			"## [include:./x.md]",
+			"## E",
+			'<comment id="1"><message>',
+			"# H",
+			"</message>",
+			"t</comment>",
+			"## F",
+		].join("\n");
+		const headings = MarkdownDocumentParser.getHeadingHierarchy(markdown);
+
+		expect(headings.map((h) => [h.id, h.lineStart, h.lineEnd])).toEqual([
+			["a", 1, 4],
+			["b", 5, 8],
+			["c", 9, 12],
+			["d", 13, 17],
+			["e", 18, 22],
+			["f", 23, 23],
+		]);
+	});
+
+	test("getHeadingHierarchy reads closing hashes and skips setext headings like the article parser", () => {
+		const markdown = "## Установка ##\nЗаголовок\n===\n## C#";
+		const headings = MarkdownDocumentParser.getHeadingHierarchy(markdown);
+
+		expect(headings.map((h) => h.title)).toEqual(["Установка", "C#"]);
 	});
 
 	test("getMarkdownForHeadingSection returns chapter markdown by heading id", () => {
@@ -50,6 +139,42 @@ describe("MarkdownDocumentParser", () => {
 		const next = MarkdownDocumentParser.applyHeadingSectionEdit(markdown, "b", "## B\nrewritten");
 		expect(next).toBe("# A\ntext\n## B\nrewritten\n# A\nfinal");
 		expect(() => MarkdownDocumentParser.applyHeadingSectionEdit(markdown, "missing", "## X")).toThrow();
+	});
+
+	test("applyHeadingSectionEdit indents a section written flat to the container it replaces", () => {
+		const markdown = '<tabs>\n  <tab name="A">\n    ## B\n\n    old\n\n    ## C\n\n    kept\n  </tab>\n</tabs>';
+
+		const next = MarkdownDocumentParser.applyHeadingSectionEdit(markdown, "b", "## B\n\nnew\n");
+		expect(next).toBe('<tabs>\n  <tab name="A">\n    ## B\n\n    new\n\n    ## C\n\n    kept\n  </tab>\n</tabs>');
+	});
+
+	test("applyHeadingSectionEdit keeps a section already written at the container indent", () => {
+		const markdown = '<tabs>\n  <tab name="A">\n    ## B\n    old\n    ## C\n  </tab>\n</tabs>';
+
+		const next = MarkdownDocumentParser.applyHeadingSectionEdit(markdown, "b", "    ## B\n    new");
+		expect(next).toBe('<tabs>\n  <tab name="A">\n    ## B\n    new\n    ## C\n  </tab>\n</tabs>');
+	});
+
+	test("applyHeadingSectionEdit leaves closing container tags and indented body of the last section in place", () => {
+		const markdown = '<tabs>\n  <tab name="A">\n    ## B\n\n    old\n  </tab>\n</tabs>';
+
+		const next = MarkdownDocumentParser.applyHeadingSectionEdit(
+			markdown,
+			"b",
+			"## B\n\n    new\n  </tab>\n</tabs>",
+		);
+		expect(next).toBe('<tabs>\n  <tab name="A">\n    ## B\n\n    new\n  </tab>\n</tabs>');
+	});
+
+	test("applyHeadingSectionEdit measures tab indentation in columns", () => {
+		const markdown = '<tabs>\n\t<tab name="A">\n\t\t## B\n\t\told\n\t</tab>\n</tabs>';
+
+		const next = MarkdownDocumentParser.applyHeadingSectionEdit(
+			markdown,
+			"b",
+			"## B\nnew\n\tnested\n\t</tab>\n</tabs>",
+		);
+		expect(next).toBe('<tabs>\n\t<tab name="A">\n        ## B\n        new\n            nested\n\t</tab>\n</tabs>');
 	});
 
 	test("getHeadingHierarchy splits oversized section into chunks", () => {

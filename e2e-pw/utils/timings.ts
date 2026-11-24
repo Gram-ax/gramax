@@ -12,8 +12,9 @@ import { runId } from "./gitlab";
  * "how long did this take from where a user stands", never as a profile.
  *
  * Which means: wrap the narrowest thing that still means something, ideally a single `page.evaluate`
- * calling one command. `waitForLoad` sleeps for over a second by design; anything measured with it
- * inside reports that sleep as if it were work.
+ * calling one command. Readiness checks like `waitForLoad` return the moment the condition holds, so
+ * they add nothing of their own — but they do wait on the application, and a measurement that spans
+ * one reports that wait as if it were the work under test.
  */
 export type TimingRecord = {
 	runId: string;

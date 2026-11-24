@@ -1,4 +1,3 @@
-import Style from "@components/HomePage/Cards/model/Style";
 import {
 	type CollectedProperty,
 	type NotionProperty,
@@ -6,12 +5,13 @@ import {
 	type PageNode,
 } from "@ext/notion/model/NotionTypes";
 import { type Property, PropertyTypes, type PropertyValue } from "@ext/properties/models";
+import PropertyColor from "@ext/properties/models/PropertyColor";
 
 export type CustomProperty = { propertyId: string[]; originalName: string; parentTitle: string } & Property;
 
 export class NotionPropertyManager {
 	private readonly _unsupportedTypes = [NotionTypes.Files, NotionTypes.Title];
-	private readonly _styles = Object.values(Style);
+	private readonly _styles = Object.values(PropertyColor);
 
 	private readonly _typeHandlers: Record<NotionTypes, (key: string, value: NotionProperty) => Property> = {
 		[NotionTypes.Checkbox]: (key) => this._createProperty(key, PropertyTypes.flag),
@@ -146,7 +146,7 @@ export class NotionPropertyManager {
 		return catalogProperties.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
 	}
 
-	private _getRandomStyle(): Style {
+	private _getRandomStyle(): PropertyColor {
 		return this._styles[Math.floor(Math.random() * this._styles.length)];
 	}
 

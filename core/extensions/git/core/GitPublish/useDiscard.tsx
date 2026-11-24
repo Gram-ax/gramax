@@ -1,13 +1,13 @@
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
 import { useRouter } from "@core/Api/useRouter";
-import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import GitIndexService from "@core-ui/ContextServices/GitIndexService";
+import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
-import { confirmDiscard } from "@ext/git/core/GitPublish/logic/confirmDiscard";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import { useCallback } from "react";
 
@@ -15,44 +15,56 @@ export type UseDiscard = {
 	discard: (path: string[], reset: boolean) => Promise<void>;
 };
 
-export const useDiscard = (selectedFiles: Set<string>, onDiscard?: () => void): UseDiscard => {
+export const useDiscard = (onDiscard?: () => void): UseDiscard => {
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	const router = useRouter();
 	const index = GitIndexService.getStatus();
+	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const articlePath = useArticlePropsStore((state) => state.data?.ref?.path);
 
-	const getDeletedArticlePath = useCallback(() => {
-		const pathnameData = RouterPathProvider.parsePath(router.path);
-		const currentFilePath = `${pathnameData.filePath.join("/")}.md`;
+	// Only a new article disappears: a restored deleted one is back and stays open.
+	const getVanishingArticlePath = useCallback(
+		(paths: string[]) => {
+			if (!catalogName || !articlePath?.startsWith(`${catalogName}/`)) return null;
+			const repoPath = articlePath.slice(catalogName.length + 1);
+			if (!paths.includes(repoPath)) return null;
+			return index.get(articlePath) === FileStatus.new ? articlePath : null;
+		},
+		[catalogName, articlePath, index],
+	);
 
-		const isSelected = selectedFiles.has(currentFilePath);
-		const status = index.get(`${pathnameData.itemLogicPath.join("/")}.md`);
-		const isAffected = isSelected && (status === FileStatus.new || status === FileStatus.delete);
-
-		return isAffected ? `${pathnameData.itemLogicPath.join("/")}.md` : null;
-	}, [router.path, selectedFiles, index]);
+	// A deleted article is read from the old revision (`<catalog>:<scope>/…`); once restored it has a file again.
+	const isRestoringShownArticle = useCallback(
+		(paths: string[]) => {
+			const [catalogPart, ...rest] = articlePath?.split("/") ?? [];
+			return !!catalogPart?.includes(":") && paths.includes(rest.join("/"));
+		},
+		[articlePath],
+	);
 
 	const discard = useCallback(
 		async (paths: string[], reset: boolean) => {
-			if (!(await confirmDiscard(new Set(paths).size || 0))) return;
-
-			const deletedArticlePath = getDeletedArticlePath();
-			const endpoint = apiUrlCreator.getVersionControlDiscardUrl(deletedArticlePath);
+			const vanishingArticlePath = getVanishingArticlePath(paths);
+			const restoringShownArticle = isRestoringShownArticle(paths);
+			const endpoint = apiUrlCreator.getVersionControlDiscardUrl(vanishingArticlePath);
 			const res = await FetchService.fetch(endpoint, JSON.stringify(paths), MimeTypes.json);
 			if (!res.ok) return;
 			const redirectPath = await res.text();
-			if (deletedArticlePath && redirectPath) router.pushPath(redirectPath);
+			if (vanishingArticlePath && redirectPath) void router.pushPath(redirectPath);
+			else if (restoringShownArticle)
+				void router.pushPath(router.path, { diff: "1", oldScope: "HEAD", scope: undefined });
 			else {
 				await ArticleUpdaterService.update(apiUrlCreator);
 				refreshPage();
 			}
 			onDiscard?.();
 
-			BranchUpdaterService.updateBranch(
+			void BranchUpdaterService.updateBranch(
 				apiUrlCreator,
 				reset ? OnBranchUpdateCaller.MergeRequest : OnBranchUpdateCaller.DiscardNoReset,
 			);
 		},
-		[onDiscard, getDeletedArticlePath, router],
+		[onDiscard, getVanishingArticlePath, isRestoringShownArticle, router],
 	);
 
 	return {

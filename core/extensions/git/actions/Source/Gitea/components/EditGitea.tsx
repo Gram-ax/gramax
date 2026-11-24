@@ -1,11 +1,11 @@
 import Icon from "@components/Atoms/Icon";
 import parseStorageUrl from "@core/utils/parseStorageUrl";
 import PageDataContext from "@core-ui/ContextServices/PageDataContext";
-import { useDebounce } from "@core-ui/hooks/useDebounce";
 import { useSetFooterButton } from "@core-ui/hooks/useFooterPortal";
 import GiteaSourceAPI from "@ext/git/actions/Source/Gitea/logic/GiteaSourceAPI";
 import type GiteaSourceData from "@ext/git/actions/Source/Gitea/logic/GiteaSourceData";
 import handleFormApiError from "@ext/git/actions/Source/logic/handleApiError";
+import { useSourceAuthCheck } from "@ext/git/actions/Source/logic/useSourceAuthCheck";
 import validateToken from "@ext/git/actions/Source/logic/validateToken";
 import t from "@ext/localization/locale/translate";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
@@ -68,23 +68,21 @@ const EditGitea = ({ onSubmit, data }: EditGiteaProps) => {
 
 	const url = form.watch("url");
 
-	const { start: startCheck, cancel: cancelCheck } = useDebounce(
-		async (data: GiteaSourceData, domain: string) => {
-			if (data.token && domain) {
-				const api = new GiteaSourceAPI(data, authServiceUrl, (error) => {
-					handleFormApiError(error, form);
-					setIsLoading(false);
-				});
+	const { start: startCheck, cancel: cancelCheck } = useSourceAuthCheck({
+		check: async (isCurrent, data: GiteaSourceData, domain: string) => {
+			if (!data.token || !domain) return;
 
-				const user = await api.getUser();
-				form.setValue("authorName", user.name, { shouldDirty: true });
-				form.setValue("authorEmail", user.email, { shouldDirty: true });
-				setIsLoading(false);
-			}
+			const api = new GiteaSourceAPI(data, authServiceUrl, (error) => {
+				if (isCurrent()) handleFormApiError(error, form);
+			});
+
+			const user = await api.getUser();
+			if (!isCurrent()) return;
+			form.setValue("authorName", user.name, { shouldDirty: true });
+			form.setValue("authorEmail", user.email, { shouldDirty: true });
 		},
-		500,
-		true,
-	);
+		onSettled: () => setIsLoading(false),
+	});
 
 	useEffect(() => {
 		if (data?.isInvalid) form.setError("token", { type: "invalid", message: `${t("invalid2")} ${t("token")}` });

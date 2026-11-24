@@ -1,13 +1,17 @@
-import resolveModule from "@app/resolveModule/frontend";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import type { CatalogLogo } from "@core-ui/ContextServices/CatalogLogoService/catalogLogoHooks";
+import Workspace from "@core-ui/ContextServices/Workspace";
+import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { cn } from "@core-ui/utils/cn";
-import { getLogoEmoji, isLogoEmoji, isLogoIcon, parseLogoIcon } from "@ext/catalog/logo/catalogLogoIcon";
-import type { CatalogLink } from "@ext/navigation/NavigationLinks";
+import { resolveRawLogo } from "@ext/catalog/logo/catalogLogoIcon";
+import { type CatalogLink, isCloningStatus, isNotLoadedStatus } from "@ext/navigation/NavigationLinks";
 import { useSetting } from "@ext/settings/logic/hooks";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import type { CSSProperties } from "react";
 import { CatalogLogoContent } from "../CardParts/CardLogo";
+import fetchLogoImage from "../CardParts/fetchLogoImage";
+import useAvailableCatalogLogo from "../CardParts/useAvailableCatalogLogo";
+import useCachedLogo from "../CardParts/useCachedLogo";
 
 const thumbInitials = (s: string) => s.slice(0, 2).toUpperCase();
 
@@ -22,25 +26,23 @@ export const FolderCatalogThumb = ({ className, link, name, style: thumbStyle }:
 	const style = link?.style ? `var(--color-card-bg-${link.style})` : "var(--color-code-copy-bg)";
 	const title = link?.title || name;
 	const logo = link?.logo;
-	const iconLogo = logo && isLogoIcon(logo) ? parseLogoIcon(logo) : null;
-	const emojiLogo = logo && isLogoEmoji(logo) ? getLogoEmoji(logo) : null;
-	const hasFileLogo = Boolean(logo && !iconLogo && !emojiLogo);
+	const rawLogo = resolveRawLogo(logo);
+	const hasFileLogo = Boolean(logo && !rawLogo && !isNotLoadedStatus(link?.status));
 
 	const apiUrlCreator = ApiUrlCreatorService.value;
+	const workspacePath = Workspace.current()?.path;
 	const [theme] = useSetting("general.theme");
-	const imageLogo = resolveModule("useImage")(hasFileLogo ? apiUrlCreator.getLogoUrl(name, theme) : null, [
-		name,
-		theme,
-		hasFileLogo,
-	]);
+	const { isNext } = usePlatform();
+	// a catalog that is still cloning has no logo file yet, and "no logo" would stay in the cache after it lands
+	const canFetchLogo = hasFileLogo && !isNext && !isCloningStatus(link?.status);
+	const fetchedLogo = useCachedLogo(canFetchLogo ? JSON.stringify(["thumb", workspacePath, name, theme]) : null, () =>
+		fetchLogoImage(apiUrlCreator.getLogoUrl(name, theme)),
+	);
+	// next and docportal serve the logo over HTTP, so its URL is the image and is there on the first render
+	const imageLogo = hasFileLogo && isNext ? { src: apiUrlCreator.getLogoUrl(name, theme).toString() } : fetchedLogo;
+	const availableLogo = useAvailableCatalogLogo(link);
 
-	const catalogLogo: CatalogLogo | null = iconLogo
-		? { iconCode: iconLogo.code, iconColor: iconLogo.color }
-		: emojiLogo
-			? { emoji: emojiLogo }
-			: imageLogo
-				? { src: imageLogo }
-				: null;
+	const catalogLogo: CatalogLogo | null = isNotLoadedStatus(link?.status) ? availableLogo : (rawLogo ?? imageLogo);
 
 	return (
 		<Tooltip>

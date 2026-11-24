@@ -131,9 +131,9 @@ export default class CatalogLinksProvider {
 	}
 
 	private _initCatalogEvents() {
-		this._fs.events.on("before-item-create", ({ mutableItem }) => {
-			const item = mutableItem.item as Article;
-			this._initArticleEvents(item);
+		this._fs.events.on("before-item-create", ({ catalog, mutableItem }) => {
+			if (!catalog.basePath.compare(this._catalog.basePath)) return;
+			this._initArticleEvents(mutableItem.item as Article);
 		});
 
 		this._catalog.events.on("item-deleted", ({ ref }) => {

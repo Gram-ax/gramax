@@ -9,6 +9,7 @@ const panel = (id: PanelId, zIndex: number): PanelState => ({
 	preferredPosition: null,
 	isUserPositioned: false,
 	size: { width: 320, height: 480 },
+	preferredSize: null,
 	isOpen: true,
 	zIndex,
 	dockedSide: null,

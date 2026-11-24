@@ -13,7 +13,7 @@ export function isFromModal(e: MouseEvent | KeyboardEvent) {
 }
 
 export function usePreventAutoFocusToInput(isOpen?: boolean) {
-	const inputRef = useRef<HTMLInputElement>(null);
+	const inputRef = useRef<HTMLInputElement | null>(null);
 
 	useEffect(() => {
 		if (!isOpen) return;

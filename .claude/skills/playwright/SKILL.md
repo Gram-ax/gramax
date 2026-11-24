@@ -24,9 +24,9 @@ A Playwright trace is a zip with NDJSON event streams plus screenshots/snapshots
 Use the helper. It unzips and prints a structured summary.
 
 ```sh
-./.claude/skills/explore-playwright-trace/scripts/extract-trace.sh ~/Downloads/trace-1.zip
+./.claude/skills/playwright/scripts/extract-trace.sh ~/Downloads/trace-1.zip
 # or specify out dir:
-./.claude/skills/explore-playwright-trace/scripts/extract-trace.sh ~/Downloads/trace-1.zip /tmp/trace-1
+./.claude/skills/playwright/scripts/extract-trace.sh ~/Downloads/trace-1.zip /tmp/trace-1
 ```
 
 Output includes: action breakdown, console/errors, screenshot count, top network requests, and the extraction dir.

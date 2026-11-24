@@ -172,15 +172,19 @@ describe("copying a lone image", () => {
 			doc: { content: "block+" },
 			heading: { group: "block", content: "inline*" },
 			paragraph: { group: "block", content: "inline*", toDOM: () => ["p", 0] },
-			image: { group: "block", attrs: { src: {} }, toDOM: (node) => ["img", { src: node.attrs.src }] },
+			image: {
+				group: "block",
+				attrs: { src: {}, title: { default: "" } },
+				toDOM: (node) => ["img", { src: node.attrs.src, title: node.attrs.title }],
+			},
 			text: { group: "inline" },
 		},
 	});
 
-	const copyImage = (bytes: number[]) => {
+	const copyImage = (bytes: number[], title = "") => {
 		const doc = imageSchema.nodes.doc.create(null, [
 			imageSchema.nodes.heading.create(null, imageSchema.text("Title")),
-			imageSchema.nodes.image.create({ src: "./cat" }),
+			imageSchema.nodes.image.create({ src: "./cat", title }),
 		]);
 		const initialState = EditorState.create({ doc });
 		const state = initialState.apply(
@@ -225,5 +229,21 @@ describe("copying a lone image", () => {
 
 		expect(write).not.toHaveBeenCalled();
 		expect(clipboard.get("text/gramax")).toContain("./cat");
+	});
+
+	test("a captioned png goes to the clipboard as the image, with the caption in a figure", async () => {
+		const clipboard = copyImage([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], "A <cat>");
+
+		const items: Record<string, Blob> = write.mock.calls[0][0][0].items;
+		expect(Object.keys(items)).toEqual(["image/png", "text/html"]);
+		const html = await new Promise<string>((resolve) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(reader.result as string);
+			reader.readAsText(items["text/html"]);
+		});
+		const figure = new DOMParser().parseFromString(html, "text/html").body;
+		expect(figure.querySelector("figcaption").textContent).toBe("A <cat>");
+		expect(figure.querySelector("img").getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+		expect(clipboard.size).toBe(0);
 	});
 });

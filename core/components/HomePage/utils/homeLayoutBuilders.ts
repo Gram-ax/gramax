@@ -53,6 +53,19 @@ const sectionItems = (section: Section, includeFolder: (child: Section) => boole
 	return [...ordered, ...candidates.filter((item) => !placed.has(item))];
 };
 
+/** Keeps the first place of every catalog; later copies are dropped so each catalog has one place on the page. */
+export const dropDuplicateCatalogs = (sections: HomeSections): HomeSections => {
+	const seen = new Set<string>();
+	const isNew = (name: string) => !seen.has(name) && !!seen.add(name);
+	return sections.map((section) => ({
+		...section,
+		items: section.items.flatMap((item): HomeItem[] => {
+			if (item.type === "catalog") return isNew(item.name) ? [item] : [];
+			return [{ ...item, items: item.items.filter(isNew) }];
+		}),
+	}));
+};
+
 export const buildState = (section: Section) => {
 	const rootSections = Object.entries(section.sections || {});
 	const sections: HomeSections = rootSections
@@ -68,5 +81,5 @@ export const buildState = (section: Section) => {
 	const uncategorizedItems = sectionItems(section, (child) => child.view !== WorkspaceView.section);
 
 	// uncategorized has no header: its label is rendered by the divider above it
-	return { sections: [...sections, { id: UNCATEGORIZED_ID, items: uncategorizedItems }] };
+	return { sections: dropDuplicateCatalogs([...sections, { id: UNCATEGORIZED_ID, items: uncategorizedItems }]) };
 };

@@ -1,4 +1,5 @@
 import type TokenTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror/TokenTransformerFunc";
+import { inheritMap } from "@ext/markdown/core/Parser/Transformer/tokenMap";
 import type { JSONContent } from "@tiptap/core";
 import type { Schema as ProsemirrorSchema } from "prosemirror-model";
 import type { ParserOptions } from "../../../Parser/Parser";
@@ -199,6 +200,9 @@ export class Transformer {
 			} else {
 				if (!previous.attrs) previous.attrs = {};
 				previous.attrs = { ...token.attrs, ...previous.attrs };
+				// The space before `{#id}` separated it from the text; markdown-it trims the end of a heading only up to the id.
+				const last = token.children.at(-1);
+				if (last?.type === "text") last.content = last.content.trimEnd();
 			}
 		}
 	};
@@ -241,10 +245,12 @@ export class Transformer {
 					return transformer.getInlineMdCloseTokens(content);
 				}
 
-				if (
-					nodeSchema.type === SchemaType.block ||
-					(newNode.tag === "formula" && (newNode.attrs.content as string)?.includes("$$"))
-				) {
+				// A display formula inside a line of text stays in that line: a paragraph cannot hold a block.
+				const isDisplayFormula =
+					newNode.tag === "formula" &&
+					(newNode.attrs.content as string)?.includes("$$") &&
+					parent?.type !== "inline";
+				if (nodeSchema.type === SchemaType.block || isDisplayFormula) {
 					return { type: "blockMd", attrs: { text: formatter(tag, "") } };
 				}
 				if (!parent)
@@ -286,6 +292,10 @@ export class Transformer {
 			const result = transformFunc({ id, tokens, token, previous, parent, transformer: this });
 			if (result !== undefined) {
 				if (!isSecondPass) this._markGeneratedTokens(result, generatedTokens);
+				// Whatever a transformer builds stands in for the token it was handed, so it inherits
+				// the line that token came from. This is the one place every transformer's result
+				// passes through, so the rule holds for the ones added later too.
+				inheritMap(token, result);
 				token = result;
 				return token;
 			}

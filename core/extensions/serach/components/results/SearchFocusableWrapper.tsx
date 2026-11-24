@@ -29,7 +29,7 @@ export const SearchFocusableWrapper = (props: SearchFocusableWrapperProps) => {
 
 	const focusHandlers = {
 		onFocus: () => onFocus(id),
-		onMouseOver: (e: React.MouseEvent) => {
+		onMouseMove: (e: React.MouseEvent) => {
 			onLinkOver(id);
 			e.stopPropagation();
 		},

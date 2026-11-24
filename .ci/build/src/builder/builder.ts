@@ -52,7 +52,7 @@ export abstract class Builder {
 	private _artifacts: string[] = [];
 
 	constructor(private _opts: BuildOptions) {
-		this._opts.version = version(this.humanPlatform);
+		this._opts.version = version(this.humanPlatform, this.versionSeparator);
 	}
 
 	get opts(): BuildOptions {
@@ -73,6 +73,11 @@ export abstract class Builder {
 
 	get humanPlatform(): string {
 		return this.platform;
+	}
+
+	/** What joins the date and the platform in the version: `-` makes a semver pre-release, `+` makes build metadata. */
+	get versionSeparator(): "-" | "+" {
+		return "-";
 	}
 
 	abstract get platform(): string;

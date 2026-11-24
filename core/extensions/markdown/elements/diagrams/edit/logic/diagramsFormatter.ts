@@ -1,16 +1,20 @@
 import type { FormatterType } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/getFormatterType";
+import { formatBraceAttrs } from "@ext/markdown/logic/braceAttrs";
+import { getFence } from "@ext/markdown/logic/fence";
 import type { NodeSerializerSpec } from "../../../../core/edit/logic/Prosemirror/to_markdown";
 
 const DiagramsFormatter =
 	(formatter: FormatterType): NodeSerializerSpec =>
 	(state, node) => {
+		const name = node.attrs.diagramName.toLowerCase();
+
 		if (node.attrs.src) {
 			const hasSize = node.attrs.width && node.attrs.height;
 			const hasFloat = node.attrs.float;
 			const hasScale = node.attrs.scale;
 			state.write(
 				formatter.openTag(
-					node.attrs.diagramName.toLowerCase(),
+					name,
 					{
 						path: node.attrs.src,
 						title: node.attrs.title,
@@ -22,15 +26,23 @@ const DiagramsFormatter =
 				),
 			);
 			state.closeBlock(node);
-		} else {
-			state.write(
-				`\`\`\`${node.attrs.diagramName.toLowerCase()}${node.attrs.title ? `:${node.attrs.title}` : ``}\n`,
-			);
-			state.text(node.attrs.content, false);
-			state.ensureNewLine();
-			state.write("```");
-			state.closeBlock(node);
+			return;
 		}
+
+		// The diagram lives in the article, so its markup lives in the info string: the language
+		// stays the first word and GitHub still draws the block.
+		const fence = getFence(node.attrs.content);
+		const attrs = formatBraceAttrs({
+			title: node.attrs.title,
+			scale: node.attrs.scale,
+			float: node.attrs.float,
+		});
+
+		state.write(`${fence}${name}${attrs ? ` ${attrs}` : ""}\n`);
+		state.text(node.attrs.content, false);
+		state.ensureNewLine();
+		state.write(fence);
+		state.closeBlock(node);
 	};
 
 export default DiagramsFormatter;

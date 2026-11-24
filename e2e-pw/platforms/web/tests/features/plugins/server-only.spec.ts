@@ -24,7 +24,6 @@ catalogTest.use({
 catalogTest.describe("Server-only plugin", () => {
 	catalogTest.beforeEach(async ({ catalogPage }) => {
 		await catalogPage.raw.reload({ waitUntil: "domcontentloaded" });
-		await catalogPage.waitForLoad();
 	});
 
 	catalogTest("serverOnly plugin is skipped in browser", async ({ catalogPage }) => {

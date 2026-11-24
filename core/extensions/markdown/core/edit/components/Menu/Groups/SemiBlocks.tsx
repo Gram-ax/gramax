@@ -20,9 +20,10 @@ interface SemiBlocksProps {
 	includeResources?: boolean;
 	fileName?: string;
 	isSmallEditor?: boolean;
+	isTemplate?: boolean;
 }
 
-const SemiBlocks = ({ editor, includeResources, fileName, isSmallEditor }: SemiBlocksProps) => {
+const SemiBlocks = ({ editor, includeResources, fileName, isSmallEditor, isTemplate }: SemiBlocksProps) => {
 	const listRef = useRef<HTMLDivElement>(null);
 	const rafRef = useRef<number>(null);
 	const [fixedHeight, setFixedHeight] = useState<number>(null);
@@ -41,7 +42,7 @@ const SemiBlocks = ({ editor, includeResources, fileName, isSmallEditor }: SemiB
 		hasTools,
 		isActived,
 		disabled,
-	} = useSemiBlocksMenu({ editor, fileName, isSmallEditor, includeResources });
+	} = useSemiBlocksMenu({ editor, fileName, isSmallEditor, includeResources, isTemplate });
 
 	const onCloseAutoFocus = useCallback(
 		(event: Event) => {

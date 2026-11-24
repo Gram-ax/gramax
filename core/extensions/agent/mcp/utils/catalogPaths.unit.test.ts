@@ -1,4 +1,6 @@
 import Path from "@core/FileProvider/Path/Path";
+import { runGetNavigation } from "../tools/getNavigation";
+import { runSearchCatalogs } from "../tools/searchCatalogs";
 import { CatalogItemLookup } from "./catalogPaths";
 
 describe("CatalogItemLookup", () => {
@@ -17,9 +19,28 @@ describe("CatalogItemLookup", () => {
 		expect(lookup.asPath()).toEqual(new Path("docs/section/a.md"));
 	});
 
+	test("fromCatalogItem maps the catalog root to an empty item path", () => {
+		const catalog = {
+			name: "docs",
+			getRootCategoryRef: () => ({ path: new Path("docs/doc-root.yml") }),
+			getRepositoryRelativePath: () => new Path("doc-root.yml"),
+		} as never;
+		const rootCategory = {
+			ref: { path: new Path("docs/doc-root.yml") },
+			getTitle: () => "Docs",
+		} as never;
+
+		expect(CatalogItemLookup.fromCatalogItem(catalog, rootCategory).asAgentJSON()).toEqual({
+			catalogName: "docs",
+			itemPath: "",
+			title: "Docs",
+		});
+	});
+
 	test("fromCatalogItem + asAgentJSON maps article and category paths", () => {
 		const articleCatalog = {
 			name: "docs",
+			getRootCategoryRef: () => ({ path: new Path("docs/doc-root.yml") }),
 			getRepositoryRelativePath: () => new Path("section/a.md"),
 		} as never;
 		const article = {
@@ -35,6 +56,7 @@ describe("CatalogItemLookup", () => {
 
 		const categoryCatalog = {
 			name: "docs",
+			getRootCategoryRef: () => ({ path: new Path("docs/doc-root.yml") }),
 			getRepositoryRelativePath: () => new Path("guides/_index.md"),
 		} as never;
 		const category = {
@@ -55,7 +77,11 @@ describe("CatalogItemLookup", () => {
 			if (path.value === "docs/guides/_index.md") return { ref: { path } } as never;
 			return null;
 		});
-		const catalog = { name: "docs", findItemByItemPath } as never;
+		const catalog = {
+			name: "docs",
+			findItemByItemPath,
+			getItemRefPath: (p: Path) => new Path("docs").join(p),
+		} as never;
 
 		expect(CatalogItemLookup.findItem(catalog, "guides/setup")).toEqual({
 			ref: { path: new Path("docs/guides/setup.md") },
@@ -72,6 +98,19 @@ describe("CatalogItemLookup", () => {
 			ref: { path: new Path("docs/guides/_index.md") },
 		});
 		expect(findItemByItemPath).toHaveBeenCalledWith(new Path("docs/guides/_index.md"));
+	});
+
+	test("findItem looks in the catalog folder, not in a folder named after the catalog", () => {
+		const findItemByItemPath = jest.fn(() => null);
+		const catalog = {
+			name: "shared-kit",
+			findItemByItemPath,
+			getItemRefPath: (p: Path) => new Path(".workspace/tools").join(p),
+		} as never;
+
+		CatalogItemLookup.findItem(catalog, "fragments/a");
+
+		expect(findItemByItemPath).toHaveBeenCalledWith(new Path(".workspace/tools/fragments/a.md"));
 	});
 
 	test("parseItemPath splits parent, fileName and type", () => {
@@ -147,5 +186,70 @@ describe("CatalogItemLookup", () => {
 		expect(() => CatalogItemLookup.assertResolvedUnderPath(base, new Path("docs/other/x.md"))).toThrow(
 			"Path resolves outside base path",
 		);
+	});
+});
+
+const createUser = (readableCatalogs: string[]) => ({
+	type: "enterprise",
+	isLogged: false,
+	workspacePermission: { someEnough: () => false },
+	catalogPermission: { enough: (catalogName: string) => readableCatalogs.includes(catalogName) },
+});
+
+const catalog = { name: "private-docs", perms: { enough: () => false } };
+
+const createApp = () =>
+	({
+		wm: {
+			current: () => ({
+				getCatalog: async (name: string) => (name === catalog.name ? catalog : undefined),
+				getFileProvider: () => ({}),
+			}),
+		},
+	}) as never;
+
+describe("CatalogItemLookup.getReadableCatalog", () => {
+	it("hides a catalog the user cannot read", async () => {
+		const ctx = { user: createUser([]) } as never;
+
+		expect(await CatalogItemLookup.getReadableCatalog(createApp(), ctx, "private-docs")).toBeNull();
+	});
+
+	it("returns a catalog the user can read", async () => {
+		const ctx = { user: createUser(["private-docs"]) } as never;
+
+		expect(await CatalogItemLookup.getReadableCatalog(createApp(), ctx, "private-docs")).toBe(catalog);
+	});
+
+	it("returns null for an unknown catalog", async () => {
+		const ctx = { user: createUser(["private-docs"]) } as never;
+
+		expect(await CatalogItemLookup.getReadableCatalog(createApp(), ctx, "missing")).toBeNull();
+	});
+});
+
+describe("runGetNavigation", () => {
+	it("does not list the navigation of an unreadable catalog", async () => {
+		const ctx = { user: createUser([]) } as never;
+		const result = await runGetNavigation({
+			app: createApp(),
+			ctx,
+			input: { catalogName: "private-docs" },
+		} as never);
+
+		expect(result).toEqual({ ok: false, error: "Catalog not found", data: undefined });
+	});
+});
+
+describe("runSearchCatalogs", () => {
+	it("does not scan an unreadable catalog with a regex", async () => {
+		const ctx = { user: createUser([]) } as never;
+		const result = await runSearchCatalogs({
+			app: createApp(),
+			ctx,
+			input: { query: "secret", catalogName: "private-docs", regex: true },
+		} as never);
+
+		expect(result).toEqual({ ok: false, error: "Failed to search catalogs: Catalog not found", data: undefined });
 	});
 });

@@ -1,11 +1,10 @@
 import { useRouter } from "@core/Api/useRouter";
-import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import { type UseApiProps, useDeferApi } from "@core-ui/hooks/useApi";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
-import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 import { useCallback } from "react";
 import type StorageData from "../../../../storage/models/StorageData";
+import getClonePathname from "./getClonePathname";
 
 export type StartCloneResponse = { alreadyExist: boolean };
 
@@ -26,63 +25,52 @@ export type StartCloneProps = {
 export const useCloneRepo = ({ onError, ...props }: UseCloneRepoProps) => {
 	const router = useRouter();
 
-	const { isNext } = usePlatform();
+	const { isNext, isWeb, isTauri } = usePlatform();
+	const { redirectOnClone } = props;
 
 	const redirect = useCallback(
 		(data: GitStorageData) => {
-			const { redirectOnClone } = props;
-
 			if (isNext) return;
 			if (!redirectOnClone && !data) return;
 
-			const path =
-				redirectOnClone ||
-				RouterPathProvider.getPathname({
-					filePath: [],
-					sourceName: getStorageNameByData(data.source),
-					group: data.group,
-					repo: data.name,
-					catalogName: data.name,
-					itemLogicPath: [],
-					repNameItemLogicPath: [],
-				});
+			const path = redirectOnClone || getClonePathname(data);
 
-			if (path) router.pushPath(path.toString());
+			if (path) void router.pushPath(path);
 		},
-		[router, props.redirectOnClone],
+		[router, isNext, redirectOnClone],
 	);
 
 	const { call } = useDeferApi<StartCloneResponse>({
 		onError,
 	});
 
-	const startClone = useCallback(
-		async (defer?: UseCloneRepoProps) => {
-			const data = defer ? { ...props, ...defer } : props;
+	const startClone = async (defer?: UseCloneRepoProps) => {
+		const data = defer ? { ...props, ...defer } : props;
 
-			if (!data || !data.storageData) return;
+		if (!data.storageData) return;
 
-			return await call({
-				url: (api) =>
-					api.startClone(
-						data.storageData.name,
-						data.isBare,
-						data.redirectOnClone,
-						data.skipCheck,
-						data.branch,
-						data.deleteIfExists,
-						data.skipLfsPull,
-					),
-				opts: {
-					body: data.storageData,
-					parse: "json",
-				},
-				onDone: ({ alreadyExist }) =>
-					alreadyExist ? redirect(data.storageData as unknown as GitStorageData) : data.onStart?.(),
-			});
-		},
-		[call, redirect, props],
-	);
+		// The browser and the desktop pull LFS objects on demand; a clone that pulls them all blocks the catalog until it ends.
+		const skipLfsPull = data.skipLfsPull ?? (isWeb || isTauri);
+
+		return await call({
+			url: (api) =>
+				api.startClone(
+					data.storageData.name,
+					data.isBare,
+					data.skipCheck,
+					data.branch,
+					data.deleteIfExists,
+					skipLfsPull,
+				),
+			opts: {
+				// Not in the query: the web fetch service decodes query values, turning a nested group's `%2F` into `/`.
+				body: { data: data.storageData, redirectOnClone: data.redirectOnClone },
+				parse: "json",
+			},
+			onDone: ({ alreadyExist }) =>
+				alreadyExist ? redirect(data.storageData as unknown as GitStorageData) : data.onStart?.(),
+		});
+	};
 
 	return { startClone };
 };

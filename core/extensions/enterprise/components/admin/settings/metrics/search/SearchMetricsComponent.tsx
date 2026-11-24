@@ -14,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useCallback, useMemo, useRef, useState } from "react";
 import MetricsChart from "../components/chart/MetricsChart";
 import MetricsDateFilter from "../components/filters/MetricsDateFilter";
+import MetricsExportActionsMenu from "../export/MetricsExportActionsMenu";
 import type { SortOrder } from "../filters";
 import useMetricsFilters from "../filters";
 import { searchChartConfig } from "./chart/searchMetricsConfig";
@@ -34,6 +35,8 @@ const SearchMetricsComponent = () => {
 		healthcheckDataProvider,
 		isRefreshing,
 		getSearchMetricsCatalogs,
+		getMetricsUsers,
+		exportSearchStatistics,
 	} = useSettings();
 	const { filters, setFilters } = useMetricsFilters("search");
 	const { isHealthy, healthCheckLoader } = useHealthCheck({
@@ -121,8 +124,11 @@ const SearchMetricsComponent = () => {
 				<SearchMetricsFilterDropdown
 					disabled={isRefreshing("metrics")}
 					getMetricsCatalogs={getSearchMetricsCatalogs}
+					getMetricsUsers={getMetricsUsers}
 					onCatalogChange={(catalogs) => handleFilterChange({ selectedCatalogs: catalogs })}
+					onUserChange={(emails) => handleFilterChange({ selectedUserEmails: emails })}
 					selectedCatalogs={filters.selectedCatalogs ?? []}
+					selectedUserEmails={filters.selectedUserEmails ?? []}
 				/>
 				<MetricsDateFilter
 					dateRange={{
@@ -133,6 +139,23 @@ const SearchMetricsComponent = () => {
 					interval={filters.interval}
 					onChange={(newInterval, startDate, endDate) =>
 						handleFilterChange({ interval: newInterval, startDate, endDate })
+					}
+				/>
+				<MetricsExportActionsMenu
+					disabled={isRefreshing("metrics")}
+					fileName={`search-statistics-${filters.startDate}-${filters.endDate}`}
+					onExport={(format, locale, signal) =>
+						exportSearchStatistics(
+							{
+								format,
+								startDate: filters.startDate,
+								endDate: filters.endDate,
+								catalogs: filters.selectedCatalogs,
+								userEmails: filters.selectedUserEmails ?? [],
+								locale,
+							},
+							signal,
+						)
 					}
 				/>
 			</div>
@@ -179,6 +202,7 @@ const SearchMetricsComponent = () => {
 							onSortChange={createTableSortHandler}
 							selectedCatalogs={filters.selectedCatalogs}
 							selectedQuery={selectedQuery}
+							selectedUserEmails={filters.selectedUserEmails}
 							sortBy={filters.queriesTable.sortBy}
 							sortOrder={filters.queriesTable.sortOrder}
 							startDate={filters.startDate}
@@ -192,6 +216,7 @@ const SearchMetricsComponent = () => {
 							endDate={filters.endDate}
 							onSortChange={createTableSortHandler}
 							selectedQuery={selectedQuery}
+							selectedUserEmails={filters.selectedUserEmails}
 							sortBy={filters.queriesDetailsTable.sortBy}
 							sortOrder={filters.queriesDetailsTable.sortOrder}
 							startDate={filters.startDate}
@@ -203,6 +228,7 @@ const SearchMetricsComponent = () => {
 							endDate={filters.endDate}
 							onSortChange={createTableSortHandler}
 							selectedCatalogs={filters.selectedCatalogs}
+							selectedUserEmails={filters.selectedUserEmails}
 							sortBy={filters.articleRatingTable.sortBy}
 							sortOrder={filters.articleRatingTable.sortOrder}
 							startDate={filters.startDate}

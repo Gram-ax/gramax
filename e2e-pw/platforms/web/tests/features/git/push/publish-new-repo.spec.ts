@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
-import { listGroupProjects } from "@utils/gitlab";
+import { GIT_CALL, GIT_PUBLISH } from "@utils/budgets";
+import { getProject } from "@utils/gitlab";
 import { getSourceDataFromEnv, getTestRepoInfoFromEnv } from "@utils/source";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { setStorage } from "@web/utils";
@@ -7,6 +8,8 @@ import { catalogFiles, localCatalogUrl } from "../catalog-setup";
 
 test.use({ isolated: false });
 test.describe.configure({ mode: "serial" });
+// Creating a repository in GitLab, cloning and pushing takes 35-55 s of the 60 s a test gets by default.
+test.setTimeout(GIT_PUBLISH + GIT_CALL);
 
 const source = getSourceDataFromEnv();
 const repo = getTestRepoInfoFromEnv();
@@ -21,7 +24,6 @@ test.describe("create a repository from a catalog", () => {
 		await setStorage(sharedPage, source);
 
 		await catalogPage.goto(localCatalogUrl(tempRepoName));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await expect(git.connectStorageTrigger).toBeVisible();
@@ -29,14 +31,14 @@ test.describe("create a repository from a catalog", () => {
 		await git.connectStorage({ group: repo.tempGroup, storage: source.domain });
 
 		// A linked catalog leaves the local `/-/-/-/-/` form for the git one.
-		await sharedPage.waitForURL((url) => url.pathname.startsWith(`/${repo.host}/`), { timeout: 120_000 });
-		await catalogPage.waitForLoad();
+		await sharedPage.waitForURL((url) => url.pathname.startsWith(`/${repo.host}/`), { timeout: GIT_PUBLISH });
 
 		await git.assertCurrentBranch("master");
 		await git.assertNothingToPublish();
 
-		const projects = await listGroupProjects(repo.tempGroup);
-		expect(projects.map((project) => project.path_with_namespace)).toContain(`${repo.tempGroup}/${tempRepoName}`);
+		const path = `${repo.tempGroup}/${tempRepoName}`;
+		const project = await getProject(path);
+		expect(project.path_with_namespace).toBe(path);
 	});
 
 	test("a repository that already exists is refused", async ({ catalogPage, sharedPage, tempRepo }) => {
@@ -44,12 +46,11 @@ test.describe("create a repository from a catalog", () => {
 		await setStorage(sharedPage, source);
 
 		await catalogPage.goto(localCatalogUrl(tempRepo.name));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.connectStorage({ group: tempRepo.group, storage: source.domain });
 
-		await expect(catalogPage.modal.getByText("Such a catalog already exists")).toBeVisible({ timeout: 60_000 });
+		await expect(catalogPage.modal.getByText("Such a catalog already exists")).toBeVisible({ timeout: GIT_CALL });
 
 		// Nothing was linked: the catalog is still local.
 		expect(catalogPage.url).toContain(localCatalogUrl(tempRepo.name));

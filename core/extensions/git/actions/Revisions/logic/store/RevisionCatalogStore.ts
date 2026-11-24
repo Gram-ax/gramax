@@ -31,6 +31,7 @@ interface RevisionCatalogState {
 	revisionsCompare: RevisionsCompare;
 	scrollY: number;
 	catalogName: string;
+	openingRevision: string;
 }
 
 interface RevisionCatalogStore extends RevisionCatalogState {
@@ -44,6 +45,7 @@ interface RevisionCatalogStore extends RevisionCatalogState {
 	setStatus: (status: "comparing" | "default") => void;
 	setScrollY: (scrollY: number) => void;
 	setCatalogName: (catalogName: string) => void;
+	setOpeningRevision: (openingRevision: string) => void;
 	reset: () => void;
 }
 
@@ -58,6 +60,7 @@ const initialState: RevisionCatalogState = {
 	revisionsCompare: null,
 	scrollY: 0,
 	catalogName: null,
+	openingRevision: null,
 };
 
 export const revisionCatalogStore = createStore<RevisionCatalogStore>((set, get) => ({
@@ -77,6 +80,7 @@ export const revisionCatalogStore = createStore<RevisionCatalogStore>((set, get)
 	setStatus: (status) => set({ status }),
 	setScrollY: (scrollY) => set({ scrollY }),
 	setCatalogName: (catalogName) => set({ catalogName }),
+	setOpeningRevision: (openingRevision) => set({ openingRevision }),
 	reset: () => set({ ...initialState, catalogName: get().catalogName }),
 }));
 

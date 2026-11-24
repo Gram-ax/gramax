@@ -13,12 +13,7 @@ import { PublishEmitter } from "@ext/git/actions/Publish/logic/PublishEmitter";
 import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevision";
 import ArticleDiffModeView from "@ext/git/core/Diff/components/ArticleDiffModeView";
 import LoadingWithDiffBottomBar from "@ext/git/core/Diff/components/LoadingWithDiffBottomBar";
-import {
-	setDiffEnabled,
-	setDoublePanelLocked,
-	setSideBarData,
-	useSideBarData,
-} from "@ext/git/core/Diff/components/store/DiffViewModeStore";
+import { setDiffEnabled, setSideBarData, useSideBarData } from "@ext/git/core/Diff/components/store/DiffViewModeStore";
 import useFetchDiffData from "@ext/git/core/Diff/logic/hooks/useFetchDiffData";
 import { useResetArticleView } from "@ext/git/core/Diff/logic/hooks/useResetArticleView";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -36,7 +31,7 @@ interface ArticleDiffViewWrapperProps {
 const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDiffViewWrapperProps) => {
 	const { sideBarData, scope, oldScope } = data;
 
-	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const catalogPath = useCatalogPropsStore((state) => state.data?.basePath);
 	const isRevision = useIsRevision();
 
 	const apiUrlCreator = ApiUrlCreatorService.value;
@@ -49,7 +44,7 @@ const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDi
 
 	const newPath = sideBarData.data.filePath.path;
 	const oldPath = sideBarData.data.filePath.oldPath;
-	const fullArticlePath = Path.join(catalogName, newPath);
+	const fullArticlePath = Path.join(catalogPath, newPath);
 	const diffKey = useMemo(
 		() => JSON.stringify([newPath, oldPath ?? null, sideBarData.data.status, scope ?? null, oldScope ?? null]),
 		[newPath, oldPath, sideBarData.data.status, scope, oldScope],
@@ -121,14 +116,12 @@ const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDi
 		oldEditTree.current = null;
 
 		setDiffEnabled(true);
-		setDoublePanelLocked(isDeleted);
 		setSideBarData(sideBarData);
 		void tryGetNewData();
 
 		return () => {
 			requestIdRef.current += 1;
 			setDiffEnabled(false);
-			setDoublePanelLocked(false);
 			setSideBarData(null);
 		};
 	}, [diffKey]);

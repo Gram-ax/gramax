@@ -1,3 +1,4 @@
+import { expect } from "@playwright/test";
 import { md } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
@@ -12,9 +13,8 @@ editorTest.describe("Copy-Cut Nodes", () => {
 		`);
 		await editor.press("ControlOrMeta+A ControlOrMeta+C ControlOrMeta+V");
 		await editor.assertMarkdownContains(md`
-			-  apricot
-
-			-  tangerine
+			- apricot
+			- tangerine
 		`);
 	});
 
@@ -26,13 +26,10 @@ editorTest.describe("Copy-Cut Nodes", () => {
 		`);
 		await editor.press("ControlOrMeta+A ControlOrMeta+C ArrowRight Enter ControlOrMeta+V");
 		await editor.assertMarkdownContains(md`
-			-  apricot
-
-			-  tangerine
-
-			-  apricot
-
-			-  tangerine
+			- apricot
+			- tangerine
+			- apricot
+			- tangerine
 		`);
 	});
 
@@ -44,13 +41,10 @@ editorTest.describe("Copy-Cut Nodes", () => {
 		`);
 		await editor.press("ControlOrMeta+A ControlOrMeta+C ArrowRight ControlOrMeta+V");
 		await editor.assertMarkdownContains(md`
-			-  apricot
-
-			-  tangerine
-
-			   -  apricot
-
-			   -  tangerine
+			- apricot
+			- tangerine
+			  - apricot
+			  - tangerine
 		`);
 	});
 
@@ -78,8 +72,10 @@ editorTest.describe("Copy-Cut Nodes", () => {
 			`);
 		await editor.press("ControlOrMeta+A ControlOrMeta+X ControlOrMeta+V");
 		await editor.assertMarkdownContains('<drawio path="./untitled');
+		const pastedPath = (await editor.markdown()).match(/<drawio path="\.\/([^"]+)"/)?.[1];
+		expect(pastedPath).toBeTruthy();
 		await basePage.assertFileTree(sharedPage, {
-			editor: { "untitled.svg": DRAWIO_SVG },
+			editor: { [pastedPath!]: DRAWIO_SVG },
 		});
 	});
 });

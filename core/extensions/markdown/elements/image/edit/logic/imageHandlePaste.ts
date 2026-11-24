@@ -1,14 +1,27 @@
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { canAddToGallery } from "@ext/markdown/elements/gallery/edit/logic/addToGallery";
+import { addImagesToGallery } from "@ext/markdown/elements/gallery/edit/logic/createGallery";
 import createImages from "@ext/markdown/elements/image/edit/logic/createImages";
+import { NodeSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
-// A browser's "copy image" puts the picture on the clipboard as a file and, alongside it, the <img>
-// tag in text/html and the image url in text/plain. Those two are not a rich fragment to hand over
-// to the html paste path: it has no rule for a bare <img>, so the picture is dropped on the way.
 const htmlHasTextContent = (html: string) => {
 	const { body } = new DOMParser().parseFromString(html, "text/html");
 	body.querySelectorAll("img, picture, svg").forEach((node) => node.remove());
 	return body.textContent.trim().length > 0;
+};
+
+export const clipboardHasRichText = ({ clipboardData }: ClipboardEvent): boolean => {
+	const html = clipboardData.getData("text/html");
+	return !!clipboardData.getData("text/plain") && !!html && htmlHasTextContent(html);
+};
+
+export const getFigureCaption = (html: string): string | undefined => {
+	const { body } = new DOMParser().parseFromString(html, "text/html");
+	const figure = body.querySelector("figure");
+	const caption = figure?.querySelector(":scope > figcaption")?.textContent.trim();
+	if (!caption || !figure.querySelector("img")) return undefined;
+	return body.textContent.trim() === figure.textContent.trim() ? caption : undefined;
 };
 
 const imageHandlePaste = (
@@ -16,21 +29,23 @@ const imageHandlePaste = (
 	event: ClipboardEvent,
 	fileName: string,
 	resourceService: ResourceServiceType,
-) => {
+): boolean => {
 	if (event.clipboardData.files.length === 0) return false;
-	const hasPlainText = event.clipboardData.getData("text/plain");
-	const hasHtml = event.clipboardData.getData("text/html");
+	const html = event.clipboardData.getData("text/html");
+	const caption = html ? getFigureCaption(html) : undefined;
+	if (!caption && clipboardHasRichText(event)) return false;
 
-	if (hasPlainText && hasHtml && htmlHasTextContent(hasHtml)) return false;
+	const images = Array.from(event.clipboardData.items)
+		.filter((item) => item.type.startsWith("image"))
+		.map((item) => item.getAsFile())
+		.filter(Boolean);
+	if (!images.length) return false;
 
-	for (const item of event.clipboardData.items) {
-		if (item.type.startsWith("image")) {
-			const file = item.getAsFile();
-			if (!file) continue;
-			void createImages([file], view, fileName, resourceService);
-			return true;
-		}
-	}
+	const { selection, doc } = view.state;
+	if (selection instanceof NodeSelection && canAddToGallery(doc, selection.from))
+		void addImagesToGallery(images, view, selection.node, fileName, resourceService);
+	else void createImages(images, view, fileName, resourceService, caption);
+	return true;
 };
 
 export default imageHandlePaste;

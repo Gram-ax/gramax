@@ -1,4 +1,5 @@
 import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
+import AppBusy from "@core-ui/AppBusy";
 import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
 import { useArticleViewKey } from "@core-ui/ContextServices/views/articleView/ArticleViewKey";
 import { useScrollPositionStore } from "@core-ui/stores/ScrollPositionStore";
@@ -113,6 +114,7 @@ const restoreScrollPosition = (
 	onActiveChange: (active: boolean) => void,
 ): (() => void) => {
 	let active = true;
+	const busyHold = AppBusy.hold("scroll-restore");
 	let disposed = false;
 	let applyFrame: number | null = null;
 	let settleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -157,6 +159,7 @@ const restoreScrollPosition = (
 			applyFrame = null;
 		}
 		if (applyFinal) apply();
+		busyHold.release();
 		onActiveChange(false);
 		if (!deferDisposal) {
 			dispose();
@@ -210,6 +213,13 @@ const useArticleScrollPosition = (data: ArticlePageData) => {
 		});
 		return () => NavigationEvents.off(token);
 	}, [view]);
+
+	useEffect(() => {
+		const token = NavigationEvents.on("item-rename", ({ from, patch }) => {
+			useScrollPositionStore.getState().movePosition(from.path, patch.ref.path);
+		});
+		return () => NavigationEvents.off(token);
+	}, []);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
 	useLayoutEffect(() => {

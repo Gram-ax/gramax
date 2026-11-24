@@ -14,4 +14,9 @@ export type ArticlePageDataParams = BaseParams & {
 	pathname?: string;
 };
 
-export type PageDataParams = HomePageDataParams & ArticlePageDataParams & NotFoundCatalogParams;
+export type PageDataParams = HomePageDataParams &
+	ArticlePageDataParams &
+	NotFoundCatalogParams & {
+		/** Host of the web page a desktop link was opened from; only links handed over from the browser carry it. */
+		linkHost?: string;
+	};

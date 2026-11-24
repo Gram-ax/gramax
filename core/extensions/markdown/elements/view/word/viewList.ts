@@ -1,7 +1,8 @@
 import docx from "@dynamicImports/docx";
 import t from "@ext/localization/locale/translate";
 import { extractNameAndAnchor } from "@ext/markdown/elements/link/word/link";
-import type { ViewRenderGroup } from "@ext/properties/models";
+import getGroupTitle from "@ext/properties/logic/grouping/getGroupTitle";
+import type { Property, PropertyID, ViewRenderGroup } from "@ext/properties/models";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
 import { getMmToTw } from "@ext/wordExport/lists/consts";
 import type { TitleInfo } from "@ext/wordExport/options/WordTypes";
@@ -9,19 +10,28 @@ import { getBulletSymbol } from "@ext/wordExport/options/wordDocumentStyles";
 import { WordFontStyles } from "@ext/wordExport/options/wordExportSettings";
 import type { Paragraph } from "docx";
 
-export const viewList = async (data: ViewRenderGroup[], titlesMap: Map<string, TitleInfo>) => {
-	const results = await Promise.all(data.map((group) => processGroup(group, titlesMap)));
+export const viewList = async (
+	data: ViewRenderGroup[],
+	titlesMap: Map<string, TitleInfo>,
+	props: Map<PropertyID, Property>,
+) => {
+	const results = await Promise.all(data.map((group) => processGroup(group, titlesMap, props)));
 	return results.flat();
 };
 
-const processGroup = async (group: ViewRenderGroup, titlesMap: Map<string, TitleInfo>, level: number = 0) => {
+const processGroup = async (
+	group: ViewRenderGroup,
+	titlesMap: Map<string, TitleInfo>,
+	props: Map<PropertyID, Property>,
+	level: number = 0,
+) => {
 	const { Paragraph, TextRun, InternalHyperlink } = await docx();
 	const mmToTw = await getMmToTw();
 
 	const items: Paragraph[] = [];
 
 	if (group.group && group.group.length > 0) {
-		const groupTitle = getGroupTitle(group);
+		const groupTitle = getGroupTitle(group, props);
 		if (groupTitle.length > 0) {
 			const { text: bulletText, font } = getBulletSymbol(level);
 
@@ -33,7 +43,7 @@ const processGroup = async (group: ViewRenderGroup, titlesMap: Map<string, Title
 							font: font,
 						}),
 						new TextRun({
-							text: "   " + groupTitle.join(""),
+							text: `   ${groupTitle}`,
 						}),
 					],
 					indent: {
@@ -87,16 +97,9 @@ const processGroup = async (group: ViewRenderGroup, titlesMap: Map<string, Title
 
 	if (group.subgroups?.length > 0) {
 		for (const subgroup of group.subgroups) {
-			items.push(...(await processGroup(subgroup, titlesMap, level + 1)));
+			items.push(...(await processGroup(subgroup, titlesMap, props, level + 1)));
 		}
 	}
 
 	return items;
-};
-
-const getGroupTitle = (group: ViewRenderGroup): string[] => {
-	if (!group.group) {
-		return [t("properties.empty")];
-	}
-	return group.group.map((g: string | null) => (g === null ? t("properties.empty") : g));
 };

@@ -1,5 +1,7 @@
+import { PRINT_CATALOG, PRINT_PREVIEW } from "@utils/budgets";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import type { TextItem } from "pdfjs-dist/types/src/display/api";
 import { expect, type Locator, type Page } from "playwright/test";
 
 /**
@@ -33,13 +35,13 @@ catalogTest.afterEach(async ({ sharedPage }) => {
 	// Closing means unmounting every page box the export built, and on a loaded worker that outruns the
 	// project's 7s default: the scenario that had already passed went red in its own cleanup. Given the
 	// same patience the rest of the file gives the export.
-	await expect(sharedPage.locator(".print-body")).toHaveCount(0, { timeout: 30_000 });
+	await expect(sharedPage.locator(".print-body")).toHaveCount(0, { timeout: PRINT_PREVIEW });
 });
 
 // Waited for, not just clicked: outside CI `actionTimeout` is 1200ms, and a menu that opens a frame late —
 // which it does on a loaded machine — turns into a red test that has nothing to do with what is asserted.
 const open = async (target: Locator) => {
-	await expect(target).toBeVisible({ timeout: 30_000 });
+	await expect(target).toBeVisible();
 	await target.click();
 };
 
@@ -53,12 +55,12 @@ const exportCatalogToPdf = async (page: Page) => {
 	await open(page.getByRole("menuitem", { name: /Export/i }));
 	await open(page.getByRole("menuitem", { name: /Catalog to PDF/i }));
 	await open(page.getByRole("button", { name: /Open print dialog/i }));
-	await expect(page.locator(".print-debug-preview")).toBeVisible({ timeout: 120_000 });
-	await expect(page.locator(".print-body openapi-doc").first()).toBeVisible({ timeout: 60_000 });
+	await expect(page.locator(".print-debug-preview")).toBeVisible({ timeout: PRINT_CATALOG });
+	await expect(page.locator(".print-body openapi-doc").first()).toBeVisible({ timeout: PRINT_PREVIEW });
 };
 
 catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => {
-	catalogTest("Fills no page past its own height", async ({ sharedPage, basePage }) => {
+	catalogTest("Fills no page past its own height", async ({ sharedPage, basePage }, testInfo) => {
 		await basePage.waitForLoad();
 		await exportCatalogToPdf(sharedPage);
 
@@ -67,11 +69,54 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 		// itself, measured where it happens rather than through what it looks like afterwards.
 		const overflow = await sharedPage.evaluate(() =>
 			[...document.querySelectorAll(".print-body > .page > .page-content")]
-				.map((content, index) => ({ index, over: content.scrollHeight - content.clientHeight }))
+				.map((content, index) => ({
+					index,
+					over: content.scrollHeight - content.clientHeight,
+					// Кто именно не влез и из чего складывается высота. Голое «страница переполнена на 13» не
+					// говорит ни чей это узел, ни чьё поле не зарезервировали: без разбора остаётся гадать.
+					children: [...content.children].map((child) => {
+						const style = getComputedStyle(child);
+						return {
+							tag: child.tagName.toLowerCase(),
+							cls: String((child as HTMLElement).className || "").slice(0, 40),
+							height: Math.round(child.getBoundingClientRect().height),
+							marginTop: Math.round(Number.parseFloat(style.marginTop)),
+							marginBottom: Math.round(Number.parseFloat(style.marginBottom)),
+							text: (child.textContent || "").trim().slice(0, 40),
+						};
+					}),
+					boxHeight: Math.round(content.clientHeight),
+					padding: getComputedStyle(content).padding,
+					// Последние вложенные узлы блока: страница переполняется на высоту того, кого положили
+					// сверх остатка, и без него видно только сумму, а не виновника.
+					blockTail: [...(content.querySelector("[data-testid='open-api'] .doc-body")?.children ?? [])]
+						.slice(-3)
+						.map((child) => {
+							const style = getComputedStyle(child);
+							return {
+								cls: String((child as HTMLElement).className || "").slice(0, 30),
+								height: Math.round(child.getBoundingClientRect().height),
+								margins: `${Math.round(Number.parseFloat(style.marginTop))}/${Math.round(Number.parseFloat(style.marginBottom))}`,
+								text: (child.textContent || "").trim().slice(0, 30),
+							};
+						}),
+				}))
 				.filter((page) => page.over > 1),
 		);
 
-		expect(overflow).toEqual([]);
+		// Числа говорят, на сколько и чей узел, но не показывают, как это выглядит на листе. Снимок
+		// переполненной страницы прикладывается к отчёту — читать его быстрее, чем восстанавливать по суммам.
+		if (overflow.length) {
+			await sharedPage.evaluate((index) => {
+				document.querySelectorAll(".print-body > .page")[index]?.scrollIntoView({ block: "center" });
+			}, overflow[0].index);
+			await testInfo.attach(`переполненная страница ${overflow[0].index}`, {
+				body: await sharedPage.screenshot(),
+				contentType: "image/png",
+			});
+		}
+
+		expect(overflow, `страницы переполнены: ${JSON.stringify(overflow)}`).toEqual([]);
 	});
 
 	catalogTest("Opens the block on the page its article title opens", async ({ sharedPage, basePage }) => {
@@ -231,8 +276,8 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 		expect(code.rows).toBe(32);
 		expect(code.pages).toBeGreaterThan(1);
 
-		// And only what the host rendered: the viewer's own samples are its markup, already highlighted, and
-		// are left alone. `markdown` is the class it puts on everything it fills with renderMarkdown output.
+		// The viewer's own panes — examples and code samples, printed in full — are dealt out the same way, and keep
+		// the highlighting they were drawn with. `markdown` is the class it puts on renderMarkdown output.
 		const viewerSamples = await sharedPage.evaluate(() =>
 			[...document.querySelectorAll(".print-body openapi-doc pre")]
 				.filter((block) => !block.closest(".markdown"))
@@ -243,7 +288,7 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 		);
 
 		expect(viewerSamples.length).toBeGreaterThan(0);
-		expect(viewerSamples.filter((sample) => sample.lines > 0)).toEqual([]);
+		expect(viewerSamples.filter((sample) => sample.lines === 0)).toEqual([]);
 		expect(viewerSamples.filter((sample) => sample.tokens > 0).length).toBeGreaterThan(0);
 	});
 
@@ -287,7 +332,7 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 			const tagPages = await sharedPage.evaluate(() => {
 				const pages = [...document.querySelectorAll(".print-body > .page")];
 				return {
-					holding: pages.filter((page) => page.querySelector(".section-desc")).length,
+					holding: pages.filter((page) => page.querySelector(".section-description")).length,
 					end: pages.some((page) => (page.textContent ?? "").includes("SENTINEL-TAG-END")),
 				};
 			});
@@ -301,36 +346,27 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 		await basePage.waitForLoad();
 		await exportCatalogToPdf(sharedPage);
 
-		// Nothing on paper can be clicked. Search, Authorize, the button that copies the server URL and the
-		// list behind the server switch are all affordances; the one thing a reader needs — which server the
-		// document is written against — is printed either way.
-		const controls = await sharedPage.evaluate(() => {
-			const shown = (selector: string) =>
-				[...document.querySelectorAll(`.print-body openapi-doc ${selector}`)].filter(
-					(el) => getComputedStyle(el).display !== "none",
-				).length;
-			const trigger = document.querySelector(".print-body openapi-doc .server-switch-trigger");
-			return {
-				search: shown(".search-field"),
-				authorize: shown(".auth-button"),
-				copy: shown(".copy"),
-				serverOptions: shown(".server-options"),
-				// What is left of the switch is a line of text; the chevron would still say it opens.
-				switchChevron: shown(".server-switch-trigger > svg"),
-				// The article styles every <details> with a marker of its own — a Font Awesome plus, which on
-				// paper has no font behind it and prints as a literal "+" in the margin beside the server.
-				switchMarker: trigger ? getComputedStyle(trigger, "::before").content : "missing",
-			};
-		});
+		// Nothing on paper can be pressed, typed into or switched. The package draws the print layout without
+		// the screen's controls — search, Authorize, copy buttons, the server switch, the example and schema
+		// tabs — and prints what they switch between in full. Counted by role under print media, not by class
+		// name: a control the package renames or adds is still a control.
+		await sharedPage.emulateMedia({ media: "print" });
+		const controls = await sharedPage.evaluate(() =>
+			[
+				...document.querySelectorAll<HTMLElement>(
+					".print-body openapi-doc :is(button, [role='tab'], [role='combobox'], input, select, textarea)",
+				),
+			]
+				.filter((el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+				.filter((el) => el.getBoundingClientRect().width > 0)
+				.map(
+					(el) =>
+						`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)} «${(el.textContent ?? "").trim().slice(0, 30)}»`,
+				),
+		);
+		await sharedPage.emulateMedia({ media: null });
 
-		expect(controls).toEqual({
-			search: 0,
-			authorize: 0,
-			copy: 0,
-			serverOptions: 0,
-			switchChevron: 0,
-			switchMarker: "none",
-		});
+		expect(controls).toEqual([]);
 	});
 
 	catalogTest("Fills a page before opening the next one", async ({ sharedPage, basePage }) => {
@@ -369,8 +405,9 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 
 		// The reader's own setting, not a class written by hand: the app reads it at boot and writes the
 		// theme onto the document — a class on <html>, an attribute on <body> (Theme/utils.ts) — and
-		// everything downstream keys off those two ancestors, including the viewer package, whose dark
-		// palette is `:is(.dark, [data-theme="dark"]) openapi-doc`.
+		// everything downstream keys off those two ancestors — including the viewer, which takes its tokens
+		// from the app's own theme (`core/ui-kit/index.css`, dark half under `@media not print`) and gates
+		// its own `dark:` utilities the same way.
 		await sharedPage.evaluate(() => {
 			const key = "app-settings-cache";
 			const cache = JSON.parse(window.localStorage.getItem(key) ?? '{"state":{"values":{}},"version":1}');
@@ -396,18 +433,23 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 					const [red, green, blue] = (colour.match(/[\d.]+/g) ?? ["0", "0", "0"]).map(Number);
 					return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
 				};
-				const page = document.querySelector(".print-body > .page") as HTMLElement;
+				// От карточки, а не от первой копии элемента: блок делится по страницам, и на первой из них
+				// стоит повторяемая шапка — сам `openapi-doc` там есть, а карточки в нём нет.
+				const card = document.querySelector(".print-body .op-card") as HTMLElement;
+				const page = card.closest(".page") as HTMLElement;
 				const probe = document.createElement("div");
 				probe.style.background = "var(--color-article-bg)";
 				page.appendChild(probe);
 				const paper = luminance(getComputedStyle(probe).backgroundColor);
 				probe.remove();
 
-				const doc = document.querySelector(".print-body openapi-doc") as HTMLElement;
+				const doc = card.closest("openapi-doc") as HTMLElement;
+				// The card, not the element: the viewer paints no surface of its own — `openapi-doc` and its
+				// page shell are transparent, and what carries the block's ground is the operation card.
 				return {
 					paper,
 					text: luminance(getComputedStyle(page).color),
-					block: luminance(getComputedStyle(doc).backgroundColor),
+					block: luminance(getComputedStyle(card).backgroundColor),
 					blockText: luminance(getComputedStyle(doc).color),
 				};
 			});
@@ -467,16 +509,12 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 			const sheet = await document.getPage(index);
 			const view = sheet.getViewport({ scale: 1 });
 			const text = await sheet.getTextContent();
-			const items = text.items.filter(
-				(item): item is { str: string; width: number; transform: number[] } =>
-					"str" in item && item.str.trim().length > 0,
-			);
+			const items = text.items.filter((item): item is TextItem => "str" in item && item.str.trim().length > 0);
 			sheets.push({
 				size: { width: view.width, height: view.height },
 				footer: items
-					// The strip's own corner — bottom eighth, to the right of article content. Content reaches
-					// that low, and a table's last column reaches that far right, but nothing does both.
-					.filter((item) => item.transform[5] < view.height / 8 && item.transform[4] > view.width * 0.8)
+					// Right of article content, and a number and nothing else.
+					.filter((item) => item.transform[4] > view.width * 0.8)
 					.filter((item) => /^\d+$/.test(item.str.trim()))
 					.map((item) => ({
 						page: Number(item.str.trim()),
@@ -486,6 +524,15 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 				left: Math.min(...items.map((item) => item.transform[4])),
 			});
 		}
+
+		// The strip is the lowest text the sheet has, and where that is depends on the font the machine
+		// draws with — the number lands around 26pt here and the last line of content stops around 84.
+		// A fixed band of "the bottom eighth" reads both: on a build whose columns fell differently a
+		// numeric cell in the last column was counted as a second page number, and the run went red on a
+		// document that was paginated correctly. So the line is measured, not assumed: whichever height the
+		// numbers print at, they all print at the same one — which is what the last assertion here is about.
+		const stripY = Math.min(...sheets.flatMap((sheet) => sheet.footer.map((item) => item.y)));
+		for (const sheet of sheets) sheet.footer = sheet.footer.filter((item) => Math.abs(item.y - stripY) <= 4);
 
 		expect(document.numPages).toBe(boxes);
 		// A4 — 595.28 x 841.89pt — because the stylesheet says so and the exporter asks for what the stylesheet

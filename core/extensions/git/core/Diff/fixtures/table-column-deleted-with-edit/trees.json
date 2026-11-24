@@ -1,0 +1,1802 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "table",
+				"attrs": {
+					"header": "row",
+					"sortingOrder": null
+				},
+				"content": [
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [179],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph"
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "Базовая установка"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Интеграция и донастройка"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "Расширенная кастомизация"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [179],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Срок внедрения"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~2 мес."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~4 мес."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~9 мес."
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [179],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Разовая стоимость"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "~2,8 млн. ₽"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "~7 млн. ₽"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "~17 млн. ₽"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [179],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Лицензии и поддержка:"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~270 000 ₽/мес."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~550 000 ₽/мес."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~890 000 ₽/мес."
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [179],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph"
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Условия торговли: контракты с клиентами, маркетинговые активности, прогнозы продаж"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Коммерческая политика: управление ассортиментом, рекомендованное присутствие, календарь маркетинговых активностей"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Дополнительный функционал по требованиям заказчика: управление запасами, финансовый учет и т. д."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Условия торговли: контракты с клиентами, маркетинговые активности, прогнозы продаж"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Коммерческая политика: управление ассортиментом и рекомендованное присутствие, календарь маркетинговых активностей"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Дополнительный функционал по требованиям заказчика: управление запасами, финансовый учет и т. д."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Условия торговли: контракты с клиентами, маркетинговые активности, прогнозы продаж"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Коммерческая политика: управление ассортиментом и рекомендованное присутствие, календарь маркетинговых активностей"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Дополнительный функционал по требованиям заказчика: управление запасами, финансовый учет и т. д."
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [179],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph"
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Стартовая конфигурация: роли и пользователи, минимальная кастомизация"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Умеренная кастомизация функционала (~800 часов)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Расширенная кастомизация функционала (~2400 часов)"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Стартовая конфигурация: роли и пользователи, минимальная кастомизация"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Умеренная кастомизация функционала (~800 часов)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Расширенная кастомизация функционала (~2400 часов)"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Стартовая конфигурация: роли и пользователи, минимальная кастомизация"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Умеренная кастомизация функционала (~800 часов)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Расширенная кастомизация функционала (~2400 часов)"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [179],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Интеграция данных"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓  На стороне заказчика через стандартный API"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Через стандартный API (опционально)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Настройка способов загрузки/выгрузки под требования проекта"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Подготовка данных на стороне системы: дедубликация, подготовка фактов."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Через стандартный API (опционально)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Настройка способов загрузки/выгрузки под требования проекта"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Подготовка данных на стороне системы: дедубликация, подготовка фактов."
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [179],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Миграция данных"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓  На стороне заказчика через встроенный API"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Через встроенный API (опционально)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Индвидульная миграция под требования проекта"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Через встроенный API (опционально)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Индвидульная миграция под требования проекта"
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "table",
+				"attrs": {
+					"header": "row",
+					"sortingOrder": null
+				},
+				"content": [
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "Базовая установка"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Интеграция и донастройка"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "Расширенная кастомизация"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~2 dsad."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~4 мес."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~9 мес."
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "~2,8 млн. ₽"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "~7 млн. ₽"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"marks": [
+													{
+														"type": "strong"
+													}
+												],
+												"text": "~17 млн. ₽"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~270 000 ₽/мес."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~550 000 ₽/мес."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "~890 000 ₽/мес."
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Условия торговли: контракты с клиентами, маркетинговые активности, прогнозы продаж"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Коммерческая политика: управление ассортиментом, рекомендованное присутствие, календарь маркетинговых активностей"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Дополнительный функционал по требованиям заказчика: управление запасами, финансовый учет и т. д."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Условия торговли: контракты с клиентами, маркетинговые активности, прогнозы продаж"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Коммерческая политика: управление ассортиментом и рекомендованное присутствие, календарь маркетинговых активностей"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Дополнительный функционал по требованиям заказчика: управление запасами, финансовый учет и т. д."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Условия торговли: контракты с клиентами, маркетинговые активности, прогнозы продаж"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Коммерческая политика: управление ассортиментом и рекомендованное присутствие, календарь маркетинговых активностей"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Дополнительный функционал по требованиям заказчика: управление запасами, финансовый учет и т. д."
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Стартовая конфигурация: роли и пользователи, минимальная кастомизация"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Умеренная кастомизация функционала (~800 часов)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Расширенная кастомизация функционала (~2400 часов)"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Стартовая конфигурация: роли и пользователи, минимальная кастомизация"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Умеренная кастомизация функционала (~800 часов)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✕ Расширенная кастомизация функционала (~2400 часов)"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Стартовая конфигурация: роли и пользователи, минимальная кастомизация"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Умеренная кастомизация функционала (~800 часов)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Расширенная кастомизация функционала (~2400 часов)"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓  На стороне заказчика через стандартный API"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Через стандартный API (опционально)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Настройка способов загрузки/выгрузки под требования проекта"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Подготовка данных на стороне системы: дедубликация, подготовка фактов."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Через стандартный API (опционально)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Настройка способов загрузки/выгрузки под требования проекта"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Подготовка данных на стороне системы: дедубликация, подготовка фактов."
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [228],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓  На стороне заказчика через встроенный API"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [213],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Через встроенный API (опционально)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Индвидульная миграция под требования проекта"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": [215],
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Через встроенный API (опционально)"
+											}
+										]
+									},
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "✓ Индвидульная миграция под требования проекта"
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

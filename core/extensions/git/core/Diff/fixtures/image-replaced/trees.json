@@ -1,0 +1,84 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Схема маршрута:"
+					}
+				]
+			},
+			{
+				"type": "image",
+				"attrs": {
+					"src": "route.png",
+					"alt": null,
+					"crop": null,
+					"title": null,
+					"objects": [],
+					"width": null,
+					"height": null,
+					"renderSrc": null,
+					"comment": {
+						"id": null
+					},
+					"float": null,
+					"scale": null
+				}
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Ниже пояснение."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Схема маршрута:"
+					}
+				]
+			},
+			{
+				"type": "image",
+				"attrs": {
+					"src": "route-v2.png",
+					"alt": null,
+					"crop": null,
+					"title": null,
+					"objects": [],
+					"width": null,
+					"height": null,
+					"renderSrc": null,
+					"comment": {
+						"id": null
+					},
+					"float": null,
+					"scale": null
+				}
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Ниже пояснение."
+					}
+				]
+			}
+		]
+	}
+}

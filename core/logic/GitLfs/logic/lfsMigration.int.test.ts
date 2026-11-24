@@ -4,6 +4,7 @@
  */
 
 import { execSync } from "node:child_process";
+import ApplicationCache from "@app/cache/ApplicationCache";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import { applyLfsMigration, getLfsMigrationStats } from "@core/GitLfs/logic/lfsMigration";
@@ -49,7 +50,7 @@ describe("lfsMigration", () => {
 		await GitVersionControl.init(dfp, path(REPO), mockUserData);
 		const gvc = new GitVersionControl(path(REPO), dfp);
 		const storage = new GitStorage(path(REPO), dfp);
-		repo = new WorkdirRepository(path(REPO), dfp, gvc, storage);
+		repo = new WorkdirRepository(path(REPO), dfp, gvc, storage, new ApplicationCache());
 		await dfp.write(repPath("article.md"), "# hi");
 		await repo.publish({ commitMessage: "init", data: mockUserData, filesToPublish: [path("article.md")] });
 		pushMock.mockClear();

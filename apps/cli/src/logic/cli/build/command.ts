@@ -13,6 +13,7 @@ export interface BuildOptions {
 	docxTemplates: string;
 	pdfTemplates: string;
 	baseUrl: string;
+	Versions: boolean;
 }
 
 export interface OptionProps {
@@ -96,6 +97,14 @@ const buildOptions: { [K in keyof BuildOptions]: OptionProps } = {
 	baseUrl: {
 		description: "Base site URL for sitemap.xml and robots.txt.",
 		type: "url",
+	},
+	Versions: {
+		description:
+			"Also build a site for every branch and tag matching the catalog's `versions` property (Linux with glibc only)",
+		defaultValue: {
+			value: false,
+			description: "false",
+		},
 	},
 };
 

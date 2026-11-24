@@ -1,4 +1,4 @@
-import type Style from "@components/HomePage/Cards/model/Style";
+import type PropertyColor from "@ext/properties/models/PropertyColor";
 
 export type PropertyID = string;
 
@@ -14,7 +14,7 @@ export interface Property {
 	id: PropertyID;
 	name: PropertyID;
 	type: PropertyTypes;
-	style: Style;
+	style?: PropertyColor;
 	icon?: string;
 	options?: PropertyOptions;
 	values?: string[];
@@ -35,7 +35,8 @@ export interface ViewRenderData {
 }
 
 export interface ViewRenderGroup {
-	group: string[];
+	group: (string | null)[];
+	groupBy?: PropertyID;
 	articles: ViewRenderData[];
 	subgroups?: ViewRenderGroup[];
 }
@@ -62,6 +63,9 @@ export const isPropertySuitableForArticle = (type: PropertyTypes) => {
 		type === PropertyTypes.text
 	);
 };
+
+export const ARTICLE_PROPERTY_TYPES: PropertyTypes[] =
+	Object.values(PropertyTypes).filter(isPropertySuitableForArticle);
 
 export const isManyProperty: Partial<{ [type in PropertyTypes]: boolean }> = {
 	[PropertyTypes.many]: true,

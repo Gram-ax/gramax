@@ -16,8 +16,8 @@ const enterpriseLogin = async (url: string, apiUrlCreator: ApiUrlCreator, router
 		ModalToOpenService.resetValue();
 		if (!oneTimeCode) return;
 
+		void router.pushPath("/");
 		void initEnterprise(
-			router,
 			apiUrlCreator.getAddEnterpriseWorkspaceUrl(oneTimeCode),
 			apiUrlCreator.getCloneEnterpriseCatalogsUrl(),
 		);

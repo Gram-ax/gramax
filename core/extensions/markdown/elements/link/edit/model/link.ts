@@ -57,6 +57,7 @@ export const Link = Mark.create<LinkOptions>({
 			hash: { default: null },
 			newHref: { default: null },
 			resourcePath: { default: null },
+			title: { default: null },
 			class: { default: this.options.HTMLAttributes.class },
 		};
 	},

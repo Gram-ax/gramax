@@ -112,7 +112,7 @@ editorTest.describe("Paste Text", () => {
 		await editor.press("ControlOrMeta+A Backspace");
 		await editor.pasteText(markdownContent);
 		await editor.assertMarkdownContains("## Heading level 2");
-		await editor.assertMarkdownContains("-  Item 1");
+		await editor.assertMarkdownContains("- Item 1");
 		await editor.assertMarkdownContains("**Bold text** and *italic* together.");
 		await editor.assertMarkdownContains("```python");
 	});

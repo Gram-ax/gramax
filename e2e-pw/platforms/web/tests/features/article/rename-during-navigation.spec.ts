@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { addRootArticleButton, navItem } from "@utils/catalogTree";
+import { navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 
 // The author types a title and clicks another article before the rename answers. The answer must not
@@ -36,18 +36,22 @@ const delayResponses = ({ rename, read }: { rename: number; read: number }) => {
 	wrap(w.commands.page!.getPageData!, read);
 };
 
-catalogTest("a rename landing mid-navigation does not pull the page back", async ({ basePage, sharedPage }) => {
-	await basePage.waitForLoad();
+catalogTest(
+	"a rename landing mid-navigation does not pull the page back",
+	async ({ basePage, sharedPage, catalogPage }) => {
+		await basePage.waitForLoad();
 
-	await addRootArticleButton(sharedPage).click();
-	await basePage.waitForLoad();
-	await sharedPage.evaluate(delayResponses, { rename: RENAME_RESPONSE_DELAY, read: PAGE_READ_DELAY });
+		await catalogPage.createRootArticle();
+		await sharedPage.evaluate(delayResponses, { rename: RENAME_RESPONSE_DELAY, read: PAGE_READ_DELAY });
 
-	await sharedPage.keyboard.type("Alpha");
-	await sharedPage.keyboard.press("Enter");
-	await navItem(sharedPage, "Start").click();
+		await sharedPage.keyboard.type("Alpha");
+		await sharedPage.keyboard.press("Enter");
+		await navItem(sharedPage, "Start").click();
 
-	await sharedPage.waitForTimeout(RENAME_RESPONSE_DELAY + PAGE_READ_DELAY + 1000);
-	expect(sharedPage.url()).toContain("/start");
-	await expect(sharedPage.getByTestId("article-editor")).toContainText("start body");
-});
+		// Both late answers have to land before the claim means anything: the rename shows in the tree,
+		// which follows it wherever the page went; the read shows as the article's own text.
+		await expect(navItem(sharedPage, "Alpha")).toBeVisible();
+		await expect(sharedPage.getByTestId("article-editor")).toContainText("start body");
+		await expect(sharedPage).toHaveURL(/\/start$/);
+	},
+);

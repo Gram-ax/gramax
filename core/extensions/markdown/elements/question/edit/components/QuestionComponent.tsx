@@ -1,11 +1,11 @@
-import HoverableActions from "@components/controls/HoverController/HoverableActions";
 import t from "@ext/localization/locale/translate";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
+import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
 import QuestionActions from "@ext/markdown/elements/question/edit/components/QuestionActions";
 import { BaseQuestion } from "@ext/markdown/elements/question/render/components/Question";
 import { NodeViewContent, type NodeViewProps } from "@tiptap/react";
 import { Button } from "@ui-kit/Button";
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useRef } from "react";
 import type { QuestionType } from "../../types";
 
 const QuestionBottom = ({ addAnswer }: { addAnswer: () => void }) => {
@@ -36,7 +36,6 @@ const Question = memo(
 const QuestionComponent = (props: NodeViewProps) => {
 	const { editor, getPos, node } = props;
 	const hoverElementRef = useRef<HTMLDivElement>(null);
-	const [isHovered, setIsHovered] = useState(false);
 	const type = node.attrs.type as QuestionType;
 
 	const addAnswer = useCallback(() => {
@@ -47,17 +46,14 @@ const QuestionComponent = (props: NodeViewProps) => {
 		editor.chain().focus(insertPos).addQuestionAnswer().run();
 	}, [editor, getPos]);
 
+	useBlockToolbar(props, <QuestionActions editor={editor} getPos={getPos} node={node} />, {});
+
 	return (
 		<NodeViewContextableWrapper props={props} ref={hoverElementRef}>
 			<div className="mb-4 mt-4">
-				<HoverableActions
-					hoverElementRef={hoverElementRef}
-					isHovered={isHovered}
-					rightActions={<QuestionActions editor={editor} getPos={getPos} node={node} />}
-					setIsHovered={setIsHovered}
-				>
+				<>
 					<Question addAnswer={addAnswer} id={node.attrs.id} required={node.attrs.required} type={type} />
-				</HoverableActions>
+				</>
 			</div>
 		</NodeViewContextableWrapper>
 	);

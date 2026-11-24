@@ -1,21 +1,24 @@
 import type TableNodeSheet from "@ext/markdown/elements/table/edit/logic/TableNodeSheet";
 import type { HoveredData } from "@ext/markdown/elements/table/edit/model/tableTypes";
-import type { Editor } from "@tiptap/core";
+import type { CommandProps, Editor } from "@tiptap/core";
 import type { Attrs, Node } from "@tiptap/pm/model";
-import type { Transaction } from "@tiptap/pm/state";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Decoration } from "@tiptap/pm/view";
+import { isInTable, selectedRect } from "prosemirror-tables";
 import type { MouseEvent } from "react";
 import { TableHeaderTypes } from "../model/tableTypes";
 
 const getCellContainer = (row: HTMLElement) => row?.querySelector("td")?.parentElement ?? null;
 
-const isWidgetRow = (row: Element) => row.classList.contains("ProseMirror-widget");
+const isWidget = (element: Element) => element.classList.contains("ProseMirror-widget");
+const isWidgetRow = isWidget;
 
 const getDocumentRows = (tableBody: HTMLElement): HTMLTableRowElement[] =>
 	Array.from(tableBody.children).filter((row): row is HTMLTableRowElement => !isWidgetRow(row));
 
 export type TableSizes = {
 	cols: string[];
+	colIndexes: (number | null)[];
 	rows: string[];
 	rowIndexes: (number | null)[];
 };
@@ -219,20 +222,58 @@ export const getRowPosition = (node: Node, index: number, startPos: number) => {
 	return pos;
 };
 
+const selectInsertedCell =
+	(axis: "row" | "column", side: "before" | "after") =>
+	({ state, tr }: CommandProps) => {
+		if (!isInTable(state)) return false;
+
+		const { left, right, top, bottom, map, table, tableStart } = selectedRect(state);
+		const insertedIndex = (start: number, end: number) => (side === "after" ? end : start - 1);
+		const row = axis === "row" ? insertedIndex(top, bottom) : top;
+		const column = axis === "column" ? insertedIndex(left, right) : left;
+		const cellPos = tableStart + map.positionAt(row, column, table);
+		tr.setSelection(TextSelection.near(tr.doc.resolve(cellPos + 1)));
+		return true;
+	};
+
 export const addRowDown = (editor: Editor, cellPosition: number) => {
-	editor.chain().focus(cellPosition).addRowAfter().setMeta("removeDecoration", true).run();
+	editor
+		.chain()
+		.focus(cellPosition)
+		.addRowAfter()
+		.command(selectInsertedCell("row", "after"))
+		.setMeta("removeDecoration", true)
+		.run();
 };
 
 export const addColumnRight = (editor: Editor, cellPosition: number) => {
-	editor.chain().focus(cellPosition).addColumnAfter().setMeta("removeDecoration", true).run();
+	editor
+		.chain()
+		.focus(cellPosition)
+		.addColumnAfter()
+		.command(selectInsertedCell("column", "after"))
+		.setMeta("removeDecoration", true)
+		.run();
 };
 
 export const addRow = (editor: Editor, cellPosition?: number) => {
-	editor.chain().focus(cellPosition).addRowBefore().setMeta("removeDecoration", true).run();
+	editor
+		.chain()
+		.focus(cellPosition)
+		.addRowBefore()
+		.command(selectInsertedCell("row", "before"))
+		.setMeta("removeDecoration", true)
+		.run();
 };
 
 export const addColumn = (editor: Editor, cellPosition?: number) => {
-	editor.chain().focus(cellPosition).addColumnBefore().setMeta("removeDecoration", true).run();
+	editor
+		.chain()
+		.focus(cellPosition)
+		.addColumnBefore()
+		.command(selectInsertedCell("column", "before"))
+		.setMeta("removeDecoration", true)
+		.run();
 };
 
 type HoveredMouseEvent = Pick<MouseEvent, "clientX" | "clientY" | "target">;
@@ -265,36 +306,62 @@ const getRowIndex = (clientY: number, rows: HTMLElement[], cell: HTMLElement): n
 	return row ? rows.indexOf(row) : -1;
 };
 
+const NOT_HOVERED: HoveredData = { rowIndex: -1, cellIndex: -1 };
+
+const getColumnStarts = (rows: HTMLTableRowElement[]) => {
+	const starts = new Map<HTMLTableCellElement, number>();
+	const occupied = rows.map(() => new Set<number>());
+
+	rows.forEach((row, rowIndex) => {
+		let column = 0;
+		for (const cell of Array.from(row.cells)) {
+			while (occupied[rowIndex].has(column)) column++;
+			starts.set(cell, column);
+
+			const lastRow = Math.min(rowIndex + Math.max(cell.rowSpan, 1), rows.length);
+			for (let r = rowIndex; r < lastRow; r++) {
+				for (let c = column; c < column + cell.colSpan; c++) occupied[r].add(c);
+			}
+			column += cell.colSpan;
+		}
+	});
+
+	return starts;
+};
+
+const getColumnControlIndex = (
+	firstRow: HTMLTableRowElement,
+	column: number,
+	columnStarts: Map<HTMLTableCellElement, number>,
+) => {
+	let controlIndex = 0;
+	for (const cell of Array.from(firstRow.cells)) {
+		if (column < columnStarts.get(cell) + cell.colSpan) return controlIndex;
+		if (!isWidget(cell)) controlIndex++;
+	}
+
+	return Math.max(controlIndex - 1, 0);
+};
+
 export const getHoveredData = (event: HoveredMouseEvent, table?: HTMLTableElement): HoveredData => {
 	const target = event.target as HTMLElement;
 	let cell = target.closest("td, th") as HTMLTableCellElement | null;
 
 	if (!cell) cell = findCellByPosition(event, table) ?? null;
-	if (!cell) return { rowIndex: -1, cellIndex: -1 };
+	if (!cell) return NOT_HOVERED;
 
 	const tr = cell.closest("tr") as HTMLTableRowElement | null;
-	if (!tr?.parentElement) return { rowIndex: -1, cellIndex: -1 };
+	if (!tr?.parentElement) return NOT_HOVERED;
 
-	const rows = getDocumentRows(tr.parentElement) as HTMLElement[];
-	const cellContainers = rows.map(getCellContainer);
+	const rows = getDocumentRows(tr.parentElement);
 	const rowIndex = cell.rowSpan > 1 ? getRowIndex(event.clientY, rows, cell) : rows.indexOf(tr);
+	if (rowIndex < 0 || !getCellContainer(rows[rowIndex])) return NOT_HOVERED;
 
-	if (rowIndex < 0 || !cellContainers[rowIndex]) return { rowIndex: -1, cellIndex: -1 };
+	const columnStarts = getColumnStarts(rows);
+	const column = columnStarts.get(cell);
+	if (column === undefined) return NOT_HOVERED;
 
-	const targetContainer = cellContainers[rowIndex];
-	const cellIndex = Math.max(
-		Math.min(Array.from(targetContainer.children).indexOf(cell), targetContainer.childElementCount - 1),
-		0,
-	);
-
-	let offset = 0;
-	if (
-		cellContainers[0]?.childElementCount === 1 &&
-		cellContainers[0].firstElementChild?.getAttribute("rowSpan") !== "1"
-	)
-		offset = 1;
-
-	return { rowIndex, cellIndex: Math.min(cellIndex, (cellContainers[0]?.childElementCount ?? 0) - offset) };
+	return { rowIndex, cellIndex: getColumnControlIndex(rows[0], column, columnStarts) };
 };
 
 export const getTableSizes = (table: HTMLTableElement): TableSizes => {
@@ -302,10 +369,10 @@ export const getTableSizes = (table: HTMLTableElement): TableSizes => {
 	const rows = [];
 	const rowIndexes = [];
 	const tableBody = table?.tBodies[0];
-	if (!tableBody) return { cols: [], rows: [], rowIndexes: [] };
+	if (!tableBody) return { cols: [], colIndexes: [], rows: [], rowIndexes: [] };
 
 	const firstRow = getCellContainer(getDocumentRows(tableBody)[0]);
-	if (!firstRow) return { cols: [], rows: [], rowIndexes: [] };
+	if (!firstRow) return { cols: [], colIndexes: [], rows: [], rowIndexes: [] };
 
 	const hasAggregatedRow = (tableBody.lastElementChild as HTMLTableRowElement).dataset.aggregation === "true";
 	const allRows = Array.from(tableBody.children) as HTMLTableRowElement[];
@@ -313,8 +380,11 @@ export const getTableSizes = (table: HTMLTableElement): TableSizes => {
 	const arrayCols = firstRow?.children ? Array.from(firstRow.children) : [];
 	const stickyHeaderTopPadding = getStickyHeaderTopPadding(table);
 
+	const colIndexes: (number | null)[] = [];
+	let documentColIndex = 0;
 	arrayCols.forEach((child: HTMLTableColElement) => {
 		cols.push(`${child.getBoundingClientRect().width}px`);
+		colIndexes.push(isWidget(child) ? null : documentColIndex++);
 	});
 
 	let documentRowIndex = 0;
@@ -326,5 +396,5 @@ export const getTableSizes = (table: HTMLTableElement): TableSizes => {
 			rowIndexes.push(isWidgetRow(row) ? null : documentRowIndex++);
 		});
 
-	return { cols, rows, rowIndexes };
+	return { cols, colIndexes, rows, rowIndexes };
 };

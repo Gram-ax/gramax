@@ -1,29 +1,28 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: apiUrlCreator changes on workspace switch */
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import {
+	ProviderPanelBody,
+	providerPanelStatus,
+} from "@ext/articleProvider/components/ProviderPanel/ProviderPanelBody";
+import { ProviderPanelSearch } from "@ext/articleProvider/components/ProviderPanel/ProviderPanelSearch";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import t from "@ext/localization/locale/translate";
 import TemplateService from "@ext/templates/components/TemplateService";
 import { mergeTemplateItems } from "@ext/templates/logic/updateTemplateItem";
+import { usePanelScope } from "@ext/workspaceTools/components"; // workspace-tools seam
 import type { JSONContent } from "@tiptap/core";
-import { EmptyState } from "@ui-kit/EmptyState";
 import {
 	FloatingIconButton,
 	FloatingPanel,
-	PanelEmptyState,
-	PanelEmptyStateDescription,
-	PanelEmptyStateIcon,
-	PanelEmptyStateTitle,
+	PanelList,
+	PanelListItem,
 	useFloatingPanelStore,
 } from "@ui-kit/FloatingPanel";
-import { Icon } from "@ui-kit/Icon";
-import { PopoverInput } from "@ui-kit/Input";
-import { Loader } from "@ui-kit/Loader";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
-import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { TemplatesListItem } from "./TemplatesListItem";
+import { TemplateActions } from "./TemplateActions";
 import { TEMPLATES_PANEL_ID, type TemplateItemProps } from "./types/constants";
 import { filterTemplates, getTemplateDescription } from "./utils/templatesListUtils";
 
@@ -38,6 +37,7 @@ export const TemplatesPanel = () => {
 	const [isLoading, setIsLoading] = useState(true);
 	const [hasLoadedSuccessfully, setHasLoadedSuccessfully] = useState(() => templates.size > 0);
 	const isOpen = useFloatingPanelStore((state) => state.panels[TEMPLATES_PANEL_ID]?.isOpen ?? false);
+	const scope = usePanelScope("template", () => setQuery("")); // workspace-tools seam
 
 	const refresh = useCallback(async () => {
 		setIsLoading(true);
@@ -121,17 +121,19 @@ export const TemplatesPanel = () => {
 	return (
 		<FloatingPanel
 			headerActions={
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<FloatingIconButton
-							data-testid="create-template"
-							icon="plus"
-							onClick={() => void createTemplate()}
-							size="md"
-						/>
-					</TooltipTrigger>
-					<TooltipContent>{t("templates-panel-create")}</TooltipContent>
-				</Tooltip>
+				scope.value === "catalog" && (
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<FloatingIconButton
+								data-testid="create-template"
+								icon="plus"
+								onClick={() => void createTemplate()}
+								size="md"
+							/>
+						</TooltipTrigger>
+						<TooltipContent>{t("templates-panel-create")}</TooltipContent>
+					</Tooltip>
+				)
 			}
 			icon="layout-template"
 			id={TEMPLATES_PANEL_ID}
@@ -139,36 +141,44 @@ export const TemplatesPanel = () => {
 		>
 			<ComponentVariantProvider variant="glass">
 				<div className="flex min-h-0 flex-1 flex-col px-2 pb-2">
-					<PopoverInput
-						onChange={(value) => setQuery(value ?? "")}
-						placeholder={t("templates-panel-search")}
-						startIcon={<Icon className="h-4 w-4 text-muted" icon="search" />}
-						value={query}
-					/>
-					{isLoading || !hasLoadedSuccessfully ? (
-						<Loader aria-label={t("templates-panel-loading")} className="py-6" size="3xl" />
-					) : templates.size === 0 ? (
-						<PanelEmptyState>
-							<PanelEmptyStateIcon icon="layout-template" />
-							<PanelEmptyStateTitle>{t("template.empty-state.title")}</PanelEmptyStateTitle>
-							<PanelEmptyStateDescription className="max-w-64">
-								{t("template.empty-state.description")}
-							</PanelEmptyStateDescription>
-						</PanelEmptyState>
-					) : filteredTemplates.length ? (
-						<ScrollShadowContainer className="mt-2 flex min-h-0 flex-1 flex-col overflow-x-hidden">
-							{filteredTemplates.map((template) => (
-								<TemplatesListItem
-									isSelected={template.id === selectedID}
-									key={template.id}
-									onOpen={() => TemplateService.openItem(template)}
-									onRefresh={refresh}
-									template={template}
-								/>
-							))}
-						</ScrollShadowContainer>
-					) : (
-						<EmptyState>{t("templates-panel-empty")}</EmptyState>
+					{scope.switcher}
+					{scope.content ?? (
+						<>
+							<ProviderPanelSearch
+								onQueryChange={setQuery}
+								placeholder={t("templates-panel-search")}
+								query={query}
+							/>
+							<ProviderPanelBody
+								data-testid="templates-empty-state"
+								empty={{
+									icon: "layout-template",
+									title: t("template.empty-state.title"),
+									description: t("template.empty-state.description"),
+								}}
+								loadingLabel={t("templates-panel-loading")}
+								notFound={t("templates-panel-empty")}
+								status={providerPanelStatus(
+									isLoading || !hasLoadedSuccessfully,
+									templates.size,
+									filteredTemplates.length,
+								)}
+							>
+								<PanelList>
+									{filteredTemplates.map((template) => (
+										<PanelListItem
+											actions={<TemplateActions onRefresh={refresh} template={template} />}
+											data-testid="template-row"
+											description={template.description || t("templates-panel-no-content")}
+											key={template.id}
+											onOpen={() => TemplateService.openItem(template)}
+											selected={template.id === selectedID}
+											title={template.title || t("templates-panel-untitled")}
+										/>
+									))}
+								</PanelList>
+							</ProviderPanelBody>
+						</>
 					)}
 				</div>
 			</ComponentVariantProvider>

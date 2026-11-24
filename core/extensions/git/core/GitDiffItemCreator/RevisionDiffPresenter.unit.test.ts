@@ -224,6 +224,73 @@ describe("RevisionDiffTreePresenter", () => {
 		});
 	});
 
+	test("считает переименованную статью измененной", () => {
+		const items = [createItemLink("section/moved.md")];
+
+		const diffItems: DiffItemResourceCollection = {
+			items: [
+				{
+					...createDiffItem("section/moved.md"),
+					filePath: { path: "section/moved.md", oldPath: "moved.md" },
+					status: FileStatus.rename,
+				},
+			],
+			resources: [{ ...createDiffResource("section/moved.png"), status: FileStatus.rename }],
+		};
+
+		const presenter = new RevisionDiffPresenter({
+			oldRoot: "catalog",
+			newRoot: "catalog",
+			oldItems: items,
+			newItems: items,
+			diffItems,
+		});
+
+		expect(presenter.present().overview).toEqual({ added: 0, deleted: 0, modified: 2 });
+	});
+
+	test("показывает новую и перемещенную статьи при сравнении двух коммитов", () => {
+		const newRoot = "catalog:commit-abc";
+		const scoped = (link: ItemLink): ItemLink => ({
+			...link,
+			ref: { ...link.ref, path: `${newRoot}/${link.ref.path.slice("catalog/".length)}` },
+		});
+		const oldItems = [createItemLink("moved.md", "Moved")];
+		const newItems = [scoped(createItemLink("new.md", "New")), scoped(createItemLink("section/moved.md", "Moved"))];
+
+		const diffItems: DiffItemResourceCollection = {
+			items: [
+				createDiffItem("new.md"),
+				{
+					...createDiffItem("section/moved.md"),
+					filePath: { path: "section/moved.md", oldPath: "moved.md" },
+					status: FileStatus.rename,
+				},
+			],
+			resources: [],
+		};
+
+		const presenter = new RevisionDiffPresenter({ oldRoot: "catalog", newRoot, oldItems, newItems, diffItems });
+		const result = presenter.present();
+		const items = result.data.filter((entry) => entry.type === "item");
+
+		expect(items).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					name: "New",
+					overview: expect.objectContaining({ status: FileStatus.new }),
+					filepath: { new: "new.md", old: "new.md" },
+				}),
+				expect.objectContaining({
+					name: "Moved",
+					overview: expect.objectContaining({ status: FileStatus.rename }),
+					filepath: { new: "section/moved.md", old: "moved.md" },
+				}),
+			]),
+		);
+		expect(result.overview).toEqual({ added: 1, deleted: 0, modified: 1 });
+	});
+
 	test("обрабатывает переименование файлов", () => {
 		const items = [createItemLink("new-name.md", "New Name")];
 

@@ -1,9 +1,19 @@
+import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import { isDebugLoggingEnabled } from "@ext/loggers/isDebugLoggingEnabled";
+import type { FragmentReference } from "@ext/markdown/elements/fragment/edit/model/types";
+import { NOTE_TITLE_NODE } from "@ext/markdown/elements/note/logic/noteTitleNode";
 import type { JSONContent } from "@tiptap/core";
+
+export interface SearchFragment {
+	items: JSONContent[];
+	owner: ReadonlyCatalog;
+	path: string;
+}
 
 export interface SearchArticleContentParserJSONBaseOptions {
 	items: JSONContent[];
-	getFragmentItems: (id: string) => Promise<JSONContent[] | undefined>;
+	/** `within` is the catalog that owns the enclosing fragment; absent at the article's top level. */
+	getFragmentItems: (fragment: FragmentReference, within?: ReadonlyCatalog) => Promise<SearchFragment | undefined>;
 	getPropertyValue: (id: string) => string | undefined;
 	readResource?: (src: string) => Promise<string | undefined>;
 }
@@ -11,6 +21,8 @@ export interface SearchArticleContentParserJSONBaseOptions {
 export abstract class SearchArticleContentParserJSONBase<
 	TOptions extends SearchArticleContentParserJSONBaseOptions = SearchArticleContentParserJSONBaseOptions,
 > {
+	protected _expandedFragments: SearchFragment[] = [];
+
 	constructor(protected readonly _options: TOptions) {}
 
 	protected abstract _handleHeading(title: string, level?: number): void;
@@ -32,8 +44,23 @@ export abstract class SearchArticleContentParserJSONBase<
 	protected async _handleFragment(fragment: JSONContent): Promise<void> {
 		if (!fragment.attrs?.id) return;
 
-		const items = await this._options.getFragmentItems(fragment.attrs.id);
-		await this._parseItems(items);
+		const { id, type } = fragment.attrs;
+		const resolved = await this._options.getFragmentItems({ id, type }, this._expandedFragments.at(-1)?.owner);
+		if (!resolved || this._expandedFragments.some((expanded) => expanded.path === resolved.path)) return;
+
+		this._expandedFragments.push(resolved);
+		try {
+			await this._parseItems(resolved.items);
+		} finally {
+			this._expandedFragments.pop();
+		}
+	}
+
+	protected _splitNote(note: JSONContent): { title: string; body: JSONContent[] } {
+		const [first, ...rest] = note.content ?? [];
+		if (first?.type === NOTE_TITLE_NODE)
+			return { title: this._jsonToString(first).replace(/\r?\n/g, " "), body: rest };
+		return { title: note.attrs?.title ?? "", body: note.content ?? [] };
 	}
 
 	protected _jsonToString(json: JSONContent): string {
@@ -117,6 +144,8 @@ export abstract class SearchArticleContentParserJSONBase<
 			case "video":
 			case "view":
 			case "html":
+			case "source-comment":
+			case "inline-source-comment":
 				break;
 			default:
 				await this._parseItems(item.content);

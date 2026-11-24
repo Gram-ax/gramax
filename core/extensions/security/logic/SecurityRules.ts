@@ -1,12 +1,16 @@
-import { type Environment, getExecutingEnvironment } from "@app/resolveModule/env";
+import { type Environment, getExecutingEnvironment, isServerMode } from "@app/resolveModule/env";
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
+import type Path from "@core/FileProvider/Path/Path";
 import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import type { ItemFilter } from "@core/FileStructue/Catalog/Catalog";
 import type CustomArticlePresenter from "@core/SitePresenter/CustomArticlePresenter";
 import type RuleCollection from "@ext/events/RuleCollection";
 import type Navigation from "@ext/navigation/catalog/main/logic/Navigation";
+import type { NavTreeMetadata } from "@ext/navigation/catalog/main/logic/Navigation";
+import type { CategoryLink, ItemLink } from "@ext/navigation/NavigationLinks";
 import { configureWorkspacePermission, readPermission } from "@ext/security/logic/Permission/Permissions";
 import type { Item } from "../../../logic/FileStructue/Item/Item";
+import { ItemType } from "../../../logic/FileStructue/Item/ItemType";
 import type IPermission from "./Permission/IPermission";
 import Permission from "./Permission/Permission";
 import type User from "./User/User";
@@ -25,9 +29,14 @@ export default class SecurityRules implements RuleCollection, EventHandlerCollec
 		return canReadImpl(getExecutingEnvironment(), user, catalogName, catalogPerms);
 	}
 
+	/** A local user may point at any file of their workspace; a server serves only the requested catalog's files. */
+	static canReadCatalogPath(catalogPath: Path, path: Path): boolean {
+		return !isServerMode() || catalogPath.subDirectory(path) !== null;
+	}
+
 	mount(): void {
-		this._nav.events.on("filter-item", ({ catalog, item }) => {
-			return this._canReadItem(item, catalog.name);
+		this._nav.events.on("built-nav-tree", ({ catalog, mutableTree, metadata }) => {
+			mutableTree.tree = this._filterNavigation(mutableTree.tree, metadata, catalog.name);
 		});
 
 		this._nav.events.on("filter-catalog", ({ entry }) => this._canRead(entry.perms, entry.name));
@@ -60,6 +69,18 @@ export default class SecurityRules implements RuleCollection, EventHandlerCollec
 			currentItem = currentItem.parent;
 		}
 		return false;
+	}
+
+	private _filterNavigation(items: ItemLink[], metadata: NavTreeMetadata, catalogName: string): ItemLink[] {
+		return items.filter((link) => {
+			const item = metadata[link.pathname]?.deref();
+			if (!item || !this._canReadItem(item, catalogName)) return false;
+			if (link.type === ItemType.category) {
+				const category = link as CategoryLink;
+				category.items = this._filterNavigation(category.items, metadata, catalogName);
+			}
+			return true;
+		});
 	}
 
 	private _canRead(itemPermission: IPermission, catalogName: string): boolean {

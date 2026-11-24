@@ -21,7 +21,7 @@ catalogTest("a tap on the root button creates a root article", async ({ basePage
 
 	await addRootArticleButton(sharedPage).tap();
 
-	await expect(async () => expect(sharedPage.url()).toContain("/untitled")).toPass({ timeout: 10_000 });
+	await expect(sharedPage).toHaveURL(/\/untitled/);
 });
 
 catalogTest("taps alone reach the sub-article button in the row", async ({ basePage, sharedPage }) => {
@@ -31,7 +31,7 @@ catalogTest("taps alone reach the sub-article button in the row", async ({ baseP
 	await basePage.waitForLoad();
 	await sharedPage.getByRole("button", { name: "Add a sub-article" }).tap();
 
-	await expect(async () => expect(sharedPage.url()).toContain("/start/untitled")).toPass({ timeout: 10_000 });
+	await expect(sharedPage).toHaveURL(/\/start\/untitled/);
 });
 
 catalogTest("the mobile sidebar carries the root button too", async ({ basePage, sharedPage }) => {
@@ -41,7 +41,7 @@ catalogTest("the mobile sidebar carries the root button too", async ({ basePage,
 	await sharedPage.getByRole("button", { name: "Expand sidebar" }).tap();
 	await addRootArticleButton(sharedPage).tap();
 
-	await expect(async () => expect(sharedPage.url()).toContain("/untitled")).toPass({ timeout: 10_000 });
+	await expect(sharedPage).toHaveURL(/\/untitled/);
 	// Landing in the new article is the end of the route: the overlay is gone and the editor is on screen.
 	await expect(sharedPage.getByRole("dialog", { name: "Sidebar" })).toBeHidden();
 	await expect(sharedPage.getByTestId("article-editor")).toBeVisible();

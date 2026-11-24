@@ -2,7 +2,7 @@ import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getQuizToken } from "@ext/enterprise/utils/getQuizToken";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 
 const existTest: Command<{ ctx: Context; workspaceId: WorkspacePath; testId: number }, boolean> = Command.create({
@@ -15,11 +15,11 @@ const existTest: Command<{ ctx: Context; workspaceId: WorkspacePath; testId: num
 		const workspaceConfig = wm.getWorkspaceConfig(workspaceId);
 		const gesUrl = workspaceConfig.config.inner().enterprise?.gesUrl;
 		const sourceDatas = this._app.rp.getSourceDatas(ctx, workspaceId);
-		const enterpriseSource = getEnterpriseSourceData(sourceDatas, gesUrl);
+		const token = getQuizToken(ctx, sourceDatas, gesUrl);
 
-		if (!gesUrl || !enterpriseSource) return;
+		if (!gesUrl || !token) return;
 
-		return await new EnterpriseApi(gesUrl).existsQuizTest(enterpriseSource.token, testId);
+		return await new EnterpriseApi(gesUrl).existsQuizTest(token, testId);
 	},
 
 	params(ctx, q) {

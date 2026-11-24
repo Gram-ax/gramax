@@ -31,6 +31,22 @@ export const mapSsoToUserMember = (x: searchUserInfo, usersByValue: Map<string, 
 	};
 };
 
+export const guestToUserMember = (x: GuestMember): UserMember => ({
+	value: x.value,
+	isEditor: false,
+	isWorkspaceOwner: false,
+	isGuest: true,
+});
+
+// A group member is either a user or an external reader
+export const findGroupMember = (aggregate: MemberAggregate, email: string): UserMember | undefined => {
+	const key = emailKey(email);
+	const user = aggregate.usersByValue.get(key);
+	if (user) return user;
+	const guest = aggregate.guestsByValue.get(key);
+	return guest ? guestToUserMember(guest) : undefined;
+};
+
 export const mapSsoToGroupMember = (x: searchGroupInfo, groupsById: Map<string, GroupMember>): GroupMember => {
 	const group = groupsById.get(x.id);
 	return {
@@ -58,6 +74,7 @@ export interface UserMember extends MemberBase {
 	name?: string;
 	isEditor: boolean;
 	isSso?: boolean;
+	isGuest?: boolean;
 }
 
 export interface GuestMember {

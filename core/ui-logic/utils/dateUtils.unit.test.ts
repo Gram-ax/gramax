@@ -1,4 +1,150 @@
-import dateUtils, { DatePreset } from "@core-ui/utils/dateUtils";
+import dateUtils, { DatePreset, shortDateOptions } from "@core-ui/utils/dateUtils";
+import UiLanguage from "@ext/localization/core/model/Language";
+import { cachedSettingsStore, getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
+
+describe("system dates and UI-language relative labels", () => {
+	const DateTimeFormat = Intl.DateTimeFormat;
+	const originalLanguage = getCachedSetting("general.language");
+
+	beforeEach(() => {
+		jest.useFakeTimers();
+		jest.setSystemTime(new Date("2026-09-08T15:05:00"));
+		cachedSettingsStore.getState().set("general.language", UiLanguage.en);
+		jest.spyOn(Intl, "DateTimeFormat").mockImplementation(
+			(locale, options) => new DateTimeFormat(locale ?? "ru-RU", options),
+		);
+	});
+
+	afterEach(() => {
+		cachedSettingsStore.getState().set("general.language", originalLanguage);
+		jest.restoreAllMocks();
+		jest.useRealTimers();
+	});
+
+	test("full dates use the system locale even with an English UI", () => {
+		expect(dateUtils.getDateViewModel(new Date("2026-09-08T15:05:00"))).toBe("8 сентября 2026 г. в 15:05");
+	});
+
+	test("relative labels keep the UI language", () => {
+		expect(dateUtils.getRelativeDateTime(new Date("2026-09-07T15:05:00"))).toBe("yesterday");
+		cachedSettingsStore.getState().set("general.language", UiLanguage.ru);
+		expect(dateUtils.getRelativeDateTime(new Date("2026-09-07T15:05:00"))).toBe("вчера");
+	});
+
+	test("the absolute-date fallback uses the system locale", () => {
+		expect(dateUtils.getRelativeDateTime(new Date("2026-09-10T15:05:00"))).toBe("10.09.2026");
+	});
+});
+
+describe.each([
+	{
+		locale: "ru-RU",
+		date: "08.09.26",
+		time: "15:05",
+		placeholder: "dd.mm.yy",
+		ruPlaceholder: "дд.мм.гг",
+		fullYear: "dd.mm.yyyy",
+	},
+	{
+		locale: "en-US",
+		date: "09/08/26",
+		time: "3:05 PM",
+		placeholder: "mm/dd/yy",
+		ruPlaceholder: "мм/дд/гг",
+		fullYear: "mm/dd/yyyy",
+	},
+	{
+		locale: "en-GB",
+		date: "08/09/26",
+		time: "15:05",
+		placeholder: "dd/mm/yy",
+		ruPlaceholder: "дд/мм/гг",
+		fullYear: "dd/mm/yyyy",
+	},
+	{
+		locale: "ja-JP",
+		date: "26/09/08",
+		time: "15:05",
+		placeholder: "yy/mm/dd",
+		ruPlaceholder: "гг/мм/дд",
+		fullYear: "yyyy/mm/dd",
+	},
+])("date presentation in $locale", ({ locale, date, time, placeholder, ruPlaceholder, fullYear }) => {
+	const DateTimeFormat = Intl.DateTimeFormat;
+	const originalLanguage = getCachedSetting("general.language");
+	const value = new Date("2026-09-08T15:05:09");
+
+	beforeEach(() => {
+		cachedSettingsStore.getState().set("general.language", UiLanguage.en);
+		jest.spyOn(Intl, "DateTimeFormat").mockImplementation(
+			(language, options) => new DateTimeFormat(language ?? locale, options),
+		);
+	});
+
+	afterEach(() => {
+		cachedSettingsStore.getState().set("general.language", originalLanguage);
+		jest.restoreAllMocks();
+	});
+
+	test("formats short dates and times independently of the UI language", () => {
+		for (const language of [UiLanguage.en, UiLanguage.ru]) {
+			cachedSettingsStore.getState().set("general.language", language);
+			expect(dateUtils.formatDate(value, shortDateOptions)).toBe(date);
+			expect(dateUtils.formatDate(value, { hour: "numeric", minute: "2-digit" })).toBe(time);
+		}
+	});
+
+	test("builds the placeholder in locale order with UI-language tokens", () => {
+		expect(dateUtils.getDatePlaceholder()).toBe(placeholder);
+		expect(dateUtils.formatShortDateRange()).toBe(`${placeholder} — ${placeholder}`);
+		cachedSettingsStore.getState().set("general.language", UiLanguage.ru);
+		expect(dateUtils.getDatePlaceholder()).toBe(ruPlaceholder);
+		expect(dateUtils.formatShortDateRange({ from: value })).toBe(`${ruPlaceholder} — ${ruPlaceholder}`);
+	});
+
+	test("keeps the four-digit year in the placeholder when requested", () => {
+		expect(dateUtils.getDatePlaceholder({ ...shortDateOptions, year: "numeric" })).toBe(fullYear);
+	});
+
+	test("formats both range endpoints without changing their values", () => {
+		const from = new Date("2026-09-08T00:00:00");
+		const to = new Date("2026-09-08T23:59:59.999");
+		const fromTimestamp = from.getTime();
+		const toTimestamp = to.getTime();
+		expect(dateUtils.formatShortDateRange({ from, to })).toBe(`${date} — ${date}`);
+		expect(from.getTime()).toBe(fromTimestamp);
+		expect(to.getTime()).toBe(toTimestamp);
+	});
+});
+
+describe("date formatting edge cases", () => {
+	test("preserves seconds and the configured time zone", () => {
+		const DateTimeFormat = Intl.DateTimeFormat;
+		const formatter = jest
+			.spyOn(Intl, "DateTimeFormat")
+			.mockImplementation((locale, options) => new DateTimeFormat(locale ?? "en-GB", options));
+		try {
+			expect(
+				dateUtils.formatDate("2026-09-08T15:05:09Z", {
+					year: "numeric",
+					month: "2-digit",
+					day: "2-digit",
+					hour: "2-digit",
+					minute: "2-digit",
+					second: "2-digit",
+					timeZone: "UTC",
+				}),
+			).toBe("08/09/2026, 15:05:09");
+		} finally {
+			formatter.mockRestore();
+		}
+	});
+
+	test("keeps invalid dates from throwing during rendering", () => {
+		expect(dateUtils.formatDate("not-a-date")).toBe("Invalid Date");
+		expect(dateUtils.getDateViewModel("not-a-date")).toBe("Invalid Date");
+	});
+});
 
 describe("dateUtils", () => {
 	beforeEach(() => {

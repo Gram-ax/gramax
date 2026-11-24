@@ -79,3 +79,55 @@ variables:
 ```
 
 Хук начнёт писать диагностику. Адреса и пароли в логе маскируются — секреты не утекают.
+
+# Утилизация CPU в CI-задачах
+
+Второй хук, `push-ci-job-cpu-metrics.sh`, отвечает на вопрос «сколько CPU задача реально съела
+из того, что попросила». Он читает счётчики cgroup контейнера, поэтому работает только на
+Kubernetes-раннерах; на shell-раннерах (macOS) молча пропускается. Лимит задавать не нужно —
+хук подключён глобально и пишет итог в лог каждой задачи:
+
+```
+ci-cpu-metrics: request=3 limit=3.00 cores
+ci-cpu-metrics: phase=setup duration=200s cpu=0.50 cores (16% of limit) throttled=5% of periods, 5s
+ci-cpu-metrics: phase=tests duration=1000s cpu=2.40 cores (80% of limit) throttled=40% of periods, 300s
+ci-cpu-metrics: phase=total duration=1200s cpu=2.08 cores (69% of limit) throttled=34% of periods, 305s
+ci-cpu-metrics: memory peak=3.20Gi (request=4Gi)
+```
+
+Как читать:
+
+- `cpu` — среднее число занятых ядер за фазу. Заметно меньше `request` — запрос завышен.
+- `throttled` — доля периодов планировщика, в которых задачу придушил лимит. Высокая доля
+  значит, что задача упирается в `limit` и резать его нельзя, даже если среднее низкое.
+- Время ожидания пода в Pending в расчёт не входит: отсчёт идёт от старта контейнера.
+
+## Фазы
+
+Задача нагружает CPU неравномерно: установка зависимостей и выгрузка кэша почти не грузят,
+тесты грузят. Чтобы увидеть фазу отдельно, поставьте метку перед ней в `script`:
+
+```yaml
+script:
+  - $CI_PROJECT_DIR/.ci/metrics/push-ci-job-cpu-metrics.sh mark tests
+  - bun run --cwd e2e-pw web:ci
+```
+
+Всё до первой метки попадает в фазу `setup`. Без меток задача отчитывается одной фазой `total`.
+У e2e-задач метка `tests` уже стоит перед запуском Playwright.
+
+## Метрики
+
+Если задан `PUSHGATEWAY_URL`, те же числа уходят в Pushgateway (группа `gitlab_ci_job_cpu`,
+лейблы `project`, `ref`, `job_name`, у фазовых — ещё `phase`):
+
+| Метрика | Что показывает |
+|---------|----------------|
+| `gitlab_ci_job_cpu_usage_cores` | Среднее число занятых ядер за фазу |
+| `gitlab_ci_job_cpu_utilization_ratio` | То же как доля от лимита |
+| `gitlab_ci_job_cpu_throttled_ratio` | Доля периодов с троттлингом |
+| `gitlab_ci_job_phase_duration_seconds` | Длительность фазы |
+| `gitlab_ci_job_cpu_request_cores`, `gitlab_ci_job_cpu_limit_cores` | Запрос и лимит задачи |
+| `gitlab_ci_job_memory_peak_bytes` | Пик памяти контейнера |
+
+Как и хук длительности, этот best-effort: при любой проблеме пишет строку в лог и не валит задачу.

@@ -1,4 +1,5 @@
 import { CSS } from "@dnd-kit/utilities";
+import { GlassPanel } from "@ui-kit/GlassPanel";
 import { ResizableCornerIcon } from "ics-ui-kit/components/resizable";
 import { cn } from "ics-ui-kit/lib/utils";
 import { Resizable } from "re-resizable";
@@ -58,8 +59,9 @@ export const FloatingPanelView = ({
 
 	return (
 		<Resizable
+			as={GlassPanel}
 			className={cn(
-				"backdrop-glass-regular flex flex-col rounded-2xl bg-alpha-40 shadow-glass-md will-change-[opacity,transform]",
+				"will-change-[opacity,transform]",
 				interactionDisabled && "pointer-events-none [&_*]:!pointer-events-none",
 				`origin-${animationOrigin}`,
 				getFloatingPanelAnimationClassName(presenceState, animationOrigin),
@@ -100,30 +102,21 @@ export const FloatingPanelView = ({
 						}
 			}
 		>
-			<div
-				aria-label={title}
-				className={cn(
-					"absolute inset-0 flex flex-col overflow-hidden",
-					isMaximized ? "rounded-none" : "rounded-2xl",
-				)}
-				role="dialog"
-			>
-				<PanelBody
-					action={
-						<FloatingAction
-							isMaximized={isMaximized}
-							onDock={onDock}
-							onMaximize={onMaximize}
-							onResetSize={onResetSize}
-							onRestore={onRestore}
-						/>
-					}
-					drag={isMaximized ? undefined : { listeners, attributes, isDragging }}
-					id={id}
-					onClose={onClose}
-					title={title}
-				/>
-			</div>
+			<PanelBody
+				action={
+					<FloatingAction
+						isMaximized={isMaximized}
+						onDock={onDock}
+						onMaximize={onMaximize}
+						onResetSize={onResetSize}
+						onRestore={onRestore}
+					/>
+				}
+				drag={isMaximized ? undefined : { listeners, attributes, isDragging }}
+				id={id}
+				onClose={onClose}
+				title={title}
+			/>
 		</Resizable>
 	);
 };

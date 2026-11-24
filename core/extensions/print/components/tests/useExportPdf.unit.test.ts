@@ -24,7 +24,7 @@ const notifyError = ErrorConfirmService.notify as jest.Mock;
 
 const printWith = async (print: () => void | Promise<void>) => {
 	const onClose = jest.fn();
-	const { result } = renderHook(() => useExportPdf({ onClose }));
+	const { result } = renderHook(() => useExportPdf({ onClose, savesToFile: false }));
 	const { handleComplete, handleError } = result.current;
 
 	await act(() =>
@@ -49,7 +49,7 @@ describe("The PDF export's print view after printing", () => {
 		const printing = new Promise<void>((resolve) => {
 			finishPrinting = resolve;
 		});
-		const { result } = renderHook(() => useExportPdf({}));
+		const { result } = renderHook(() => useExportPdf({ savesToFile: false }));
 		const { handleComplete, handleError } = result.current;
 
 		let running: Promise<void>;
@@ -83,5 +83,83 @@ describe("The PDF export's print view after printing", () => {
 
 		expect(tearDownPrintView).toHaveBeenCalledTimes(1);
 		expect(notifyError).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("The PDF export dialog while printing", () => {
+	afterEach(() => jest.clearAllMocks());
+
+	const reachPrinting = async (savesToFile: boolean) => {
+		const { result } = renderHook(() => useExportPdf({ savesToFile }));
+		await act(async () => {
+			result.current.handleProgress({ stage: "printing", ratio: 1 });
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+		});
+		return result;
+	};
+
+	test("closes before the print dialog opens over it", async () => {
+		const result = await reachPrinting(false);
+
+		expect(result.current.open).toBe(false);
+	});
+
+	test("stays open with its progress until the PDF file is written, then closes", async () => {
+		const result = await reachPrinting(true);
+		expect(result.current.open).toBe(true);
+
+		act(() => result.current.handleComplete());
+		expect(result.current.open).toBe(false);
+	});
+});
+
+describe("Choosing where to save the PDF", () => {
+	afterEach(() => jest.clearAllMocks());
+
+	const pendingChoice = () => {
+		let choose: (path: string) => void;
+		const choice = jest.fn(
+			() =>
+				new Promise<string>((resolve) => {
+					choose = resolve;
+				}),
+		);
+		return { choice, choose: (path: string) => choose(path) };
+	};
+
+	test("opens one save dialog at a time, however often the save button is pressed", async () => {
+		const { result } = renderHook(() => useExportPdf({ savesToFile: true }));
+		const { choice, choose } = pendingChoice();
+
+		let first: Promise<string | null>;
+		let second: Promise<string | null>;
+		act(() => {
+			first = result.current.chooseDestination(choice);
+		});
+		expect(result.current.isChoosingDestination).toBe(true);
+		act(() => {
+			second = result.current.chooseDestination(choice);
+		});
+
+		await act(async () => choose("/tmp/Guide.pdf"));
+
+		expect(choice).toHaveBeenCalledTimes(1);
+		expect(await first).toBe("/tmp/Guide.pdf");
+		expect(await second).toBeNull();
+		expect(result.current.isChoosingDestination).toBe(false);
+	});
+
+	test("drops a path chosen after the export dialog was closed", async () => {
+		const { result } = renderHook(() => useExportPdf({ savesToFile: true }));
+		const { choice, choose } = pendingChoice();
+
+		let chosen: Promise<string | null>;
+		act(() => {
+			chosen = result.current.chooseDestination(choice);
+		});
+		act(() => result.current.onOpenChange(false));
+		await act(async () => choose("/tmp/Guide.pdf"));
+
+		expect(await chosen).toBeNull();
 	});
 });

@@ -5,6 +5,7 @@ import type { FSLocalizationProps } from "@ext/localization/core/events/FSLocali
 import type { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/model/Syntax";
 import type { TitledLink } from "@ext/navigation/NavigationLinks";
 import type { Property, PropertyID } from "@ext/properties/models";
+import { toPropertyColor } from "@ext/properties/models/PropertyColor";
 
 export type CatalogProps = FSLocalizationProps & {
 	title?: string;
@@ -45,12 +46,22 @@ export type CatalogProps = FSLocalizationProps & {
 	hasGitmodules?: boolean;
 };
 
+const normalizePropertyColor = (property: Property): Property => {
+	if (property.style === undefined) return property;
+	const { style, ...rest } = property;
+	const color = toPropertyColor(String(style));
+	return color ? { ...rest, style: color } : rest;
+};
+
 export const normalizeCatalogProps = (props: CatalogProps): CatalogProps => {
 	const normalizedProps = { ...props };
 	const title = normalizedProps.title as unknown;
 
 	if (typeof title === "number" || typeof title === "boolean") normalizedProps.title = String(title);
 	else if (typeof title !== "string") delete normalizedProps.title;
+
+	if (Array.isArray(normalizedProps.properties))
+		normalizedProps.properties = normalizedProps.properties.map(normalizePropertyColor);
 
 	return normalizedProps;
 };

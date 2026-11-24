@@ -48,7 +48,10 @@ const CloneFields = (props: CloneFieldsProps) => {
 	useEffect(() => {
 		if (!gitPaginatedProjectList) return;
 		setHasError(false);
+		// a replaced list may still be fetching pages; its late results must not overwrite the new list
+		let isCurrent = true;
 		gitPaginatedProjectList.onPagesFetched((model, state) => {
+			if (!isCurrent) return;
 			stateRef.current = state;
 			modelRef.current = model;
 
@@ -63,7 +66,12 @@ const CloneFields = (props: CloneFieldsProps) => {
 					})),
 			);
 		});
-		gitPaginatedProjectList.startLoading().catch(() => setHasError(true));
+		gitPaginatedProjectList.startLoading().catch(() => {
+			if (isCurrent) setHasError(true);
+		});
+		return () => {
+			isCurrent = false;
+		};
 	}, [gitPaginatedProjectList, repositoryFilter]);
 
 	return (

@@ -1,4 +1,5 @@
 import Icon from "@components/Atoms/Icon";
+import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
@@ -14,6 +15,34 @@ import type { CheckSuggestion } from "@ics/gx-vector-search";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
 import { toast } from "@ui-kit/Toast";
 
+export const checkArticleWithStyleGuide = async (gesUrl: string, apiUrlCreator: ApiUrlCreator) => {
+	const editor = getEditorStore().editor;
+	if (!editor || editor.isDestroyed) return;
+	const doc = editor.state.doc;
+	ModalToOpenService.setValue(ModalToOpen.Loading, { title: t("enterprise.admin.check.checking-article") });
+
+	try {
+		const res = await FetchService.fetch(apiUrlCreator.getArticleEditorContent());
+		if (!res.ok) return;
+		const paragraphs = astToParagraphs(await res.json());
+
+		const result = await new EnterpriseApi(gesUrl).checkStyleGuide(paragraphs);
+		if (!result) return;
+
+		const isError = "code" in result && result.code !== 200;
+		if (isError) return toast(result.message, { status: "error", icon: "alert-circle", focus: "medium" });
+
+		// The check takes minutes: meanwhile the editor may be rebuilt or destroyed, or its text edited.
+		const isStale = editor.isDestroyed || getEditorStore().editor !== editor || editor.state.doc !== doc;
+		if (isStale) return toast(t("style-guide.article-changed"), { status: "warning", focus: "medium" });
+
+		const suggestionItems = getSuggestionItems(result as CheckSuggestion[], paragraphs);
+		editor.commands.markSuggestions(suggestionItems);
+	} finally {
+		ModalToOpenService.resetValue();
+	}
+};
+
 const EnterpriseCheckStyleGuide = () => {
 	const workspace = WorkspaceService.current();
 
@@ -24,32 +53,7 @@ const EnterpriseCheckStyleGuide = () => {
 
 	const checkArticle = async () => {
 		if (!workspace?.enterprise?.modules?.styleGuide) return;
-		const editor = getEditorStore().editor;
-		if (!editor) return;
-		ModalToOpenService.setValue(ModalToOpen.Loading, { title: t("enterprise.admin.check.checking-article") });
-
-		const res = await FetchService.fetch(apiUrlCreator.getArticleEditorContent());
-		if (!res.ok) {
-			ModalToOpenService.resetValue();
-			return;
-		}
-		const content = await res.json();
-		const json = content;
-
-		const paragraphs = astToParagraphs(json);
-
-		const result = await new EnterpriseApi(gesUrl).checkStyleGuide(paragraphs);
-		if (!result) return ModalToOpenService.resetValue();
-
-		const isError = "code" in result && result.code !== 200;
-		if (isError) {
-			ModalToOpenService.resetValue();
-			return toast(result.message, { status: "error", icon: "alert-circle", focus: "medium" });
-		}
-
-		const suggestionItems = getSuggestionItems(result as CheckSuggestion[], paragraphs);
-		editor.commands.markSuggestions(suggestionItems);
-		ModalToOpenService.resetValue();
+		await checkArticleWithStyleGuide(gesUrl, apiUrlCreator);
 	};
 
 	return (

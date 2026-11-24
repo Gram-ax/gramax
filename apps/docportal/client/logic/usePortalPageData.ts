@@ -1,4 +1,5 @@
 import type { PageProps } from "@components/Pages/models/Pages";
+import getPageLanguage from "@core-ui/getPageLanguage";
 import getPageTitle from "@core-ui/getPageTitle";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import Localizer from "@ext/localization/core/Localizer";
@@ -33,7 +34,10 @@ export const usePortalPageData = (path: string, initialData: PageProps) => {
 			// The reader asked for another page since: a slower answer for this one must not replace it.
 			if (request !== lastRequest.current) return;
 			setPageData(newData);
-			if (newData) document.title = getPageTitle(newData);
+			if (newData) {
+				document.title = getPageTitle(newData);
+				document.documentElement.lang = getPageLanguage(newData);
+			}
 		} catch (err) {
 			if (request !== lastRequest.current) return;
 			console.error("failed to get page data", err);

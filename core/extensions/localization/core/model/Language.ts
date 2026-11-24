@@ -1,9 +1,7 @@
 import { env } from "@app/resolveModule/env";
+import UiLanguage, { browserLanguage, defaultLanguage } from "./UiLanguage";
 
-enum UiLanguage {
-	en = "en",
-	ru = "ru",
-}
+export { browserLanguage, defaultLanguage };
 
 export enum ContentLanguage {
 	en = "en",
@@ -28,13 +26,12 @@ export enum ContentLanguage {
 	fa = "fa",
 }
 
-export const defaultLanguage = UiLanguage.en;
-
 export const overriddenLanguage = UiLanguage[env("DEFAULT_UI_LANGUAGE") as keyof typeof UiLanguage];
 
-export const browserLanguage = (): UiLanguage | undefined => {
-	if (typeof navigator === "undefined") return undefined;
-	return UiLanguage[navigator.language?.split("-")[0] as keyof typeof UiLanguage];
+/** The interface language an `Accept-Language` header asks for: its first tag, by the primary subtag ("ru-RU" → ru). */
+export const acceptLanguageToUiLanguage = (header?: string): UiLanguage | undefined => {
+	const tag = header?.split(",")[0]?.split(";")[0]?.trim().split("-")[0]?.toLowerCase();
+	return tag ? UiLanguage[tag as keyof typeof UiLanguage] : undefined;
 };
 
 export const resolveDefaultLanguage = (): UiLanguage => overriddenLanguage || browserLanguage() || defaultLanguage;

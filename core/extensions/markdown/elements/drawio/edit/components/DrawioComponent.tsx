@@ -1,16 +1,19 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: it's ok */
 
-import BlockActionPanel from "@components/BlockActionPanel";
 import FetchService from "@core-ui/ApiServices/FetchService";
+import AppBusy from "@core-ui/AppBusy";
 import { Base64ToDataImage, DataImageToBase64, isDataImage } from "@core-ui/Base64Converter";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { resolveFileKind } from "@core-ui/utils/resolveFileKind";
+import withObjectUrl from "@core-ui/utils/withObjectUrl";
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
+import { BlockCaption } from "@ext/markdown/elements/article/edit/helpers/BlockCaption";
+import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
 import DrawioActions from "@ext/markdown/elements/drawio/edit/components/DrawioActions";
 import getDrawioID from "@ext/markdown/elements/drawio/edit/logic/getDrawioID";
 import useDrawioEditor from "@ext/markdown/elements/drawio/edit/logic/useDrawioEditor";
@@ -63,21 +66,24 @@ const DrawioComponent = (props: NodeViewProps): ReactElement => {
 
 	const updateAttributesCallback = useCallback(
 		async (attributes: Record<string, any>) => {
-			const url = apiUrlCreator.getArticleResource(node.attrs.src);
-			const res = await FetchService.fetch(url);
+			await AppBusy.run("save", async () => {
+				const url = apiUrlCreator.getArticleResource(node.attrs.src);
+				const res = await FetchService.fetch(url);
 
-			if (res.ok) {
-				const buffer = await res.buffer();
-				const urlToImage = URL.createObjectURL(new Blob([buffer as any], { type: resolveFileKind(buffer) }));
-				const newSize = await getNaturalSize(urlToImage);
-				if (newSize) {
-					attributes.width = `${newSize.width}px`;
-					attributes.height = `${newSize.height}px`;
+				if (res.ok) {
+					const buffer = await res.buffer();
+					const newSize = await withObjectUrl(
+						new Blob([buffer as BlobPart], { type: resolveFileKind(buffer) }),
+						getNaturalSize,
+					);
+					if (newSize) {
+						attributes.width = `${newSize.width}px`;
+						attributes.height = `${newSize.height}px`;
+					}
 				}
-				URL.revokeObjectURL(urlToImage);
-			}
 
-			updateAttributes(attributes);
+				updateAttributes(attributes);
+			});
 		},
 		[node, apiUrlCreator, updateAttributes],
 	);
@@ -87,6 +93,21 @@ const DrawioComponent = (props: NodeViewProps): ReactElement => {
 			void updateAttributesCallback({ scale: resize });
 		},
 		[updateAttributesCallback],
+	);
+
+	useBlockToolbar(
+		props,
+		isEditable && (
+			<DrawioActions
+				editor={editor}
+				hasSignature={hasSignature}
+				node={node}
+				openEditor={openEditor}
+				setHasSignature={setHasSignature}
+				signatureRef={signatureRef}
+			/>
+		),
+		{ comment: true },
 	);
 
 	return (
@@ -105,28 +126,7 @@ const DrawioComponent = (props: NodeViewProps): ReactElement => {
 				scale={node.attrs.scale}
 				selected={selected}
 			>
-				<BlockActionPanel
-					actionsOptions={{ comment: true }}
-					getPos={getPos}
-					hasSignature={hasSignature}
-					hoverElementRef={hoverElement}
-					isSignature={hasSignature}
-					rightActions={
-						isEditable && (
-							<DrawioActions
-								editor={editor}
-								node={node}
-								openEditor={openEditor}
-								setHasSignature={setHasSignature}
-								signatureRef={signatureRef}
-							/>
-						)
-					}
-					setHasSignature={setHasSignature}
-					signatureRef={signatureRef}
-					signatureText={node.attrs.title}
-					updateAttributes={updateAttributesCallback}
-				>
+				<>
 					<Drawio
 						commentId={node.attrs.comment?.id}
 						height={node.attrs.height}
@@ -139,7 +139,16 @@ const DrawioComponent = (props: NodeViewProps): ReactElement => {
 						title={node.attrs.title}
 						width={node.attrs.width}
 					/>
-				</BlockActionPanel>
+					<BlockCaption
+						editor={editor}
+						getPos={getPos}
+						setVisible={setHasSignature}
+						signatureRef={signatureRef}
+						text={node.attrs.title}
+						updateAttributes={updateAttributes}
+						visible={hasSignature}
+					/>
+				</>
 			</ArticleComponentResizer>
 		</NodeViewContextableWrapper>
 	);

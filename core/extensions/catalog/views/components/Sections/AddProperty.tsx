@@ -1,6 +1,6 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
 import t from "@ext/localization/locale/translate";
-import { isMarkdownText } from "@ext/markdown/elements/pasteMarkdown/logic/handlePasteMarkdown";
+import { isMarkdownText } from "@ext/markdown/elements/pasteMarkdown/logic/markdownDetection";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
 import type { Property, PropertyValue } from "@ext/properties/models";
 import { isComplexProperty } from "@ext/templates/models/properties";

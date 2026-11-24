@@ -26,8 +26,9 @@ import UnintializedWorkspace from "@ext/workspace/UnintializedWorkspace";
 import { Workspace, type WorkspaceInitCallback } from "@ext/workspace/Workspace";
 import WorkspaceAssets from "@ext/workspace/WorkspaceAssets";
 import type { ClientWorkspaceConfig, WorkspaceConfig, WorkspacePath } from "@ext/workspace/WorkspaceConfig";
-import { getBaseCatalogName } from "../../../apps/cli/src/logic/initialDataUtils/getCatalogName";
+import { getSiteDirectoryName } from "../../../apps/cli/src/logic/initialDataUtils/getCatalogName";
 import { GesCloudWorkspace } from "../enterprise-cloud/GesCloudWorkspace";
+import { type CatalogSource, getCatalogSource, readCatalogSource } from "./catalogSource";
 import { watchWorkspace } from "./workspaceWatcher";
 
 export type FSCreatedCallback = (fs: FileStructure) => void;
@@ -46,7 +47,14 @@ export type WorkspaceConfigWithCatalogs = {
 	catalogNames: string[];
 	config: YamlFileConfig<WorkspaceConfig>;
 };
-export type CatalogMatcher = (catalog: Catalog) => boolean | Promise<boolean>;
+/** What a matcher knows about a found catalog without opening the workspace that holds it. */
+export type CatalogCandidate = {
+	workspace: { path: WorkspacePath; config: WorkspaceConfig };
+	/** Read lazily: from the storage in the current workspace, from the git remote on disk elsewhere. */
+	getSource: () => Promise<CatalogSource | null>;
+};
+
+export type CatalogMatcher = (candidate: CatalogCandidate) => boolean | Promise<boolean>;
 
 export type WorkspaceManagerEvents = Event<"workspace-changed", { workspace: Workspace }>;
 
@@ -132,6 +140,7 @@ export default class WorkspaceManager {
 				path,
 				config: init,
 				assets: this.getWorkspaceAssets(path),
+				appConfig: this._config,
 				onInit: (workspace) => this._onInit?.(workspace),
 			};
 
@@ -304,18 +313,32 @@ export default class WorkspaceManager {
 		if (!current) return null;
 		const currentPath = current.path();
 		const catalog = await current.getContextlessCatalog(catalogName);
-		if (catalog && (await matches(catalog))) return catalog;
+		const currentWorkspace = { path: currentPath, config: await current.config() };
+		if (catalog && (await matches({ workspace: currentWorkspace, getSource: () => getCatalogSource(catalog) })))
+			return catalog;
 
-		for (const [path, { catalogNames }] of this._workspaces.entries()) {
-			if (path !== currentPath && catalogNames.includes(catalogName)) {
-				await this.setWorkspace(path);
-				const catalog = await this.current().getContextlessCatalog(catalogName);
-				if (catalog && (await matches(catalog))) return catalog;
-			}
+		if (current instanceof GesCloudWorkspace) return null;
+
+		for (const [path, { catalogNames, config }] of this._workspaces.entries()) {
+			if (path === currentPath || !catalogNames.includes(catalogName)) continue;
+			if (config.inner().enterpriseCloud?.url) continue;
+
+			// Checked without opening the workspace: `setWorkspace` is a full switch (catalog scan, saved config,
+			// `workspace-changed`), so it happens only for the catalog that matched.
+			const getSource = () => this._readCatalogSource(path, catalogName);
+			if (!(await matches({ workspace: { path, config: config.inner() }, getSource }))) continue;
+
+			await this.setWorkspace(path);
+			const found = await this.current().getContextlessCatalog(catalogName);
+			if (found) return found;
 		}
 
 		if (this.current().path() !== currentPath) await this.setWorkspace(currentPath);
 		return null;
+	}
+
+	private _readCatalogSource(path: WorkspacePath, catalogName: string) {
+		return readCatalogSource(this._makeFileProvider(path), catalogName);
 	}
 
 	maybeCurrent() {
@@ -374,6 +397,7 @@ export default class WorkspaceManager {
 			},
 			services: config?.services ?? undefined,
 			settings: config?.settings ?? undefined,
+			toolsRepository: config?.toolsRepository ?? undefined,
 		});
 
 		await migrateWorkspaceConfig(yaml);
@@ -474,7 +498,7 @@ export default class WorkspaceManager {
 
 	private _getAssetsPath(path: WorkspacePath): Path {
 		const isStatic = getExecutingEnvironment() === "static";
-		const assetsDir = isStatic ? [getBaseCatalogName(), ".gramax"] : [".workspace"];
+		const assetsDir = isStatic ? [getSiteDirectoryName(), ".gramax"] : [".workspace"];
 		return new Path([path, ...assetsDir, "assets"]);
 	}
 }

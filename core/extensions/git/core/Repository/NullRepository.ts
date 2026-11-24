@@ -7,7 +7,7 @@ export default class NullRepository extends Repository {
 	static instance = new NullRepository();
 
 	protected constructor() {
-		super(null, null, null, null, true);
+		super(null, null, null, null, null, true);
 	}
 
 	checkoutIfCurrentBranchNotExist(): Promise<{ hasCheckout: boolean }> {

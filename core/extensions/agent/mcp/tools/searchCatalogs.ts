@@ -1,25 +1,24 @@
 import type { CommandTree } from "@app/commands";
+import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
+import { getDescendantArticleIds } from "@ext/serach/utils/getDescendantArticleIds";
 import { agentConfig } from "../../core/agentConfig";
 import { AgentArticleParser } from "../parser";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { CatalogItemLookup } from "../utils/catalogPaths";
-// import { buildPath } from "../utils/catalogPaths";
 import { type ContentMatcher, type LineMatch, LineMatcher } from "../utils/lines";
 import { type CatalogSearchResults, SearchResults } from "../utils/searchResults";
 
 type SearchCatalogsInput = {
 	query: string;
 	catalogName?: string;
+	itemPath?: string;
+	recursive?: boolean;
 	regex?: boolean;
 	maxHits?: number;
-	// scopePath?: string;
+	maxMatches?: number;
 };
 
-// function normalizeScopePath(input: string): string {
-// 	const normalized = input.trim().replace(/^[/\\]+/, "").replace(/\\/g, "/").replace(/\/+$/, "");
-// 	if (!normalized || normalized.endsWith(".md")) return normalized;
-// 	return `${normalized}/_index.md`;
-// }
+type SearchScope = { refPath: string; recursive: boolean };
 
 function timeoutSignal(ms: number): AbortSignal | undefined {
 	if (typeof AbortSignal === "undefined" || typeof AbortSignal.timeout !== "function") return undefined;
@@ -85,71 +84,122 @@ async function waitUntilIndexingProgressDone(
 	}
 }
 
-async function scanCatalogWithMatcher(
-	{ app, ctx, commands }: ToolExecutionContext,
+async function resolveScopeRefPath(
+	{ ctx }: ToolExecutionContext,
+	catalog: ContextualCatalog,
 	catalogName: string,
+	itemPath: string,
+): Promise<string> {
+	const resolved = await CatalogItemLookup.resolveReadable(ctx, catalog, catalogName, itemPath);
+	if (!resolved) throw new Error(`Item not found: ${itemPath}`);
+	return resolved.item.ref.path.value;
+}
+
+async function resolveScopeRefPaths(
+	{ app }: ToolExecutionContext,
+	catalogName: string,
+	scope: SearchScope,
+): Promise<Set<string>> {
+	if (!scope.recursive) return new Set([scope.refPath]);
+	const contextless = await app.wm.current().getContextlessCatalog(catalogName);
+	return new Set(await getDescendantArticleIds(contextless, scope.refPath));
+}
+
+async function scanCatalogWithMatcher(
+	{ app, ctx, commands, sessionId }: ToolExecutionContext,
+	catalog: ContextualCatalog,
 	matcher: ContentMatcher,
 	maxHits: number,
+	maxMatches: number,
+	scopeRefPaths?: Set<string>,
 ): Promise<CatalogSearchResults> {
-	const { searchCatalogsMaxMatchesPerHit, searchScanDeadlineMs } = agentConfig;
-	const wm = app.wm.current();
-	const wmFp = wm.getFileProvider();
-	const catalog = await wm.getCatalog(catalogName, ctx);
+	const { searchScanDeadlineMs } = agentConfig;
+	const wmFp = app.wm.current().getFileProvider();
 	const hits: CatalogSearchResults["hits"] = [];
 	const deadline = Date.now() + searchScanDeadlineMs;
 
 	for (const item of catalog.getContentItems()) {
 		if (Date.now() > deadline) return { hits, hasMore: true };
+		if (scopeRefPaths && !scopeRefPaths.has(item.ref.path.value)) continue;
+		if (!CatalogItemLookup.canRead(ctx, catalog, item)) continue;
 
 		let rawMatches: LineMatch[];
 		try {
-			rawMatches = LineMatcher.findAll(await wmFp.read(item.ref.path), matcher, searchCatalogsMaxMatchesPerHit);
+			rawMatches = LineMatcher.findAll(await wmFp.read(item.ref.path), matcher, maxMatches + 1);
 		} catch {
 			continue;
 		}
 		if (!rawMatches.length) continue;
 		if (hits.length === maxHits) return { hits, hasMore: true };
 
-		const matches = await SearchResults.resolveAgentViewMatches(
-			() => AgentArticleParser.open(app, ctx, commands, catalog, item),
+		const agentView = await SearchResults.resolveAgentViewMatches(
+			() => AgentArticleParser.open(app, ctx, commands, catalog, item, sessionId),
 			matcher,
-			searchCatalogsMaxMatchesPerHit,
+			maxMatches,
 			SearchResults.withoutLineNumbers(rawMatches),
 		);
-		hits.push({ ...CatalogItemLookup.fromCatalogItem(catalog, item).asAgentJSON(), matches });
+		hits.push({ ...CatalogItemLookup.fromCatalogItem(catalog, item).asAgentJSON(), ...agentView });
 	}
 
 	return { hits, hasMore: false };
 }
 
 export async function runSearchCatalogs(context: ToolExecutionContext): Promise<ToolExecutionResult> {
-	const { app, ctx, input, commands } = context;
-	const { query, catalogName, regex, maxHits } = input as SearchCatalogsInput;
+	const { app, ctx, input, commands, sessionId } = context;
+	const { query, catalogName, itemPath, recursive, regex, maxHits, maxMatches } = input as SearchCatalogsInput;
 	const cat = catalogName?.trim();
-	// const scopeRaw = scopePath?.trim();
-	// if (scopeRaw && !cat) {
-	// 	return fail("scopePath is set without catalogName — provide catalogName.");
-	// }
+	const scopePath = itemPath?.trim();
+	if (scopePath && !cat) return fail("catalogName is required when itemPath is set");
+	if (maxMatches !== undefined && !scopePath) return fail("itemPath is required when maxMatches is set");
 	const queryText = query.trim();
 	if (!queryText) return fail("query is required");
-	// const normalizedScopePath = scopeRaw ? normalizeScopePath(scopeRaw) : undefined;
-	// const gramaxSearchRootRef = cat && normalizedScopePath ? buildPath(cat, normalizedScopePath) : undefined;
 	const isRegex = regex === true;
 	if (isRegex && !cat) return fail("catalogName is required when regex is true");
 
+	const { searchCatalogsMaxMatchesPerHit, searchCatalogsMaxMatchesLimit } = agentConfig;
 	let hitsLimit: number;
+	let matchesLimit: number;
 	let matcher: ContentMatcher;
 	try {
 		hitsLimit = SearchResults.resolveMaxHits(maxHits);
+		matchesLimit = SearchResults.resolveMaxMatches(
+			maxMatches,
+			searchCatalogsMaxMatchesPerHit,
+			searchCatalogsMaxMatchesLimit,
+		);
 		matcher = LineMatcher.build(queryText, isRegex);
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		return fail(isRegex ? `Invalid search request: ${msg}` : msg);
 	}
 
+	let catalog: ContextualCatalog | null = null;
+	let scope: SearchScope | undefined;
+	try {
+		if (isRegex || scopePath) {
+			catalog = await CatalogItemLookup.getReadableCatalog(app, ctx, cat);
+			if (!catalog) throw new Error("Catalog not found");
+		}
+		if (scopePath) {
+			const refPath = await resolveScopeRefPath(context, catalog, cat, scopePath);
+			scope = { refPath, recursive: recursive === true };
+		}
+	} catch (e) {
+		const msg = e instanceof Error ? e.message : String(e);
+		return fail(`Failed to search catalogs: ${msg}`);
+	}
+
 	if (isRegex) {
 		try {
-			const results = await scanCatalogWithMatcher(context, cat, matcher, hitsLimit);
+			const scopeRefPaths = scope && (await resolveScopeRefPaths(context, cat, scope));
+			const results = await scanCatalogWithMatcher(
+				context,
+				catalog,
+				matcher,
+				hitsLimit,
+				matchesLimit,
+				scopeRefPaths,
+			);
 			return ok(results.hasMore ? results : { hits: results.hits });
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e);
@@ -157,7 +207,7 @@ export async function runSearchCatalogs(context: ToolExecutionContext): Promise<
 		}
 	}
 
-	const { searchCatalogsMaxMatchesPerHit, searchTimeoutMs, searchIndexProgressWaitMs } = agentConfig;
+	const { searchTimeoutMs, searchIndexProgressWaitMs } = agentConfig;
 	const progressWaitSignal = timeoutSignal(searchIndexProgressWaitMs);
 
 	try {
@@ -173,7 +223,7 @@ export async function runSearchCatalogs(context: ToolExecutionContext): Promise<
 			signal: searchSignal,
 			query: queryText,
 			catalogName: cat || undefined,
-			articleRefFilter: undefined,
+			articleRefFilter: scope?.refPath,
 			propertyFilter: undefined,
 			resourceFilter: undefined,
 			articlesLanguage: undefined,
@@ -182,9 +232,13 @@ export async function runSearchCatalogs(context: ToolExecutionContext): Promise<
 			app,
 			ctx,
 			commands,
-			raw: results,
+			sessionId,
+			raw:
+				scope && !scope.recursive
+					? results.filter((result) => result.type === "article" && result.refPath === scope.refPath)
+					: results,
 			maxHits: hitsLimit,
-			maxMatchesPerHit: searchCatalogsMaxMatchesPerHit,
+			maxMatchesPerHit: matchesLimit,
 			matcher,
 		});
 		return ok(compacted.hasMore ? compacted : { hits: compacted.hits });

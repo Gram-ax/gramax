@@ -1,7 +1,14 @@
+import t from "@ext/localization/locale/translate";
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 import type { DateRange } from "react-day-picker";
 
 export type DateType = string | number | Date;
+
+export const shortDateOptions: Intl.DateTimeFormatOptions = {
+	day: "2-digit",
+	month: "2-digit",
+	year: "2-digit",
+};
 
 export enum DatePreset {
 	Today = "today",
@@ -11,6 +18,36 @@ export enum DatePreset {
 }
 
 const DateUtils = {
+	getDateFormatter(options?: Intl.DateTimeFormatOptions, locale?: string) {
+		return new Intl.DateTimeFormat(locale, options);
+	},
+
+	formatDate(date: DateType, options?: Intl.DateTimeFormatOptions): string {
+		const dateObj = date instanceof Date ? date : new Date(date);
+		if (Number.isNaN(dateObj.getTime())) return "Invalid Date";
+		return DateUtils.getDateFormatter(options).format(dateObj);
+	},
+
+	getDatePlaceholder(options: Intl.DateTimeFormatOptions = shortDateOptions): string {
+		const tokens = {
+			day: t("date-placeholder.day"),
+			month: t("date-placeholder.month"),
+			year: t("date-placeholder.year"),
+		};
+		return DateUtils.getDateFormatter(options)
+			.formatToParts(new Date(2006, 10, 22))
+			.map(({ type, value }) => (type in tokens ? tokens[type].repeat(value.length) : value))
+			.join("");
+	},
+
+	formatShortDateRange(range?: DateRange): string {
+		if (range?.from && range?.to) {
+			return `${DateUtils.formatDate(range.from, shortDateOptions)} — ${DateUtils.formatDate(range.to, shortDateOptions)}`;
+		}
+		const placeholder = DateUtils.getDatePlaceholder();
+		return `${placeholder} — ${placeholder}`;
+	},
+
 	getDatePresets() {
 		return Object.values(DatePreset);
 	},
@@ -57,9 +94,7 @@ const DateUtils = {
 	},
 
 	getDateViewModel(date: DateType): string {
-		const lang = getCachedSetting("general.language");
-		const dateObj = !(date instanceof Date) ? new Date(date) : date;
-		return dateObj.toLocaleDateString(lang, {
+		return DateUtils.formatDate(date, {
 			year: "numeric",
 			month: "long",
 			day: "numeric",
@@ -108,7 +143,7 @@ const DateUtils = {
 			return rtf.format(diffYears, "year");
 		}
 
-		return new Intl.DateTimeFormat(lang).format(dateObj);
+		return DateUtils.formatDate(dateObj);
 	},
 
 	sort(dateA: DateType, dateB: DateType) {

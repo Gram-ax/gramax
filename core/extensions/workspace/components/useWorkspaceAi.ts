@@ -16,23 +16,26 @@ export const useWorkspaceAi = (workspacePath: string) => {
 	const [isSaving, setIsSaving] = useState(false);
 	const { checkServer, checkToken, isChecking } = useAiCheck();
 
-	const saveData = useCallback(async (config: AiServerConfig) => {
-		try {
-			setIsSaving(true);
-			const url = apiUrlCreator.getUpdateSettingURL("workspace");
-			await FetchService.fetch(
-				url,
-				JSON.stringify({
-					"services.ai.endpoint": config.apiUrl ?? "",
-					"services.ai.token": config.token ?? "",
-				}),
-				MimeTypes.json,
-				Method.POST,
-			);
-		} finally {
-			setIsSaving(false);
-		}
-	}, []);
+	const saveData = useCallback(
+		async (config: AiServerConfig) => {
+			try {
+				setIsSaving(true);
+				const url = apiUrlCreator.getUpdateSettingURL("workspace", workspacePath);
+				await FetchService.fetch(
+					url,
+					JSON.stringify({
+						"services.ai.endpoint": config.apiUrl ?? "",
+						"services.ai.token": config.token ?? "",
+					}),
+					MimeTypes.json,
+					Method.POST,
+				);
+			} finally {
+				setIsSaving(false);
+			}
+		},
+		[workspacePath],
+	);
 
 	const getData = useCallback(async () => {
 		const url = apiUrlCreator.getAiData(workspacePath);

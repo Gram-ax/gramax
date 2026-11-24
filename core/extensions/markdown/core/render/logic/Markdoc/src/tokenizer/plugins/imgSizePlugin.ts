@@ -6,12 +6,15 @@ const isImage = (token: Token) => token.type === "image";
 export const parseImageSize = (content: string) => {
 	const match = content.match(/\{(.*?)\}/);
 	if (!match) return null;
-	return Object.fromEntries(
-		match[1].split(" ").map((param) => {
-			const [key, value] = param.split("=");
-			return [key, value.replace(/['"]/g, "")];
-		}),
-	);
+
+	// Braces hold a size only when they hold `name=value` pairs. Anything else after an image --
+	// a word in curly braces, a formula -- is the text of the article and stays in it.
+	const params = match[1]
+		.split(" ")
+		.map((param) => param.split("="))
+		.filter(([name, value]) => name && value !== undefined);
+
+	return params.length ? Object.fromEntries(params.map(([name, value]) => [name, value.replace(/['"]/g, "")])) : null;
 };
 
 const processTokensRecursively = (tokens: Token[]) => {
@@ -26,6 +29,8 @@ const processTokensRecursively = (tokens: Token[]) => {
 			if (!params) continue;
 			if (params.width) token.attrSet("width", params.width);
 			if (params.height) token.attrSet("height", params.height);
+			// The width the picture was dragged to, which is not the width it was drawn at.
+			if (params.scale) token.attrSet("scale", params.scale);
 
 			nextToken.content = nextToken.content.replace(/\{.*?\}/, "");
 			if (nextToken.children) nextToken.children = nextToken.children.splice(0, 1);

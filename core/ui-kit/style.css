@@ -64,10 +64,6 @@ ol[data-sonner-toaster] {
 	}
 }
 
-[data-upper-error] {
-	z-index: 49;
-}
-
 input::-webkit-outer-spin-button,
 input::-webkit-inner-spin-button {
 	margin: 0;

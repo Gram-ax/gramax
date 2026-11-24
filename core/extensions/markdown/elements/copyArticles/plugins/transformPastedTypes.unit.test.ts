@@ -19,6 +19,13 @@ describe("transformPastedHTML", () => {
 		expect(transformPastedHTML(html)).toBe('<p><img src="image.png"></p>');
 	});
 
+	test("preserves editor node elements without text", () => {
+		const html =
+			'<p>до</p><image-react-component src="./article.png"></image-react-component><p><video-react-component path="https://example.com/v.mp4"></video-react-component></p><p>после</p>';
+
+		expect(transformPastedHTML(html)).toBe(html);
+	});
+
 	test("removes empty elements separated by text", () => {
 		const html = "<span></span>текст<span></span>";
 

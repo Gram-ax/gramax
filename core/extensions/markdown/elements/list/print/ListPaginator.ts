@@ -1,3 +1,4 @@
+import startInDomain from "@ext/markdown/elements/list/edit/models/orderList/logic/startInDomain";
 import { throwIfAborted } from "@ext/print/utils/pagination/abort";
 import { NodeDimensions } from "@ext/print/utils/pagination/NodeDimensions";
 import NodePaginator from "@ext/print/utils/pagination/NodePaginator";
@@ -16,7 +17,7 @@ export class ListPaginator extends NodePaginator<ListElement> {
 		this.parentPaginator.currentContainer.appendChild(currentList);
 		this._listContainer = currentList;
 
-		this._currentStartNumber = 1;
+		this._currentStartNumber = startInDomain(this.node.getAttribute("start"));
 		const listItems = Array.from(this.node.children) as HTMLElement[];
 
 		this.addDimension();
@@ -30,11 +31,11 @@ export class ListPaginator extends NodePaginator<ListElement> {
 				continue;
 			}
 
-			const currentNode = this.getContainer(li);
+			const currentNode = this._getContainer(li);
 			this.currentContainer = currentNode.cloneNode(false) as HTMLElement;
 			await super.paginateSource(currentNode);
 
-			this.setIntoListContainer();
+			this._setIntoListContainer();
 			this._currentStartNumber++;
 		}
 
@@ -47,7 +48,7 @@ export class ListPaginator extends NodePaginator<ListElement> {
 		if (!this._listContainer.childNodes.length && !isSplitedItem) this._listContainer.remove();
 		this.cleanHeadingElementsIfNeed();
 
-		if (isSplitedItem) this.setIntoListContainer();
+		if (isSplitedItem) this._setIntoListContainer();
 
 		const parentPage = this.parentPaginator.createPage();
 		const currentList = this.node.cloneNode(false) as HTMLOListElement | HTMLUListElement;
@@ -83,7 +84,7 @@ export class ListPaginator extends NodePaginator<ListElement> {
 		return this.updateAccumulatedHeightDim(addDimension);
 	}
 
-	private setIntoListContainer() {
+	private _setIntoListContainer() {
 		if (!this._taskItemTemplate) return this._listContainer.appendChild(this.currentContainer);
 
 		const container = this._taskItemTemplate.cloneNode(true) as HTMLElement;
@@ -91,7 +92,7 @@ export class ListPaginator extends NodePaginator<ListElement> {
 		this._listContainer.appendChild(container);
 	}
 
-	private getContainer(node: HTMLElement) {
+	private _getContainer(node: HTMLElement) {
 		const isTaskItem = node.classList.contains("task-item");
 		if (!isTaskItem) return node;
 		this._taskItemTemplate = node.cloneNode(false) as HTMLElement;

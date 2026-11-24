@@ -3,14 +3,13 @@ import Tag from "@ext/markdown/core/render/logic/Markdoc/src/ast/tag";
 import { formatSecretName } from "@ext/markdown/elements/secret/edit/logic/secretFields";
 import { findSecretMatches, SECRET_HIGHLIGHT_CLASS } from "@ext/markdown/elements/secret/edit/logic/secretMatch";
 
-const SKIP_TAG_NAMES = new Set(["pre"]);
-const CODE_TAG_NAME = "code";
+const SKIP_TAG_NAMES = new Set(["pre", "code"]);
 
 const isTag = (node: RenderableTreeNode): node is Tag =>
 	typeof node === "object" && node !== null && (node as Tag).$$mdtype === "Tag";
 
 /** Returns the split parts if `text` contains a secret, or null if it does not. */
-const splitSecrets = (text: string, knownNames: readonly string[]): RenderableTreeNode[] | null => {
+export const splitSecrets = (text: string, knownNames: readonly string[]): RenderableTreeNode[] | null => {
 	const parts: RenderableTreeNode[] = [];
 	let lastIndex = 0;
 
@@ -32,11 +31,6 @@ const transformSecretNode = (
 	if (typeof node === "string") return splitSecrets(node, knownNames) ?? node;
 	if (!isTag(node)) return node;
 	if (SKIP_TAG_NAMES.has(node.name)) return node;
-
-	if (node.name === CODE_TAG_NAME) {
-		const content = node.children.length === 1 && typeof node.children[0] === "string" ? node.children[0] : null;
-		return (content !== null ? splitSecrets(content, knownNames) : null) ?? node;
-	}
 
 	const children = node.children.flatMap((child) => {
 		const result = transformSecretNode(child, knownNames);

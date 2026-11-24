@@ -1,5 +1,6 @@
 import { useDiffExtendedMode, useSetDiffExtendedMode } from "@ext/git/core/Diff/components/store/DiffExtendedModeStore";
 import t from "@ext/localization/locale/translate";
+import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { FloatingTriggerButton } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
@@ -26,11 +27,24 @@ export const MergeRequestPanelMenu = ({ onDelete }: { onDelete: () => void }) =>
 						<Switch checked={extendedMode} onCheckedChange={setDiffExtendedMode} size="xs" />
 					</span>
 				</DropdownMenuItem>
-				<DropdownMenuItem onSelect={onDelete} type="danger">
-					<Icon icon="trash" />
-					{t("delete")}
-				</DropdownMenuItem>
+				<DeleteMergeRequestItem onDelete={onDelete} />
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
 };
+
+const DeleteMergeRequestItem = ({ onDelete }: { onDelete: () => void }) => (
+	<ConfirmMenuItem
+		confirm={{
+			title: t("git.merge-requests.delete-confirm.title"),
+			description: t("git.merge-requests.delete-confirm.body"),
+			icon: "alert-circle",
+			status: "warning",
+		}}
+		onConfirm={onDelete}
+		type="danger"
+	>
+		<Icon icon="trash" />
+		{t("delete")}
+	</ConfirmMenuItem>
+);

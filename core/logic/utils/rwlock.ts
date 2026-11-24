@@ -17,10 +17,20 @@ export class RwLockContainer<T> {
 	async write(fn: (prev: T) => Promise<T> | T): Promise<void> {
 		const free = await this._lock.write();
 		try {
-			this._data = await this.onWrite(await fn(this._data));
+			this._data = await this._onWrite(await fn(this._data));
 		} finally {
 			free();
 		}
+	}
+
+	peek(): T | undefined {
+		return this._lock.state() === RwLockState.Write ? undefined : this._data;
+	}
+
+	async tryWrite(fn: (prev: T) => Promise<T> | T): Promise<boolean> {
+		if (!this._lock.isFree()) return false;
+		await this.write(fn);
+		return true;
 	}
 
 	async read(): Promise<T>;
@@ -29,7 +39,7 @@ export class RwLockContainer<T> {
 	async read<R = T>(fn?: (data: T) => Promise<R> | R): Promise<R> {
 		const free = await this._lock.read();
 		try {
-			const data = await this.onRead(this._data);
+			const data = await this._onRead(this._data);
 			return fn ? await fn(data) : (data as unknown as R);
 		} finally {
 			free();
@@ -43,11 +53,11 @@ export class RwLockContainer<T> {
 		return res;
 	}
 
-	protected onWrite(prev: T): Promise<T> | T {
+	protected _onWrite(prev: T): Promise<T> | T {
 		return prev;
 	}
 
-	protected onRead(data: T): Promise<T> | T {
+	protected _onRead(data: T): Promise<T> | T {
 		return data;
 	}
 }
@@ -58,10 +68,12 @@ export class RwLock {
 	private _readQueue: (() => void)[] = [];
 	private _writeQueue: (() => void)[] = [];
 
-	constructor() {}
-
 	static store<T>(data: T) {
 		return new RwLockContainer(data, new RwLock());
+	}
+
+	isFree(): boolean {
+		return !this._writer && this._readers === 0 && this._writeQueue.length === 0;
 	}
 
 	state(): RwLockState {
@@ -72,9 +84,9 @@ export class RwLock {
 
 	async read(): Promise<() => void> {
 		const canReadImmediately = !this._writer && this._writeQueue.length === 0;
-		if (!canReadImmediately) await new Promise<void>((resolve) => this._readQueue.push(resolve));
+		if (canReadImmediately) this._readers++;
+		else await new Promise<void>((resolve) => this._readQueue.push(resolve));
 
-		this._readers++;
 		return () => {
 			this._readers--;
 			this._dispatch();
@@ -83,25 +95,25 @@ export class RwLock {
 
 	async write(): Promise<() => void> {
 		const canWriteImmediately = !this._writer && this._readers === 0;
-		if (!canWriteImmediately) {
-			await new Promise<void>((resolve) => this._writeQueue.push(resolve));
-		}
+		if (canWriteImmediately) this._writer = true;
+		else await new Promise<void>((resolve) => this._writeQueue.push(resolve));
 
-		this._writer = true;
 		return () => {
 			this._writer = false;
 			this._dispatch();
 		};
 	}
 
+	// A woken waiter resumes only in a later microtask, so the lock is handed over here, before it runs:
+	// anything that looks at the lock in between must see it taken.
 	private _dispatch() {
 		if (!this._writer && this._readers === 0 && this._writeQueue.length > 0) {
-			const next = this._writeQueue.shift();
-			next && next();
+			this._writer = true;
+			this._writeQueue.shift()();
 		} else if (!this._writer && this._writeQueue.length === 0 && this._readQueue.length > 0) {
 			while (this._readQueue.length > 0) {
-				const next = this._readQueue.shift();
-				next && next();
+				this._readers++;
+				this._readQueue.shift()();
 			}
 		}
 	}

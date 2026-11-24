@@ -1,4 +1,5 @@
 import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import t from "@ext/localization/locale/translate";
 
 interface FormatCommentData {
 	path: string;
@@ -60,8 +61,10 @@ const formatComment = (data: DiffTree, selectedFilePaths: Set<string>) => {
 		});
 	});
 
-	if (paths.length === 1) return `Update file: ${paths[0].path}`;
-	return `Update ${paths.length} files\n\n${paths.map((data) => `${data.prefix}${data.path}`).join("\n")}`;
+	// In the interface language: the comment is prefilled for the user to read and edit.
+	if (paths.length === 1) return t("git.publish.comment-one-file").replace("{{path}}", paths[0].path);
+	const title = t("git.publish.comment-files").replace("{{count}}", String(paths.length));
+	return `${title}\n\n${paths.map((data) => `${data.prefix}${data.path}`).join("\n")}`;
 };
 
 export default formatComment;

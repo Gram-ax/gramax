@@ -10,7 +10,7 @@ export const PopoverInput = forwardRef<HTMLInputElement, PopoverInputProps>(({ c
 			"!shadow-none hover:!shadow-none active:!shadow-none focus:!shadow-none focus-visible:!shadow-none",
 			"invalid:!shadow-none invalid:hover:!shadow-none invalid:focus:!shadow-none",
 			"aria-[invalid=true]:!shadow-none aria-[invalid=true]:hover:!shadow-none aria-[invalid=true]:focus:!shadow-none",
-			"read-only:!shadow-none disabled:!shadow-none",
+			"read-only:!shadow-none disabled:!shadow-none bg-secondary-bg/50",
 			className,
 		)}
 		ref={ref}

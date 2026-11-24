@@ -8,16 +8,11 @@ import { useAdjustedElementSize } from "@core-ui/hooks/useAdjustedElementSize";
 import useElementInViewport from "@core-ui/hooks/useElementInViewport";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
-import getMermaidDiagram from "@ext/markdown/elements/diagrams/diagrams/mermaid/getMermaidDiagram";
-import getPlantUmlDiagram from "@ext/markdown/elements/diagrams/diagrams/plantUml/getPlantUmlDiagram";
 import { useCallback, useEffect, useRef, useState } from "react";
-import DiagramType from "../../../../../logic/components/Diagram/DiagramType";
+import Diagrams from "../../../../../logic/components/Diagram/Diagrams";
+import type DiagramType from "../../../../../logic/components/Diagram/DiagramType";
 import DiagramRender from "./DiagramRender";
 
-const DIAGRAM_FUNCTIONS = {
-	[DiagramType.mermaid]: getMermaidDiagram,
-	[DiagramType["plant-uml"]]: getPlantUmlDiagram,
-};
 const DIAGRAM_SKELETON_MIN_HEIGHT = "12rem";
 
 interface DiagramDataProps {
@@ -79,7 +74,7 @@ const DiagramData = (props: DiagramDataProps) => {
 					return;
 				}
 				setError(null);
-				setData(await DIAGRAM_FUNCTIONS?.[diagramName](buffer?.toString(), diagramsServiceUrl));
+				setData(await new Diagrams(diagramsServiceUrl).getDiagram(diagramName, buffer?.toString()));
 			} catch (err) {
 				setError(err);
 			}
@@ -103,7 +98,7 @@ const DiagramData = (props: DiagramDataProps) => {
 			data-testid={diagramName}
 			ref={containerRef}
 		>
-			<BlockCommentView commentId={commentId} style={{ borderRadius: "var(--radius-large)" }}>
+			<BlockCommentView className="rounded-lg" commentId={commentId}>
 				<Skeleton
 					height={size?.height}
 					isLoaded={isLoaded}

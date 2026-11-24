@@ -1,28 +1,34 @@
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { Attachment } from "../utils/attachment";
-import { NexaraAPI } from "../utils/nexara";
+import { type TranscribeOptions, Transcriber } from "../utils/transcriber";
 
-type TranscribeAudioInput = {
-	attachmentItemPath: string;
-};
+type TranscribeAudioInput = TranscribeOptions & { attachmentItemPath: string };
 
 export async function runTranscribeAudio(context: ToolExecutionContext): Promise<ToolExecutionResult> {
-	const { app, input } = context;
-	const { attachmentItemPath } = input as TranscribeAudioInput;
+	const { input, llmClient, signal } = context;
+	const { attachmentItemPath, ...options } = input as TranscribeAudioInput;
+	if (!llmClient) return fail("transcribe_audio: missing execution context");
 
-	const apiKey = app.agentManager.secrets.get("NEXARA_API_KEY")?.token;
-	if (!apiKey) {
-		return fail("Missing secret: NEXARA_API_KEY", { secrets: ["NEXARA_API_KEY"] });
+	const { adapter } = llmClient;
+	if (adapter.endpoint.kind === "direct") {
+		return fail("Audio transcription is unavailable: it works only through Gramax Enterprise Server");
 	}
 
 	try {
-		const parsed = Attachment.parsePath(attachmentItemPath);
-		if (parsed.kind === "url") {
-			return ok(await NexaraAPI.transcribe({ apiKey, url: parsed.url }));
+		const transcriber = await Transcriber.connect(adapter, adapter.endpoint.audioUrl, signal);
+		if (!transcriber) return fail("Audio transcription is unavailable: it is not configured on the server");
+		if (options.diarize && !transcriber.supportsDiarization) {
+			return fail("Speaker diarization is not supported by the transcription server: transcribe without diarize");
 		}
 
-		const file = await Attachment.load(parsed, context);
-		return ok(await NexaraAPI.transcribe({ apiKey, file }));
+		const parsed = Attachment.parsePath(attachmentItemPath);
+		const { text, language } =
+			parsed.kind === "url" && transcriber.supportsUrl
+				? await transcriber.transcribeUrl(parsed.url, options)
+				: await transcriber.transcribeFile(await Attachment.load(parsed, context), options);
+
+		const filename = `${Attachment.baseName(parsed, context) || "audio"}-transcript.md`;
+		return ok({ ...(await Attachment.saveText(context, filename, text)), language });
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		return fail(`Failed to transcribe audio: ${msg}`);

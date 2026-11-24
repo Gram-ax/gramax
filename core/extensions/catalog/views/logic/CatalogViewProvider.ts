@@ -4,6 +4,7 @@ import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
+import toStoredView from "@ext/catalog/views/logic/utils/toStoredView";
 import type { AppliedCatalogsView, CatalogView } from "@ext/catalog/views/models/CatalogViews";
 import { CATALOG_TEMP_VIEW_ID, CATALOG_VIEWS_DIRECTORY } from "@ext/catalog/views/models/consts";
 import assert from "assert";
@@ -27,7 +28,7 @@ export class CatalogViewProvider {
 		const isReadOnly = getExecutingEnvironment() !== "web" && getExecutingEnvironment() !== "tauri";
 		if (!isReadOnly) return;
 
-		this._readViewsIfNeeded({ isReadOnly });
+		this._readViewsInBackground();
 		this._events.push(this._catalog.events.on("sync", () => this._onSyncCatalog()));
 	}
 
@@ -90,19 +91,33 @@ export class CatalogViewProvider {
 	}
 
 	private _applyView(view: CatalogView, contextualCatalog: ContextualCatalog) {
-		const viewIds = JSON.parse(contextualCatalog.ctx.cookie.get("viewIds") || "{}") as AppliedCatalogsView;
-		if (view) viewIds[contextualCatalog.name] = view?.id;
-		else delete viewIds[contextualCatalog.name];
+		const { ctx, name } = contextualCatalog;
+		const viewIds = JSON.parse(ctx.cookie.get("viewIds") || "{}") as AppliedCatalogsView;
+		if (view) {
+			viewIds[name] = view.id;
+			ctx.viewId[name] = view.id;
+		} else {
+			delete viewIds[name];
+			delete ctx.viewId[name];
+		}
 
-		if (!Object.keys(viewIds).length) contextualCatalog.ctx.cookie.remove("viewIds");
-		else contextualCatalog.ctx.cookie.set("viewIds", JSON.stringify(viewIds));
+		if (!Object.keys(viewIds).length) ctx.cookie.remove("viewIds");
+		else ctx.cookie.set("viewIds", JSON.stringify(viewIds));
 	}
 
 	private _onSyncCatalog() {
 		this._views.clear();
 		this._loaded = false;
 
-		this._readViewsIfNeeded({ isReadOnly: true });
+		this._readViewsInBackground();
+	}
+
+	// Nobody awaits this read. A version whose ref is gone would otherwise reject unhandled on every sync;
+	// views stay unloaded, so a request that needs them reads again and reports the failure itself.
+	private _readViewsInBackground() {
+		this._readViewsIfNeeded({ isReadOnly: true }).catch((e) =>
+			console.error(`Failed to read views of catalog ${this._catalog.name}`, e),
+		);
 	}
 
 	private async _readViewsIfNeeded(options?: CatalogViewProviderProps) {
@@ -147,6 +162,6 @@ export class CatalogViewProvider {
 	}
 
 	private async _saveView(path: Path, data: CatalogView) {
-		await this._fp.write(path, yaml.dump(data));
+		await this._fp.write(path, yaml.dump(toStoredView(data)));
 	}
 }

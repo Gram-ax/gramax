@@ -183,15 +183,22 @@ const detachListItemAndJump = (
 	});
 
 	const detached = list.copy(Fragment.from(curNode));
-	const rest = otherItems.length ? list.copy(Fragment.fromArray(otherItems)) : null;
 
-	const [from, to] = isUp
-		? [listStart - adjacentSize, listStart + list.nodeSize]
-		: [listStart, listStart + list.nodeSize + adjacentSize];
-	const adjacent = doc.nodeAt(isUp ? from : listStart + list.nodeSize)!;
-	const nodes = (isUp ? [detached, adjacent, rest] : [rest, adjacent, detached]).filter(Boolean);
+	// Переписываются только пункт и его новое место: остаток списка и соседний узел остаются теми же
+	// узлами, и их позиции переживают правку. Пересборка всего диапазона делала бы уцелевший список
+	// удаленным для всех, кто следит за позициями, — например, для продолжения нумерации.
+	const contentEnd = listStart + list.nodeSize - 1;
+	const removed: [number, number] = otherItems.length
+		? isUp
+			? [listStart + 1, listStart + 1 + curNode.nodeSize]
+			: [contentEnd - curNode.nodeSize, contentEnd]
+		: [listStart, listStart + list.nodeSize];
+	const detachedAt = isUp ? listStart - adjacentSize : listStart + list.nodeSize + adjacentSize;
 
-	tr.replaceWith(from, to, Fragment.fromArray(nodes));
+	// Вставка идет первой, когда она правее удаления: тогда обе позиции берутся из исходного документа.
+	if (isUp) tr.delete(removed[0], removed[1]).insert(detachedAt, detached);
+	else tr.insert(detachedAt, detached).delete(removed[0], removed[1]);
+
 	tr.setSelection(TextSelection.create(tr.doc, anchor + (isUp ? -adjacentSize : adjacentSize + 2)));
 	return tr;
 };

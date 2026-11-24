@@ -9,6 +9,7 @@ import { Counter } from "@ui-kit/Counter";
 import { usePanelToggle } from "@ui-kit/FloatingPanel";
 import { PopoverInput } from "@ui-kit/Input";
 import { AutogrowTextarea } from "@ui-kit/Textarea";
+import { DisabledReason } from "@ui-kit/Tooltip";
 import { Suspense } from "react";
 import { ConnectStorageButton } from "./ConnectStorageButton";
 
@@ -18,6 +19,8 @@ export type PublishFooterProps = {
 	isPublishing: boolean;
 	isInputDisabled: boolean;
 	isPublishDisabled: boolean;
+	/** Why publishing is off right now. Without it a disabled button says nothing to anyone. */
+	publishDisabledReason?: string;
 	isProtectedBranch: boolean;
 	hasGitConflicts: boolean;
 	onMessageChange: (message: string) => void;
@@ -30,6 +33,7 @@ export const PublishFooter = ({
 	isPublishing,
 	isInputDisabled,
 	isPublishDisabled,
+	publishDisabledReason,
 	isProtectedBranch,
 	hasGitConflicts,
 	onMessageChange,
@@ -59,19 +63,21 @@ export const PublishFooter = ({
 		if (isPublishing) return <LoadingButtonTemplate text={`${t("git.publish.to-publish")}...`} />;
 
 		return (
-			<Button
-				className="w-full shadow-none"
-				data-testid="publish-submit"
-				disabled={isPublishDisabled}
-				onClick={onPublish}
-			>
-				{t("git.publish.to-publish")}
-				{fileCount > 0 && (
-					<Counter className="rounded-full" size="sm" variant="secondary">
-						{fileCount}
-					</Counter>
-				)}
-			</Button>
+			<DisabledReason disabled={isPublishDisabled} reason={publishDisabledReason}>
+				<Button
+					className="w-full shadow-none"
+					data-testid="publish-submit"
+					disabled={isPublishDisabled}
+					onClick={onPublish}
+				>
+					{t("git.publish.to-publish")}
+					{fileCount > 0 && (
+						<Counter className="rounded-full" size="sm" variant="secondary">
+							{fileCount}
+						</Counter>
+					)}
+				</Button>
+			</DisabledReason>
 		);
 	};
 

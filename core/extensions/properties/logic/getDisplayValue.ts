@@ -1,3 +1,4 @@
+import DateUtils from "@core-ui/utils/dateUtils";
 import t from "@ext/localization/locale/translate";
 import getComponents from "@ext/markdown/core/render/components/getComponents/getComponents";
 import Renderer from "@ext/markdown/core/render/components/Renderer";
@@ -12,7 +13,7 @@ const getDisplayValue = (type: PropertyTypes, value: string[] | string, isExists
 	if (type === PropertyTypes.date) {
 		const date = value?.[0];
 		if (!date) return "";
-		return new Date(date).toLocaleDateString();
+		return DateUtils.formatDate(date);
 	}
 
 	return Array.isArray(value) ? value.join(", ") : value;

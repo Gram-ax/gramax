@@ -46,6 +46,29 @@ describe("useParentNavigationControl", () => {
 		expect(screen.queryByTestId("control")).not.toBeNull();
 	});
 
+	test("keeps the control mounted while the pointer stays after focus leaves its row", () => {
+		render(createElement(Control));
+		const row = screen.getByTestId("row");
+
+		fireEvent.pointerEnter(row);
+		fireEvent.focusIn(row);
+		fireEvent.focusOut(row);
+
+		expect(screen.queryByTestId("control")).not.toBeNull();
+	});
+
+	test("mounts the control of a row remounted under the pointer", () => {
+		const isRowHovered = function (this: Element, selector: string) {
+			return selector === ":hover" && this.getAttribute("data-testid") === "row";
+		};
+		const matches = jest.spyOn(Element.prototype, "matches").mockImplementation(isRowHovered);
+
+		render(createElement(Control));
+		matches.mockRestore();
+
+		expect(screen.queryByTestId("control")).not.toBeNull();
+	});
+
 	test("keeps the control mounted when an external state requires it", () => {
 		render(createElement(Control, { forceActive: true }));
 

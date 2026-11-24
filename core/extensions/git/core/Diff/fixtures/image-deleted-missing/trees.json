@@ -1,0 +1,100 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "heading",
+				"attrs": {
+					"level": 1,
+					"id": null,
+					"isCustomId": false
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "Статья"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Первый абзац остается."
+					}
+				]
+			},
+			{
+				"type": "image",
+				"attrs": {
+					"src": "missing.png",
+					"alt": "",
+					"crop": {
+						"x": 0,
+						"y": 0,
+						"w": 100,
+						"h": 100
+					},
+					"title": null,
+					"href": null,
+					"objects": [],
+					"width": null,
+					"height": null,
+					"renderSrc": null,
+					"comment": {
+						"id": null
+					},
+					"float": null,
+					"scale": null
+				}
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Последний абзац остается."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "heading",
+				"attrs": {
+					"level": 1,
+					"id": null,
+					"isCustomId": false
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "Статья"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Первый абзац остается."
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Последний абзац остается."
+					}
+				]
+			}
+		]
+	}
+}

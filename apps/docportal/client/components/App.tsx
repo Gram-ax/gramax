@@ -1,6 +1,7 @@
 import ContextProviders from "@components/ContextProviders";
 import type { PageProps } from "@components/Pages/models/Pages";
 import useSessionExpirationToast from "@ext/enterprise/components/SingInOut/hooks/useSessionExpirationToast";
+import { NotificationsInit } from "@ext/enterprise/notifications/NotificationsInit";
 import ErrorBoundary from "@ext/errorHandlers/client/components/ErrorBoundary";
 import { useApplyTheme } from "@ext/Theme/utils";
 import { usePluginEvent } from "@plugins/api/events";
@@ -57,11 +58,15 @@ export const App = ({ initialData }: AppProps) => {
 		<>
 			<Toaster />
 			<ContextProviders pageProps={pageData} platform="next" refreshPage={refresh}>
-				<ErrorBoundary context={pageData.context}>
-					<Router base={basePath} hook={() => [path, setLocation]}>
-						<DocportalPage data={pageData} />
-					</Router>
-				</ErrorBoundary>
+				<>
+					{/* The GES notification socket: without it the feed shows what came only after a reload. */}
+					<NotificationsInit pageProps={pageData} />
+					<ErrorBoundary context={pageData.context} resetKey={path}>
+						<Router base={basePath} hook={() => [path, setLocation]}>
+							<DocportalPage data={pageData} />
+						</Router>
+					</ErrorBoundary>
+				</>
 			</ContextProviders>
 		</>
 	);

@@ -3,6 +3,13 @@ import type { PreTransformerFunc } from "@ext/markdown/core/Parser/Transformer/p
 import type { Token } from "@ext/markdown/core/render/logic/Markdoc";
 import { MAX_INLINE_IMAGE_HEIGHT } from "@ext/markdown/elements/inlineImage/edit/models/node";
 
+// A picture alone in its paragraph can sit in a link, `[![alt](src)](href)`, and a block picture keeps it as `href`.
+const linkAround = (parent: Token, image: Token): string | null => {
+	const [open, inside, close, ...rest] = parent.children.filter((child) => child.type !== "text" || child.content);
+	if (rest.length || inside !== image || open?.type !== "link_open" || close?.type !== "link_close") return null;
+	return open.attrs?.find(([name]) => name === "href")?.[1] ?? null;
+};
+
 const processImage = (parent: Token, tokens: Token[], idx: number, hasText: boolean) => {
 	for (let i = 0; i < parent.children.length; i++) {
 		const childToken = parent.children[i];
@@ -16,30 +23,19 @@ const processImage = (parent: Token, tokens: Token[], idx: number, hasText: bool
 			isInline = height <= MAX_INLINE_IMAGE_HEIGHT;
 		}
 
-		const prevToken = parent.children?.[i - 1] as any;
-		const commentId =
-			prevToken?.meta?.tag === "comment"
-				? prevToken.meta.attributes.find((attr) => attr.name === "id")?.value
-				: null;
-
 		if (isInline || hasText) {
-			const from = commentId ? i - 1 : i;
-			const to = commentId ? 3 : 1;
-			parent.children.splice(from, to, {
+			parent.children.splice(i, 1, {
 				type: "inlineImage",
-				attrs: Object.fromEntries([
-					...attrs,
-					["alt", childToken?.content ?? ""],
-					["comment", { id: commentId }],
-				]),
+				attrs: Object.fromEntries([...attrs, ["alt", childToken?.content ?? ""]]),
 			} as any);
 
 			continue;
 		}
 
+		const href = linkAround(parent, childToken);
 		tokens.splice(idx - 1, 3, {
 			type: "image",
-			attrs: [...attrs, ["alt", childToken?.content ?? ""], ["comment", { id: commentId }]],
+			attrs: [...attrs, ["alt", childToken?.content ?? ""], ...(href ? [["href", href]] : [])],
 		} as any);
 	}
 };

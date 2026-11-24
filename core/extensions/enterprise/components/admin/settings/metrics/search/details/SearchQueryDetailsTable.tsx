@@ -17,6 +17,7 @@ interface SearchQueryDetailsTableProps {
 	sortOrder: SortOrder;
 	onSortChange: (tableKey: string) => (sortBy: string, sortOrder: SortOrder) => void;
 	tableKey: string;
+	selectedUserEmails?: string[];
 }
 
 const getRowId = (row: SearchQueryDetailRow, index: number) => `${row.articleUrl}-${index}`;
@@ -35,6 +36,7 @@ const SearchQueryDetailsTableInner = ({
 	sortOrder,
 	onSortChange,
 	tableKey,
+	selectedUserEmails,
 }: SearchQueryDetailsTableProps) => {
 	const { getSearchQueryDetails } = useSettings();
 
@@ -50,14 +52,15 @@ const SearchQueryDetailsTableInner = ({
 				sortByParam ?? sortBy,
 				sortOrderParam ?? sortOrder,
 				limit,
+				selectedUserEmails?.length ? selectedUserEmails : undefined,
 			);
 		},
-		[selectedQuery, startDate, endDate, getSearchQueryDetails, sortBy, sortOrder],
+		[selectedQuery, startDate, endDate, getSearchQueryDetails, sortBy, sortOrder, selectedUserEmails],
 	);
 
 	const dependencies = useMemo(
-		() => [selectedQuery, startDate, endDate, sortBy, sortOrder],
-		[selectedQuery, startDate, endDate, sortBy, sortOrder],
+		() => [selectedQuery, startDate, endDate, sortBy, sortOrder, (selectedUserEmails ?? []).join(",")],
+		[selectedQuery, startDate, endDate, sortBy, sortOrder, selectedUserEmails],
 	);
 
 	const actualSortHandler = useMemo(() => onSortChange(tableKey), [onSortChange, tableKey]);

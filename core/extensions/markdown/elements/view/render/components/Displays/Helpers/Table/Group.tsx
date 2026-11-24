@@ -6,7 +6,7 @@ import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceSe
 import t from "@ext/localization/locale/translate";
 import getRenderRows from "@ext/markdown/elements/view/render/logic/getRenderRows";
 import type { Property, ViewRenderGroup } from "@ext/properties/models";
-import { useMemo } from "react";
+import { type ElementType, useMemo } from "react";
 
 const Wrapper = ({
 	children,
@@ -32,41 +32,64 @@ const Wrapper = ({
 const Group = ({
 	group,
 	select,
+	groupCount,
 	catalogName,
 	catalogProperties,
+	Row,
+	Cell,
+	firstColumnClassName,
 }: {
 	group: ViewRenderGroup;
 	select: string[];
+	groupCount: number;
 	catalogName: string;
 	catalogProperties: Map<string, Property>;
+	Row: ElementType;
+	Cell: ElementType;
+	firstColumnClassName?: string;
 }) => {
 	const router = useRouter();
-	const rows = useMemo(() => getRenderRows(group, select, catalogProperties), [group, select, catalogProperties]);
+	const rows = useMemo(
+		() => getRenderRows(group, select, catalogProperties, groupCount),
+		[group, select, catalogProperties, groupCount],
+	);
 
 	return (
 		<>
 			{rows.map((row, index) => (
-				<tr key={`row-${row.length}${index}`}>
+				<Row
+					key={`row-${row.length}${
+						// biome-ignore lint/suspicious/noArrayIndexKey: expected
+						index
+					}`}
+				>
 					{row.map((cell, cellIndex) => {
 						return (
 							<Wrapper
 								basePath={router.basePath}
 								catalogName={catalogName}
 								itemPath={cell?.itemPath}
-								key={`cell-${cell?.name !== undefined ? cell.name : cell?.article?.title}-${cellIndex}`}
+								key={`cell-${cell?.name !== undefined ? cell.name : cell?.article?.title}-${
+									// biome-ignore lint/suspicious/noArrayIndexKey: expected
+									cellIndex
+								}`}
 							>
-								<td rowSpan={cell?.rowSpan ?? 1} style={{ width: cell?.width }}>
+								<Cell
+									className={cell?.column === 0 ? firstColumnClassName : undefined}
+									rowSpan={cell?.rowSpan ?? 1}
+									style={{ width: cell?.width }}
+								>
 									{cell?.name}
 									{cell.article && (
 										<Anchor href={cell.article.linkPath} resourcePath={cell.article.resourcePath}>
 											{cell.article.title || t("article.no-name")}
 										</Anchor>
 									)}
-								</td>
+								</Cell>
 							</Wrapper>
 						);
 					})}
-				</tr>
+				</Row>
 			))}
 		</>
 	);

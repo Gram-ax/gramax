@@ -1,3 +1,4 @@
+import { DEFAULT_MAX_ZOOM_SCALE } from "@components/Atoms/Image/modalImage/getMaxZoomScale";
 import Header from "@components/Atoms/Image/modalImage/Header";
 import { MediaAnimation } from "@components/Atoms/Image/modalImage/MediaAnimation";
 import MediaRenderer from "@components/Atoms/Image/modalImage/MediaRenderer";
@@ -22,6 +23,9 @@ import { MediaDescription } from "./MediaDescription";
 
 export const DATA_QA_LIGHTBOX = "qa-lightbox";
 
+const BUTTON_ZOOM_STEP = 0.5;
+const WHEEL_ZOOM_STEP = 0.01;
+
 interface MediaPreviewProps {
 	id: string;
 	src?: string;
@@ -36,6 +40,7 @@ interface MediaPreviewProps {
 	className?: string;
 	modalStyle?: CSSProperties;
 	modalEdit?: () => void;
+	onDownload?: () => void;
 }
 
 const MediaPreview = (props: MediaPreviewProps): ReactElement => {
@@ -50,12 +55,15 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 		resourceProvider,
 		modalStyle,
 		modalEdit,
+		onDownload,
 		title,
 		onClose,
 	} = props;
 
 	const transformRef = useRef<ReactZoomPanPinchRef>();
 	const [isClosing, setClosing] = useState<boolean>(false);
+	const [maxScale, setMaxScale] = useState(DEFAULT_MAX_ZOOM_SCALE);
+	const [scale, setScale] = useState(1);
 
 	const breakpoint = useBreakpoint();
 
@@ -77,9 +85,9 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 
 	const zoomImage = useCallback((direction: number) => {
 		if (direction < 0) {
-			transformRef.current?.zoomIn(0.3);
+			transformRef.current?.zoomIn(BUTTON_ZOOM_STEP);
 		} else {
-			transformRef.current?.zoomOut(0.3);
+			transformRef.current?.zoomOut(BUTTON_ZOOM_STEP);
 		}
 	}, []);
 
@@ -126,8 +134,11 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 				isClosing={isClosing}
 				modalEdit={modalEdit}
 				onClose={closeModal}
+				onDownload={onDownload}
 				resourceId={resourceId}
 				resourceProvider={resourceProvider}
+				src={src}
+				svg={svg}
 				zoomImage={zoomImage}
 			/>
 			<TransformWrapper
@@ -135,13 +146,23 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 				disablePadding
 				doubleClick={{ mode: "reset" }}
 				initialScale={breakpoint === "sm" ? 1 : 0.8}
-				maxScale={3}
+				maxScale={maxScale}
 				minScale={0.25}
-				panning={{ velocityDisabled: false }}
+				onTransformed={(_, state) => setScale(state.scale)}
+				panning={{ velocityDisabled: false, allowRightClickPan: false }}
 				ref={transformRef}
+				// The library adds a fixed wheel step to the scale; scaling it by the current scale keeps zoom speed even.
+				wheel={{ smoothStep: WHEEL_ZOOM_STEP * scale }}
 			>
 				<MediaAnimation isClosing={isClosing}>
-					<MediaRenderer id={id} modalStyle={modalStyle} objects={objects} src={src} svg={svg} />
+					<MediaRenderer
+						id={id}
+						modalStyle={modalStyle}
+						objects={objects}
+						onMaxScaleChange={setMaxScale}
+						src={src}
+						svg={svg}
+					/>
 				</MediaAnimation>
 			</TransformWrapper>
 			{title && <MediaDescription>{title}</MediaDescription>}

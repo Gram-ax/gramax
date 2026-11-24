@@ -1,5 +1,5 @@
 import { useAgentSecretDraftStore } from "@ext/agent/components/store/AgentSecretDraftStore";
-import { openAgentSecretsSettings } from "@ext/agent/components/utils/openAgentSecretsSettings";
+import { useOpenAgentSecretsSettings } from "@ext/agent/components/utils/openAgentSecretsSettings";
 import { parseSecretDraft, type SecretDraft } from "@ext/agent/components/utils/secret/secretDraft";
 import t, { pluralize } from "@ext/localization/locale/translate";
 import { type ReactNode, useMemo } from "react";
@@ -43,6 +43,7 @@ const phraseFor = (kind: "token" | "login", names: string[]): MissingSecretPhras
  * MissingSecretWarning only has to render what this hook returns.
  */
 export const useMissingSecretWarning = (secrets: string[]) => {
+	const openAgentSecretsSettings = useOpenAgentSecretsSettings();
 	// `secrets` gets a new array reference on most re-renders while this card streams in chat (the
 	// parent's own memo is keyed on the whole response list), even though the actual set of missing
 	// secret names is usually unchanged — key on content, not reference, so a same-content re-render

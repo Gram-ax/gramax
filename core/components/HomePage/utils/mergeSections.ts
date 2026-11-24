@@ -1,5 +1,7 @@
-import type { WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
-import { layoutItemId } from "./workspaceLayout";
+import type { WorkspaceConfig, WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
+import type { HomeLayoutEditScope, HomeSections } from "./homeLayoutTypes";
+import { parseSections, seenCatalogs } from "./parseSections";
+import { layoutItemId, resolveWorkspaceLayout } from "./workspaceLayout";
 
 const retainHidden = (item: WorkspaceLayoutItem, visibleCatalogs: Set<string>): WorkspaceLayoutItem | null => {
 	if (item.type === "catalog") return visibleCatalogs.has(item.name) ? null : item;
@@ -36,4 +38,14 @@ export const mergeLayoutItems = (
 	}
 
 	return result;
+};
+
+export const mergeWorkspaceLayoutItems = (
+	config: WorkspaceConfig,
+	sections: HomeSections,
+	scope: HomeLayoutEditScope,
+): WorkspaceLayoutItem[] => {
+	const layout = resolveWorkspaceLayout(config);
+	const previous = scope === "global" ? layout.items : (layout.personal?.items ?? layout.items);
+	return mergeLayoutItems(previous, parseSections(sections), seenCatalogs(sections));
 };

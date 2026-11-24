@@ -11,6 +11,8 @@ import { VerticalLineSegment } from "@ext/navigation/catalog/SidebarNavigation/c
 import { useCollapsibleAnimation } from "@ext/navigation/catalog/SidebarNavigation/hooks/useCollapsibleAnimation";
 import type { useInsertionLineState } from "@ext/navigation/catalog/SidebarNavigation/hooks/useInsertionLineState";
 import type { DragLineState, useItemDndState } from "@ext/navigation/catalog/SidebarNavigation/hooks/useItemDndState";
+import { getTreeId } from "@ext/navigation/catalog/SidebarNavigation/utils/getTreeId";
+import { isGroupNode } from "@ext/navigation/catalog/SidebarNavigation/utils/isGroupNode";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { Collapsible, CollapsibleContent } from "@ui-kit/Collapsible";
 import { SidebarMenuSub } from "@ui-kit/Sidebar";
@@ -22,7 +24,6 @@ interface EditFolderItemProps {
 	open: boolean;
 	isNested: boolean;
 	isSelected: boolean;
-	isHighlighted: boolean;
 	children: ReactNode;
 	virtualized?: boolean;
 	itemRef: MutableRefObject<HTMLDivElement>;
@@ -31,7 +32,7 @@ interface EditFolderItemProps {
 	dragLine: DragLineState;
 	onToggle: (next: boolean) => void;
 	onSelect: () => void;
-	onAddChild: () => void;
+	onAddChild?: () => void;
 }
 
 export const EditFolderItem = ({
@@ -40,7 +41,6 @@ export const EditFolderItem = ({
 	open,
 	isNested,
 	isSelected,
-	isHighlighted,
 	children,
 	virtualized = false,
 	itemRef,
@@ -53,7 +53,9 @@ export const EditFolderItem = ({
 }: EditFolderItemProps) => {
 	const { animating, handleOpenChange, handleAnimationEnd } = useCollapsibleAnimation(onToggle);
 
-	const { isDragging, dropMode, isDragLocked } = dnd;
+	const { isDragging, isInsertionTarget, isDragTarget, dropMode, isDragLocked, isUndraggable } = dnd;
+	const isGroup = isGroupNode(data);
+	const treeId = getTreeId(data);
 	const { minDepth, maxDepth, handleAdd, handleParentHover, showsLine, isAnchor } = insertionLine;
 	const { showsDragLine, isDragAnchor } = dragLine;
 
@@ -64,24 +66,28 @@ export const EditFolderItem = ({
 			open={open}
 			ref={itemRef}
 		>
-			<BeforeItemDropZone itemId={data.ref.path} />
-			{(showsLine || (showsDragLine && !isDragAnchor && level > 1)) && (
-				<VerticalLineSegment className={isAnchor ? "bottom-[0.3125rem]" : undefined} />
+			<BeforeItemDropZone itemId={treeId} />
+			{(showsLine || (showsDragLine && (!isDragAnchor || open) && level > 1)) && (
+				<VerticalLineSegment className={isAnchor && !open ? "bottom-[0.3125rem]" : undefined} />
 			)}
-			<ItemDroppable id={data.ref.path}>
-				{showsDragLine && isDragAnchor && level > 1 && <VerticalLineSegment className="bottom-[0.3125rem]" />}
+			<ItemDroppable id={treeId}>
+				{showsDragLine && isDragAnchor && !open && level > 1 && (
+					<VerticalLineSegment className="bottom-[0.3125rem]" />
+				)}
 				<DraggableSideMenuItemContent
 					data={data}
 					disabled={isDragLocked}
-					id={data.ref.path}
+					id={treeId}
 					isCategory
-					isHighlighted={isHighlighted}
+					isDropTarget={isDragTarget}
+					isInsertionTarget={isInsertionTarget}
 					isNested={isNested}
 					isSelected={isSelected}
 					level={level}
 					onAddChild={onAddChild}
 					onSelect={onSelect}
 					trigger={<NavigationCollapseChevron open={open} />}
+					undraggable={isUndraggable || isGroup}
 				/>
 				<SidebarInsertionLine
 					className="-bottom-[0.3125rem]"
@@ -91,7 +97,7 @@ export const EditFolderItem = ({
 					onAdd={handleAdd}
 					onParentHover={handleParentHover}
 				/>
-				<ItemDragInsertionLine dropMode={dropMode} isOpen={open} />
+				<ItemDragInsertionLine childOwnsSlotBelow={open && !isGroup} dropMode={dropMode} />
 			</ItemDroppable>
 			{!virtualized && (
 				<CollapsibleContent

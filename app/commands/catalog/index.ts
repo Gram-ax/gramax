@@ -9,6 +9,7 @@ import getNameAfterMove from "./getNameAfterMove";
 import getProps from "./getProps";
 import links from "./links";
 import move from "./move";
+import reformat from "./reformat";
 import remove from "./remove";
 import setSyntax from "./setSyntax";
 import getShareLink from "./share/getShareLink";
@@ -41,6 +42,7 @@ const catalog = {
 	updateProps,
 	language,
 	setSyntax,
+	reformat,
 	getProps,
 };
 

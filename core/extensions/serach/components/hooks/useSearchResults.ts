@@ -108,6 +108,7 @@ export const useSearchResults = (args: UseSearchResultsArgs): UseSearchResultsRe
 						showingMap,
 						focusableCollector,
 						setShowing,
+						setFocusItem,
 						focusByKeyboard,
 						onLinkOpen,
 					);
@@ -123,7 +124,7 @@ export const useSearchResults = (args: UseSearchResultsArgs): UseSearchResultsRe
 		}
 
 		return { results, focusableCollector };
-	}, [rows, showingMap, onLinkOpen, setShowing, focusByKeyboard]);
+	}, [rows, showingMap, onLinkOpen, setShowing, setFocusItem, focusByKeyboard]);
 
 	const setFocusId = useCallback(
 		(id: SearchItemRowId | undefined) => {
@@ -182,21 +183,23 @@ export const useSearchResults = (args: UseSearchResultsArgs): UseSearchResultsRe
 	};
 };
 
-function getArticleRowItems(
+const getArticleRowItems = (
 	parentId: SearchItemRowId,
 	items: SearchItemRow[],
 	showingMap: Map<SearchItemRowId, number>,
 	focusableCollector: FocusItemsCollector,
 	setShowing: (id: SearchItemRowId, count: number) => void,
-	focusInView: (item: FocusItem) => void,
+	focusByPointer: (item: FocusItem | undefined) => void,
+	focusByKeyboard: (item: FocusItem) => void,
 	onLinkOpen: OnLinkOpen,
-): ArticleRowItem[] {
+): ArticleRowItem[] => {
 	const addHiddenOrExpander = (
 		res: ArticleRowItem[],
 		paragraphCountBuffer: number,
 		showing: number,
 		expanderId: SearchItemRowId | undefined,
 		hiddens: ArticleRowParagraphItem[],
+		enclosingFocusItem?: FocusItem,
 	) => {
 		if (hiddens.length === 1) {
 			const firstHidden = hiddens[0];
@@ -219,12 +222,26 @@ function getArticleRowItems(
 			count: hiddenCount,
 			onClick: () => {
 				setShowing(expanderId, showing + HIDDEN_EXPAND_COUNT);
+				const firstRevealed = hiddens[0];
+				focusByPointer(
+					firstRevealed.focusable
+						? createLinkFocusItem(firstRevealed, () => onLinkOpen(searchLinkTarget(firstRevealed)))
+						: enclosingFocusItem,
+				);
+			},
+		};
+
+		res.push(expander);
+		focusableCollector.addItem({
+			...expander,
+			onClick: () => {
+				setShowing(expanderId, showing + HIDDEN_EXPAND_COUNT);
 
 				const keepsHidden = hiddenCount - HIDDEN_EXPAND_COUNT > 1;
-				if (keepsHidden) return focusInView(expander);
+				if (keepsHidden) return focusByKeyboard(expander);
 
 				const lastRevealed = hiddens[hiddens.length - 1];
-				focusInView(
+				focusByKeyboard(
 					lastRevealed.focusable
 						? createLinkFocusItem(lastRevealed, () => {
 								onLinkOpen(searchLinkTarget(lastRevealed));
@@ -237,14 +254,15 @@ function getArticleRowItems(
 							},
 				);
 			},
-		};
-
-		res.push(expander);
-		focusableCollector.addItem(expander);
+		});
 		return true;
 	};
 
-	const handleItemsRecursively = (parentId: SearchItemRowId, items: SearchItemRow[], singleBlockFocus: boolean) => {
+	const handleItemsRecursively = (
+		parentId: SearchItemRowId,
+		items: SearchItemRow[],
+		enclosingFocusItem?: FocusItem,
+	) => {
 		const res: ArticleRowItem[] = [];
 
 		let paragraphCountBuffer = 0;
@@ -270,7 +288,7 @@ function getArticleRowItems(
 				case "link": {
 					const rowItem: ArticleRowParagraphItem = {
 						...item,
-						focusable: !singleBlockFocus,
+						focusable: !enclosingFocusItem,
 					};
 					if (paragraphCountBuffer === 0) setParagraphGroupStart(rowItem.id);
 					paragraphCountBuffer++;
@@ -280,7 +298,7 @@ function getArticleRowItems(
 						break;
 					}
 
-					if (!singleBlockFocus)
+					if (!enclosingFocusItem)
 						focusableCollector.addLinkItem(item, () => {
 							onLinkOpen(searchLinkTarget(item));
 						});
@@ -290,38 +308,36 @@ function getArticleRowItems(
 				}
 				case "block":
 				case "file-block": {
-					addHiddenOrExpander(res, paragraphCountBuffer, showing, expanderId, hiddens);
+					addHiddenOrExpander(res, paragraphCountBuffer, showing, expanderId, hiddens, enclosingFocusItem);
 					resetParagraphGroup();
 
-					if (!singleBlockFocus)
-						focusableCollector.addLinkItem(item, () => {
-							onLinkOpen(searchLinkTarget(item));
-						});
+					const blockFocusItem =
+						enclosingFocusItem ??
+						focusableCollector.addLinkItem(item, () => onLinkOpen(searchLinkTarget(item)));
 
-					const childrenSingleFocus = singleBlockFocus || item.type === "file-block";
+					const childrenEnclosingFocusItem = item.type === "file-block" ? blockFocusItem : enclosingFocusItem;
 
 					res.push({
 						...item,
-						focusable: !singleBlockFocus,
-						childrenFocusable: !childrenSingleFocus,
-						children: handleItemsRecursively(item.id, item.children, childrenSingleFocus),
+						focusable: !enclosingFocusItem,
+						childrenFocusable: !childrenEnclosingFocusItem,
+						children: handleItemsRecursively(item.id, item.children, childrenEnclosingFocusItem),
 					});
 					break;
 				}
 				case "diagram": {
-					addHiddenOrExpander(res, paragraphCountBuffer, showing, expanderId, hiddens);
+					addHiddenOrExpander(res, paragraphCountBuffer, showing, expanderId, hiddens, enclosingFocusItem);
 					resetParagraphGroup();
 
-					if (!singleBlockFocus)
-						focusableCollector.addLinkItem(item, () => {
-							onLinkOpen(searchLinkTarget(item));
-						});
+					const blockFocusItem =
+						enclosingFocusItem ??
+						focusableCollector.addLinkItem(item, () => onLinkOpen(searchLinkTarget(item)));
 
 					res.push({
 						...item,
-						focusable: !singleBlockFocus,
+						focusable: !enclosingFocusItem,
 						childrenFocusable: false,
-						children: handleItemsRecursively(item.id, item.children, true),
+						children: handleItemsRecursively(item.id, item.children, blockFocusItem),
 					});
 					break;
 				}
@@ -330,10 +346,9 @@ function getArticleRowItems(
 			}
 		});
 
-		addHiddenOrExpander(res, paragraphCountBuffer, showing, expanderId, hiddens);
+		addHiddenOrExpander(res, paragraphCountBuffer, showing, expanderId, hiddens, enclosingFocusItem);
 		return res;
 	};
 
-	const res = handleItemsRecursively(parentId, items, false);
-	return res;
-}
+	return handleItemsRecursively(parentId, items);
+};

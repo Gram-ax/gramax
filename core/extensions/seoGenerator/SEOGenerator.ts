@@ -1,9 +1,11 @@
 import type { ItemFilter } from "@core/FileStructue/Catalog/Catalog";
+import isCatalogListed from "@core/FileStructue/Catalog/isCatalogListed";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
-import { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import type { Workspace } from "@ext/workspace/Workspace";
+
+const EARLIEST_REAL_MTIME_MS = Date.UTC(2000, 0, 1);
 
 class SEOGenerator {
 	constructor(
@@ -12,10 +14,8 @@ class SEOGenerator {
 	) {}
 
 	async generateSitemapIndex(baseUrl: string) {
-		const catalogEntries = this._workspace.getAllCatalogs();
-		const catalogs = await Promise.all(
-			[...catalogEntries.keys()].map((name) => this._workspace.getContextlessCatalog(name)),
-		);
+		const listed = Array.from(this._workspace.getAllCatalogs().values()).filter(isCatalogListed);
+		const catalogs = await Promise.all(listed.map((entry) => this._workspace.getContextlessCatalog(entry.name)));
 		let sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n
 			<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
 
@@ -47,29 +47,39 @@ Sitemap: ${sitemapUrl}\n`;
 	async generateCatalogSitemap(domain: string, catalog: ReadonlyCatalog): Promise<string> {
 		let sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
 
-		const items = catalog.getItems();
+		const items = isCatalogListed(catalog) ? catalog.getItems() : [];
 		sitemap += await this._processItems(catalog, items, domain);
 
 		sitemap += `</urlset>`;
 		return sitemap;
 	}
 
+	// `getItems` lists nested items too, so categories are not descended into.
 	private async _processItems(catalog: ReadonlyCatalog, items: Item[], domain: string) {
 		let sitemap = "";
 		for (const item of items) {
 			if (!this._filters.every((f) => f(item, catalog))) continue;
 			const pathname = await catalog.getPathname(item);
 			const logicPath = RouterPathProvider.getLogicPath(pathname);
+			const lastmod = await this._getLastmod(item);
 			sitemap += `  <url>\n`;
 			sitemap += `    <loc>${domain}/${logicPath}</loc>\n`;
+			if (lastmod) sitemap += `    <lastmod>${lastmod}</lastmod>\n`;
 			sitemap += `  </url>\n`;
-
-			if (item instanceof Category && item.items) {
-				sitemap += await this._processItems(catalog, item.items, domain);
-			}
 		}
 
 		return sitemap;
+	}
+
+	// Items built from the scanned tree carry lastModified = 0, so the date comes from the file, which a pull may have just removed.
+	// A catalog read from git objects (a portal's bare clone) has no file times and reports 0, which is not a date.
+	private async _getLastmod(item: Item): Promise<string | null> {
+		const stat = await this._workspace
+			.getFileProvider()
+			.getStat(item.ref.path)
+			.catch(() => null);
+		if (!stat?.isFile() || stat.mtimeMs < EARLIEST_REAL_MTIME_MS) return null;
+		return new Date(stat.mtimeMs).toISOString().slice(0, 10);
 	}
 }
 export default SEOGenerator;

@@ -21,7 +21,7 @@ for (const { width, pinned, visible } of [
 		if (visible) await expect(navigation).toBeInViewport();
 		else await expect(navigation).not.toBeInViewport();
 
-		const mobileToggle = page.getByRole("button", { name: /боковую панель|sidebar/i });
+		const mobileToggle = page.getByRole("button", { name: /^(Раскрыть боковую панель|Expand sidebar)$/ });
 		if (width < 1024) await expect(mobileToggle).toBeVisible();
 		else await expect(mobileToggle).toBeHidden();
 	});

@@ -7,9 +7,9 @@ import { remoteCatalogUrl } from "../catalog-setup";
 import {
 	fileExists,
 	listStashOids,
-	readIndexChanges,
 	readRepoState,
 	readWorkdirFile,
+	waitForIndexed,
 	writeWorkdirFile,
 } from "./stash-helpers";
 import { IGNORED_CONTENT, IGNORED_FILE, OTHER_ARTICLE, prepareStashCatalog } from "./stash-setup";
@@ -53,12 +53,13 @@ test.describe("sync stashes local changes", () => {
 		await measure(testInfo, "sync-clean", () => git.sync());
 		await catalogPage.waitForLoad();
 
-		const other = await readWorkdirFile(sharedPage, `${catalogName}/${OTHER_ARTICLE}.md`);
-		expect(other).toContain("Incoming while nothing was changed locally");
+		await expect
+			.poll(() => readWorkdirFile(sharedPage, `${catalogName}/${OTHER_ARTICLE}.md`))
+			.toContain("Incoming while nothing was changed locally");
 
 		// Nothing to stash means no stash at all, not an empty one: `Repository.stash` returns null.
 		expect(await listStashOids(sharedPage, catalogName)).toEqual(stashesBefore);
-		expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
+		await expect.poll(async () => (await readRepoState(sharedPage, catalogName)).value).toBe("default");
 
 		await attachTimings(testInfo);
 	});
@@ -77,7 +78,7 @@ test.describe("sync stashes local changes", () => {
 		// The precondition for stashing anything on web: nothing calls `gvc.add()` here, so the edited
 		// file can only have reached the index through the file-provider events behind the edit. Were
 		// it missing, `Repository.stash()` would return null and the pull would run over the edit.
-		expect(await readIndexChanges(sharedPage, catalogName)).toContainEqual(expect.stringContaining("test.md"));
+		await waitForIndexed(sharedPage, `${catalogName}/test.md`);
 
 		await pushIncoming(OTHER_ARTICLE, "Incoming alongside an unpublished local edit");
 
@@ -85,14 +86,14 @@ test.describe("sync stashes local changes", () => {
 		await measure(testInfo, "sync-dirty", () => git.sync());
 		await catalogPage.waitForLoad();
 
-		expect(await readWorkdirFile(sharedPage, `${catalogName}/test.md`)).toContain(LOCAL_EDIT);
-		expect(await readWorkdirFile(sharedPage, `${catalogName}/${OTHER_ARTICLE}.md`)).toContain(
-			"Incoming alongside an unpublished local edit",
-		);
+		await expect.poll(() => readWorkdirFile(sharedPage, `${catalogName}/test.md`)).toContain(LOCAL_EDIT);
+		await expect
+			.poll(() => readWorkdirFile(sharedPage, `${catalogName}/${OTHER_ARTICLE}.md`))
+			.toContain("Incoming alongside an unpublished local edit");
 
 		// A clean apply drops the stash and clears the state; anything left here would be restored
 		// again on the next load.
-		expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
+		await expect.poll(async () => (await readRepoState(sharedPage, catalogName)).value).toBe("default");
 
 		await attachTimings(testInfo);
 	});

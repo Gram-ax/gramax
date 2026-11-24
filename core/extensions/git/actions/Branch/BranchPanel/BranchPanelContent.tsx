@@ -16,7 +16,6 @@ import { useBranches } from "./logic/useBranches";
 type BranchPanelContentProps = {
 	allowCreate: boolean;
 	allowActions: boolean;
-	catalogName: string;
 	isCreating: boolean;
 	setIsCreating: (isCreating: boolean) => void;
 };
@@ -24,7 +23,6 @@ type BranchPanelContentProps = {
 export const BranchPanelContent = ({
 	allowCreate,
 	allowActions,
-	catalogName,
 	isCreating,
 	setIsCreating,
 }: BranchPanelContentProps) => {
@@ -38,9 +36,7 @@ export const BranchPanelContent = ({
 		await refresh();
 	}, [refresh, setIsCreating]);
 
-	const { switchBranch, createBranch, isProcessing } = useBranchActions({
-		catalogName,
-		currentBranch: currentBranch?.name ?? "",
+	const { switchBranch, createBranch, isProcessing, checkoutDialog } = useBranchActions({
 		onSwitched: refresh,
 		onCreated: closeCreateForm,
 	});
@@ -59,6 +55,7 @@ export const BranchPanelContent = ({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col px-2 pb-2">
+			{checkoutDialog}
 			<BranchSearch onChange={setSearchValue} value={searchValue} />
 			{isLoading || isProcessing ? (
 				<PanelLoader size="md">{t("loading")}</PanelLoader>

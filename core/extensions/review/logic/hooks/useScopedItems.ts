@@ -1,3 +1,4 @@
+import DateUtils from "@core-ui/utils/dateUtils";
 import { useReviewNotificationsStore } from "@ext/review/logic/store/ReviewNotificationsStore";
 import { useReviewStore } from "@ext/review/logic/store/ReviewStore";
 import type { ReviewListItem, ReviewScope } from "@ext/review/models/ReviewList";
@@ -47,7 +48,7 @@ export const useScopedItems = (scope: ReviewScope): ScopedItemList => {
 			for (const item of sorted) {
 				const key =
 					grouping === "date"
-						? new Date(item.date).toLocaleDateString(undefined, {
+						? DateUtils.formatDate(item.date, {
 								day: "numeric",
 								month: "long",
 								year: "numeric",

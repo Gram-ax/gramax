@@ -1,9 +1,12 @@
 import { DialogErrorHeader } from "@ext/errorHandlers/client/components/DialogErrorHeader";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
+import ExportSessionLogsButton from "@ext/loggers/opentelemetry/components/ExportSessionLogsButton";
 import CodeBlock from "@ext/markdown/elements/codeBlockLowlight/render/component/CodeBlock";
 import Note, { NoteType } from "@ext/markdown/elements/note/render/component/Note";
-import { DialogBody, DialogFooterTemplate } from "@ui-kit/Dialog";
+import { Button } from "@ui-kit/Button";
+import { DialogBody } from "@ui-kit/Dialog";
+import { FormFooter } from "@ui-kit/Form";
 import type { ComponentProps } from "react";
 import type GetErrorComponent from "../../logic/GetErrorComponent";
 
@@ -45,19 +48,19 @@ const DefaultErrorComponent = ({ appVersionLabel, error, onCancelClick }: Compon
 				<ErrorBody error={error} />
 				{appVersionLabel && <span className="text-muted mr-auto mt-2 block text-xs">{appVersionLabel}</span>}
 			</DialogBody>
-			<DialogFooterTemplate
-				primaryButton={isCommandError ? t("refresh") : t("ok")}
-				primaryButtonProps={{
-					onClick: isCommandError ? onActionClick : onCancelClick,
-				}}
-				secondaryButton={isCommandError ? t("cancel") : undefined}
-				secondaryButtonProps={
-					isCommandError
-						? {
-								onClick: onCancelClick,
-								variant: "outline" as const,
-							}
-						: undefined
+			<FormFooter
+				leftContent={isCommandError && <ExportSessionLogsButton />}
+				primaryButton={
+					<Button onClick={isCommandError ? onActionClick : onCancelClick}>
+						{isCommandError ? t("refresh") : t("ok")}
+					</Button>
+				}
+				secondaryButton={
+					isCommandError && (
+						<Button onClick={onCancelClick} variant="outline">
+							{t("cancel")}
+						</Button>
+					)
 				}
 			/>
 		</>

@@ -42,10 +42,10 @@ const ColGroup = ({ content, parentElement, tableRef, init }: ColGroupProps) => 
 		return parentElement?.clientWidth - (paddingLeft + paddingRight) - TABLE_WRAPPER_PADDINGS - 1;
 	};
 
+	// Without a share for unsized columns, a single width drops the table to `max-content`
+	// and collapses every other column onto its text.
 	const calculateCellWidth = (cols: ColInfo[]): number => {
 		if (cols.length === 0) return null;
-
-		if (cols.some((col) => col.colwidth?.[0])) return null;
 
 		const maxWidth = parentElement
 			? getCellWidthFromParent()
@@ -57,7 +57,8 @@ const ColGroup = ({ content, parentElement, tableRef, init }: ColGroupProps) => 
 		return maxWidth / totalColspan;
 	};
 
-	const getCellWidthFrominitProps = () => (init?.colCount ? calculateCellWidth(colInfo) : null);
+	const getCellWidthFrominitProps = () =>
+		init?.colCount || init?.colInfo?.length ? calculateCellWidth(colInfo) : null;
 	const [cellWidth, setCellWidth] = useState<number>(getCellWidthFrominitProps());
 
 	const getColInfoFromNode = (): ColInfo[] => {
@@ -98,7 +99,7 @@ const ColGroup = ({ content, parentElement, tableRef, init }: ColGroupProps) => 
 
 	const updateColInfo = () => {
 		if (init?.colInfo?.length || init?.colCount) {
-			cellWidth && setCellWidth(getCellWidthFrominitProps());
+			setCellWidth(getCellWidthFrominitProps());
 			return;
 		}
 		const newColInfo = content ? getColInfoFromNode() : getColInfoFromTable();
@@ -140,7 +141,7 @@ const ColGroup = ({ content, parentElement, tableRef, init }: ColGroupProps) => 
 		colInfo.forEach((col, i) => {
 			for (let j = 0; j < col.colspan; j++) {
 				const colwidth = col.colwidth?.[j];
-				const width = cellWidth || colwidth;
+				const width = colwidth || cellWidth;
 
 				if (width) {
 					cols.push(
@@ -180,7 +181,7 @@ const ColGroup = ({ content, parentElement, tableRef, init }: ColGroupProps) => 
 
 			for (const col of Array.from(colgroup.children) as HTMLElement[]) {
 				const width = parsePixels(col.style.width);
-				if (!width) return null;
+				if (width === null) return null;
 				total += width;
 			}
 

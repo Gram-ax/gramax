@@ -1,13 +1,17 @@
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { cn } from "@core-ui/utils/cn";
+import type { AttachFiles } from "@ext/agent/components/hooks/useAttachFiles";
 import { useAutoFocusTextarea } from "@ext/agent/components/hooks/useAutoFocusTextarea";
+import { ChatInputAttachments } from "@ext/agent/components/panel/ChatInputAttachments";
+import { ChatModelMenu } from "@ext/agent/components/panel/ChatModelMenu";
 import { ChatToolsMenu } from "@ext/agent/components/panel/ChatToolsMenu";
 import { SessionContextUsage } from "@ext/agent/components/panel/SessionContextUsage";
 import useChatStore, { setQuote, useChatDraft, useChatQuote } from "@ext/agent/components/store/ChatStore";
-import type { AgentDraftAttachment } from "@ext/agent/components/types/chat";
-import { serializeAttachments } from "@ext/agent/components/utils/serializeAttachments";
+import { getAgentFileErrorText } from "@ext/agent/components/utils/agentErrorMessages";
 import { agentConfig } from "@ext/agent/core/agentConfig";
-import { AgentAttachmentStore } from "@ext/agent/core/attachmentStore";
+import { getAgentMode } from "@ext/agent/core/agentMode";
+import type { StoredAttachment } from "@ext/agent/core/attachmentStore";
+import type { AiAgentModel } from "@ext/agent/llm";
 import t from "@ext/localization/locale/translate";
 import { Alert, AlertDescription, AlertIcon } from "@ui-kit/Alert";
 import { IconButton } from "@ui-kit/Button";
@@ -15,11 +19,11 @@ import { Icon } from "@ui-kit/Icon";
 import { Tag } from "@ui-kit/Tag";
 import { AutogrowTextarea } from "@ui-kit/Textarea";
 import { OverflowTooltip, Tooltip, TooltipContent, TooltipText, TooltipTitle, TooltipTrigger } from "@ui-kit/Tooltip";
-import { type ChangeEvent, type KeyboardEvent, useCallback, useState } from "react";
+import { type ChangeEvent, type KeyboardEvent, useCallback } from "react";
 
 type Props = {
-	attachments: AgentDraftAttachment[];
-	onAttachmentsChange: (files: AgentDraftAttachment[]) => void;
+	attach: AttachFiles;
+	attachments: StoredAttachment[];
 	onSubmit: () => void;
 	onCancel?: () => void;
 	disabled?: boolean;
@@ -30,11 +34,15 @@ type Props = {
 	onSkillChange: (name: string | null) => void;
 	onBrowserAllowedChange: (allowed: boolean) => void;
 	onSkillTagClick?: () => void;
+	models: AiAgentModel[];
+	modelPickAvailable: boolean;
+	isModelsLoading?: boolean;
+	onModelChange: (model: AiAgentModel) => void;
 };
 
 const ChatInput = ({
+	attach,
 	attachments,
-	onAttachmentsChange,
 	onSubmit,
 	onCancel,
 	disabled,
@@ -45,53 +53,35 @@ const ChatInput = ({
 	onSkillChange,
 	onBrowserAllowedChange,
 	onSkillTagClick,
+	models,
+	modelPickAvailable,
+	isModelsLoading,
+	onModelChange,
 }: Props) => {
 	const { draft: value, onDraftChange: onChange } = useChatDraft();
 	const quote = useChatQuote();
 	const quotedText = quote?.text;
-	const { isTauri } = usePlatform();
+	const { isTauri, isNext } = usePlatform();
+	const agentMode = getAgentMode();
 	const activeSessionId = useChatStore((s) => s.activeSessionId);
 	const containerRef = useAutoFocusTextarea(disabled);
-	const [fileError, setFileError] = useState<string | null>(null);
+	const { attachFiles, detachFile, isAttaching, fileError, setFileError } = attach;
 
 	const onFileChange = useCallback(
 		(e: ChangeEvent<HTMLInputElement>) => {
-			const file = e.target.files?.[0];
+			const files = Array.from(e.target.files ?? []);
 			e.target.value = "";
-			if (!file) return;
-			try {
-				AgentAttachmentStore.assertAttachmentExtension(file.name);
-			} catch {
-				setFileError(t("agent.input.file-invalid-format"));
-				return;
-			}
-			if (file.size > agentConfig.maxAttachmentBytes) {
-				setFileError(
-					t("agent.input.file-too-large").replace("{{maxSizeMb}}", String(agentConfig.maxAttachmentMb)),
-				);
-				return;
-			}
-			setFileError(null);
-			void serializeAttachments([file]).then((serialized) => {
-				onAttachmentsChange(serialized);
-			});
+			attachFiles(files);
 		},
-		[onAttachmentsChange],
-	);
-
-	const removeAttachment = useCallback(
-		(index: number) => {
-			onAttachmentsChange(attachments.filter((_, i) => i !== index));
-		},
-		[attachments, onAttachmentsChange],
+		[attachFiles],
 	);
 
 	const submit = useCallback(() => {
-		if (disabled) return;
+		if (disabled || isAttaching()) return;
 		if (!value.trim() && attachments.length === 0) return;
 		onSubmit();
 		setFileError(null);
-	}, [attachments.length, disabled, onSubmit, value]);
+	}, [attachments.length, disabled, isAttaching, onSubmit, setFileError, value]);
 
 	const insertNewline = useCallback(
 		(el: HTMLTextAreaElement) => {
@@ -138,7 +128,7 @@ const ChatInput = ({
 			{fileError && (
 				<Alert className="mb-2" focus="medium" status="error">
 					<AlertIcon icon="alert-circle" />
-					<AlertDescription>{fileError}</AlertDescription>
+					<AlertDescription>{getAgentFileErrorText(fileError, agentConfig.maxAttachments)}</AlertDescription>
 					<Tooltip>
 						<TooltipTrigger asChild>
 							<IconButton
@@ -183,25 +173,7 @@ const ChatInput = ({
 				)}
 			>
 				<div className="flex items-stretch flex-col py-1 px-2" ref={containerRef}>
-					{attachments.length > 0 && (
-						<div className="flex flex-wrap gap-1.5 mb-2">
-							{attachments.map((attachment, index) => (
-								<Tag
-									buttonClassName="hover:bg-status-neutral-bg cursor-default min-w-0 max-w-full overflow-hidden !shadow-none shadow-soft-none hover:!shadow-none hover:shadow-soft-none active:!shadow-none active:shadow-soft-none focus:!shadow-none focus:shadow-soft-none"
-									className="min-w-0 max-w-full"
-									containerClassName="w-auto min-w-0 max-w-full"
-									key={`${attachment.name}-${attachment.size}`}
-									onClose={() => removeAttachment(index)}
-									size="sm"
-									startIcon="paperclip"
-								>
-									<OverflowTooltip className="truncate h-5 py-1 min-w-0">
-										{attachment.name}
-									</OverflowTooltip>
-								</Tag>
-							))}
-						</div>
-					)}
+					{attachments.length > 0 && <ChatInputAttachments attachments={attachments} onRemove={detachFile} />}
 
 					<AutogrowTextarea
 						autoFocus
@@ -224,47 +196,62 @@ const ChatInput = ({
 
 				<div className="flex justify-between items-center gap-1">
 					<div className="flex min-w-0 h-7">
-						<div className="shrink-0">
-							<ChatToolsMenu
-								catalogName={catalogName}
-								onFileChange={onFileChange}
-								onSkillChange={onSkillChange}
-								selectedSkillName={selectedSkillName}
-							/>
-						</div>
+						{agentMode === "full" && (
+							<div className="shrink-0">
+								<ChatToolsMenu
+									catalogName={catalogName}
+									onFileChange={onFileChange}
+									onSkillChange={onSkillChange}
+									selectedSkillName={selectedSkillName}
+								/>
+							</div>
+						)}
 
-						<div className="shrink-0 h-7">
-							<Tooltip>
-								<TooltipTrigger asChild>
-									<span
-										className={cn("inline-flex", !isTauri && "cursor-not-allowed")}
-										tabIndex={!isTauri ? 0 : undefined}
-									>
-										<IconButton
-											aria-label={t("agent.browser.allow")}
-											aria-pressed={browserAllowed}
-											className="p-1.5"
-											disabled={!isTauri}
-											icon="globe"
-											iconClassName="h-4 w-4"
-											onClick={() => onBrowserAllowedChange(!browserAllowed)}
-											size="xs"
-											status={browserAllowed ? "info" : "default"}
-											variant="ghost"
-										/>
-									</span>
-								</TooltipTrigger>
-								<TooltipContent>
-									<TooltipTitle>{t("agent.browser.tooltip-title")}</TooltipTitle>
-									<TooltipText className="block">{t("agent.browser.tooltip-text")}</TooltipText>
-									{!isTauri && (
-										<TooltipText className="block mt-1">
-											{t("agent.browser.tooltip-desktop-only")}
-										</TooltipText>
-									)}
-								</TooltipContent>
-							</Tooltip>
-						</div>
+						{!isNext && (
+							<div className="shrink-0 h-7">
+								<Tooltip>
+									<TooltipTrigger asChild>
+										<span
+											className={cn("inline-flex", !isTauri && "cursor-not-allowed")}
+											tabIndex={!isTauri ? 0 : undefined}
+										>
+											<IconButton
+												aria-label={t("agent.browser.allow")}
+												aria-pressed={browserAllowed}
+												className="p-1.5"
+												disabled={!isTauri}
+												icon="globe"
+												iconClassName="h-4 w-4"
+												onClick={() => onBrowserAllowedChange(!browserAllowed)}
+												size="xs"
+												status={browserAllowed ? "info" : "default"}
+												variant="ghost"
+											/>
+										</span>
+									</TooltipTrigger>
+									<TooltipContent>
+										<TooltipTitle>{t("agent.browser.tooltip-title")}</TooltipTitle>
+										<TooltipText className="block">{t("agent.browser.tooltip-text")}</TooltipText>
+										{!isTauri && (
+											<TooltipText className="block mt-1">
+												{t("agent.browser.tooltip-desktop-only")}
+											</TooltipText>
+										)}
+									</TooltipContent>
+								</Tooltip>
+							</div>
+						)}
+
+						{modelPickAvailable && (models.length > 0 || isModelsLoading) && (
+							<div className="min-w-0">
+								<ChatModelMenu
+									disabled={sending}
+									isModelsLoading={isModelsLoading}
+									models={models}
+									onModelChange={onModelChange}
+								/>
+							</div>
+						)}
 
 						{selectedSkillName && (
 							<div className="flex items-center gap-1 text-primary ml-1 min-w-0">

@@ -1,6 +1,5 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAccessPage } from "@ext/enterprise/components/admin/hooks/useAccessPage";
-import { useOpenState } from "@ext/enterprise/components/admin/hooks/useOpenState";
 import { useSheetSlot } from "@ext/enterprise/components/admin/hooks/useSheetSlot";
 import { useGroupList } from "@ext/enterprise/components/admin/settings/groups/hooks/useGroupList";
 import { groupBadgesColumn } from "@ext/enterprise/components/admin/settings/members/config/groupBadgesColumn";
@@ -18,7 +17,6 @@ export const useGroupsViewModel = () => {
 
 	const { aggregate, isLoading: isSnapshotLoading, applyAndSave } = useAccessSnapshot({ enabled: !isLoading });
 
-	const deleteConfirmation = useOpenState();
 	const [isDeleting, setIsDeleteing] = useState(false);
 	const { rowSelection, setRowSelection, selectedIds } = useRowSelection();
 
@@ -63,7 +61,7 @@ export const useGroupsViewModel = () => {
 	}, [selectedIds, rowsMap]);
 
 	const removeSelected = useCallback(async () => {
-		await applyAndSave([{ kind: "deleteGroups", groupIds: selectedIds }]);
+		await applyAndSave(selectedIds.map((groupId) => ({ kind: "removeGroupEverywhere", groupId })));
 		setRowSelection({});
 	}, [selectedIds, setRowSelection, applyAndSave]);
 
@@ -71,11 +69,10 @@ export const useGroupsViewModel = () => {
 		setIsDeleteing(true);
 		try {
 			await removeSelected();
-			deleteConfirmation.close();
 		} finally {
 			setIsDeleteing(false);
 		}
-	}, [removeSelected, deleteConfirmation.close]);
+	}, [removeSelected]);
 
 	return {
 		data: {
@@ -88,7 +85,6 @@ export const useGroupsViewModel = () => {
 			isLoading: groupList.data.isLoading || isSnapshotLoading,
 			filter: groupList.filter,
 			delete: {
-				...deleteConfirmation,
 				disabled: deleteDisabled,
 				isDeleting,
 				confirm: confirmDelete,

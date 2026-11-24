@@ -108,6 +108,9 @@ const UpdatesSection = ({ onClose }: { onClose?: () => void }) => {
 							<SelectItem value={UpdateCheckFrequency.EveryLaunch}>
 								{t("app-settings.updates.frequency.every-launch")}
 							</SelectItem>
+							<SelectItem value={UpdateCheckFrequency.TwiceDaily}>
+								{t("app-settings.updates.frequency.twice-daily")}
+							</SelectItem>
 							<SelectItem value={UpdateCheckFrequency.Daily}>
 								{t("app-settings.updates.frequency.daily")}
 							</SelectItem>

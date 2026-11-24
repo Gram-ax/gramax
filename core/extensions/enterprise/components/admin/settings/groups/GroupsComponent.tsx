@@ -4,12 +4,11 @@ import { GroupCard } from "@ext/enterprise/components/admin/settings/groups/Grou
 import { useGroupsViewModel } from "@ext/enterprise/components/admin/settings/groups/hooks/useGroupsViewModel";
 import { TypeFilterDropdown } from "@ext/enterprise/components/admin/settings/users/components/TypeFilterDropdown";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
-import { DeleteConfirmationDialog } from "@ext/enterprise/components/admin/ui-kit/DeleteConfirmationDialog";
 import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import {
-	DeleteDropdownItem,
+	BulkDeleteDropdownItem,
 	EditDropdownItem,
 	SelectionDropdown,
 } from "@ext/enterprise/components/admin/ui-kit/table/SelectionDropdown";
@@ -51,7 +50,7 @@ const GroupsComponent = () => {
 				searchPlaceholder={t("enterprise.admin.groups.find")}
 				toolbarActions={
 					<>
-						<SelectionDropdown selectedCount={data.selected.length}>
+						<SelectionDropdown isLoading={data.delete.isDeleting} selectedCount={data.selected.length}>
 							<EditDropdownItem onSelect={card.bulk.openSelected} />
 							<WithTooltip
 								tooltip={
@@ -60,7 +59,11 @@ const GroupsComponent = () => {
 										: undefined
 								}
 							>
-								<DeleteDropdownItem disabled={data.delete.disabled} onSelect={data.delete.open} />
+								<BulkDeleteDropdownItem
+									disabled={data.delete.disabled}
+									onConfirm={() => void data.delete.confirm()}
+									selectedCount={data.selected.length}
+								/>
 							</WithTooltip>
 						</SelectionDropdown>
 						<AddButton onClick={() => card.single.openWith(null)} />
@@ -94,14 +97,6 @@ const GroupsComponent = () => {
 					open={card.bulk.isOpen}
 				/>
 			)}
-
-			<DeleteConfirmationDialog
-				isOpen={data.delete.isOpen}
-				loading={data.delete.isDeleting}
-				onConfirm={data.delete.confirm}
-				onOpenChange={data.delete.setIsOpen}
-				selectedCount={data.selected.length}
-			/>
 		</div>
 	);
 };

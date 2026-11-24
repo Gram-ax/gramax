@@ -11,6 +11,8 @@ use tempfile::TempDir;
 
 type Store = Arc<Mutex<Vec<FsEvent>>>;
 
+const PROBE: &str = "watch-probe.md";
+
 fn collector() -> (Store, impl Fn(Vec<FsEvent>) + Send + Sync + 'static) {
 	let store: Store = Arc::new(Mutex::new(Vec::new()));
 	let store2 = store.clone();
@@ -39,23 +41,32 @@ fn wait_for<F: Fn() -> bool>(check: F, timeout: Duration) -> bool {
 /// afterwards recovers it. It also made the negative tests pass vacuously — "no event arrived" is
 /// trivially true for a watcher that was not listening.
 fn wait_until_armed(dir: &std::path::Path, events: &Store) {
-	let probe = dir.join("watch-probe.md");
+	let probe = dir.join(PROBE);
 	let armed = wait_for(
 		|| {
 			let _ = std::fs::write(&probe, "probe");
-			wait_for(
-				|| events.lock().unwrap().iter().any(|e| e.rel_path == "watch-probe.md"),
-				Duration::from_millis(100),
-			)
+			wait_for(|| events.lock().unwrap().iter().any(|e| e.rel_path == PROBE), Duration::from_millis(100))
 		},
 		Duration::from_secs(10),
 	);
 	assert!(armed, "watcher never delivered an event for the probe file");
 
 	let _ = std::fs::remove_file(&probe);
-	// Let the removal's own event land before clearing, so it cannot leak into the test's window.
-	std::thread::sleep(Duration::from_millis(150));
+	// The removal is the probe's last event. A pause cannot stand in for it: delivered after the
+	// clear, it shares a batch with the test's own events and the watcher pairs it with them.
+	let removed = wait_for(|| events.lock().unwrap().iter().any(reports_probe_removed), Duration::from_secs(10));
+	assert!(removed, "watcher never delivered the removal of the probe file");
 	events.lock().unwrap().clear();
+}
+
+/// The watcher joins a removal with a creation from the same batch, so the probe's removal can
+/// also arrive as the source of a rename.
+fn reports_probe_removed(event: &FsEvent) -> bool {
+	match &event.kind {
+		FsEventKind::Removed => event.rel_path == PROBE,
+		FsEventKind::Renamed { from } => from == PROBE,
+		_ => false,
+	}
 }
 
 fn opts_fast() -> WatchOpts {

@@ -1,5 +1,9 @@
+import Path from "@core/FileProvider/Path/Path";
+import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import { agentConfig } from "../../core/agentConfig";
 import { FileConverter } from "../parser";
+import { LinkAdapter } from "../parser/adapters/linkAdapter";
+import type { AgentFileHandler, AgentFileListing } from "../parser/agentFileHandler";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { type LineMatch, LineMatcher } from "../utils/lines";
 import { SearchResults } from "../utils/searchResults";
@@ -12,7 +16,16 @@ type SearchFilesInput = {
 	regex?: boolean;
 };
 
-export async function runSearchFiles({ app, ctx, input }: ToolExecutionContext): Promise<ToolExecutionResult> {
+type FileHit = { catalogName: string; filePath: string; matches: LineMatch[] };
+
+type HitFiles = Partial<AgentFileListing> & { files?: AgentFileListing[] };
+
+export async function runSearchFiles({
+	app,
+	ctx,
+	input,
+	sessionId,
+}: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { query, catalogName, maxMatches, maxHits, regex } = input as SearchFilesInput;
 	const queryText = query.trim();
 	if (!queryText) return fail("query is required");
@@ -22,17 +35,20 @@ export async function runSearchFiles({ app, ctx, input }: ToolExecutionContext):
 	const wm = app.wm.current();
 	const wmFp = wm.getFileProvider();
 	const { searchFilesMaxMatchesDefault, searchFilesMaxMatchesLimit, searchScanDeadlineMs } = agentConfig;
-	const requested = Number(maxMatches);
-	const matchesPerHit = Number.isFinite(requested)
-		? Math.min(Math.max(Math.floor(requested), 1), searchFilesMaxMatchesLimit)
-		: searchFilesMaxMatchesDefault;
-	const hits: { catalogName: string; filePath: string; matches: LineMatch[] }[] = [];
+	const hits: (FileHit & HitFiles)[] = [];
+	const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
 	let hasMore = false;
 
 	let hitsLimit: number;
+	let matchesPerHit: number;
 	let matcher: ReturnType<typeof LineMatcher.build>;
 	try {
 		hitsLimit = SearchResults.resolveMaxHits(maxHits);
+		matchesPerHit = SearchResults.resolveMaxMatches(
+			maxMatches,
+			searchFilesMaxMatchesDefault,
+			searchFilesMaxMatchesLimit,
+		);
 		matcher = LineMatcher.build(queryText, regex === true);
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
@@ -80,7 +96,12 @@ export async function runSearchFiles({ app, ctx, input }: ToolExecutionContext):
 					hasMore = true;
 					break;
 				}
-				hits.push({ catalogName: targetCatalogName, filePath: relativePath, matches });
+				const hit: FileHit = { catalogName: targetCatalogName, filePath: relativePath, matches };
+				hits.push(
+					fileHandles
+						? { ...hit, ...(await describeFiles(app, catalog.deref, item.path, hit, fileHandles)) }
+						: hit,
+				);
 			}
 		}
 
@@ -89,4 +110,20 @@ export async function runSearchFiles({ app, ctx, input }: ToolExecutionContext):
 		const msg = e instanceof Error ? e.message : String(e);
 		return fail(`Failed to search repository: ${msg}`);
 	}
+}
+
+async function describeFiles(
+	app: ToolExecutionContext["app"],
+	catalog: Catalog,
+	path: Path,
+	{ filePath, matches }: FileHit,
+	fileHandles: AgentFileHandler,
+): Promise<HitFiles> {
+	if (LinkAdapter.isResourceFile(new Path(filePath))) {
+		const resource = await LinkAdapter.toFolderResource(catalog, path);
+		return resource ? fileHandles.list(resource) : {};
+	}
+	const lines = matches.map(({ text, endText = "" }) => `${text}\n${endText}`).join("\n");
+	const addresses = await LinkAdapter.fileAddressesIn(lines, app.wm, catalog, path, fileHandles);
+	return fileHandles.filesIn(addresses.join("\n"));
 }

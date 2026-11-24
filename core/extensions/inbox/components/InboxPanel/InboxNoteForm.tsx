@@ -40,7 +40,7 @@ export const InboxNoteForm = ({ id, draft, editTree, isSaving, onChange, onDisca
 	);
 
 	return (
-		<div className="relative flex flex-col gap-2 border-y border-secondary-border bg-secondary-bg px-4 py-3">
+		<div className="relative flex flex-col gap-2 border-y border-secondary-border bg-secondary-bg/50 px-4 py-3">
 			{editTree ? (
 				<MinimizedArticleStyled>
 					<SmallEditor

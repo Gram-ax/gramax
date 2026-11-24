@@ -10,8 +10,9 @@ export const loadPlugins = async (
 	plugins: Parameters<PluginStoreType["init"]>[0],
 	props?: PluginProps,
 	app?: unknown,
+	basePath?: string,
 ) => {
-	return PluginStore.getState().init(plugins, props, app);
+	return PluginStore.getState().init(plugins, props, app, basePath);
 };
 
 export const useIsPluginReady = () => {

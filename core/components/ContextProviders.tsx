@@ -1,7 +1,11 @@
 import type { Environment } from "@app/resolveModule/env";
+import SaveStatus from "@components/Article/SaveStatus";
 import NavigationTabsService from "@components/Layouts/LeftNavigationTabs/NavigationTabsService";
 import type { PageProps } from "@components/Pages/models/Pages";
 import { useRouter } from "@core/Api/useRouter";
+// Imported for its side effect: publishes window.appBusy on every platform, even ones
+// (docportal, static) that never otherwise import an AppBusy consumer.
+import "@core-ui/AppBusyDebug";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
 import ArticleTooltipService from "@core-ui/ContextServices/ArticleTooltip";
@@ -19,12 +23,12 @@ import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceSe
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import GlobalSyncCountService from "@core-ui/ContextServices/SyncCount/GlobalSyncCount";
 import SyncableWorkspacesService from "@core-ui/ContextServices/SyncCount/SyncableWorkspaces";
-import SyncIconService from "@core-ui/ContextServices/SyncIconService";
 import ViewportIntersectionService from "@core-ui/ContextServices/ViewportIntersection";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import LeftNavViewContentService from "@core-ui/ContextServices/views/leftNavView/LeftNavViewContentService";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import WorkspaceAssetsService from "@core-ui/ContextServices/WorkspaceAssetsService";
+import { clientCacheInvalidationService } from "@core-ui/cache/ClientCache";
 import useOnUpdateFuncs from "@core-ui/hooks/onUpdate/useOnUpdateFuncs";
 import useTauriExternalLinkInterceptor from "@core-ui/hooks/useTauriExternalLinkInterceptor";
 import matomoMetric from "@core-ui/matomoMetric";
@@ -40,6 +44,8 @@ import AgentSkillService from "@ext/agent/components/skills/AgentSkillService";
 import AudioRecorderService from "@ext/ai/components/Audio/AudioRecorderService";
 import PromptServiceProvider from "@ext/ai/components/Tab/PromptService";
 import FavoriteService from "@ext/article/Favorite/components/FavoriteService";
+import { GesCloudAnalyticsProvider } from "@ext/enterprise-cloud/ui-logic/analytics/GesCloudAnalyticsProvider";
+import { TrackGesCloudCatalogOpened } from "@ext/enterprise-cloud/ui-logic/analytics/TrackGesCloudCatalogOpened";
 import { GesCloudOrganizationStoreProvider } from "@ext/enterprise-cloud/ui-logic/stores/GesCloudOrganizationStore/GesCloudOrganizationStore.provider";
 import PublishChangesProvider from "@ext/git/core/GitPublish/PublishChangesProvider";
 import InboxService from "@ext/inbox/components/InboxService";
@@ -51,6 +57,7 @@ import permissionService from "@ext/security/logic/Permission/components/Permiss
 import SearchQueryService from "@ext/serach/components/SearchQueryContext";
 import { useHydrateSettings } from "@ext/settings/logic/hooks";
 import TemplateService from "@ext/templates/components/TemplateService";
+import { WorkspaceToolsRoot } from "@ext/workspaceTools/components"; // workspace-tools seam
 import { useClientWorkspacePlugins } from "@plugins/bootstrap/useClientWorkspacePlugins";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 import { useEffect } from "react";
@@ -59,6 +66,7 @@ import IsMobileService from "../ui-logic/ContextServices/isMobileService";
 import ModalToOpenService from "../ui-logic/ContextServices/ModalToOpenService/ModalToOpenService";
 
 const appServices: ContextService[] = [
+	clientCacheInvalidationService,
 	pagePropsUpdateService,
 	IsMobileService,
 	permissionService,
@@ -69,7 +77,6 @@ const appServices: ContextService[] = [
 	WorkspaceAssetsService,
 	SearchQueryService,
 	FavoriteService,
-	SyncIconService,
 	SourceDataService,
 	IsOpenModalService,
 	PublishChangesProvider,
@@ -108,6 +115,8 @@ export default function ContextProviders({
 
 	const isProduction = pageProps.context.conf.isProduction;
 	const metrics = pageProps.context.conf.metrics;
+	const enterpriseCloud = pageProps.context.conf.enterpriseCloud;
+	const gesCloudUrl = enterpriseCloud?.enabled ? enterpriseCloud.url : undefined;
 
 	if ((platform === "next" || platform === "static") && isProduction) {
 		matomoMetric(metrics.matomo);
@@ -124,101 +133,111 @@ export default function ContextProviders({
 	return (
 		<PlatformService.Provider value={platform}>
 			<TooltipProvider>
-				{Inits.reduceRight(
-					(children, Provider) => {
-						return (
-							<Provider key={Provider.name} pageProps={pageProps}>
-								{children}
-							</Provider>
-						);
-					},
-					<>
-						{isArticlePage ? (
-							<NavigationTabInit>
-								<CatalogStoreProvider data={pageProps.data.catalogProps}>
-									<GitIndexService.Provider>
-										<DiffStoreProvider diff={pageProps.data.diff}>
-											<ItemLinksStoreProvider itemLinks={pageProps.data.itemLinks ?? []}>
-												<ArticlePropsStoreProvider data={pageProps.data.articleProps}>
-													<AgentChatService.Init />
-													<QuestionsProvider
-														path={pageProps.data.articleProps.ref.path}
-														questions={pageProps.data.articleProps.questions}
-													>
-														<ArticleRefService.Provider>
-															<ViewportIntersectionService.Provider>
-																<ResourceService.Provider>
-																	<CloudStateService.Init
-																		value={{
-																			cloudServiceUrl:
-																				pageProps.context.conf.cloudServiceUrl,
-																			catalogName:
-																				pageProps.data.catalogProps.name,
-																		}}
-																	>
-																		<CatalogLogoService.Init>
-																			<PromptServiceProvider>
-																				<InboxService.Provider>
-																					<PropertyService.Provider>
-																						<TemplateService.Init>
-																							<FragmentService.Init>
-																								<AgentSkillService.Init>
-																									<ModalToOpenService.Provider>
-																										<ArticleTooltipService.Provider>
-																											<IsFirstLoadService.Provider
-																												resetIsFirstLoad={
-																													resetIsFirstLoad
-																												}
-																												value={
-																													isFirstLoad
-																												}
-																											>
-																												<OnUpdateAppFuncs>
-																													<ViewContextProvider>
-																														<CommentsCounterProvider>
-																															{
-																																children
-																															}
-																														</CommentsCounterProvider>
-																													</ViewContextProvider>
-																												</OnUpdateAppFuncs>
-																											</IsFirstLoadService.Provider>
-																										</ArticleTooltipService.Provider>
-																									</ModalToOpenService.Provider>
-																								</AgentSkillService.Init>
-																							</FragmentService.Init>
-																						</TemplateService.Init>
-																					</PropertyService.Provider>
-																				</InboxService.Provider>
-																			</PromptServiceProvider>
-																		</CatalogLogoService.Init>
-																	</CloudStateService.Init>
-																</ResourceService.Provider>
-															</ViewportIntersectionService.Provider>
-														</ArticleRefService.Provider>
-													</QuestionsProvider>
-												</ArticlePropsStoreProvider>
-											</ItemLinksStoreProvider>
-										</DiffStoreProvider>
-									</GitIndexService.Provider>
-								</CatalogStoreProvider>
-							</NavigationTabInit>
-						) : (
-							<GesCloudOrganizationStoreProvider
-								gesCloudUrl={pageProps.context.conf.enterpriseCloud?.url}
-							>
-								<ModalToOpenService.Provider>
-									<IsFirstLoadService.Provider
-										resetIsFirstLoad={resetIsFirstLoad}
-										value={isFirstLoad}
-									>
-										<OnUpdateAppFuncs>{children}</OnUpdateAppFuncs>
-									</IsFirstLoadService.Provider>
-								</ModalToOpenService.Provider>
-							</GesCloudOrganizationStoreProvider>
+				<GesCloudOrganizationStoreProvider gesCloudUrl={gesCloudUrl}>
+					<GesCloudAnalyticsProvider gesCloudUrl={gesCloudUrl}>
+						{/* Fixed to the screen corner, so it is mounted once for the whole app rather than by
+				    whichever view happens to be on screen. */}
+						<SaveStatus />
+						{Inits.reduceRight(
+							(children, Provider) => {
+								return (
+									<Provider key={Provider.name} pageProps={pageProps}>
+										{children}
+									</Provider>
+								);
+							},
+							<>
+								{/* workspace-tools seam */}
+								<WorkspaceToolsRoot />
+								{isArticlePage ? (
+									<NavigationTabInit>
+										<CatalogStoreProvider data={pageProps.data.catalogProps}>
+											<GitIndexService.Provider>
+												<DiffStoreProvider diff={pageProps.data.diff}>
+													<ItemLinksStoreProvider itemLinks={pageProps.data.itemLinks ?? []}>
+														<ArticlePropsStoreProvider data={pageProps.data.articleProps}>
+															<AgentChatService.Init />
+															<TrackGesCloudCatalogOpened
+																catalogName={pageProps.data.catalogProps.name}
+															/>
+															<QuestionsProvider
+																path={pageProps.data.articleProps.ref.path}
+																questions={pageProps.data.articleProps.questions}
+															>
+																<ArticleRefService.Provider>
+																	<ViewportIntersectionService.Provider>
+																		<ResourceService.Provider>
+																			<CloudStateService.Init
+																				value={{
+																					cloudServiceUrl:
+																						pageProps.context.conf
+																							.cloudServiceUrl,
+																					catalogName:
+																						pageProps.data.catalogProps
+																							.name,
+																				}}
+																			>
+																				<CatalogLogoService.Init>
+																					<PromptServiceProvider>
+																						<InboxService.Provider>
+																							<PropertyService.Provider>
+																								<TemplateService.Init>
+																									<FragmentService.Init>
+																										<AgentSkillService.Init>
+																											<ModalToOpenService.Provider>
+																												<ArticleTooltipService.Provider>
+																													<IsFirstLoadService.Provider
+																														resetIsFirstLoad={
+																															resetIsFirstLoad
+																														}
+																														value={
+																															isFirstLoad
+																														}
+																													>
+																														<OnUpdateAppFuncs>
+																															<ViewContextProvider>
+																																<CommentsCounterProvider>
+																																	{
+																																		children
+																																	}
+																																</CommentsCounterProvider>
+																															</ViewContextProvider>
+																														</OnUpdateAppFuncs>
+																													</IsFirstLoadService.Provider>
+																												</ArticleTooltipService.Provider>
+																											</ModalToOpenService.Provider>
+																										</AgentSkillService.Init>
+																									</FragmentService.Init>
+																								</TemplateService.Init>
+																							</PropertyService.Provider>
+																						</InboxService.Provider>
+																					</PromptServiceProvider>
+																				</CatalogLogoService.Init>
+																			</CloudStateService.Init>
+																		</ResourceService.Provider>
+																	</ViewportIntersectionService.Provider>
+																</ArticleRefService.Provider>
+															</QuestionsProvider>
+														</ArticlePropsStoreProvider>
+													</ItemLinksStoreProvider>
+												</DiffStoreProvider>
+											</GitIndexService.Provider>
+										</CatalogStoreProvider>
+									</NavigationTabInit>
+								) : (
+									<ModalToOpenService.Provider>
+										<IsFirstLoadService.Provider
+											resetIsFirstLoad={resetIsFirstLoad}
+											value={isFirstLoad}
+										>
+											<OnUpdateAppFuncs>{children}</OnUpdateAppFuncs>
+										</IsFirstLoadService.Provider>
+									</ModalToOpenService.Provider>
+								)}
+							</>,
 						)}
-					</>,
-				)}
+					</GesCloudAnalyticsProvider>
+				</GesCloudOrganizationStoreProvider>
 			</TooltipProvider>
 		</PlatformService.Provider>
 	);

@@ -1,4 +1,6 @@
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
+import { getGitErrorCode } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
+import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { ToSpan } from "@ext/loggers/opentelemetry";
 import { InvalidSourceData } from "@ext/storage/logic/SourceDataProvider/error/InvalidSourceData";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
@@ -10,17 +12,23 @@ export type ProxiedSourceDataCtx<T extends SourceData = SourceData> = {
 	[K in keyof T]: T[K];
 } & SourceDataCtx<T>;
 
+const isNetworkFailure = (error?: Error): boolean => {
+	const code = getGitErrorCode(error);
+	return code === GitErrorCode.NetworkConntectionError || code === GitErrorCode.NetworkTimeoutError;
+};
+
 export default class SourceDataCtx<T extends SourceData = SourceData> implements ToSpan {
 	constructor(
 		private readonly _sourceData: T,
 		private readonly _authServiceUrl: string,
-		private readonly _onAvailabilityChanged: OnSourceAvailabilityChanged,
+		/** None for the server's own credentials, which no one signs in or out of. */
+		private readonly _onAvailabilityChanged: OnSourceAvailabilityChanged | null,
 	) {}
 
 	static init<T extends SourceData = SourceData>(
 		sourceData: SourceData,
 		authServiceUrl: string,
-		onAvailabilityChanged: OnSourceAvailabilityChanged,
+		onAvailabilityChanged: OnSourceAvailabilityChanged | null,
 	): ProxiedSourceDataCtx<T> {
 		const inner = new SourceDataCtx(
 			sourceData,
@@ -62,11 +70,14 @@ export default class SourceDataCtx<T extends SourceData = SourceData> implements
 	}
 
 	async assertValid(originalError?: Error) {
+		// Not reaching the server says nothing about the token, and the check would hang on the same network.
+		if (isNetworkFailure(originalError)) throw originalError;
+
 		const api = makeSourceApi(this.raw, this._authServiceUrl);
 		if (!api) throw originalError;
 
 		const isValid = await api.isCredentialsValid();
-		if (this.isValid !== isValid) this._onAvailabilityChanged(this.raw, isValid);
+		if (this.isValid !== isValid) this._onAvailabilityChanged?.(this.raw, isValid);
 
 		if (!isValid) throw new InvalidSourceData(getStorageNameByData(this.raw), new Error("Invalid source data"));
 		if (originalError) throw originalError;

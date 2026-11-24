@@ -1,0 +1,62 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "code_block",
+				"attrs": {
+					"language": "",
+					"gitConflict": false,
+					"comment": {
+						"id": null
+					}
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "board/\n├── raw/               # Draft / unprocessed\n└── *.md               # Root-level release dashboards"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "After the block."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "code_block",
+				"attrs": {
+					"language": "",
+					"gitConflict": false,
+					"comment": {
+						"id": null
+					}
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "board/\n├── raw/               # Draft / unprocesse"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "After the block."
+					}
+				]
+			}
+		]
+	}
+}

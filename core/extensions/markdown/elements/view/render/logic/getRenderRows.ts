@@ -1,5 +1,6 @@
 import getCountArticles from "@ext/markdown/elements/view/render/logic/getCountArticles";
 import getDisplayValue from "@ext/properties/logic/getDisplayValue";
+import getGroupTitle from "@ext/properties/logic/grouping/getGroupTitle";
 import { type Property, PropertyTypes, type ViewRenderGroup } from "@ext/properties/models";
 import type { TableCell, TableRow } from "@ext/properties/models/table";
 
@@ -9,35 +10,44 @@ const getWidth = (property: Property) => {
 	return undefined;
 };
 
-const getArray = (group: ViewRenderGroup, select: string[], catalogProperties: Map<string, Property>): TableCell[] => {
+const getArray = (
+	group: ViewRenderGroup,
+	select: string[],
+	catalogProperties: Map<string, Property>,
+	groupColumn: number,
+	articleColumn: number,
+): TableCell[] => {
 	const rows = [];
 	let row = [];
 
 	if (group?.group?.length > 0)
 		row.push({
-			name: group?.group?.[0] !== null ? group?.group?.[0] : "",
+			name: group.group[0] === null ? "" : getGroupTitle(group, catalogProperties),
 			rowSpan: getCountArticles(group?.subgroups) ?? 1,
+			column: groupColumn,
 		});
 	if (group?.subgroups?.length > 0) {
 		group.subgroups.map((subgroup) => {
-			row.push(...getArray(subgroup, select, catalogProperties));
+			row.push(...getArray(subgroup, select, catalogProperties, groupColumn + 1, articleColumn));
 		});
 	}
 	if (group?.articles?.length > 0) {
 		group.articles.forEach((article) => {
-			const cells = select.map((name) => {
+			const cells = select.map((name, index) => {
 				const catalogProperty = catalogProperties.get(name);
-				const property = article.otherProps.find((prop) => prop.name === name);
+				const property = article.otherProps.find((prop) => prop.id === name);
+				const column = articleColumn + 1 + index;
 
-				if (!property && !catalogProperty) return { name: "", rowSpan: 1 };
+				if (!property && !catalogProperty) return { name: "", rowSpan: 1, column };
 				return {
 					name: getDisplayValue(catalogProperty?.type, property?.value, Boolean(property)),
 					itemPath: article.itemPath,
 					rowSpan: 1,
 					width: getWidth(catalogProperty),
+					column,
 				};
 			});
-			row.push({ article }, ...cells, "\n");
+			row.push({ article, column: articleColumn }, ...cells, "\n");
 			rows.push(...row);
 			row = [];
 		});
@@ -73,8 +83,9 @@ const getRenderRows = (
 	group: ViewRenderGroup,
 	select: string[],
 	catalogProperties: Map<string, Property>,
+	groupCount: number,
 ): Array<TableRow[]> => {
-	return splitRows(getArray(group, select, catalogProperties));
+	return splitRows(getArray(group, select, catalogProperties, 0, groupCount));
 };
 
 export default getRenderRows;

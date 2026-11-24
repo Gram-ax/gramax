@@ -1,6 +1,7 @@
 import { CLIENT_CLOSED_STATUS_CODE } from "@core/Api/consts";
 import type MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import type DefaultError from "../../extensions/errorHandlers/logic/DefaultError";
+import ErrorType from "../../extensions/errorHandlers/model/ErrorTypes";
 import Path from "../FileProvider/Path/Path";
 import type HashItemProvider from "../Hash/HashItemProvider";
 import type HashItem from "../Hash/HashItems/HashItem";
@@ -24,15 +25,16 @@ export const apiUtils = {
 	},
 
 	sendError(res: ApiResponse, error: DefaultError, code = 500) {
+		const showCause = error.props?.showCause !== false;
 		res.statusCode = code;
 		res.setHeader("Content-type", "application/json");
 		apiUtils.send(res, {
 			isWarning: error.isWarning,
 			message: error.message,
-			stack: error.stack,
+			stack: showCause ? error.stack : undefined,
 			cause: error.cause
 				? {
-						stack: error.cause.stack,
+						stack: showCause ? error.cause.stack : undefined,
 						message: error.cause.message,
 					}
 				: null,
@@ -40,6 +42,27 @@ export const apiUtils = {
 			title: error.title,
 			icon: error.icon,
 			type: error.type,
+		});
+	},
+
+	/**
+	 * Refuses a request with a reason the user can read; the server's stack stays on the server.
+	 * `refused` names the command for the dialog's technical details.
+	 */
+	sendRefusal(res: ApiResponse, message: string, code: 401 | 403, refused?: { command: string; reason: string }) {
+		res.statusCode = code;
+		res.setHeader("Content-type", "application/json");
+		const cause = refused && {
+			name: "Error",
+			message: refused.reason,
+			stack: `Command: ${refused.command}\nStatus: ${code}\nMessage: ${refused.reason}`,
+		};
+		apiUtils.send(res, {
+			isWarning: false,
+			message,
+			cause,
+			props: { errorCode: "default", showCause: Boolean(cause) },
+			type: ErrorType.Default,
 		});
 	},
 

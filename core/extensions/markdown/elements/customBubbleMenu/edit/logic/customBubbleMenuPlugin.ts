@@ -1,7 +1,10 @@
 import { type Editor, isNodeSelection, isTextSelection, posToDOMRect } from "@tiptap/core";
-import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
+import { type EditorState, NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import tippy, { type Instance, type Props } from "tippy.js";
+
+// A transaction with this meta re-checks the menu although neither the selection nor the document changed.
+export const BUBBLE_MENU_REFRESH_META = "bubbleMenuRefresh";
 
 export interface BubbleMenuPluginProps {
 	/**
@@ -36,6 +39,12 @@ export interface BubbleMenuPluginProps {
 	 * @default 250
 	 */
 	updateDelay?: number;
+
+	/**
+	 * A source whose changes re-evaluate a hidden menu over a selected node.
+	 * Returns the unsubscribe function.
+	 */
+	refreshOn?: (refresh: () => void) => () => void;
 
 	/**
 	 * A function that determines whether the menu should be shown or not.
@@ -74,6 +83,9 @@ export class CustomBubbleMenuView {
 	private _updateDebounceTimer: number | undefined;
 
 	private _isVisible: boolean = false;
+	private _refreshKey: PluginKey<number> | null = null;
+	private _dismissedSelection: EditorState["selection"] | null = null;
+	private _unsubscribeRefresh: (() => void) | undefined;
 
 	public shouldShow: Exclude<BubbleMenuPluginProps["shouldShow"], null> = ({ view, state, from, to }) => {
 		const { doc, selection } = state;
@@ -98,8 +110,18 @@ export class CustomBubbleMenuView {
 		return true;
 	};
 
-	constructor({ editor, element, view, tippyOptions = {}, updateDelay = 250, shouldShow }: BubbleMenuViewProps) {
+	constructor({
+		editor,
+		element,
+		view,
+		tippyOptions = {},
+		updateDelay = 250,
+		shouldShow,
+		pluginKey,
+		refreshOn,
+	}: BubbleMenuViewProps) {
 		this.editor = editor;
+		if (pluginKey instanceof PluginKey) this._refreshKey = pluginKey;
 		this.element = element;
 		this.view = view;
 		this.updateDelay = updateDelay;
@@ -109,28 +131,55 @@ export class CustomBubbleMenuView {
 		}
 
 		this.view.dom.addEventListener("dragstart", this.dragstartHandler);
+		this.view.dom.addEventListener("click", this.clickHandler);
 		window.addEventListener("keydown", this.onKeydownHandler, { capture: true });
+		this._unsubscribeRefresh = refreshOn?.(this.refreshHandler);
 		this.tippyOptions = tippyOptions;
 		// Detaches menu content from its current parent
 		this.element.remove();
 		this.element.style.visibility = "visible";
 	}
 
+	refreshHandler = () => {
+		if (this._isVisible || !(this.view.state.selection instanceof NodeSelection)) return;
+		this.updateHandler(this.view, true, false);
+	};
+
 	dragstartHandler = () => {
 		this.hide();
 	};
 
+	// Clicking the node that is already selected leaves the selection as it was, so no update would bring the menu back.
+	// That holds for a menu dismissed by Escape and for one that never showed: a node view registers its toolbar actions
+	// after the selection moves onto it, and the update that ran in between found nothing to show.
+	// A click elsewhere can arrive before ProseMirror reads the new selection from the DOM, so only the selected node counts.
+	clickHandler = (event: MouseEvent) => {
+		const { selection } = this.view.state;
+		const isDismissed = !!this._dismissedSelection?.eq(selection);
+		if (!isDismissed && (this._isVisible || !(selection instanceof NodeSelection))) return;
+		const selected = this.view.nodeDOM(selection.from);
+		if (!(selected instanceof Element) || !selected.contains(event.target as Element)) return;
+		this._dismissedSelection = null;
+		this.updateHandler(this.view, true, false);
+	};
+
 	onKeydownHandler = (event: KeyboardEvent) => {
-		if (!this._isVisible) return;
+		if (!this._isVisible || !this._isFromEditorOrMenu(event)) return;
 		const hasFocusGuard = document.body.querySelector("[data-radix-focus-guard]");
 
 		if (event.key === "Escape" && !hasFocusGuard) {
 			event.preventDefault();
 			event.stopPropagation();
-
+			this._dismissedSelection = this.view.state.selection;
 			this.hide();
 		}
 	};
+
+	private _isFromEditorOrMenu(event: KeyboardEvent) {
+		const target = event.target;
+		if (target === document.body || target === document.documentElement) return true;
+		return target instanceof Node && (this.view.dom.contains(target) || this.element.contains(target));
+	}
 
 	createTooltip() {
 		const editorElement = this.editor.view.dom;
@@ -154,14 +203,20 @@ export class CustomBubbleMenuView {
 
 	update(view: EditorView, oldState?: EditorState) {
 		const { state } = view;
-		const hasValidSelection = state.selection.from !== state.selection.to;
+		const isRangeSelection =
+			state.selection.from !== state.selection.to && !(state.selection instanceof NodeSelection);
 
 		if (!view.editable && this._isVisible) {
 			this.hide();
 			return;
 		}
 
-		if (this.updateDelay > 0 && hasValidSelection) {
+		if (this._isRefreshRequested(state, oldState)) {
+			this.updateHandler(view, true, false, oldState);
+			return;
+		}
+
+		if (this.updateDelay > 0 && isRangeSelection) {
 			this.handleDebouncedUpdate(view, oldState);
 			return;
 		}
@@ -170,6 +225,11 @@ export class CustomBubbleMenuView {
 		const docChanged = !oldState?.doc.eq(view.state.doc);
 
 		this.updateHandler(view, selectionChanged, docChanged, oldState);
+	}
+
+	private _isRefreshRequested(state: EditorState, oldState?: EditorState) {
+		if (!this._refreshKey || !oldState) return false;
+		return this._refreshKey.getState(state) !== this._refreshKey.getState(oldState);
 	}
 
 	handleDebouncedUpdate = (view: EditorView, oldState?: EditorState) => {
@@ -192,6 +252,8 @@ export class CustomBubbleMenuView {
 	updateHandler = (view: EditorView, selectionChanged: boolean, docChanged: boolean, oldState?: EditorState) => {
 		const { state, composing } = view;
 		const { selection } = state;
+		if (this._dismissedSelection?.eq(selection)) return;
+		this._dismissedSelection = null;
 
 		const isSame = !selectionChanged && !docChanged;
 
@@ -262,15 +324,24 @@ export class CustomBubbleMenuView {
 	}
 
 	destroy() {
+		clearTimeout(this._updateDebounceTimer);
+		this._unsubscribeRefresh?.();
 		this.tippy?.destroy();
 		this.view.dom.removeEventListener("dragstart", this.dragstartHandler);
+		this.view.dom.removeEventListener("click", this.clickHandler);
 		window.removeEventListener("keydown", this.onKeydownHandler, { capture: true });
 	}
 }
 
 export const CustomBubbleMenuPlugin = (options: BubbleMenuPluginProps) => {
+	const key: PluginKey<number> =
+		typeof options.pluginKey === "string" ? new PluginKey(options.pluginKey) : options.pluginKey;
 	return new Plugin({
-		key: typeof options.pluginKey === "string" ? new PluginKey(options.pluginKey) : options.pluginKey,
-		view: (view) => new CustomBubbleMenuView({ view, ...options }),
+		key,
+		state: {
+			init: () => 0,
+			apply: (tr, refreshes: number) => (tr.getMeta(BUBBLE_MENU_REFRESH_META) ? refreshes + 1 : refreshes),
+		},
+		view: (view) => new CustomBubbleMenuView({ view, ...options, pluginKey: key }),
 	});
 };

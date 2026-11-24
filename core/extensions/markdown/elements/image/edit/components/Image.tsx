@@ -4,8 +4,12 @@ import Path from "@core/FileProvider/Path/Path";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import useWatch from "@core-ui/hooks/useWatch";
 import toggleSignature from "@core-ui/toggleSignature";
+import { useNodeViewContext } from "@ext/markdown/core/element/NodeViewContextableWrapper";
+import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
+import WrapInGalleryButton from "@ext/markdown/elements/gallery/edit/components/WrapInGalleryButton";
 import ImageActions from "@ext/markdown/elements/image/edit/components/ImageActions";
 import ImageEditor from "@ext/markdown/elements/image/edit/components/ImageEditor";
+import ImageToInlineButton from "@ext/markdown/elements/image/edit/components/ImageToInlineButton";
 import type { Crop, ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
 import ImageRenderer from "@ext/markdown/elements/image/render/components/ImageRenderer";
 import { getBlobFromBuffer } from "@ext/markdown/elements/image/render/logic/cropImage";
@@ -37,7 +41,7 @@ const Image = (props: ImageDataProps): ReactElement => {
 	const {
 		editor,
 		getPos,
-		hoverElementRef,
+
 		updateAttributes,
 		selected,
 		id,
@@ -57,7 +61,7 @@ const Image = (props: ImageDataProps): ReactElement => {
 
 	const signatureRef = useRef<HTMLInputElement>(null);
 	const [hasSignature, setHasSignature] = useState(isEditable && title?.length > 0);
-	const [isHovered, setIsHovered] = useState(false);
+	const nodeViewProps = useNodeViewContext();
 	const isGif = new Path(src).extension === "gif";
 	const showResizer = selected && isEditable;
 
@@ -82,15 +86,17 @@ const Image = (props: ImageDataProps): ReactElement => {
 		const element = document.body.appendChild(document.createElement("div"));
 		element.setAttribute("id", "image-editor");
 
-		const handleToggle = () => {
-			document.body.removeChild(element);
-		};
-
 		const buffer = resourceService.getBuffer(src);
 		const blob = getBlobFromBuffer(buffer);
 		const newSrc = URL.createObjectURL(blob);
 
 		const root = createRoot(element);
+		const handleToggle = () => {
+			root.unmount();
+			URL.revokeObjectURL(newSrc);
+			element.remove();
+		};
+
 		root.render(
 			<ImageEditor
 				crop={crop ?? { x: 0, y: 0, w: 100, h: 100 }}
@@ -115,6 +121,22 @@ const Image = (props: ImageDataProps): ReactElement => {
 
 	const onUpdate = useCallback((text) => updateAttributes({ title: text }), [updateAttributes]);
 
+	useBlockToolbar(
+		nodeViewProps,
+		<>
+			<ImageActions
+				addSignature={addSignature}
+				caption={title}
+				handleEdit={handleEdit}
+				hasSignature={hasSignature}
+				isGif={isGif}
+			/>
+			<ImageToInlineButton editor={editor} getPos={getPos} />
+			<WrapInGalleryButton editor={editor} getPos={getPos} />
+		</>,
+		{ comment: true, float: true },
+	);
+
 	return (
 		<>
 			<ImageRenderer
@@ -122,18 +144,12 @@ const Image = (props: ImageDataProps): ReactElement => {
 				commentId={commentId}
 				crop={crop}
 				height={height}
-				hoverElementRef={hoverElementRef}
 				id={id}
-				isHovered={isHovered}
 				noEm
 				objects={objects}
 				openEditor={handleEdit}
 				realSrc={src}
-				rightActions={
-					isEditable && <ImageActions addSignature={addSignature} handleEdit={handleEdit} isGif={isGif} />
-				}
 				scale={scale}
-				setIsHovered={setIsHovered}
 				showResizer={showResizer}
 				src={src}
 				title={title}

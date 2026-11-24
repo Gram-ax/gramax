@@ -9,7 +9,16 @@ describe("createAppSettingsFormSchema", () => {
 		general: { language: "en", theme: "light" },
 		"compress-images": { enabled: false, rules: [] },
 		logging: { level: OtelLogLevel.Off, console: false },
-		contentCompare: { sensitivity: "hybrid", minSimilarity: 0.5, debounce: 100, minMatchLength: 3 },
+		contentCompare: {
+			sensitivity: "hybrid",
+			minSimilarity: 0.5,
+			debounce: 100,
+			minMatchLength: 3,
+			stopWordMinBlocks: 16,
+			cutDownMinWords: 4,
+			cutDownMinKept: 0.8,
+			collapseThreshold: 0.5,
+		},
 	} as const;
 
 	it("accepts a null service endpoint instead of rejecting it as an invalid URL", () => {

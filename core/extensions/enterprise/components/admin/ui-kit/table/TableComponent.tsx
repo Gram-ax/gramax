@@ -56,6 +56,7 @@ export const TableComponent = <T,>(props: TableComponentProps<T>) => {
 	const renderRow = useCallback(
 		(row: Row<T>) => (
 			<MemoizedTableRow
+				columns={columns}
 				key={row.id}
 				onRowClick={onRowClick}
 				row={row}
@@ -63,7 +64,7 @@ export const TableComponent = <T,>(props: TableComponentProps<T>) => {
 				rowVersions={rowVersions}
 			/>
 		),
-		[onRowClick, rowVersions, rowSelection],
+		[columns, onRowClick, rowVersions, rowSelection],
 	);
 
 	const rows = table.getRowModel()?.rows ?? [];

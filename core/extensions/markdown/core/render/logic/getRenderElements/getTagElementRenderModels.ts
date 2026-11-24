@@ -10,6 +10,7 @@ import { answer } from "@ext/markdown/elements/comment/legacy/answer/render/answ
 import { comment } from "@ext/markdown/elements/comment/render/comment";
 import { cut } from "@ext/markdown/elements/cut/render/model/cut";
 import { dbDiagram } from "@ext/markdown/elements/diagramdb/model/diagramdb";
+import { bpmn } from "@ext/markdown/elements/diagrams/diagrams/bpmn/bpmn";
 import { mermaid } from "@ext/markdown/elements/diagrams/diagrams/mermaid/mermaid";
 import { plantUml } from "@ext/markdown/elements/diagrams/diagrams/plantUml/plantUml";
 import { drawio } from "@ext/markdown/elements/drawio/render/model/drawio";
@@ -17,6 +18,7 @@ import { error } from "@ext/markdown/elements/error/error";
 import { formula } from "@ext/markdown/elements/formula/model/formula";
 import { fragment } from "@ext/markdown/elements/fragment/render/model/fragment";
 import { fragmentLink } from "@ext/markdown/elements/fragment-link/render/model/fragmentLink";
+import { gallery } from "@ext/markdown/elements/gallery/render/model/gallery";
 import { highlight } from "@ext/markdown/elements/highlight/render/model/schema";
 import { html } from "@ext/markdown/elements/html/render/models/html";
 import {
@@ -39,6 +41,7 @@ import { note } from "@ext/markdown/elements/note/render/model/note";
 import { OpenApi } from "@ext/markdown/elements/openApi/render/model/OpenApi";
 import { question } from "@ext/markdown/elements/question/render/models/question";
 import { see } from "@ext/markdown/elements/see/model/see";
+import { sourceComment } from "@ext/markdown/elements/sourceComment/render/models/sourceComment";
 import { col, colgroup, table, td, tr } from "@ext/markdown/elements/table/render/model/table";
 import { tabledb } from "@ext/markdown/elements/tabledb/model/tabledb";
 import { tab, tabs } from "@ext/markdown/elements/tabs/render/model/tabs";
@@ -61,6 +64,7 @@ function getContextTagElementRenderModels(context: PrivateParserContext): Record
 		image: image(context),
 		openapi: OpenApi(context),
 		mermaid: mermaid(context),
+		bpmn: bpmn(context),
 		include: include(context),
 		fragment: fragment(context),
 		snippet: fragment(context),
@@ -106,6 +110,7 @@ export default function getTagElementRenderModels(context?: PrivateParserContext
 		when,
 		tabs,
 		tab,
+		gallery,
 		cut,
 		cmd,
 		who,
@@ -115,6 +120,7 @@ export default function getTagElementRenderModels(context?: PrivateParserContext
 		questionAnswer: questionAnswer(),
 		question: question(),
 		"inline-property": inlineProperty,
+		"source-comment": sourceComment,
 		"block-field": blockField,
 		"block-property": blockProperty,
 		property: propertyTag,

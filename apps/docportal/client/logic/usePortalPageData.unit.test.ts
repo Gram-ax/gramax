@@ -2,8 +2,15 @@ import type { PageProps } from "@components/Pages/models/Pages";
 import { act, renderHook } from "@testing-library/react";
 import { fetchPageData, usePortalPageData } from "./usePortalPageData";
 
-const page = (title: string) =>
-	({ page: "article", data: { articleProps: { title }, catalogProps: { title: "Docs" } } }) as unknown as PageProps;
+const page = (title: string, content: string = null) =>
+	({
+		page: "article",
+		context: { language: { content } },
+		data: {
+			articleProps: { title },
+			catalogProps: { title: "Docs", notFound: false, language: "ru", supportedLanguages: ["ru", "en"] },
+		},
+	}) as unknown as PageProps;
 
 /** Answers each page request only when the test says so, in whatever order it says. */
 const holdPageRequests = () => {
@@ -42,5 +49,20 @@ describe("docportal page data", () => {
 		await answer("/docs/heavy", page("Heavy"));
 
 		expect(result.current.pageData).toEqual(page("Light"));
+	});
+
+	test("switching to a translation gives the document the language of the page it shows", async () => {
+		const answer = holdPageRequests();
+		const { rerender } = renderHook(({ path }) => usePortalPageData(path, page("Start")), {
+			initialProps: { path: "/docs/start" },
+		});
+
+		rerender({ path: "/docs/en/start" });
+		await answer("/docs/en/start", page("Start", "en"));
+		expect(document.documentElement.lang).toBe("en");
+
+		rerender({ path: "/docs/start" });
+		await answer("/docs/start", page("Start"));
+		expect(document.documentElement.lang).toBe("ru");
 	});
 });

@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { addRootArticleButton, addSubArticleButton, navItem } from "@utils/catalogTree";
+import { addSubArticleButton, navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 
 // Renaming a section moves its folder, so an article started inside it while the answer is still in
@@ -28,31 +28,31 @@ const delayRenameResponse = (delay: number) => {
 	};
 };
 
-catalogTest("an article started under a moving section lands inside it", async ({ basePage, sharedPage }) => {
-	await basePage.waitForLoad();
+catalogTest(
+	"an article started under a moving section lands inside it",
+	async ({ basePage, sharedPage, catalogPage }) => {
+		await basePage.waitForLoad();
 
-	await addRootArticleButton(sharedPage).click();
-	await basePage.waitForLoad();
-	const sectionUrl = new URL(sharedPage.url()).pathname;
+		await catalogPage.createRootArticle();
+		const sectionUrl = new URL(sharedPage.url()).pathname;
 
-	await navItem(sharedPage, "Untitled").hover();
-	await addSubArticleButton(sharedPage, "Untitled").click();
-	await basePage.waitForLoad();
-	await sharedPage.keyboard.type("Child");
-	await sharedPage.keyboard.press("Enter");
-	await expect(async () => expect(sharedPage.url()).toContain("/untitled/child")).toPass({ timeout: 10_000 });
-	await basePage.waitForLoad();
+		await catalogPage.createChildArticle("Untitled");
+		await sharedPage.keyboard.type("Child");
+		await sharedPage.keyboard.press("Enter");
+		await expect(sharedPage).toHaveURL(/\/untitled\/child/);
+		await basePage.waitForLoad();
 
-	// Back to the section, rename it — and add an article under its child before the answer lands.
-	await basePage.navigate(sectionUrl);
-	await basePage.waitForLoad();
-	await sharedPage.evaluate(delayRenameResponse, 3000);
-	await sharedPage.locator('[data-testid="article-editor"] .ProseMirror > *').first().click();
-	await sharedPage.keyboard.type("Alpha");
-	await sharedPage.keyboard.press("Enter");
+		// Back to the section, rename it — and add an article under its child before the answer lands.
+		await basePage.navigate(sectionUrl);
+		await basePage.waitForLoad();
+		await sharedPage.evaluate(delayRenameResponse, 3000);
+		await sharedPage.locator('[data-testid="article-editor"] .ProseMirror > *').first().click();
+		await sharedPage.keyboard.type("Alpha");
+		await sharedPage.keyboard.press("Enter");
 
-	await navItem(sharedPage, "Child").hover();
-	await addSubArticleButton(sharedPage, "Child").click();
+		await navItem(sharedPage, "Child").hover();
+		await addSubArticleButton(sharedPage, "Child").click();
 
-	await expect(async () => expect(sharedPage.url()).toContain("/alpha/child/untitled")).toPass({ timeout: 20_000 });
-});
+		await expect(sharedPage).toHaveURL(/\/alpha\/child\/untitled/);
+	},
+);

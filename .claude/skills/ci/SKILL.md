@@ -49,14 +49,14 @@ Part of helping the dev: find **which jobs failed and why**, so you can propose 
    ```
    Quote shortest decisive error line. Map to source file/line in the diff.
 3. Diagnose: lint break, test fail, type error, build error. Tie to the MR change that caused it.
-4. Tell dev concrete fix — file:line + what to change. If fix is small + safe, may commit it (attribution below).
+4. Tell dev concrete fix — file:line + what to change. If fix is small + safe, may commit it.
 
 ## Acting
 
 - **Reviews follow `merge-request` skill.** Run first — checklist (description + task link + `## Notes`) is hard block before code review, defines comment style.
 - **Prefer inline comments** on exact lines (`merge-request` → REFERENCE.md → *Inline comments*), one thread = one finding, no status emoji. Summary MR note only for cross-file points not mapping to a line. Don't dump whole review in one note.
-- Output GitLab-flavored markdown. Reference files by path. Terse.
-- **Review**: focus correctness bugs, security, clear simplifications. Skip style nits (Biome handles). Nothing material wrong → say so in one line.
+- Output GitLab-flavored markdown in full sentences. Reference files by path.
+- **Review**: find everything — correctness, security, performance, and every rule in `gramax/CLAUDE.md` that Biome does not enforce — and give each finding a severity and confidence. Post a thread for every finding that could cause incorrect behavior, a failing test, a security problem, a performance regression, or breaks a `gramax/CLAUDE.md` rule; leave out only formatting and lint that Biome enforces. Nothing wrong → say so in one line.
 - **Comment replies = bot.** Any reply to an MR/review comment posts as the bot (bot token `GITLAB_CLAUDE_ACCESS_TOKEN`). In CI that's the only token anyway; the rule matters when both tokens exist.
 - Conventions in `gramax/CLAUDE.md` + workspace `CLAUDE.md` (cwd). Follow.
 

@@ -1,4 +1,5 @@
-import { expect } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { catalogNav } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 
 catalogTest.use({
@@ -8,21 +9,19 @@ catalogTest.use({
 	isReadOnly: true,
 });
 
+// A read-only row has no stable role: a top-level folder is a plain row, a nested one a link, a selected nested one neither.
+const navRow = (page: Page, title: string): Locator =>
+	catalogNav(page).getByRole("listitem").getByLabel(title, { exact: true });
+
+const navRowChevron = (row: Locator): Locator => row.getByRole("button", { name: /^(Expand|Collapse)$/ });
+
 catalogTest.describe("Saving Left Nav Tree State (read-only mode)", () => {
 	catalogTest.describe.configure({ mode: "serial" });
 
-	catalogTest.beforeEach(async ({ sharedPage, catalogPage }) => {
-		await sharedPage.evaluate(() => localStorage.removeItem("nav-tree-state"));
-		await sharedPage.reload();
-		await catalogPage.waitForLoad();
-	});
-
 	catalogTest("expanded state persists across page reload", async ({ catalogPage, sharedPage }) => {
-		const leafArticle = sharedPage.getByTitle("Leaf Article");
-		const childCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Child Category", { exact: true }) });
-		const childCategoryChevron = childCategoryItem.locator(".angle");
+		const leafArticle = navRow(sharedPage, "Leaf Article");
+		const childCategoryItem = navRow(sharedPage, "Child Category");
+		const childCategoryChevron = navRowChevron(childCategoryItem);
 
 		await expect(childCategoryItem).toBeVisible();
 		await expect(leafArticle).not.toBeVisible();
@@ -36,16 +35,13 @@ catalogTest.describe("Saving Left Nav Tree State (read-only mode)", () => {
 
 		// Reload — expanded state should be restored from OPFS
 		await sharedPage.reload();
-		await catalogPage.waitForLoad();
 		await expect(leafArticle).toBeVisible();
 	});
 
 	catalogTest("collapsed state persists after expand-then-collapse", async ({ catalogPage, sharedPage }) => {
-		const leafArticle = sharedPage.getByTitle("Leaf Article");
-		const childCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Child Category", { exact: true }) });
-		const childCategoryChevron = childCategoryItem.locator(".angle");
+		const leafArticle = navRow(sharedPage, "Leaf Article");
+		const childCategoryItem = navRow(sharedPage, "Child Category");
+		const childCategoryChevron = navRowChevron(childCategoryItem);
 
 		// Expand first
 		await childCategoryChevron.click();
@@ -63,23 +59,18 @@ catalogTest.describe("Saving Left Nav Tree State (read-only mode)", () => {
 
 		// Reload — collapsed state should be restored from OPFS
 		await sharedPage.reload();
-		await catalogPage.waitForLoad();
 		await expect(leafArticle).not.toBeVisible();
 	});
 
 	catalogTest("expanding one sibling does not affect another", async ({ catalogPage, sharedPage }) => {
-		const leafArticle = sharedPage.getByTitle("Leaf Article");
-		const siblingLeaf = sharedPage.getByTitle("Sibling Leaf");
+		const leafArticle = navRow(sharedPage, "Leaf Article");
+		const siblingLeaf = navRow(sharedPage, "Sibling Leaf");
 
-		const childCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Child Category", { exact: true }) });
-		const siblingCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Sibling Category", { exact: true }) });
+		const childCategoryItem = navRow(sharedPage, "Child Category");
+		const siblingCategoryItem = navRow(sharedPage, "Sibling Category");
 
-		const childCategoryChevron = childCategoryItem.locator(".angle");
-		const siblingCategoryChevron = siblingCategoryItem.locator(".angle");
+		const childCategoryChevron = navRowChevron(childCategoryItem);
+		const siblingCategoryChevron = navRowChevron(siblingCategoryItem);
 
 		// Expand only child category
 		await childCategoryChevron.click();
@@ -90,7 +81,6 @@ catalogTest.describe("Saving Left Nav Tree State (read-only mode)", () => {
 
 		// Reload — only child should be expanded, sibling stays collapsed
 		await sharedPage.reload();
-		await catalogPage.waitForLoad();
 		await expect(leafArticle).toBeVisible();
 		await expect(siblingLeaf).not.toBeVisible();
 
@@ -104,19 +94,14 @@ catalogTest.describe("Saving Left Nav Tree State (read-only mode)", () => {
 
 		// Reload — both should be expanded
 		await sharedPage.reload();
-		await catalogPage.waitForLoad();
 		await expect(leafArticle).toBeVisible();
 		await expect(siblingLeaf).toBeVisible();
 	});
 
 	catalogTest("state persists when navigating to a different article", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
-		const leafArticle = sharedPage.getByTitle("Leaf Article");
-		const childCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Child Category", { exact: true }) });
-		const childCategoryChevron = childCategoryItem.locator(".angle");
+		const leafArticle = navRow(sharedPage, "Leaf Article");
+		const childCategoryItem = navRow(sharedPage, "Child Category");
+		const childCategoryChevron = navRowChevron(childCategoryItem);
 
 		// Expand child category
 		await expect(childCategoryChevron).toBeVisible();

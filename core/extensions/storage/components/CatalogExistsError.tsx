@@ -27,7 +27,6 @@ const CatalogExistsError = ({ error, onCancelClick }: GetErrorComponentProps) =>
 			defaultLevel: Level.catalog,
 			onClose: () => ModalToOpenService.resetValue(),
 			onCatalogSubmit: onCancelClick,
-			modalContentProps: { "data-upper-error": true },
 		});
 	};
 

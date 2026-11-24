@@ -1,10 +1,12 @@
+// biome-ignore lint/style/noRestrictedImports: the accent-colored card styling predates the Tailwind rule; porting it is out of scope for the totals fix
 import styled from "@emotion/styled";
 import { SEARCH_CHART_COLORS } from "@ext/enterprise/components/admin/settings/metrics/search/chart/searchMetricsConfig";
 import { MetricsTooltipHelper } from "@ext/enterprise/components/admin/settings/metrics/search/helpers/TooltipHelper";
 import t from "@ext/localization/locale/translate";
-import { Card } from "ics-ui-kit/components/card";
+import { Card } from "@ui-kit/Card";
 import { useMemo } from "react";
 import type { SearchChartDataPoint } from "../types";
+import { getSearchTotals } from "./searchTotals";
 
 interface SearchCardsProps {
 	data: SearchChartDataPoint[];
@@ -20,34 +22,7 @@ const ColoredCard = styled(Card)<{ accentColor: string }>`
 `;
 
 const SearchCards = ({ data }: SearchCardsProps) => {
-	const totals = useMemo(() => {
-		if (!data.length) {
-			return {
-				totalSearches: 0,
-				avgCTR: 0,
-				noClickRate: 0,
-				refinementRate: 0,
-			};
-		}
-
-		const sum = data.reduce(
-			(acc, point) => ({
-				totalSearches: acc.totalSearches + point.totalSearches,
-				avgCTR: acc.avgCTR + point.avgCTR,
-				noClickRate: acc.noClickRate + point.noClickRate,
-				refinementRate: acc.refinementRate + point.refinementRate,
-			}),
-			{ totalSearches: 0, avgCTR: 0, noClickRate: 0, refinementRate: 0 },
-		);
-
-		const count = data.length;
-		return {
-			totalSearches: sum.totalSearches,
-			avgCTR: Math.round(sum.avgCTR / count),
-			noClickRate: Math.round(sum.noClickRate / count),
-			refinementRate: Math.round(sum.refinementRate / count),
-		};
-	}, [data]);
+	const totals = useMemo(() => getSearchTotals(data), [data]);
 
 	return (
 		<div className="w-50 flex-shrink-0 flex flex-col justify-between">

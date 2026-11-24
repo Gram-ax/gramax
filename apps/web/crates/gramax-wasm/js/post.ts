@@ -14,12 +14,15 @@ self.ptr2str = ptr2str;
 self.ptr2bytes = ptr2bytes;
 self.str2ptr = str2ptr;
 
+// Memory grows at runtime: read `wasmMemory.buffer` on every access, `Module.HEAPU8` keeps the pre-growth view
+// in pthreads, and `Module.wasmMemory` is undefined there.
+
 self.emscriptenhttpconnections = {};
 
 const broadcast = new BroadcastChannel("pthreads-broadcast");
 
 const setLastHttpError = async (status: number, body: string) => {
-	self.wasm = { wasmMemory: Module.HEAPU8, _rfree: Module._rfree, _ralloc: Module._ralloc };
+	self.wasm = { wasmMemory, _rfree: Module._rfree, _ralloc: Module._ralloc };
 
 	const fn = Module["_set_last_http_error"];
 	const [bodyLen, bodyPtr] = await str2ptr(body);
@@ -51,7 +54,7 @@ broadcast.addEventListener("message", (ev) => {
 });
 
 const getStore = (key: number) => {
-	self.wasm = { wasmMemory: Module.HEAPU8, _rfree: Module._rfree, _ralloc: Module._ralloc };
+	self.wasm = { wasmMemory, _rfree: Module._rfree, _ralloc: Module._ralloc };
 
 	const ptr = Module["_get_store"](key);
 	const str = ptr2str(ptr);
@@ -215,7 +218,7 @@ Object.assign(Module, {
 
 	em_http_write: (connectionNo, buffer, length) => {
 		const connection = self.emscriptenhttpconnections[connectionNo];
-		const buf = new Uint8Array(Module.HEAPU8.buffer, buffer, length).slice(0);
+		const buf = new Uint8Array(wasmMemory.buffer, buffer, length).slice(0);
 		if (!connection.content) {
 			connection.content = buf;
 		} else {

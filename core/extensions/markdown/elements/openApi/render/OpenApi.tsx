@@ -2,6 +2,7 @@ import Skeleton from "@components/Atoms/ImageSkeleton";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import { useGetResource } from "@core-ui/ContextServices/ResourceService/hooks/useGetResource";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
+import useIsClient from "@core-ui/hooks/useIsClient";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
@@ -26,7 +27,7 @@ const LazyOpenApiViewer = lazy(() => import("./OpenApiViewer"));
 
 interface OpenApiProps {
 	src?: string;
-	flag?: boolean;
+	showSchemas?: boolean;
 	showInfo?: boolean;
 	commentId?: string;
 	isPrint?: boolean;
@@ -36,7 +37,15 @@ interface OpenApiProps {
 }
 
 const OpenApi = (props: OpenApiProps) => {
-	const { src = "", flag = true, showInfo = true, commentId, isPrint, isEditing = false, onSpecLoaded } = props;
+	const {
+		src = "",
+		showSchemas = true,
+		showInfo = true,
+		commentId,
+		isPrint,
+		isEditing = false,
+		onSpecLoaded,
+	} = props;
 	const [spec, setSpec] = useState<OpenApiSpec>();
 	const [userError, setUserError] = useState<OpenApiUserError>();
 	const [renderError, setRenderError] = useState<Error>();
@@ -49,11 +58,11 @@ const OpenApi = (props: OpenApiProps) => {
 	const specTextRef = useRef("");
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	const resourceService = ResourceService.value;
-	// Every hook below must run unconditionally on every render (rules of hooks) -- this only gates the
+	// Every hook below must run unconditionally on every render (rules of hooks) -- these only gate the
 	// JSX at the bottom and the one place a hook's own callback body needs to bail out (useGetResource).
-	// `window` is undefined during SSR, where effects never run anyway; `apiUrlCreator`/`resourceService`
-	// not being ready yet is the one case that could otherwise change the number of hooks between renders.
-	const canRender = typeof window !== "undefined" && !!apiUrlCreator && !!resourceService;
+	const hasServices = !!apiUrlCreator && !!resourceService;
+	// The server cannot load the spec, so the block renders only after hydration; the spec loads meanwhile.
+	const isClient = useIsClient();
 
 	const reportRenderError = useCallback(
 		(error: Error, phase = "render", diagnostics: OpenApiDiagnostic[] = []) => {
@@ -70,7 +79,7 @@ const OpenApi = (props: OpenApiProps) => {
 
 	useGetResource(
 		async (buffer, resourceError) => {
-			if (!canRender) return;
+			if (!hasServices) return;
 			const generation = ++loadGeneration.current;
 			const superseded = () => generation !== loadGeneration.current;
 			// Every failure has to clear the navigation: it is kept in the store by src and survives a failed
@@ -127,7 +136,7 @@ const OpenApi = (props: OpenApiProps) => {
 		isPrint,
 	);
 
-	if (!canRender) return null;
+	if (!isClient || !hasServices) return null;
 
 	const presentedError = userError && presentOpenApiError(userError);
 	const errorBlock = presentedError ? (
@@ -160,7 +169,7 @@ const OpenApi = (props: OpenApiProps) => {
 								<OpenApiRenderBoundary onError={reportRenderError} resetKey={spec}>
 									<LazyOpenApiViewer
 										hideInfo={!showInfo}
-										hideSchemas={!flag}
+										hideSchemas={!showSchemas}
 										isPrint={isPrint}
 										messages={buildOpenApiMessages()}
 										onError={reportRenderError}

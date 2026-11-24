@@ -62,7 +62,7 @@ const Tooltip = forwardRef((props: TooltipProps, ref?: RefObject<Element>) => {
 		setPlaceCallback(finalPlace);
 	}, [finalPlace, setPlaceCallback]);
 
-	if (typeof window === "undefined") return null;
+	if (typeof window === "undefined") return children;
 	if (!content || (hideInMobile && isNarrow)) return children;
 
 	return (

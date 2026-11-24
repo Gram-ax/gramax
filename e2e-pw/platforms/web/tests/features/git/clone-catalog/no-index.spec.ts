@@ -35,30 +35,24 @@ test.describe("no-index catalog", () => {
 
 	test("Article H1 links to the category section", async ({ catalogPage, sharedPage }) => {
 		await catalogPage.goto(catalogUrl());
-		await catalogPage.waitForLoad();
 
 		await catalogPage.navItem("category").click();
-		await catalogPage.waitForLoad();
 
 		await expect(sharedPage).toHaveURL(new RegExp(`/${repo.testRepoNoIndex}/master/-/category$`));
 	});
 
 	test("the category section links back to Article H1", async ({ catalogPage, sharedPage }) => {
 		await catalogPage.goto(catalogUrl("/category"));
-		await catalogPage.waitForLoad();
 
 		await catalogPage.navItem("Article H1").click();
-		await catalogPage.waitForLoad();
 
 		await expect(sharedPage).toHaveURL(new RegExp(`/${repo.testRepoNoIndex}/master/-/article$`));
 	});
 
 	test("Article H1 links to the nested inner-category", async ({ catalogPage, sharedPage }) => {
 		await catalogPage.goto(catalogUrl("/article"));
-		await catalogPage.waitForLoad();
 
 		await catalogPage.navItem("inner-category").click();
-		await catalogPage.waitForLoad();
 
 		await expect(sharedPage).toHaveURL(new RegExp(`/${repo.testRepoNoIndex}/master/-/category/inner-category$`));
 	});
@@ -66,7 +60,6 @@ test.describe("no-index catalog", () => {
 	// Last: this one edits the article, and the navigation tests above expect it untouched.
 	test("editing the article keeps the H1-derived title and stores it as a property", async ({ catalogPage }) => {
 		await catalogPage.goto(catalogUrl());
-		await catalogPage.waitForLoad();
 
 		expect((await catalogPage.currentArticleProps()).title).toBe("Article H1");
 

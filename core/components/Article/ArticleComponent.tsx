@@ -5,6 +5,7 @@ import { ArticleReadRenderer } from "@components/Article/ArticleReadRenderer";
 import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import ArticleDiffViewWrapper from "@ext/git/core/Diff/components/ArticleDiffViewWrapper";
+import { isLiveDiffPage } from "@ext/git/core/Diff/logic/live/liveDiffStore";
 
 const Components: Record<
 	ArticlePageData["mode"],
@@ -18,8 +19,9 @@ const Components: Record<
 export const ArticleComponent = ({ data, isReadOnly }: ArticleComponentProps<ArticlePageData["mode"]>) => {
 	const Component = Components[data.mode];
 	if (!Component) throw new DefaultError("Invalid article mode", null, { errorCode: "invalid-article-mode" });
-	// Will be deleted when diff will be implemented in ContentEditor
-	if (data?.diff) {
+
+	const liveDiff = isLiveDiffPage(data);
+	if (data?.diff && !liveDiff) {
 		return <ArticleDiffViewWrapper data={data.diff} isReadOnly={isReadOnly} />;
 	}
 

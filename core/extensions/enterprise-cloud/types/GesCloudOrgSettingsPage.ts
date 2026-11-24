@@ -1,7 +1,7 @@
 enum GesCloudOrgSettingsPage {
 	ORGANIZATION = "organization",
 	MEMBERS = "members",
-	BILLING = "billing",
+	SUBSCRIPTION = "subscription",
 	PAYMENT_METHODS = "payment-methods",
 	REPOS = "repos",
 	AI_WALLET = "ai-wallet",

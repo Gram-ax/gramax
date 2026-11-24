@@ -14,11 +14,12 @@ interface TypeFilterDropdownProps<T extends FilterTypeOption> {
 export const TypeFilterDropdown = <T extends FilterTypeOption = FilterTypeOption>(
 	props: TypeFilterDropdownProps<T>,
 ) => {
-	const { selectedType, onSelectType, types = ["editor", "owner"] } = props;
+	const { selectedType, onSelectType, types = ["editor", "owner"] as T[] } = props;
 
 	const typeLabels: Record<FilterTypeOption, string> = {
 		editor: t("enterprise.admin.users.editors"),
 		owner: t("enterprise.admin.roles.workspaceOwners"),
+		guest: t("enterprise.admin.guests.guests"),
 	};
 
 	return (

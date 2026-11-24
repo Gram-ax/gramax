@@ -1,6 +1,8 @@
 import Icon from "@components/Atoms/Icon";
 import { classNames } from "@components/libs/classNames";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useIsPrint } from "@ext/print/PrintContext";
+import type { IconCode } from "@ui-kit/Icon";
 import { type MouseEvent, type ReactElement, useState } from "react";
 
 export enum NoteType {
@@ -13,7 +15,7 @@ export enum NoteType {
 	hotfixes = "hotfixes",
 }
 
-export const noteIcons: { [note in NoteType]: string } = {
+export const noteIcons: { [note in NoteType]: IconCode } = {
 	quote: "quote",
 	lab: "test-tube-diagonal",
 	tip: "lightbulb",
@@ -36,7 +38,8 @@ interface NoteProps {
 
 const Note = (props: NoteProps): ReactElement => {
 	const { type = NoteType.note, title, className, children, collapseCallback, disableRender, isPrint } = props;
-	const collapsed = props.collapsed && !isPrint;
+	// A collapsed note on paper is an empty frame with a heading: the reader has no way to open it.
+	const collapsed = props.collapsed && !isPrint && !useIsPrint();
 	const [expanded, dispatchExpanded] = useState(!collapsed);
 
 	const toggleExpanded = (e: MouseEvent<HTMLElement>) => {
@@ -89,19 +92,18 @@ const Note = (props: NoteProps): ReactElement => {
 };
 
 export const noteFoundElementBeforeHighlightHandler = (foundEl: HTMLElement) => {
-	const admonition = foundEl.closest(".admonition");
-	if (!admonition) return;
-
-	const heading = admonition.querySelector<HTMLElement>(".admonition-heading");
-	if (!heading) return;
-
-	const isAlreadyExpanded = !heading.classList.contains("expanded");
-	if (isAlreadyExpanded) return;
-
-	const clickableEl = admonition.querySelector<HTMLElement>(".admonition-icon");
-	if (!clickableEl) return;
-
-	clickableEl.click();
+	for (
+		let admonition = foundEl.closest(".admonition");
+		admonition;
+		admonition = admonition.parentElement?.closest(".admonition")
+	) {
+		// The editor marks a collapsed note on the admonition itself, the rendered note on its heading.
+		const isCollapsed =
+			admonition.classList.contains("admonition-collapsed") ||
+			admonition.querySelector(":scope > .admonition-heading")?.classList.contains("expanded");
+		if (isCollapsed)
+			admonition.querySelector<HTMLElement>(":scope > .admonition-heading .admonition-icon")?.click();
+	}
 };
 
 export default Note;

@@ -1,4 +1,5 @@
 import { classNames } from "@components/libs/classNames";
+// biome-ignore lint/style/noRestrictedImports: legacy emotion component; Tailwind migration is out of scope
 import styled from "@emotion/styled";
 import type { Editor } from "@tiptap/core";
 import { type CSSProperties, memo, useCallback } from "react";
@@ -11,7 +12,8 @@ interface ArticleMatProps {
 
 const ArticleMat = memo(({ editor, className, style }: ArticleMatProps) => {
 	const onClickHandler = useCallback(() => {
-		if (!editor) return;
+		// The mat inserts via a command that bypasses the editor's `editable`; this is the only guard.
+		if (!editor?.isEditable) return;
 		const doc = editor.state.doc;
 		const lastChild = doc.lastChild;
 		const inNotParagraph = lastChild && lastChild.type.name !== "paragraph";

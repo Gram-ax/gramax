@@ -2,6 +2,7 @@ import resolveModule from "@app/resolveModule/frontend";
 import { CLIENT_CLOSED_STATUS_CODE } from "@core/Api/consts";
 import { createEventEmitter, type Event, type EventArgs } from "@core/Event/EventEmitter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import isRefusal from "@core-ui/ApiServices/isRefusal";
 import type FetchResponse from "@core-ui/ApiServices/Types/FetchResponse";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
@@ -87,6 +88,8 @@ export type UseApiResult<O> = {
  * @param {MimeTypes} [mime] - Request mime type
  * @param {Method} [method] - Request method
  * @param {boolean} [consumeError] - If `true`, the error state will be set but no dialog will be shown
+ * @param {boolean} [background] - A read the user did not ask for (polling, hover, prefetch, a read on mount). If the
+ * server refuses it (401, 403), the error state is set but no dialog is shown; other failures are shown as usual
  *
  */
 export type UseApiOptions = {
@@ -95,9 +98,13 @@ export type UseApiOptions = {
 	mime?: MimeTypes;
 	method?: Method;
 	consumeError?: boolean;
+	background?: boolean;
 	failOnParse?: boolean;
 	abort?: AbortSignal;
 };
+
+/** Options for a read the user did not ask for; one shared object, so the `call` it yields keeps its identity. */
+export const BACKGROUND_READ: UseApiOptions = Object.freeze({ background: true });
 
 const parseResponse = async <T>(res: FetchResponse<T>, mode: ResponseParser, throwError: boolean): Promise<T> => {
 	if (typeof mode === "function") return await mode<T>(res);
@@ -141,28 +148,27 @@ const resolveEndpoint = async (val: SpecifyOrCreateApi, apiUrlCreator: ApiUrlCre
 	return typeof val === "function" ? await val(apiUrlCreator) : val;
 };
 
-const fetchEndpoint = async (url: Url, opts?: UseApiOptions) => {
+const fetchEndpoint = async (url: Url, opts?: UseApiOptions): Promise<FetchResponse> => {
 	const method = opts?.method || (opts?.body ? Method.POST : Method.GET);
 	const command = trimRoutePrefix(url);
 	void events.emit("on-will-command", { command, args: {} });
 
-	const res = await (async () => {
-		try {
-			return await resolveModule("Fetcher")(
-				url,
-				await parseBody(opts?.body, opts?.parse),
-				opts?.mime ?? MimeTypes.json,
-				method,
-				false,
-				(command, args, result) => {
-					void events.emit("on-did-command", { command, args, result });
-				},
-				opts?.abort,
-			);
-		} finally {
-			void events.emit("on-settled-command", { command });
-		}
-	})();
+	let res: FetchResponse;
+	try {
+		res = await resolveModule("Fetcher")(
+			url,
+			await parseBody(opts?.body, opts?.parse),
+			opts?.mime ?? MimeTypes.json,
+			method,
+			false,
+			(command, args, result) => {
+				void events.emit("on-did-command", { command, args, result });
+			},
+			opts?.abort,
+		);
+	} finally {
+		void events.emit("on-settled-command", { command });
+	}
 
 	if (res.status === 404) {
 		const command = trimRoutePrefix(url);
@@ -289,6 +295,7 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 
 			let data: O;
 			let error: Error;
+			let refused = false;
 
 			setStatus(RequestStatus.Loading);
 			await cbs.onStart?.();
@@ -310,6 +317,7 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 					return data;
 				}
 
+				refused = isRefusal(res.status);
 				throw await parseResponse(res, "json", opts?.failOnParse);
 			} catch (err) {
 				error = err?.cause || err;
@@ -317,7 +325,7 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 				setError(error);
 				await cbs.onError?.(error);
 
-				if (!opts?.consumeError) ErrorConfirmService.notify(err);
+				if (!opts?.consumeError && !(opts?.background && refused)) ErrorConfirmService.notify(err);
 			} finally {
 				await cbs.onFinally?.(data, error);
 			}
@@ -364,5 +372,5 @@ export const useApiEvent = <E extends keyof UseApiEvents, C extends UseApiEvents
 };
 
 export const emitApiEvent = <E extends keyof UseApiEvents, A extends EventArgs<UseApiEvents, E>>(event: E, args: A) => {
-	events.emit(event, args);
+	void events.emit(event, args);
 };

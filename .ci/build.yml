@@ -36,8 +36,10 @@
         --provenance=false \
         --secret id=npmrc,src=/tmp/nexus.npmrc \
         --secret id=github-token,env=GITHUB_TOKEN \
+        --secret id=ci-job-token,env=CI_JOB_TOKEN \
         -f $DOCKERFILE_PATH --progress=plain --metadata-file build-metadata.json \
         --build-arg BRANCH=$BRANCH \
+        --build-arg CI_COMMIT_BRANCH=$CI_COMMIT_BRANCH \
         --build-arg USE_IMAGE_TAG=$USE_IMAGE_TAG \
         --build-arg BASE_PATH=${BASE_PATH} \
         --build-arg PRODUCTION=$PRODUCTION \
@@ -52,6 +54,7 @@
         --build-arg SHARE_ACCESS_TOKEN=${SHARE_ACCESS_TOKEN} \
         --build-arg UPLOAD_SOURCE_MAPS_TO_BUGSNAG=${UPLOAD_SOURCE_MAPS_TO_BUGSNAG} \
         --build-arg NEXUS_DOCKERHUB=${NEXUS_DOCKERHUB} \
+        --build-arg NEXUS_APT_MIRROR=${NEXUS_APT_MIRROR} \
         --build-arg CLOUD_SERVICE_URL=${CLOUD_SERVICE_URL} \
         --build-arg CLOUD_UPLOAD_TOKEN=${CLOUD_UPLOAD_TOKEN} \
         --build-arg APP_VERSION=${APP_VERSION} .
@@ -111,8 +114,9 @@
       --metadata-file build-metadata.json
       --build-arg BRANCH=$BRANCH
       --build-arg USE_IMAGE_TAG=$USE_IMAGE_TAG
-      --build-arg RUNNER_HTTPS_PROXY=${RUNNER_HTTPS_PROXY}
+      $(if [ "$IMAGE_NAME" = "ai" ]; then echo "--build-arg AI_HTTPS_PROXY=${AI_HTTPS_PROXY}"; fi)
       --build-arg NEXUS_DOCKERHUB=${NEXUS_DOCKERHUB}
+      --build-arg NEXUS_APT_MIRROR=${NEXUS_APT_MIRROR}
       --build-arg NEXUS_MCR=${NEXUS_MCR} .
 
     - |
@@ -142,9 +146,11 @@
       -f $DOCKERFILE_PATH
       --secret id=github-token,env=GITHUB_TOKEN
       --build-arg BRANCH=$BRANCH
+      --build-arg CI_COMMIT_BRANCH=$CI_COMMIT_BRANCH
       --build-arg USE_IMAGE_TAG=$USE_IMAGE_TAG
       --build-arg PRODUCTION=$PRODUCTION
       --build-arg NEXUS_DOCKERHUB=${NEXUS_DOCKERHUB}
+      --build-arg NEXUS_APT_MIRROR=${NEXUS_APT_MIRROR}
       --tag $DOCKERHUB_IMAGE:$TAG
       --tag $DOCKERHUB_IMAGE:latest
       .
@@ -230,6 +236,25 @@ build-docportal:
     KUBERNETES_CPU_REQUEST: '1'
     KUBERNETES_CPU_LIMIT: '2'
 
+build-docportal-mr:
+  extends: build-docportal
+  interruptible: true
+  needs: []
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^(develop|master|release\/.*)$/
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
+      when: manual
+      allow_failure: true
+  variables:
+    # Only develop and release pipelines set it; without it the image counts commits in a folder with no .git at start.
+    PRODUCTION: 'true'
+    UPLOAD_SOURCE_MAPS_TO_BUGSNAG: 'false'
+  before_script:
+    - !reference [.template.docker.build, before_script]
+    - export TAG="mr-$CI_MERGE_REQUEST_IID"
+    - unset KMS_AWS_KEY_ARN
+
 build-docportal-new:
   extends: .template.docker.build
   variables:
@@ -241,17 +266,6 @@ build-docportal-new:
     KUBERNETES_MEMORY_REQUEST: '1Gi'
     KUBERNETES_CPU_REQUEST: '1'
     KUBERNETES_CPU_LIMIT: '2'
-
-build-blog:
-  extends: .template.docker.build
-  rules: !reference [.rules, build, if-prod]
-  variables:
-    GIT_DEPTH: 2000
-    PUSH_ENTERPRISE: 'false'
-    IMAGE_NAME: 'blog'
-    BASE_PATH: '/resources'
-    UPLOAD_SOURCE_MAPS_TO_BUGSNAG: 'false'
-    DOCKERFILE_PATH: './apps/next/next.Dockerfile'
 
 build-partners:
   extends: .template.docker.build
@@ -292,6 +306,25 @@ build-service-enterprise-cloud:
   variables:
     SERVICE_NAME: enterprise-cloud
 
+build-service-enterprise-mr:
+  extends: .template.docker.build.service
+  interruptible: true
+  needs: []
+  tags:
+    - kubernetes01-gramax-5ghz
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^(develop|master|release\/.*)$/
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
+      when: manual
+      allow_failure: true
+  variables:
+    SERVICE_NAME: enterprise
+  before_script:
+    - !reference [.template.docker.build, before_script]
+    - export TAG="mr-$CI_MERGE_REQUEST_IID"
+    - unset KMS_AWS_KEY_ARN
+
 publish-cli:
   tags:
     - kubernetes01-gramax
@@ -304,11 +337,17 @@ publish-cli:
     - echo "//registry.npmjs.org/:_authToken=${NPM_PUBLISH_TOKEN}" > ~/.npmrc
   script:
     - npm whoami
-    - ./install-deps.sh --ci
+    - ./install-deps.sh --ci --node
     - bun run --cwd ./apps/cli build
     - cd ./apps/cli/dist
-    - npm version $(npm show gramax-cli version) --no-git-tag-version
+    # The higher of the two: a run that failed between the two publishes below has already taken the next version.
+    - npm version $(printf '%s\n' "$(npm show gramax-cli version)" "$(npm show gramax-core-native version 2>/dev/null || true)" | sort -V | tail -1) --no-git-tag-version
     - npm version patch --no-git-tag-version
+    - VERSION=$(node -p "require('./package.json').version")
+    # gramax-core-native goes first, built on this job's platform: the CLI published next pins exactly this version.
+    - cp "$CI_PROJECT_DIR/LICENSE" "$CI_PROJECT_DIR/apps/next/crates/next-gramax-core/"
+    - (cd "$CI_PROJECT_DIR/apps/next/crates/next-gramax-core" && npm pkg set version="$VERSION" 'os[]=linux' 'cpu[]=x64' 'libc[]=glibc' && npm publish)
+    - npm pkg set optionalDependencies.gramax-core-native="$VERSION"
     - npm publish
 
 publish-sdk:

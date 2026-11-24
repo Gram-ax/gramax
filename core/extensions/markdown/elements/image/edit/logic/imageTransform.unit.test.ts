@@ -1,4 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: expected */
+
+import blockCommentTransformer from "@ext/markdown/elements/comment/edit/logic/blockCommentTransformer";
 import { MAX_INLINE_IMAGE_HEIGHT } from "@ext/markdown/elements/inlineImage/edit/models/node";
 import imageTransform from "./imageTransform";
 
@@ -28,7 +30,7 @@ describe("imageTransform", () => {
 				children: [
 					{
 						type: "inlineImage",
-						attrs: { height: `${MAX_INLINE_IMAGE_HEIGHT}px`, alt: "", comment: { id: null } },
+						attrs: { height: `${MAX_INLINE_IMAGE_HEIGHT}px`, alt: "" },
 					},
 				],
 			},
@@ -64,7 +66,7 @@ describe("imageTransform", () => {
 					{ type: "text", tag: "", content: "test" },
 					{
 						type: "inlineImage",
-						attrs: { height: `${MAX_INLINE_IMAGE_HEIGHT + 1}px`, alt: "", comment: { id: null } },
+						attrs: { height: `${MAX_INLINE_IMAGE_HEIGHT + 1}px`, alt: "" },
 					},
 				],
 			},
@@ -96,13 +98,12 @@ describe("imageTransform", () => {
 				attrs: [
 					["height", `${MAX_INLINE_IMAGE_HEIGHT + 20}px`],
 					["alt", ""],
-					["comment", { id: null }],
 				],
 			},
 		]);
 	});
 
-	it("transform image to image with comment", () => {
+	it("carries the comment blockCommentTransformer put on the token", () => {
 		const tokens = [
 			{ type: "paragraph_open" },
 			{
@@ -121,21 +122,21 @@ describe("imageTransform", () => {
 			},
 			{ type: "paragraph_close" },
 		];
-		const result = imageTransform({ tokens } as any);
+		const result = imageTransform({ tokens: blockCommentTransformer({ tokens } as any) } as any);
 
 		expect(result).toEqual([
 			{
 				type: "image",
 				attrs: [
 					["height", `${MAX_INLINE_IMAGE_HEIGHT + 1}px`],
-					["alt", ""],
 					["comment", { id: "1" }],
+					["alt", ""],
 				],
 			},
 		]);
 	});
 
-	it("transform image to inlineImage with comment", () => {
+	it("leaves the comment tags around an inline image for the mark stage", () => {
 		const tokens = [
 			{ type: "paragraph_open" },
 			{
@@ -155,7 +156,7 @@ describe("imageTransform", () => {
 			},
 			{ type: "paragraph_close" },
 		];
-		const result = imageTransform({ tokens } as any);
+		const result = imageTransform({ tokens: blockCommentTransformer({ tokens } as any) } as any);
 
 		expect(result).toEqual([
 			{ type: "paragraph_open" },
@@ -164,10 +165,12 @@ describe("imageTransform", () => {
 				tag: "",
 				children: [
 					{ type: "text", tag: "", content: "test" },
+					{ type: "tag_open", meta: { tag: "comment", attributes: [{ name: "id", value: "1" }] } },
 					{
 						type: "inlineImage",
-						attrs: { height: `${MAX_INLINE_IMAGE_HEIGHT}px`, alt: "", comment: { id: "1" } },
+						attrs: { height: `${MAX_INLINE_IMAGE_HEIGHT}px`, alt: "" },
 					},
+					{ type: "tag_close", meta: { tag: "comment" } },
 				],
 			},
 			{ type: "paragraph_close" },

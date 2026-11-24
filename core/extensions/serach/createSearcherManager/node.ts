@@ -47,7 +47,6 @@ export const createSearcherManager = async ({
 				localClient,
 				remoteClient: aiAvailable ? remote.client : undefined,
 				immediateIndexing: true,
-				diagramRendererServerUrl: (await wm.current()?.config())?.services?.diagramRenderer?.url,
 				tablesManager,
 				resourceSearchEnabled: config.search.resourceSearchEnabled,
 			});

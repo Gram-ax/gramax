@@ -9,8 +9,8 @@ import getUrlFromShareData from "@ext/git/core/GitPathnameHandler/clone/logic/ge
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
 import t from "@ext/localization/locale/translate";
 import useStorage from "@ext/storage/logic/utils/useStorage";
-import { AlertConfirm } from "@ui-kit/AlertDialog";
 import { Button } from "@ui-kit/Button";
+import { ConfirmPopover } from "@ui-kit/ConfirmPopover";
 import { Dialog, DialogBody, DialogContent, DialogTitle, DialogTrigger } from "@ui-kit/Dialog";
 import { useMemo, useState } from "react";
 
@@ -80,9 +80,10 @@ export const RepositoryNotFullyCloned = ({ trigger, error }: RepositoryNotFullyC
 						{t("git.error.broken.clone-failed.technical-details")}
 					</TechnicalDetails>
 					<div className="ml-auto gap-2 flex">
-						<AlertConfirm
+						<ConfirmPopover
 							description={t("git.error.broken.clone-failed.delete.description")}
 							onConfirm={removeCatalog}
+							status="error"
 							title={t("git.error.broken.clone-failed.title")}
 						>
 							<Button
@@ -94,16 +95,17 @@ export const RepositoryNotFullyCloned = ({ trigger, error }: RepositoryNotFullyC
 							>
 								{t("git.error.broken.clone-failed.delete.button")}
 							</Button>
-						</AlertConfirm>
-						<AlertConfirm
+						</ConfirmPopover>
+						<ConfirmPopover
 							description={t("git.error.broken.clone-failed.clone.description")}
 							onConfirm={startClone}
+							status="warning"
 							title={t("git.error.broken.clone-failed.clone.title")}
 						>
 							<Button className="text-sm" variant="primary">
 								{t("git.error.broken.clone-failed.clone.button")}
 							</Button>
-						</AlertConfirm>
+						</ConfirmPopover>
 					</div>
 				</div>
 			</DialogContent>

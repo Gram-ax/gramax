@@ -6,9 +6,10 @@ import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import type { ConnectStorageTrigger } from "@ext/catalog/actions/ConnectStorage";
 import type { GesCloudInitCatalog } from "@ext/enterprise-cloud/components/Catalog/GesCloudInitCatalog";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
-import { type ComponentProps, cloneElement, useCallback, useState } from "react";
+import { type ComponentProps, cloneElement, useCallback, useRef, useState } from "react";
 import ApiUrlCreatorService from "../../../../ui-logic/ContextServices/ApiUrlCreator";
 import type { PreparedGitStorageData } from "../../logic/Catalog/InitNewCatalogResult";
 
@@ -23,7 +24,7 @@ type PrepareNewCatalogResult =
 	| { success: true; catalogProps: ClientCatalogProps; data: PreparedGitStorageData }
 	| { success: false; errorCode: "REPOSITORY_ALREADY_EXISTS" };
 
-export const GesCloudConnectStorage = ({ trigger }: { trigger: JSX.Element }) => {
+export const GesCloudConnectStorage = ({ trigger }: { trigger: ConnectStorageTrigger }) => {
 	const catalogPropsStore = useCatalogPropsStore((state) => state, "shallow");
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	const router = useRouter();
@@ -55,7 +56,7 @@ export const GesCloudConnectStorage = ({ trigger }: { trigger: JSX.Element }) =>
 			if (!result.success) return result;
 
 			catalogPropsStore.update(result.catalogProps);
-			router.pushPath(result.catalogProps.link.pathname);
+			await router.pushPath(result.catalogProps.link.pathname);
 			return result;
 		},
 		[catalogPropsStore, router],
@@ -76,6 +77,15 @@ export const GesCloudConnectStorage = ({ trigger }: { trigger: JSX.Element }) =>
 		[catalogPropsStore.data.repositoryName],
 	);
 
+	// GesCloudInitCatalog modal captures connectStorage once, at the moment it's opened, and keeps
+	// calling that same reference for as long as it stays open. connectStorage itself is recreated
+	// on every rename (its `newName` dependency changes), so the modal would otherwise keep acting on
+	// a stale catalog name. Route the modal through a stable function that always forwards to the
+	// latest connectStorage.
+	const connectStorageRef = useRef(connectStorage);
+	connectStorageRef.current = connectStorage;
+	const stableConnectStorage = useRef<typeof connectStorage>((...args) => connectStorageRef.current(...args)).current;
+
 	const handleClick = useCallback(async () => {
 		if (isConnectingCatalog) return;
 		setIsConnectingCatalog(true);
@@ -89,11 +99,8 @@ export const GesCloudConnectStorage = ({ trigger }: { trigger: JSX.Element }) =>
 					{
 						initialCatalogTitle: catalogTitle,
 						initialRepositoryName: catalogPropsStore.data.name,
-						onClose: () => {
-							setIsConnectingCatalog(false);
-							ModalToOpenService.removeModal(id);
-						},
-						connectStorage,
+						onClose: () => ModalToOpenService.removeModal(id),
+						connectStorage: stableConnectStorage,
 					},
 				);
 				return;
@@ -111,9 +118,10 @@ export const GesCloudConnectStorage = ({ trigger }: { trigger: JSX.Element }) =>
 		connectStorage,
 		getRepositoryName,
 		isConnectingCatalog,
+		stableConnectStorage,
 	]);
 
-	return cloneElement(trigger, {
+	return cloneElement(trigger(isConnectingCatalog), {
 		disabled: isConnectingCatalog,
 		onClick: handleClick,
 	});

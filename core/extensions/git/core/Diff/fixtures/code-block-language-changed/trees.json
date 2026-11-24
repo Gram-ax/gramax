@@ -1,0 +1,90 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "heading",
+				"attrs": {
+					"level": 1,
+					"id": null,
+					"isCustomId": false
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "Структура"
+					}
+				]
+			},
+			{
+				"type": "code_block",
+				"attrs": {
+					"language": "",
+					"gitConflict": false,
+					"comment": {
+						"id": null
+					}
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "board/\n├── backlog/\n└── epic/"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Текст после."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "heading",
+				"attrs": {
+					"level": 1,
+					"id": null,
+					"isCustomId": false
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "Структура"
+					}
+				]
+			},
+			{
+				"type": "code_block",
+				"attrs": {
+					"language": "1C",
+					"gitConflict": false,
+					"comment": {
+						"id": null
+					}
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "board/\n├── backlog/\n└── epic/"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Текст после."
+					}
+				]
+			}
+		]
+	}
+}

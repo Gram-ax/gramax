@@ -2,7 +2,6 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { clearData } from "@core-ui/utils/initGlobalFuncs";
-import t from "@ext/localization/locale/translate";
 import { useWorkspaceLogo } from "@ext/workspace/components/useWorkspaceLogo";
 import { useWorkspaceStyle } from "@ext/workspace/components/useWorkspaceStyle";
 import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
@@ -39,8 +38,6 @@ export const useWorkspaceEditorActions = (initialWorkspace: ClientWorkspaceConfi
 	);
 
 	const removeWorkspace = async (closeCallback: () => void) => {
-		if (!(await confirm(t("workspace.delete.web")))) return;
-
 		setDeleteInProgress(true);
 		clearData();
 		await FetchService.fetch(apiUrlCreator.removeWorkspace(originalProps.path));

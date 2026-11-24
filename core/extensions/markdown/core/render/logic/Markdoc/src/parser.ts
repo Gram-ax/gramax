@@ -25,7 +25,7 @@ function handleAttrs(token: Token, type: string) {
 		case "heading":
 			return { level: Number(token.tag.replace("h", "")) };
 		case "list":
-			return { ordered: token.type.startsWith("ordered") };
+			return { ordered: token.type.startsWith("ordered"), start: Number(token.attrGet("start") ?? 1) };
 		case "link": {
 			const attrs = Object.fromEntries(token.attrs);
 			return attrs.title ? { href: attrs.href, title: attrs.title } : { href: attrs.href };
@@ -42,7 +42,7 @@ function handleAttrs(token: Token, type: string) {
 		}
 		case "text":
 		case "code":
-			return { content: (token.meta || {}).variable || token.content };
+			return { content: token.meta?.variable || token.content };
 		case "fence": {
 			const [language] = token.info.split(" ", 1);
 			return language === "" ? { content: token.content } : { content: token.content, language };
@@ -142,13 +142,11 @@ function handleToken(token: Token, nodes: Node[], file?: string, inlineParent?: 
 
 	if (!Array.isArray(token.children)) return;
 
-	inlineParent = parent;
-
 	nodes.push(node);
 
 	const isLeafNode = typeName === "image";
 	if (!isLeafNode) {
-		for (const child of token.children) handleToken(child, nodes, file, inlineParent);
+		for (const child of token.children) handleToken(child, nodes, file, parent);
 	}
 
 	nodes.pop();

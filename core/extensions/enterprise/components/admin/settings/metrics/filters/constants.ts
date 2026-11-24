@@ -82,6 +82,7 @@ export const getDefaultSearchFilters = (): SearchMetricsFilters => {
 		queriesDetailsTable: getDefaultQueriesDetailsTableSettings(),
 		articleRatingTable: getDefaultArticleRatingTableSettings(),
 		selectedCatalogs: [],
+		selectedUserEmails: [],
 	};
 };
 

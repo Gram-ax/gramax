@@ -20,17 +20,20 @@ export const NavigationGroupFirstSlot = ({ groupId }: NavigationGroupFirstSlotPr
 	const isDropTarget = useNavigationTreeStore(
 		(s) => s.dragTarget?.anchorId === droppableId && s.dragTarget.mode === DropMode.FirstChild,
 	);
+	const noRootArticles = useNavigationTreeStore((s) => s.catalogBehavior.noRootArticles);
 	const createArticle = useCreateArticle();
 
 	return (
 		<div className="relative">
-			<SidebarInsertionLine
-				className="-bottom-[0.1875rem]"
-				level={1}
-				maxDepth={1}
-				minDepth={1}
-				onAdd={() => createArticle(undefined, previousGroupId)}
-			/>
+			{!noRootArticles && (
+				<SidebarInsertionLine
+					className="-bottom-[0.1875rem]"
+					level={1}
+					maxDepth={1}
+					minDepth={1}
+					onAdd={() => createArticle(undefined, previousGroupId)}
+				/>
+			)}
 			<div className="pointer-events-none absolute inset-x-0 z-10 h-2" ref={setNodeRef}>
 				{isDropTarget && <DragInsertionLine className="bottom-auto top-0 -translate-y-1/2" />}
 			</div>

@@ -12,8 +12,11 @@ const switchWorkspace: Command<{ id: WorkspacePath }, void> = Command.create({
 	middlewares: [new DesktopModeMiddleware()],
 
 	async do({ id }) {
-		await this._app.wm.setWorkspace(id);
-		applyWorkspaceServices(this._app.settings, this._app.wm.current());
+		const { wm, settings } = this._app;
+		// The web page load switches to the workspace it has already opened: a second instance would
+		// not hear of a config refresh that lands on the first one.
+		if (wm.maybeCurrent()?.path() !== id) await wm.setWorkspace(id);
+		applyWorkspaceServices(settings, wm.current());
 	},
 
 	params(_ctx, q) {

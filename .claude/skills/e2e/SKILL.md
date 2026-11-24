@@ -7,37 +7,13 @@ description: Use when user asks to write, create, run, or debug Playwright e2e t
 
 Framework: Playwright + custom fixtures/POMs. All tests in `e2e-pw/`.
 
-## Workflow (MANDATORY)
+## Workflow
 
-The user is a QA tester who describes tests in human language. You translate intent into code. You decide ALL technical details (fixtures, POMs, locators).
+The user is often a QA tester who describes tests in human language; you translate intent into code and decide the technical details (fixtures, POMs, locators). Similar specs live in `e2e-pw/platforms/<platform>/tests/`, POMs in `e2e-pw/platforms/<platform>/pom/` and `e2e-pw/shared-pom/`; read the app's UI components for elements, roles and text.
 
-### 1. Explore
+When the request leaves behavior open — platform, scope, expected result, which UI path, locale — ask in one message as a numbered list the user can answer by number; ask about behavior and expectations, never about implementation. Skip the questions when the request already gives steps and expected results.
 
-Before anything else:
-- Check similar tests in `e2e-pw/platforms/`
-- Read relevant POMs for available methods
-- Read app UI components to understand elements, roles, text content
-
-### 2. Clarify ambiguities
-
-If the request has gaps, present a **numbered questionnaire** in a single message. The user answers by number. Only ask about behavior/expectations, never about implementation.
-
-**Must ask when:** platform unclear, scope ambiguous, expected result vague, multiple UI paths exist, locale matters.
-
-Example questionnaire:
-```
-Before I write the test, I need to clarify a few things:
-
-1. Platform: web or docportal?
-2. You said "create catalog" — verify it appears in the list only, or also that it opens?
-3. Should the test check the modal content, or just that the action completes?
-```
-
-Skip questions only if the request is unambiguous with explicit steps and expected results.
-
-### 3. Plan in Plan Mode
-
-Use `EnterPlanMode` to create the test plan. The plan must translate user's words into technical steps:
+For a new test described in human language, show the plan in this shape and write the spec once the user confirms it:
 
 ```
 Test: <name>
@@ -54,7 +30,7 @@ Assertions:
 - <assertion 2>
 ```
 
-Wait for user approval, then exit plan mode and write the test.
+Running, debugging or fixing existing specs, and headless runs, go straight to the work.
 
 ## Fixture Selection
 
@@ -86,9 +62,10 @@ baseTest — web context, API login/source setup
 
 ```bash
 cd e2e-pw
-# Build & start: web (6001) / docportal (6003)
+# Build & start: web (6001; in a worktree GX_E2E_WEB_PORT) / next (6003) / docportal (6004)
 bun run web:build && bun run web:start
-bun run docportal:build && bun run docportal:start
+bun run next:build-git && bun run next:build && bun run next:start
+bun run docportal:build-git && bun run docportal:build && bun run docportal:start
 
 # Run
 bunx playwright test --project=web                    # all web
@@ -98,14 +75,15 @@ bun run ui                                            # interactive UI
 bunx playwright test --project=docportal-prepare --project=docportal
 ```
 
-Projects: `web`, `web-enterprise`, `static` (port 6002), `docportal-prepare`, `docportal`, `docportal-enterprise`.
+Projects: `web`, `web-stash` (`web:ci` runs both), `web-stash-timings`, `web-enterprise`, `static` (6002), `next-prepare` → `next` (6003), `next-enterprise`, `docportal-prepare` → `docportal` (6004). `next` and `docportal` run the same specs from `platforms/docportal/` against two apps.
 
 ## Platforms
 
 | Platform | Port | State | Setup |
 |----------|------|-------|-------|
 | web | 6001 | Reset each test (isolated) | `files` fixture via DOM |
-| docportal | 6003 | Persistent | API setup, `docportal-prepare` |
+| next | 6003 | Persistent | API setup, `next-prepare` (same specs as docportal) |
+| docportal | 6004 | Persistent | API setup, `docportal-prepare` |
 | static | 6002 | Static build | Pre-built |
 
 ## Locators
@@ -193,8 +171,10 @@ import { baseTest as test } from "@docportal/fixtures/base.fixture";
 test.use({ source: "env", user: "env" });
 test("navigates", async ({ basePage }) => {
   const page = basePage.raw;
-  await page.getByRole("button", { name: "Catalog" }).click();
-  await basePage.waitForLoad();
+  const item = page.getByRole("button", { name: "Catalog" });
+  await item.click();
+  // assert what the click produced, never a generic "page loaded" barrier
+  await expect(page.getByRole("heading", { name: "Catalog" })).toBeVisible();
 });
 ```
 
@@ -232,7 +212,7 @@ Editor extras: `initMd` (string), `firstEnter` (true).
 
 ## POMs
 
-**BaseSharedPage** (`shared-pom/page.ts`): `goto(path)`, `waitForLoad()`, `waitForUrl(url)`, `assertUrl(url)`, `assertNoModal()`, `navigate(path)` (pushState), `copyFileToClipboard(path)`, `raw` (Page), `modal` (Locator).
+**BaseSharedPage** (`shared-pom/page.ts`): `goto(path)`, `waitForUrl(url)`, `assertUrl(url)`, `assertNoModal()`, `navigate(path)` (pushState), `copyFileToClipboard(path)`, `raw` (Page), `modal` (Locator). `waitForLoad()` exists but is internal to `goto` — a spec calling it is almost always compensating for a missing assertion.
 
 **HomePage** (`web/pom/home.page.ts`): `topBar` (TopMenu: `getAddCatalog()`, `getSwitchWorkspace()`, `getSwitchUiLanguage()`, `getSwitchTheme()`), `workspace` (WorkspacePom).
 
@@ -264,15 +244,45 @@ Toolbar buttons: `bold`, `italic`, `strikethrough`, `heading-2/3/4`, `bullet-lis
 
 `md` template tag (`@utils/utils`) removes indentation from template literals.
 
+## Naming
+
+`describe` and `test` titles read like a spec: the `describe` is a chapter, each `test` is a clause of that chapter. English, present-tense statements of fact — no "should", "must", "can", "correctly".
+
+```typescript
+// GOOD — spec chapter + clauses
+describe("OpenAPI content block", () => {
+  test("renders spec as code block after insert", ...);
+  test("updates TOC after spec edit", ...);
+});
+// BAD
+describe("openapi tests", () => {
+  test("should render the spec correctly", ...);
+});
+```
+
+Assertion messages follow the same rule: state the expected fact (`"toolbar sticks to viewport top"`), not an obligation (`"toolbar should stick..."`).
+
 ## Conventions
 
 1. One behavior per test
 2. Use POMs, not raw locators
 3. `getByRole`/`getByText` only — no CSS, no XPath, no `data-*` hooks. Missing role or name means the
    component gets fixed; `getByTestId` is the last resort, not the default
-4. `waitForLoad()` after navigation
+4. `goto()` already ends with a ready app — don't add a barrier after navigation; assert the thing the navigation produced
 5. `serial` only when order matters
 6. `files` fixture for test data, not manual setup
 7. Files: `<feature>.spec.ts`, group in `describe` blocks
 8. **Do not modify test infrastructure (fixtures, POMs, utils, config) without asking.** Only `*.spec.ts` files can be created/edited freely.
 9. For examining playwright's trace files use playwright skill
+
+## Verification & Invariants
+
+1. A spec that never ran is a hypothesis, not a test. Can't run it in this env → stop and say so; don't commit it.
+2. One green run proves nothing about flakiness. Every written or rewritten test runs repeatedly under parallel load before it is done: `bunx playwright test --project=web <file> -g "<name>" --repeat-each=10 --retries=0` (default 4 workers). CI retries twice, so a flaky test passes there and rots the suite. Any failure out of N → find the race and fix it, don't raise timeouts or add sleeps; then repeat the full N again. Report the pass count (`10/10`) when handing the test over.
+3. Timing/traffic mechanics (debounce, dedupe, caching) → assert request counts (`page.route` counter: type N chars → expect ≤2 POSTs). Final state can't prove frequency.
+4. Any acquire/release mechanism (hold/lock/counter): per acquire, answer "who releases on error / unmount / duplicate event?" and write one negative-path test (route intercept forces the error).
+5. Wait on what the user can see, never on an internal flag. The app exposes readiness through the UI itself — the unsaved dot (`data-testid="save-status"`, `data-state="saving|saved"`), the sync spinner, the active nav item, the absence of a loader. There is no `data-app-busy` attribute and no `idle()` barrier; both were removed because a test that waits on an invisible flag proves nothing about the product.
+6. Leak detection lives in the fixtures, not in the tests: the `busyInvariant` auto-fixture waits after every web test until every AppBusy hold is released, and names the kind when one is not (`AppBusy holds left after the test: ["save"]`). An armed debounce is not a leak — it releases itself, which is why the check waits (`BUSY_DRAIN`) instead of failing on the spot. A forgotten `release()` now costs the user directly: a stuck `save` hold leaves the unsaved dot lit forever. AppBusy itself carries no watchdog timers or thresholds; don't add production-side alarms.
+7. A readiness assertion that fails must fail the test — never try/catch-and-log. Swallowing it into `console.error` means the test walks on and dies later somewhere else, which is exactly the diagnostic loss a blind `sleep` caused.
+8. App timings live in `core/ui-logic/timings.ts` (localStorage `gx-timing-<key>` overrides). There is **no** e2e profile — the defaults are what the suite runs on. A test that targets a timing window sets the value itself and reloads (`autosave.spec.ts` widens `saveDebounceMs` 500 → 3000, because under four workers a locator resolution eats the window and the window is the subject).
+9. Cumulative per-kind hold counters are available via `window.appBusy().created` for tests that assert frequency ("20 keystrokes arm the debounce a handful of times, not once per key"). That snapshot is diagnostics, not a readiness signal — never wait on it.

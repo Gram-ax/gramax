@@ -1,0 +1,408 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "table",
+				"attrs": {
+					"header": "row",
+					"sortingOrder": null
+				},
+				"content": [
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Параметр"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Значение"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Срок"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "два дня"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Точность"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "100 метров"
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "table",
+				"attrs": {
+					"header": "row",
+					"sortingOrder": null
+				},
+				"content": [
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Параметр"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Значение"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Срок"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "зависит от загрузки бригады и погоды"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Точность"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "100 метров"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Стоимость"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "по смете"
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

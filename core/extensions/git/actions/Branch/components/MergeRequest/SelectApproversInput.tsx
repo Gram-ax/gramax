@@ -1,6 +1,5 @@
 import validateEmail from "@core/utils/validateEmail";
 import AuthorInfoCodec from "@core-ui/utils/authorInfoCodec";
-import t from "@ext/localization/locale/translate";
 import { InputGroup, InputGroupInput } from "@ui-kit/Input";
 import { SearchSelectTag } from "@ui-kit/SearchSelect";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
@@ -20,20 +19,25 @@ export const normalizeToApprover = (input: string): { label: string; value: stri
 interface SelectApproversInputProps {
 	approvers?: { label: string; value: string }[];
 	onChange: (approvers: { label: string; value: string }[]) => void;
+	placeholder: string;
 	children?: ReactNode;
 }
 
-export const SelectApproversInput = ({ approvers, onChange, children }: SelectApproversInputProps) => {
+export const SelectApproversInput = ({ approvers, onChange, placeholder, children }: SelectApproversInputProps) => {
 	const [value, setValue] = useState("");
+
+	const addTypedApprover = () => {
+		const normalized = normalizeToApprover(value);
+		if (normalized && !approvers?.some((a) => a.value === normalized.value)) {
+			onChange([...(approvers || []), normalized]);
+			setValue("");
+		}
+	};
 
 	const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
 		if (e.key === "Enter") {
 			e.preventDefault();
-			const normalized = normalizeToApprover(value);
-			if (normalized && !approvers?.some((a) => a.value === normalized.value)) {
-				onChange([...(approvers || []), normalized]);
-				setValue("");
-			}
+			addTypedApprover();
 		}
 	};
 
@@ -55,9 +59,10 @@ export const SelectApproversInput = ({ approvers, onChange, children }: SelectAp
 		<div className="flex flex-col gap-2">
 			<InputGroup>
 				<InputGroupInput
+					onBlur={addTypedApprover}
 					onChange={(e) => setValue(e.target.value)}
 					onKeyDown={handleInputKeyDown}
-					placeholder={t("git.merge.add-user")}
+					placeholder={placeholder}
 					value={value}
 				/>
 				{children}

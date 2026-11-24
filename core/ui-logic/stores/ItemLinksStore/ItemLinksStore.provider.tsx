@@ -2,7 +2,6 @@ import {
 	createItemLinksStore,
 	type ItemLinkPatch,
 	type ItemLinksStore,
-	shouldReplaceItemLinks,
 } from "@core-ui/stores/ItemLinksStore/ItemLinksStore";
 import NavigationEvents from "@ext/navigation/NavigationEvents";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
@@ -41,7 +40,7 @@ export const ItemLinksStoreProvider = ({ children, itemLinks }: ItemLinksStorePr
 
 	useEffect(() => {
 		const store = storeRef.current;
-		if (!store || !shouldReplaceItemLinks(itemLinks, store.getState().itemLinks)) return;
+		if (!store) return;
 		store.setState({ itemLinks });
 
 		const now = Date.now();
@@ -58,7 +57,10 @@ export const ItemLinksStoreProvider = ({ children, itemLinks }: ItemLinksStorePr
 
 	// A renamed article keeps its place in the tree, and the page is not re-read for that.
 	useEffect(() => {
-		const token = NavigationEvents.on("item-rename", ({ from, patch: { ref, pathname, title } }) => {
+		const token = NavigationEvents.on("item-rename", ({ from, patch, shownTitle }) => {
+			const { ref, pathname } = patch;
+			// The tree names an article by what it shows: an emptied title falls back to the file name.
+			const title = shownTitle ?? patch.title;
 			recentPatchesRef.current.set(ref.path, {
 				patch: { ref, props: { ref, pathname, title } },
 				at: Date.now(),

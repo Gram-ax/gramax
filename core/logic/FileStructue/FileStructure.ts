@@ -6,6 +6,7 @@ import type FileInfo from "@core/FileProvider/model/FileInfo";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import { Article, type ArticleProps } from "@core/FileStructue/Article/Article";
+import { type FrontmatterFailure, frontmatterFailure } from "@core/FileStructue/Article/ArticleError";
 import type FileStructureBackend from "@core/FileStructue/backend/FileStructureBackend";
 import type {
 	ArticleNodeDto,
@@ -16,17 +17,22 @@ import type {
 } from "@core/FileStructue/backend/FileStructureBackend";
 import findDocroot from "@core/FileStructue/backend/findDocroot";
 import resolveFileStructureBackend from "@core/FileStructue/backend/resolveFileStructureBackend";
-import { FS_EXCLUDE_CATALOG_NAMES } from "@core/FileStructue/backend/scanExcludes";
 import type BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import { markIdFileName, showCatalogTitle, showTopCategoryTitle } from "@core/FileStructue/Catalog/CatalogBehavior";
 import CatalogEntry from "@core/FileStructue/Catalog/CatalogEntry";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
 import { type CatalogProps, ExcludedProps, normalizeCatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
+import CatalogPropsError from "@core/FileStructue/Catalog/CatalogPropsError";
+import CatalogRegistry from "@core/FileStructue/Catalog/CatalogRegistry";
 import { Category, type CategoryProps } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
 import { roundedOrderAfter } from "@core/FileStructue/Item/ItemOrderUtils";
+import setItemProp from "@core/FileStructue/Item/ItemPropsUtils";
+import isCatalogDirName from "@core/FileStructue/isCatalogDirName";
 import type PathnameData from "@core/RouterPath/model/PathnameData";
 import { uniqueName } from "@core/utils/uniqueName";
+import ArticleScopes from "@ext/articleProvider/logic/ArticleScopes";
 import type CatalogEditProps from "@ext/catalog/actions/propsEditor/model/CatalogEditProps";
 import { resolveLanguage } from "@ext/localization/core/model/Language";
 import { addEvent, Level, trace } from "@ext/loggers/opentelemetry";
@@ -65,6 +71,33 @@ export type FSProps = { [key: string]: any };
 export type MarkdownProps = {
 	props: ArticleProps;
 	content: string;
+	/** Frontmatter that could not be read. `props` is then empty, while `content` is still the real body. */
+	error?: Error;
+	/** 1-based line of the file `error` points at; absent when the parser did not say where. */
+	errorLine?: number;
+	/** 1-based line of the file where `content` starts; unrecoverable later, since `content` is trimmed. */
+	bodyStartLine?: number;
+};
+
+/** Turns the yaml parser's line inside the frontmatter block into a line of the file. */
+const yamlErrorLine = (content: string, block: string, markLine: number): number => {
+	const offset = content.indexOf(block);
+	if (offset < 0) return undefined;
+	return content.slice(0, offset).split("\n").length + markLine;
+};
+
+/** The 1-based line where the body begins. Read from the file: the parsed body is trimmed. */
+export const bodyStartLine = (content: string): number => {
+	// `gray-matter` reads frontmatter straight through a BOM, so the count must too.
+	const lines = content.replace(/^\uFEFF/, "").split("\n");
+	let index = 0;
+	if (lines[0]?.trimEnd() === "---") {
+		const closing = lines.findIndex((line, i) => i > 0 && line.trimEnd() === "---");
+		if (closing > 0) index = closing + 1;
+	}
+	while (index < lines.length && !lines[index].trim()) index++;
+	// The scan runs off the end of a file that is nothing but blank lines; the gutter needs a real line.
+	return Math.min(index + 1, lines.length);
 };
 
 /**
@@ -79,10 +112,16 @@ const gitPropsOf = (dto: WorkspaceEntryDto): GitCatalogProps => {
 	return { isGitRepo: dto.isGitRepo, isBareRepo: dto.isBareRepo, hasGitmodules: dto.hasGitmodules };
 };
 
+/** A sequence or a scalar is valid YAML and still not props — the same rule both backends apply. */
+const isCatalogProps = (value: unknown): value is CatalogProps | null | undefined =>
+	!value || (typeof value === "object" && !Array.isArray(value));
+
 export default class FileStructure {
 	private _events = createEventEmitter<FSEvents>();
 	private _collisionMovements = new WeakMap<Catalog, CollisionMovement[]>();
 	private _backend: FileStructureBackend;
+	private _catalogRegistry = new CatalogRegistry();
+	private _articleScopes = new ArticleScopes();
 
 	constructor(
 		private _fp: MountFileProvider,
@@ -97,6 +136,10 @@ export default class FileStructure {
 		return this._backend;
 	}
 
+	get catalogRegistry(): CatalogRegistry {
+		return this._catalogRegistry;
+	}
+
 	/**
 	 * Exact names, matching what `findDocroot` and the Rust scan accept. The loose regexp this used
 	 * also matched e.g. `my-root.yaml`, so editing such a file made `Workspace` reload a catalog whose
@@ -107,15 +150,13 @@ export default class FileStructure {
 	}
 
 	static getCatalogPath(catalog: BaseCatalog): Path {
-		return new Path(catalog.name);
+		return catalog.basePath;
 	}
 
 	/** Top-level directories of a workspace that may hold a catalog. */
 	static async getCatalogDirs(fp: FileProvider): Promise<FileInfo[]> {
 		const items = await fp.getItems(Path.empty);
-		const predicate = (i: FileInfo) =>
-			i.isDirectory() && !i.name.startsWith(".") && !FS_EXCLUDE_CATALOG_NAMES.includes(i.name);
-		return items.filter(predicate);
+		return items.filter((i) => i.isDirectory() && isCatalogDirName(i.name));
 	}
 
 	get fp() {
@@ -124,6 +165,10 @@ export default class FileStructure {
 
 	get events() {
 		return this._events;
+	}
+
+	get articleScopes() {
+		return this._articleScopes;
 	}
 
 	@trace({ level: Level.Internal, omitResult: true })
@@ -186,11 +231,13 @@ export default class FileStructure {
 	}
 
 	private _makeCatalogEntry(basePath: Path, docrootPath: Path, props: CatalogProps): CatalogEntry {
+		const registered = this._catalogRegistry.resolve(basePath);
 		return new CatalogEntry({
-			name: basePath.nameWithExtension,
+			name: registered?.name ?? basePath.nameWithExtension,
 			rootCaterogyRef: this._fp.getItemRef(docrootPath),
 			basePath,
-			props: normalizeCatalogProps(props),
+			props: showCatalogTitle(registered?.behavior, normalizeCatalogProps({ ...props, ...registered?.props })),
+			behavior: registered?.behavior,
 			load: (entry) => this._getCatalogByEntry(entry),
 			isReadOnly: this._isReadOnly,
 			fs: this,
@@ -236,10 +283,19 @@ export default class FileStructure {
 	}
 
 	async createArticle(path: Path, parent: Category, initProps?: ArticleProps, catalog?: Catalog): Promise<Article> {
-		const { props, content } = this.parseMarkdown(await this._fp.read(path));
+		// Known here and nowhere later: the article is handed content already read, so the lazy read never runs.
+		const { props, content, bodyStartLine } = this.parseMarkdown(await this._fp.read(path));
 
 		const stat = await this._fp.getStat(path);
-		const article = await this.makeArticleByProps(path, initProps || props, content, parent, stat.mtimeMs, catalog);
+		const article = await this.makeArticleByProps(
+			path,
+			initProps || props,
+			content,
+			parent,
+			stat.mtimeMs,
+			catalog,
+			bodyStartLine,
+		);
 
 		return article;
 	}
@@ -252,24 +308,53 @@ export default class FileStructure {
 		await this._fp.move(category.ref.path.parentDirectoryPath, path);
 	}
 
+	/** Refuses aloud, before anything is changed, a settings save the catalog's file could not keep. */
+	async assertCatalogWritable(catalog: BaseCatalog): Promise<void> {
+		const path = catalog.getRootCategoryRef().path;
+		if (!(await this._docrootIsReadable(path))) throw new CatalogPropsError(catalog.name, path.value);
+	}
+
 	async saveCatalog(catalog: BaseCatalog): Promise<void> {
+		// Empty props would replace the catalog's settings with nothing. Read again, not flagged from
+		// the scan: the file may have been broken since, by a pull or a hand edit.
+		const docrootPath = catalog.getRootCategoryRef().path;
+		if (!(await this._docrootIsReadable(docrootPath))) return;
+
 		const props = catalog.props;
 		delete (props as { link?: unknown }).link;
 
 		const propsToSave = { ...props };
 		ExcludedProps.forEach((key) => delete propsToSave[key]);
+		await this._keepDocrootValuesOfRegisteredProps(catalog, propsToSave);
 
 		const text = this._serializeProps(propsToSave);
 		await this._fp.write(catalog.getRootCategoryRef().path, text);
 		catalog.repo?.resetCachedStatus();
 	}
 
+	private async _keepDocrootValuesOfRegisteredProps(catalog: BaseCatalog, propsToSave: CatalogProps) {
+		const registration = this._catalogRegistry.resolve(catalog.basePath);
+		const registered = Object.keys(registration?.props ?? {});
+		if (registration?.behavior.catalogTitle) registered.push("title");
+		if (!registered.length) return;
+
+		const docroot = catalog.getRootCategoryRef().path;
+		const onDisk = (await this._fp.exists(docroot)) ? await this._parseYaml(docroot) : {};
+		for (const key of registered) {
+			if (key in onDisk) propsToSave[key] = onDisk[key];
+			else delete propsToSave[key];
+		}
+	}
+
 	@trace({ level: Level.Internal })
-	async saveArticle(path: Path, content: string, props: ArticleProps): Promise<void> {
+	/** Writes the article and reports where the body of what it wrote begins — `item-serialize` may
+	 * change both props and content, so only the text written here has a known shape. */
+	async saveArticle(path: Path, content: string, props: ArticleProps): Promise<number> {
 		const mutable = { content, props };
 		await this.events.emit("item-serialize", { mutable });
 		const text = this.serialize({ props: mutable.props, content: mutable.content });
 		await this._fp.write(path, text);
+		return bodyStartLine(text);
 	}
 
 	async makeArticleByProps(
@@ -279,11 +364,21 @@ export default class FileStructure {
 		parent: Category,
 		lastModified: number,
 		catalog?: Catalog,
+		bodyStartLine?: number,
 	): Promise<Article> {
 		const articleCodeInCategory = parent.folderPath.subDirectory(path).stripDotsAndExtension;
 		const logicPath = Path.join(parent.logicPath, articleCodeInCategory);
 
-		return await this._createArticleByProps(props ?? {}, parent, path, logicPath, content, lastModified, catalog);
+		return await this._createArticleByProps(
+			props ?? {},
+			parent,
+			path,
+			logicPath,
+			content,
+			lastModified,
+			catalog,
+			bodyStartLine,
+		);
 	}
 
 	/** Builds an article that already has its content in hand — a fresh one, or one just moved. */
@@ -295,6 +390,7 @@ export default class FileStructure {
 		content: string,
 		lastModified?: number,
 		catalog?: Catalog,
+		bodyStartLine?: number,
 	): Promise<Article> {
 		const mutable = { content, props };
 		await this.events.emit("item-read", { catalog, mutable });
@@ -307,37 +403,76 @@ export default class FileStructure {
 			content: mutable.content,
 			logicPath,
 			props: mutable.props,
+			bodyStartLine,
 		});
 
 		const mutableItem = { item: article };
 		this.events.emitSync("before-item-create", { catalog, mutableItem });
 
+		markIdFileName(catalog, mutableItem.item, true);
 		return mutableItem.item;
 	}
 
 	async makeCategory(path: Path, parent: Category, catalog: Catalog, indexPath?: Path): Promise<Category> {
-		const parsed = indexPath ? this.parseMarkdown(await this._fp.read(indexPath)) : { props: {}, content: "" };
+		const parsed: MarkdownProps = indexPath
+			? this.parseMarkdown(await this._fp.read(indexPath))
+			: { props: {}, content: "" };
 
 		const mutable = { props: parsed.props, content: parsed.content };
 		await this.events.emit("item-read", { catalog, mutable });
 
-		return await this._makeCategoryByProps(mutable.props, path, mutable.content, parent, catalog, indexPath);
+		return await this._makeCategoryByProps(
+			mutable.props,
+			path,
+			mutable.content,
+			parent,
+			catalog,
+			indexPath,
+			frontmatterFailure(parsed.error?.message, parsed.errorLine),
+		);
 	}
 
+	/**
+	 * Splits a markdown file into frontmatter props and body. A file whose frontmatter cannot be read
+	 * is not an empty file: the body survives, only the props are lost, and `error` says so. Callers
+	 * must not write such an article back — see `Article._save`.
+	 */
 	parseMarkdown(content: string): MarkdownProps {
+		let error: Error;
+		let errorLine: number;
+		const readProps = (frontMatter: string) => {
+			try {
+				const props = yaml.load(frontMatter);
+				if (props && typeof props !== "object") throw new Error("frontmatter is not a mapping");
+				return (props as object) ?? {};
+			} catch (e) {
+				error = e instanceof Error ? e : new Error(String(e));
+				const markLine = (e as { mark?: { line?: number } })?.mark?.line;
+				if (typeof markLine === "number") errorLine = yamlErrorLine(content, frontMatter, markLine);
+				return {};
+			}
+		};
+
 		let md: matter.GrayMatterFile<string>;
 		try {
-			md = matter(content, {});
-			if (md.data && typeof md.data !== "object") throw "Wrong format";
+			md = matter(content, { engines: { yaml: readProps } });
 		} catch (e) {
-			console.error("Invalid matter in markdown", content, e);
-			return { props: {}, content: "" };
+			// `---toml` and the like: gray-matter throws before any engine runs.
+			error = e instanceof Error ? e : new Error(String(e));
+			return { props: {}, content: "", error, bodyStartLine: bodyStartLine(content) };
 		}
-		return { props: md.data as ArticleProps, content: md.content.trim() };
+		return {
+			props: md.data as ArticleProps,
+			content: md.content.trim(),
+			error,
+			errorLine,
+			bodyStartLine: bodyStartLine(content),
+		};
 	}
 
 	serialize(props: MarkdownProps): string {
-		return `---\n${this._serializeProps(props.props)}---\n\n${props.content}`;
+		const body = props.content.trimEnd();
+		return `---\n${this._serializeProps(props.props)}---\n${body ? `\n${body}\n` : ""}`;
 	}
 
 	/**
@@ -367,12 +502,21 @@ export default class FileStructure {
 		categoryIndexPath: Path,
 		catalog: Catalog,
 	): Promise<{ action: "fold" } | { action: "rename"; newArticlePath: Path }> {
-		if (await this._categoryIndexHasNoContent(categoryIndexPath)) {
+		const article = this.parseMarkdown(await this._fp.read(articlePath));
+
+		// A fold rewrites the article from its props, and props that never parsed are empty. Renaming
+		// resolves the collision without touching the file, leaving it repairable.
+		if (article.error)
+			addEvent("collision-fold-skipped", Level.Internal, {
+				article: articlePath.value,
+				error: article.error.message,
+			});
+
+		if (!article.error && (await this._categoryIndexHasNoContent(categoryIndexPath))) {
 			// Fold the article's body into the section index, but keep the section's own frontmatter
 			// (`order`/`title` on `foo/_index.md` may legitimately diverge from `foo.md` after a
 			// merge/sync). The article's props only fill keys the section doesn't set, so structural
 			// data on the section side is never silently overwritten.
-			const article = this.parseMarkdown(await this._fp.read(articlePath));
 			const index = this.parseMarkdown(await this._fp.read(categoryIndexPath));
 			const merged = { props: { ...article.props, ...index.props }, content: article.content };
 			await this._fp.write(categoryIndexPath, this.serialize(merged));
@@ -395,13 +539,9 @@ export default class FileStructure {
 	/** No own content = missing index or a body that is empty/whitespace (frontmatter-only counts as empty). */
 	private async _categoryIndexHasNoContent(indexPath: Path): Promise<boolean> {
 		if (!(await this._fp.exists(indexPath))) return true;
-		const raw = await this._fp.read(indexPath);
-		try {
-			return !matter(raw ?? "", {}).content.trim();
-		} catch {
-			// unparsable frontmatter — never treat as empty, a fold would destroy it
-			return false;
-		}
+		const { content, error } = this.parseMarkdown((await this._fp.read(indexPath)) ?? "");
+		// unparsable frontmatter — never treat as empty, a fold would destroy it
+		return !error && !content;
 	}
 
 	private _pushCollisionMovement(catalog: Catalog, movement: CollisionMovement): void {
@@ -486,6 +626,7 @@ export default class FileStructure {
 			fs: this,
 			fp: this._fp.at(entry.basePath) as FileProvider,
 			isReadOnly: this._isReadOnly,
+			behavior: entry.behavior,
 		});
 
 		const rootMutable = { item: rootCategory };
@@ -498,6 +639,7 @@ export default class FileStructure {
 
 		await this._emitCollisionHealed(catalog);
 
+		await catalog.events.emit("catalog-read", { catalog });
 		await this.events.emit("catalog-read", { fs: this, catalog });
 
 		return catalog;
@@ -555,7 +697,7 @@ export default class FileStructure {
 
 			const orders = parent.items.map((i) => i.order);
 			category.items.reduce((prev, item) => {
-				item.props.order = roundedOrderAfter(orders, prev);
+				setItemProp(item.props, "order", roundedOrderAfter(orders, prev));
 				return item.props.order;
 			}, category.order);
 			parent.items.push(...category.items);
@@ -623,11 +765,13 @@ export default class FileStructure {
 			content: null,
 			props: mutable.props,
 			logicPath,
+			error: frontmatterFailure(node.parseError),
 		});
 
 		const mutableItem = { item: article };
 		this.events.emitSync("before-item-create", { catalog, mutableItem });
 
+		markIdFileName(catalog, mutableItem.item, true);
 		return mutableItem.item as Article;
 	}
 
@@ -659,6 +803,8 @@ export default class FileStructure {
 			items: [],
 			lastModified: 0,
 			fs: this,
+			// A section is an article with children, and is marked the same way.
+			error: frontmatterFailure(node.parseError),
 		});
 
 		await this._hydrateChildren(node.children, category, catalog, basePath);
@@ -668,6 +814,8 @@ export default class FileStructure {
 
 		if (!node.hasIndex) category.props.shouldBeCreated = true;
 
+		showTopCategoryTitle(catalog, mutableItem.item as Category);
+		markIdFileName(catalog, mutableItem.item, node.hasIndex);
 		return mutableItem.item as Category;
 	}
 
@@ -678,6 +826,7 @@ export default class FileStructure {
 		parent: Category,
 		catalog: Catalog,
 		indexPath?: Path,
+		error?: FrontmatterFailure,
 	): Promise<Category> {
 		const logicPath = Path.join(
 			parent.logicPath,
@@ -696,22 +845,37 @@ export default class FileStructure {
 			items: [],
 			lastModified: 0,
 			fs: this,
+			error,
 		});
 		await this._hydrateChildren(await this._backend.scanDirectory(path), category, catalog, path);
 
 		const mutableItem = { item: category };
 		this.events.emitSync("before-item-create", { catalog, mutableItem });
 
+		if (catalog) showTopCategoryTitle(catalog, mutableItem.item);
+		markIdFileName(catalog, mutableItem.item, !!indexPath);
 		return mutableItem.item;
+	}
+
+	/** Whether the catalog's own file can still be read; a missing one is not the same as a broken one. */
+	private async _docrootIsReadable(path: Path): Promise<boolean> {
+		if (!(await this._fp.exists(path))) return true;
+		try {
+			if (isCatalogProps(yaml.load(await this._fp.read(path)))) return true;
+			addEvent("catalog-save-skipped", Level.Commands, { path: path.value, error: "not a mapping" });
+			return false;
+		} catch (e) {
+			addEvent("catalog-save-skipped", Level.Commands, { path: path.value, error: String(e) });
+			return false;
+		}
 	}
 
 	private async _parseYaml(path: Path): Promise<CatalogProps> {
 		try {
-			// A sequence is valid YAML and still not props — same rule both backends apply.
 			const props = yaml.load(await this._fp.read(path));
-			return props && typeof props === "object" && !Array.isArray(props) ? props : {};
+			return isCatalogProps(props) && props ? props : {};
 		} catch (e) {
-			console.error("yaml invalid", e);
+			addEvent("yaml-unreadable", Level.Internal, { path: path.value, error: String(e) });
 			return {};
 		}
 	}
@@ -725,8 +889,9 @@ export default class FileStructure {
 	}
 
 	private _serializeProps(props: FSProps): string {
-		// Drop only props that carry nothing. Truthiness would also erase meaningful values:
-		// `order: 0` is the top position, `orderAsc: false` is a descending category.
+		// Drop only props that carry nothing. `false` and `0` are values, not absence: dropping them by
+		// truthiness lost `expanded: false`, `order: 0` (the top position) and `orderAsc: false` (a
+		// descending category), silently rewriting a file that carried one.
 		const p = Object.fromEntries(
 			Object.entries(props).filter(([, v]) => v !== undefined && v !== null && v !== ""),
 		);
@@ -734,8 +899,9 @@ export default class FileStructure {
 		if (p.lang === resolveLanguage()) delete p.lang;
 		// Keys keep the position they were read in — no reordering. The scan hands props over in
 		// file order, so rewriting an untouched article reproduces its frontmatter byte for byte
-		// instead of showing up as a spurious diff (gram-ax/gramax#879). A prop that is genuinely
-		// new lands last, which is where JS puts a freshly assigned key.
+		// instead of showing up as a spurious diff (gram-ax/gramax#879). Placing a key that is new
+		// to the file is the job of whoever adds it — `setItemProp` seats a brand-new lead key in
+		// the lead group rather than letting JS append it under the author's own keys.
 		return yaml.dump(p, { quotingType: '"' });
 	}
 }

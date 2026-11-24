@@ -1,5 +1,7 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
@@ -15,6 +17,8 @@ const getScopedPageDataByArticleData: Command<
 	path: "page/getScopedPageDataByArticleData",
 
 	kind: ResponseKind.json,
+
+	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
 	async do({ catalogName, ctx, scope, articlePath }) {
 		const { wm } = this._app;

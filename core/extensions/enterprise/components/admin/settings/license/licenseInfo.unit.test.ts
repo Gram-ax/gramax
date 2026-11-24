@@ -2,7 +2,15 @@ import { formatLicenseExpirationDate, getLicenseLimit, isPerpetualLicense } from
 
 describe("license info presentation", () => {
 	it("formats expiration date without a time component", () => {
-		expect(formatLicenseExpirationDate("2027-08-31T00:00:00.000Z", "en-US")).toBe("August 31, 2027");
+		const DateTimeFormat = Intl.DateTimeFormat;
+		const formatter = jest
+			.spyOn(Intl, "DateTimeFormat")
+			.mockImplementation((locale, options) => new DateTimeFormat(locale ?? "ru-RU", options));
+		try {
+			expect(formatLicenseExpirationDate("2027-08-31T00:00:00.000Z")).toBe("31 августа 2027 г.");
+		} finally {
+			formatter.mockRestore();
+		}
 	});
 
 	it("uses no numeric limit for an unlimited license", () => {
@@ -18,7 +26,7 @@ describe("license info presentation", () => {
 	});
 
 	it("returns no date for malformed expiration values", () => {
-		expect(formatLicenseExpirationDate("not-a-date", "en-US")).toBeNull();
+		expect(formatLicenseExpirationDate("not-a-date")).toBeNull();
 	});
 
 	it("treats a license expiring in year 9999 as perpetual", () => {

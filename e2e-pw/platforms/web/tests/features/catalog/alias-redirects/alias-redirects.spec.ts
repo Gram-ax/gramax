@@ -97,48 +97,55 @@ const openArticleSettings = async (catalogPage: import("@web/pom/catalog.page").
 
 const aliasesInput = (dialog: Locator) => dialog.getByPlaceholder("e.g. guide/install");
 
+/**
+ * Saves the form and waits for it to close.
+ *
+ * The dialog closes only once the write has answered, and the write is where the alias is
+ * recorded: the rename moves the file first and the alias reaches the frontmatter after it
+ * (`Item.updateProps`). A case that navigates straight after the click can land in that gap and
+ * meet the article at its new address with the old one a 404 — which is the failure, not the
+ * subject, of every case here.
+ */
+const saveArticleSettings = async (dialog: Locator) => {
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog.getByText("Article settings")).toBeHidden();
+};
+
 catalogTest.describe("Alias redirects: resolve", () => {
 	catalogTest("manual alias opens the moved article", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/alias/old-manual");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("target body")).toBeVisible();
 	});
 
 	catalogTest("auto alias ({ path, moved }) opens the moved article", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/alias/old-auto");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("target body")).toBeVisible();
 	});
 
 	catalogTest("section alias works as a prefix for its content", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/alias/old-sec/inside");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("inside body")).toBeVisible();
 	});
 
 	catalogTest("section alias works as an exact hit for the section page", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/alias/old-sec");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("sec body")).toBeVisible();
 	});
 
 	catalogTest("layered history: prefix rewrite feeds into an exact alias", async ({ catalogPage }) => {
 		// els.md left sec2 after sec2 was renamed: old-sec2/former -> sec2/former -> els
 		await catalogPage.goto("/-/-/-/-/alias/old-sec2/former");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("els body")).toBeVisible();
 	});
 
 	catalogTest("chronological fallback restores an intermediate section name", async ({ catalogPage }) => {
 		// guide -> manual (T1), install left at manual (T2), manual -> handbook (T3)
 		await catalogPage.goto("/-/-/-/-/alias/guide/install");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("install body")).toBeVisible();
 	});
 
 	catalogTest("path without an alias stays a 404", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/alias/no-such-path");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("Article not found")).toBeVisible();
 	});
 });
@@ -149,13 +156,11 @@ catalogTest.describe("Alias redirects: article settings", () => {
 		await catalogTest.step("rename the article slug", async () => {
 			const urlInput = dialog.locator('[data-qa="URL"]');
 			await urlInput.fill("plain-renamed");
-			await dialog.getByRole("button", { name: "Save" }).click();
-			await catalogPage.waitForLoad();
+			await saveArticleSettings(dialog);
 		});
 
 		await catalogTest.step("old path resolves to the renamed article", async () => {
 			await catalogPage.goto("/-/-/-/-/alias/plain");
-			await catalogPage.waitForLoad();
 			await expect(catalogPage.raw.getByText("plain body")).toBeVisible();
 		});
 
@@ -169,11 +174,9 @@ catalogTest.describe("Alias redirects: article settings", () => {
 		const dialog = await openArticleSettings(catalogPage, "Plain");
 		await aliasesInput(dialog).fill("hand-made");
 		await aliasesInput(dialog).press("Enter");
-		await dialog.getByRole("button", { name: "Save" }).click();
-		await catalogPage.waitForLoad();
+		await saveArticleSettings(dialog);
 
 		await catalogPage.goto("/-/-/-/-/alias/hand-made");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("plain body")).toBeVisible();
 	});
 
@@ -187,11 +190,9 @@ catalogTest.describe("Alias redirects: article settings", () => {
 			await removeTag.first().click();
 			await expect(dialog.getByText("old-manual", { exact: true })).toBeHidden();
 		});
-		await dialog.getByRole("button", { name: "Save" }).click();
-		await catalogPage.waitForLoad();
+		await saveArticleSettings(dialog);
 
 		await catalogPage.goto("/-/-/-/-/alias/old-manual");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("Article not found")).toBeVisible();
 	});
 
@@ -212,15 +213,12 @@ catalogTest.describe("Alias redirects: article settings", () => {
 		await dialog.getByRole("button", { name: "Clear automatically added paths" }).click();
 		await expect(dialog.getByText("old-auto", { exact: true })).toBeHidden();
 		await expect(dialog.getByText("old-manual", { exact: true })).toBeVisible();
-		await dialog.getByRole("button", { name: "Save" }).click();
-		await catalogPage.waitForLoad();
+		await saveArticleSettings(dialog);
 
 		await catalogPage.goto("/-/-/-/-/alias/old-auto");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("Article not found")).toBeVisible();
 
 		await catalogPage.goto("/-/-/-/-/alias/old-manual");
-		await catalogPage.waitForLoad();
 		await expect(catalogPage.raw.getByText("target body")).toBeVisible();
 	});
 

@@ -33,7 +33,7 @@ export const AssistantMessage = ({
 	const showFooter = showCopyButton && !isLoading && displayDescription !== "";
 
 	return (
-		<div className="w-full min-w-0" ref={responseRef}>
+		<div className="w-full min-w-0" data-message-ts={message.ts} ref={responseRef}>
 			{hasContent && (
 				<div data-agent-quotable>
 					<AssistantMarkdown text={displayDescription} />

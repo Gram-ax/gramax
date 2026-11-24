@@ -1,5 +1,6 @@
 import codeBlockHandler from "@ext/markdown/elements/codeBlockLowlight/print/codeBlockHandler";
 import fragmentHandler from "@ext/markdown/elements/fragment/print/fragmentHandler";
+import galleryHandler from "@ext/markdown/elements/gallery/print/galleryHandler";
 import headingHandler from "@ext/markdown/elements/heading/print/headingHandler";
 import annotationListHandler from "@ext/markdown/elements/image/print/annotationHandler";
 import imageHandler from "@ext/markdown/elements/image/print/imageHandler";
@@ -8,6 +9,7 @@ import noteHandler from "@ext/markdown/elements/note/print/noteHandler";
 import openApiHandler, { openApiPrepareHandler } from "@ext/markdown/elements/openApi/print/openApiHandler";
 import paragraphHandler from "@ext/markdown/elements/paragraph/print/paragraphHandler";
 import tableHandler from "@ext/markdown/elements/table/print/tableHandler";
+import tablePrepareHandler from "@ext/markdown/elements/table/print/tablePrepareHandler";
 import tabsHandler from "@ext/markdown/elements/tabs/print/tabsHandler";
 import viewHandler from "@ext/markdown/elements/view/print/viewHandler";
 import type Paginator from "@ext/print/utils/pagination/Paginator";
@@ -36,6 +38,7 @@ const printNodeHandlers: PrintNodeHandler[] = [
 	imageHandler,
 	headingHandler,
 	openApiPrepareHandler,
+	tablePrepareHandler,
 	paragraphHandler,
 	tableHandler,
 	codeBlockHandler,
@@ -44,6 +47,7 @@ const printNodeHandlers: PrintNodeHandler[] = [
 	noteHandler,
 	openApiHandler,
 	tabsHandler,
+	galleryHandler,
 	viewHandler,
 	annotationListHandler,
 ];

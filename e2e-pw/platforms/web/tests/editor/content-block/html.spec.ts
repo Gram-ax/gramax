@@ -36,11 +36,12 @@ editorTest.describe("HTML", () => {
 			md`
 			<html>
 
-				<p>HTML 123 123 123</p>
+			<p>HTML 123 123 123</p>
 
 			</html>
 
-			test`,
+			test
+`,
 			{ ignoreTabs: true },
 		);
 	});

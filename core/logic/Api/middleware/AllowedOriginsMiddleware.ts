@@ -4,28 +4,20 @@ import { ErrorTitle } from "@ext/publicApi/ExceptionsResponse";
 import Cors from "cors";
 import Middleware from "./Middleware";
 
-export class AllowedOriginsMiddleware extends Middleware {
-	private _corsMiddleware: ReturnType<typeof Cors>;
+type CorsArgs = Parameters<ReturnType<typeof Cors>>;
 
-	constructor() {
-		super();
-		this._corsMiddleware = Cors({
+export class AllowedOriginsMiddleware extends Middleware {
+	async Process(req: ApiRequest, res: ApiResponse): Promise<void> {
+		const allowedOrigins = this._app.conf.allowedOrigins;
+		const corsMiddleware = Cors({
 			origin: (origin, callback) => {
-				const allowedOrigins = this._app.conf.allowedOrigins;
-				if (!origin || (allowedOrigins?.length && allowedOrigins.includes(origin))) {
-					callback(null, true);
-				} else {
-					callback(null, false);
-				}
+				callback(null, !origin || (!!allowedOrigins?.length && allowedOrigins.includes(origin)));
 			},
 		});
-	}
-
-	async Process(req: ApiRequest, res: ApiResponse): Promise<void> {
 		const isOriginAllowed =
 			!req.headers.origin ||
 			(await new Promise<boolean>((resolve) => {
-				this._corsMiddleware(req as any, res as any, (err: any) => {
+				corsMiddleware(req as unknown as CorsArgs[0], res as unknown as CorsArgs[1], (err?: unknown) => {
 					if (err) {
 						return resolve(false);
 					}

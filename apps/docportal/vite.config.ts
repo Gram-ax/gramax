@@ -2,7 +2,7 @@ import react from "@vitejs/plugin-react";
 import { mergeConfig } from "vite";
 import baseConfig from "../../vite.config";
 
-export default mergeConfig(baseConfig(), {
+export default mergeConfig(baseConfig("docportal"), {
 	plugins: [react()],
 	build: {
 		outDir: "dist/client",

@@ -23,7 +23,7 @@ const articleResource = async (
 	if (exceptionsResponse.checkArticleAvailability(catalog, catalogName, article, articleId)) {
 		return res.getBunResponse();
 	}
-	const { mime, hashItem } = await commands.article.resource.get.do({
+	const resource = await commands.article.resource.get.do({
 		ctx,
 		src: new Path(resourcePath),
 		articlePath: article.ref.path,
@@ -32,13 +32,13 @@ const articleResource = async (
 		providerType: null,
 		ifNotExistsErrorText: null,
 	});
-
-	const content = await hashItem.getContentAsBinary();
+	const content = resource && (await resource.hashItem.getContentAsBinary());
 
 	if (!content) {
 		exceptionsResponse.getResourceException(catalogName, articleId, resourcePath);
 		return res.getBunResponse();
 	}
+	const { mime } = resource;
 
 	if (req.method === "HEAD") {
 		if (content) {

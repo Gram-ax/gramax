@@ -1,23 +1,37 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
+import type Url from "@core-ui/ApiServices/Types/Url";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useApi, useDeferApi } from "@core-ui/hooks/useApi";
+import { AgentErrorType } from "@ext/agent/core/agentError";
 import type { AgentEvent } from "@ext/agent/core/events";
-import type { AgentLlmEndpoint } from "@ext/agent/llm";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
-import t from "@ext/localization/locale/translate";
+import type {
+	AgentLlmEndpoint,
+	AgentLlmImageRecognitionModel,
+	AgentLlmModelSelection,
+	AiAgentModel,
+} from "@ext/agent/llm";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import { useWorkspaceAi } from "@ext/workspace/components/useWorkspaceAi";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
+import { useAgentChatHealthcheck } from "../store/AgentChatHealthcheckStore";
+import {
+	getSessions,
+	markSessionModelUsed,
+	setSessionBrowserAllowed,
+	useActiveSessionBrowserAllowed,
+} from "../store/AgentStore";
 import { setQuote, useChatQuote } from "../store/ChatStore";
-import type { SessionStatePayload } from "../types/chat";
+import type { AgentErrorRetryWith, SessionStatePayload } from "../types/chat";
 import { snapshotAgentSession } from "../utils/agentSessionActivity";
-import { useAgentAttachments } from "./useAgentAttachments";
 import { useAgentPollTick } from "./useAgentPollTick";
 import { useDraftPersistence } from "./useDraftPersistence";
+import { type SelectedAgentModel, useSelectedAgentModel } from "./useSelectedAgentModel";
 
 type MessageSendPayload = {
 	sessionId?: string;
@@ -31,25 +45,81 @@ const CANCEL_OPTS = {
 	consumeError: true,
 } as const;
 
-const errorText = (data: MessageSendPayload | null, fallback: string): string => {
-	switch (data?.error) {
-		case "session_not_found":
-			return t("agent.chat-error.session-not-found");
-		case "session_cancelled":
-			return t("agent.chat-error.session-cancelled");
-		case "empty_message":
-			return t("agent.chat-error.empty-message");
-		case "agent_failed":
-			return t("agent.chat-error.agent-failed");
-		default:
-			return fallback;
-	}
+const toImageRecognitionModel = (model: AiAgentModel): AgentLlmImageRecognitionModel => ({
+	model: model.id,
+	modelType: model.type,
+	modelName: model.name,
+	protocol: model.protocol,
+});
+
+const toModelSelection = ({ model, reasoningEffort }: SelectedAgentModel): AgentLlmModelSelection => ({
+	model: model.id,
+	modelType: model.type,
+	modelName: model.name,
+	protocol: model.protocol,
+	reasoningEffort,
+});
+
+const sendErrorType = (data: MessageSendPayload | null): AgentErrorType =>
+	data?.error === "session_not_found" ? AgentErrorType.SessionRestarted : AgentErrorType.SendFailed;
+
+const requestMessageSend = async (url: Url, body: object) => {
+	const res = await FetchService.fetch<MessageSendPayload>(
+		url,
+		JSON.stringify(body),
+		MimeTypes.json,
+		Method.POST,
+		false,
+	);
+	return { ok: res.ok, data: (await res.json().catch(() => null)) as MessageSendPayload | null };
 };
 
-const getChatCompletionsUrl = (baseUrl: string | undefined) => {
+const getAgentChatUrl = (baseUrl: string | undefined) => {
 	if (!baseUrl) return undefined;
 	const trimmed = baseUrl.replace(/\/+$/, "");
-	return `${trimmed}/openaiapi/chat/completions`;
+	return `${trimmed}/ai-agent/chat`;
+};
+
+const getAgentAudioUrl = (baseUrl: string | undefined) => {
+	if (!baseUrl) return undefined;
+	const trimmed = baseUrl.replace(/\/+$/, "");
+	return `${trimmed}/ai-agent/audio`;
+};
+
+const toManagedEndpoint = ({
+	isPortal,
+	gesUrl,
+	gesToken,
+	gesCloudUrl,
+	modelSelection,
+}: {
+	isPortal: boolean;
+	gesUrl?: string;
+	gesToken: string;
+	gesCloudUrl?: string;
+	modelSelection: AgentLlmModelSelection & { imageRecognitionModel?: AgentLlmImageRecognitionModel };
+}): AgentLlmEndpoint => {
+	if (isPortal) return { kind: "enterprise", url: "", audioUrl: "", token: "", ...modelSelection };
+	if (gesUrl)
+		return {
+			kind: "enterprise",
+			url: getAgentChatUrl(gesUrl) ?? "",
+			audioUrl: getAgentAudioUrl(gesUrl) ?? "",
+			token: gesToken,
+			...modelSelection,
+		};
+	return {
+		kind: "enterpriseCloud",
+		url: getAgentChatUrl(gesCloudUrl) ?? "",
+		audioUrl: getAgentAudioUrl(gesCloudUrl) ?? "",
+		...modelSelection,
+	};
+};
+
+const getDirectChatCompletionsUrl = (baseUrl: string | undefined) => {
+	if (!baseUrl) return undefined;
+	const trimmed = baseUrl.replace(/\/+$/, "");
+	return `${trimmed}/api/v1/chat/completions`;
 };
 
 type Args = {
@@ -61,7 +131,7 @@ type Args = {
 	applySessionState: (data: SessionStatePayload | null) => AgentEvent[];
 	startPolling: (tick: () => Promise<void> | void) => void;
 	stopPolling: () => void;
-	appendError: (message: string) => void;
+	appendError: (errorType: AgentErrorType, retryWith: AgentErrorRetryWith) => void;
 };
 
 export const useAgentSender = ({
@@ -80,7 +150,7 @@ export const useAgentSender = ({
 	const { getData: getWorkspaceAiData } = useWorkspaceAi(workspacePath);
 	const apiUrlCreator = ApiUrlCreatorService.value;
 
-	const [browserAllowed, setBrowserAllowedState] = useState(false);
+	const browserAllowed = useActiveSessionBrowserAllowed();
 	const { call: callSetBrowserAllowed } = useDeferApi<unknown>({
 		url: (api) => api.getAgentBrowserSetAllowedUrl(),
 		opts: { method: Method.POST, mime: MimeTypes.json, consumeError: true },
@@ -88,10 +158,11 @@ export const useAgentSender = ({
 
 	const setBrowserAllowed = useCallback(
 		(allowed: boolean) => {
-			setBrowserAllowedState(allowed);
-			void callSetBrowserAllowed({ opts: { body: JSON.stringify({ allowed }) } });
+			if (!sessionId) return;
+			setSessionBrowserAllowed(sessionId, allowed);
+			void callSetBrowserAllowed({ opts: { body: JSON.stringify({ sessionId, allowed }) } });
 		},
-		[callSetBrowserAllowed],
+		[callSetBrowserAllowed, sessionId],
 	);
 
 	const {
@@ -118,21 +189,14 @@ export const useAgentSender = ({
 		setDraft,
 		selectedSkillName,
 		setSelectedSkillName,
-		draftAttachments,
-		setDraftAttachments,
+		draftAttachments: attachments,
+		setDraftAttachments: setAttachments,
 		hydrating,
 		flushDraft,
 		persistDraft,
 		clearOnSend,
 		restoreBaseline,
 	} = useDraftPersistence(sessionId, sendingRef);
-
-	const { attachments, setAttachments } = useAgentAttachments({
-		sessionId,
-		draftAttachments,
-		setDraftAttachments,
-		hydrating,
-	});
 
 	const quote = useChatQuote();
 
@@ -143,6 +207,43 @@ export const useAgentSender = ({
 
 	const { gesUrl } = PageDataContextService.value.conf.enterprise;
 	const { url: gesCloudUrl, enabled: gesCloudEnabled } = PageDataContextService.value.conf.enterpriseCloud;
+	const selection = useSelectedAgentModel();
+	const { imageRecognitionModel } = useAgentChatHealthcheck();
+
+	const resolveEndpoint = useCallback(
+		async (activeId: string): Promise<AgentLlmEndpoint | AgentErrorType | null> => {
+			if (getExecutingEnvironment() === "next" || gesUrl || (gesCloudUrl && gesCloudEnabled)) {
+				if (!selection) return null;
+				const modelSelection = toModelSelection(selection);
+				markSessionModelUsed(activeId, {
+					type: modelSelection.modelType,
+					name: modelSelection.modelName,
+					reasoningEffort: modelSelection.reasoningEffort,
+				});
+				return toManagedEndpoint({
+					isPortal: getExecutingEnvironment() === "next",
+					gesUrl,
+					gesToken: getEnterpriseSourceData(sourceDatas ?? [], gesUrl)?.token ?? "",
+					gesCloudUrl,
+					modelSelection: {
+						...modelSelection,
+						imageRecognitionModel: imageRecognitionModel && toImageRecognitionModel(imageRecognitionModel),
+					},
+				});
+			}
+
+			const workspaceAiData = await getWorkspaceAiData().catch(() => undefined);
+			const workspaceUrl = getDirectChatCompletionsUrl(workspaceAiData?.aiApiUrl);
+			if (!workspaceUrl) return AgentErrorType.Unauthorized;
+			return {
+				kind: "direct",
+				url: workspaceUrl,
+				apiKey: workspaceAiData?.aiToken ?? "",
+				protocol: "openai-completions",
+			};
+		},
+		[gesCloudEnabled, gesCloudUrl, gesUrl, getWorkspaceAiData, imageRecognitionModel, selection],
+	);
 
 	const send = useCallback(async () => {
 		const text = draft.trim();
@@ -150,16 +251,14 @@ export const useAgentSender = ({
 
 		const pickedAttachments = attachments;
 		const pickedSkill = selectedSkillName;
-		const pickedDraftAttachments = draftAttachments;
 		const pickedQuote = quote;
 		const restoreDraft = () => {
 			setDraft(text);
 			setAttachments(pickedAttachments);
-			setDraftAttachments(pickedDraftAttachments);
 			setQuote(pickedQuote);
 			if (sessionId) {
-				persistDraft(sessionId, text, pickedSkill, pickedDraftAttachments, pickedQuote);
-				restoreBaseline(text, pickedSkill, pickedDraftAttachments, pickedQuote);
+				persistDraft(sessionId, text, pickedSkill, pickedAttachments, pickedQuote);
+				restoreBaseline(text, pickedSkill, pickedAttachments, pickedQuote);
 			}
 		};
 		setSending(true);
@@ -169,82 +268,56 @@ export const useAgentSender = ({
 		flushDraft();
 		setDraft("");
 		setAttachments([]);
-		setDraftAttachments([]);
 		setQuote(null);
 
 		try {
 			const activeId = sessionId;
 			if (!activeId) {
 				restoreDraft();
-				appendError(t("agent.chat-error.no-active-session"));
 				return;
 			}
 
 			clearOnSend(activeId, pickedSkill);
 
+			const endpoint = await resolveEndpoint(activeId);
+			if (typeof endpoint === "string") {
+				restoreDraft();
+				appendError(endpoint, "send");
+				return;
+			}
+			if (!endpoint) {
+				restoreDraft();
+				return;
+			}
+
 			startPolling(() => pollTickRef.current().then(() => undefined));
 
-			let endpoint: AgentLlmEndpoint;
-			if (gesUrl) {
-				endpoint = {
-					kind: "enterprise",
-					url: getChatCompletionsUrl(gesUrl) ?? "",
-					token: getEnterpriseSourceData(sourceDatas ?? [], gesUrl)?.token ?? "",
-				};
-			} else if (gesCloudUrl && gesCloudEnabled) {
-				endpoint = { kind: "enterpriseCloud", url: getChatCompletionsUrl(gesCloudUrl) ?? "" };
-			} else {
-				const workspaceAiData = await getWorkspaceAiData().catch(() => undefined);
-				const workspaceUrl = getChatCompletionsUrl(workspaceAiData?.aiApiUrl);
-				if (!workspaceUrl) {
-					restoreDraft();
-					appendError(t("agent.error-type.unauthorized"));
-					return;
-				}
-
-				endpoint = { kind: "direct", url: workspaceUrl, apiKey: workspaceAiData?.aiToken ?? "" };
-			}
-
 			// DeferApi does not support parallel requests
-			const res = await FetchService.fetch<MessageSendPayload>(
-				apiUrlCreator.getAgentMessageSendUrl(),
-				JSON.stringify({
-					sessionId: activeId,
-					text,
-					endpoint,
-					attachments: pickedAttachments,
-					quote: pickedQuote ?? undefined,
-					openCatalogName,
-					openItemPath,
-					useSkill: pickedSkill,
-				}),
-				MimeTypes.json,
-				Method.POST,
-				false,
-			);
-
-			if (!res.ok) {
-				const httpErrorBody = (await res.json().catch(() => null)) as MessageSendPayload | null;
-				restoreDraft();
-				appendError(errorText(httpErrorBody, t("agent.chat-error.send-message-error")));
-				return;
+			const url = apiUrlCreator.getAgentMessageSendUrl();
+			const body = {
+				sessionId: activeId,
+				text,
+				endpoint,
+				attachments: pickedAttachments,
+				quote: pickedQuote ?? undefined,
+				openCatalogName,
+				openItemPath,
+				useSkill: pickedSkill,
+			};
+			let { ok, data } = await requestMessageSend(url, body);
+			if (getExecutingEnvironment() === "next" && data?.error === "session_not_found") {
+				const clientSession = getSessions().find((s) => s.id === activeId);
+				({ ok, data } = await requestMessageSend(url, { ...body, clientSession }));
 			}
 
-			const data = (await res.json()) as MessageSendPayload | null;
-			if (!data) {
+			if (!ok || !data || data.error) {
 				restoreDraft();
-				appendError(t("agent.chat-error.send-message-error"));
-				return;
-			}
-
-			if (data.error) {
-				restoreDraft();
-				appendError(errorText(data, t("agent.chat-error.get-response-error")));
+				appendError(sendErrorType(data), "send");
 				return;
 			}
 		} catch {
 			restoreDraft();
-			appendError(t("agent.chat-error.agent-failed"));
+			appendError(AgentErrorType.SendFailed, "send");
 		} finally {
 			sendingRef.current = false;
 			await pollTickRef.current();
@@ -254,16 +327,13 @@ export const useAgentSender = ({
 		attachments,
 		clearOnSend,
 		draft,
-		draftAttachments,
-		gesCloudUrl,
-		gesCloudEnabled,
 		flushDraft,
-		gesUrl,
 		openCatalogName,
 		openItemPath,
 		persistDraft,
 		pollTickRef,
 		quote,
+		resolveEndpoint,
 		restoreBaseline,
 		selectedSkillName,
 		sending,
@@ -272,11 +342,52 @@ export const useAgentSender = ({
 		sessionSnapshotRef,
 		setAttachments,
 		setDraft,
-		setDraftAttachments,
 		setSending,
 		startPolling,
 		setShowAgentThinkingIfChanged,
-		getWorkspaceAiData,
+	]);
+
+	const retry = useCallback(async () => {
+		if (!sessionId || sending) return;
+		setSending(true);
+		sendingRef.current = true;
+		sessionSnapshotRef.current = snapshotAgentSession(null);
+		setShowAgentThinkingIfChanged(true);
+
+		try {
+			const endpoint = await resolveEndpoint(sessionId);
+			if (typeof endpoint === "string") {
+				appendError(endpoint, "retry");
+				return;
+			}
+			if (!endpoint) return;
+
+			startPolling(() => pollTickRef.current().then(() => undefined));
+			const clientSession =
+				getExecutingEnvironment() === "next" ? getSessions().find((s) => s.id === sessionId) : undefined;
+			const { ok, data } = await requestMessageSend(apiUrlCreator.getAgentMessageRetryUrl(), {
+				sessionId,
+				endpoint,
+				clientSession,
+			});
+			if (!ok || !data || data.error) appendError(sendErrorType(data), "retry");
+		} catch {
+			appendError(AgentErrorType.SendFailed, "retry");
+		} finally {
+			sendingRef.current = false;
+			await pollTickRef.current();
+		}
+	}, [
+		appendError,
+		pollTickRef,
+		resolveEndpoint,
+		sending,
+		sendingRef,
+		sessionId,
+		sessionSnapshotRef,
+		setSending,
+		setShowAgentThinkingIfChanged,
+		startPolling,
 	]);
 
 	const cancel = useCallback(async () => {
@@ -307,6 +418,7 @@ export const useAgentSender = ({
 		browserAllowed,
 		setBrowserAllowed,
 		send,
+		retry,
 		cancel,
 		sending,
 		hydrating,

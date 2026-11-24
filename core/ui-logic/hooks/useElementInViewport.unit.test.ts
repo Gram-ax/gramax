@@ -114,7 +114,7 @@ describe("useElementInViewport", () => {
 		});
 	});
 
-	it("starts observing when enabled flips to true after mount", () => {
+	it("stays true without observing when enabled flips to true after mount", () => {
 		withMockedIO(() => {
 			const ref = makeRef();
 			const { result, rerender } = renderHook(({ enabled }) => useElementInViewport(ref, { enabled }), {
@@ -122,16 +122,22 @@ describe("useElementInViewport", () => {
 				wrapper,
 			});
 
-			expect(result.current).toBe(true);
-			expect(MockIntersectionObserver.instances).toHaveLength(0);
-
 			rerender({ enabled: true });
 
-			expect(result.current).toBe(false);
-			expect(MockIntersectionObserver.instances).toHaveLength(1);
-
-			act(() => MockIntersectionObserver.instances[0].fire(ref.current, true));
 			expect(result.current).toBe(true);
+			expect(MockIntersectionObserver.instances).toHaveLength(0);
+		});
+	});
+
+	it("stays true after article scroll position restoring ends", () => {
+		withMockedIO(() => {
+			useScrollPositionStore.getState().setRestoringScrollPosition(true);
+			const { result } = renderHook(() => useElementInViewport(makeRef()), { wrapper });
+
+			act(() => useScrollPositionStore.getState().setRestoringScrollPosition(false));
+
+			expect(result.current).toBe(true);
+			expect(MockIntersectionObserver.instances).toHaveLength(0);
 		});
 	});
 

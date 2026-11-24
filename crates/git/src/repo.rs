@@ -31,6 +31,44 @@ fn set_mwindow_file_limit_once() {
 	});
 }
 
+/// Bounds every socket read and write of libgit2, so a server that stops answering mid-transfer
+/// (or mid TLS handshake) fails the operation instead of blocking the thread — and the repository
+/// lock it holds — forever. The connect timeout stays at libgit2's default (0, the OS limit): a
+/// non-zero one makes libgit2 give up on the first unreachable address instead of trying the next.
+#[cfg(not(target_family = "wasm"))]
+#[inline(always)]
+fn set_server_timeout_once() {
+	const DEFAULT_SERVER_TIMEOUT_MS: i32 = 60_000;
+	const TIMEOUT_ENV: &str = "GRAMAX_GIT_SERVER_TIMEOUT_MS";
+
+	static SET_OPT: std::sync::Once = std::sync::Once::new();
+
+	SET_OPT.call_once(|| {
+		let timeout = match std::env::var(TIMEOUT_ENV) {
+			Ok(value) => match value.parse::<i32>() {
+				Ok(parsed) if parsed >= 0 => parsed,
+				_ => {
+					warn!("{TIMEOUT_ENV}={value:?} is not a number of milliseconds; using {DEFAULT_SERVER_TIMEOUT_MS}");
+					DEFAULT_SERVER_TIMEOUT_MS
+				}
+			},
+			Err(_) => DEFAULT_SERVER_TIMEOUT_MS,
+		};
+
+		if let Err(err) = unsafe { git2::opts::set_server_timeout_in_milliseconds(timeout) } {
+			error!("failed to set libgit2 server timeout to {timeout} ms: {err}");
+		}
+	});
+}
+
+/// Called before any libgit2 network operation: `Repo::open`, `Repo::init` and `Clone::clone`
+/// cover every path, since the timeout is process-wide. Public for the integration test.
+#[inline(always)]
+pub fn init_network_timeouts() {
+	#[cfg(not(target_family = "wasm"))]
+	set_server_timeout_once();
+}
+
 pub struct Repo<'r, C: Creds>(pub(crate) RefOrMut<'r, git2::Repository>, pub(crate) C);
 
 impl<'r, C: Creds> Repo<'r, C> {
@@ -45,6 +83,8 @@ impl<'r, C: Creds> Repo<'r, C> {
 	pub fn open<P: AsRef<Path>>(path: P, creds: C) -> Result<Self> {
 		#[cfg(not(target_family = "wasm"))]
 		set_mwindow_file_limit_once();
+
+		init_network_timeouts();
 
 		crate::ext::lfs::lfs_init_once();
 
@@ -64,6 +104,8 @@ impl<'r, C: Creds> Repo<'r, C> {
 	}
 
 	pub fn init<P: AsRef<Path>>(path: P, creds: C) -> Result<Self> {
+		init_network_timeouts();
+
 		crate::ext::lfs::lfs_init_once();
 
 		let repo = git2::Repository::init(path)?;

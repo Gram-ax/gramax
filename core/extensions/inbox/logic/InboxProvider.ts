@@ -5,6 +5,7 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Article, ArticleProps } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
+import isSameEmail from "@core/utils/isSameEmail";
 import AuthorInfoCodec from "@core-ui/utils/authorInfoCodec";
 import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
 import type { InboxArticle, InboxProps } from "@ext/inbox/models/types";
@@ -21,7 +22,7 @@ declare module "@ext/articleProvider/logic/ArticleProvider" {
 
 export default class InboxProvider extends ArticleProvider {
 	constructor(fp: FileProvider, fs: FileStructure, catalog: Catalog) {
-		super(fp, fs, catalog, new Path(INBOX_DIRECTORY));
+		super("inbox", fp, fs, catalog, new Path(INBOX_DIRECTORY));
 	}
 
 	public async mergeArticles(
@@ -65,7 +66,7 @@ export default class InboxProvider extends ArticleProvider {
 		for (const item of values) {
 			const props: InboxProps = item.props;
 			const author = AuthorInfoCodec.deserialize(props.author);
-			if (filterUserMail && author.email !== filterUserMail) continue;
+			if (filterUserMail && !isSameEmail(author.email, filterUserMail)) continue;
 
 			const editTree = await this.getEditTree(item.ref.path.name, parser, parserContextFactory, ctx);
 			notes.push({ ...this._createItem<InboxArticle>(item), editTree });

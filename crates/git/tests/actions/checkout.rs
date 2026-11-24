@@ -161,3 +161,121 @@ fn a_forced_switch_discards_a_local_edit_anywhere(sandbox: TempDir, #[with(&sand
 
 	Ok(())
 }
+
+/// A switch that fails halfway through writing puts back what it already wrote.
+///
+/// A write can fail after earlier files are already on disk — a browser filesystem answering
+/// `I/O error`, a file another program holds. The branch did not change, so neither may the working
+/// copy: otherwise every file written before the failure shows up as the user's own edit.
+#[rstest]
+fn a_switch_that_fails_halfway_restores_what_it_wrote(sandbox: TempDir, #[with(&sandbox)] mut repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+
+	fs::write(path.join("a1.md"), "on master")?;
+	fs::write(path.join("a2.md"), "on master")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	// Written after `a1.md` and `a2.md`, and no Linux filesystem accepts a name this long, so the
+	// switch fails once the first two files are already on disk.
+	let unwritable = "z".repeat(300);
+	{
+		let raw = repo.repo();
+		let head = raw.head()?.peel_to_commit()?;
+		let mut tree = raw.treebuilder(Some(&head.tree()?))?;
+		tree.insert("a1.md", raw.blob(b"on other")?, 0o100644)?;
+		tree.insert("a2.md", raw.blob(b"on other")?, 0o100644)?;
+		tree.insert(&unwritable, raw.blob(b"on other")?, 0o100644)?;
+		let tree = raw.find_tree(tree.write()?)?;
+		let signature = git2::Signature::now("test", "test@test.com")?;
+		raw.commit(Some("refs/heads/other"), &signature, &signature, "other", &tree, &[&head])?;
+	}
+
+	let failure = repo.checkout("other", false).expect_err("a file that cannot be written fails the switch");
+	assert!(failure.to_string().contains(&unwritable), "the failure names the file: {failure}");
+
+	assert_eq!(repo.repo().head()?.shorthand(), Some("master"));
+	assert_eq!(fs::read_to_string(path.join("a1.md"))?, "on master");
+	assert_eq!(fs::read_to_string(path.join("a2.md"))?, "on master");
+
+	let statuses = repo.repo().statuses(None)?;
+	let changed: Vec<_> = statuses.iter().filter_map(|s| s.path().map(str::to_owned)).collect();
+	assert!(changed.is_empty(), "a switch that did not happen leaves no changes behind: {changed:?}");
+
+	Ok(())
+}
+
+/// Putting back what a failed switch wrote touches those files by name, never as a pattern: a file
+/// called `[ab].md` must not drag a local edit in `a.md` back to `HEAD` with it.
+#[rstest]
+fn restoring_after_a_failed_switch_keeps_a_local_edit_elsewhere(sandbox: TempDir, #[with(&sandbox)] mut repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+
+	fs::write(path.join("[ab].md"), "on master")?;
+	fs::write(path.join("a.md"), "on both branches")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	let unwritable = "z".repeat(300);
+	{
+		let raw = repo.repo();
+		let head = raw.head()?.peel_to_commit()?;
+		let mut tree = raw.treebuilder(Some(&head.tree()?))?;
+		tree.insert("[ab].md", raw.blob(b"on other")?, 0o100644)?;
+		tree.insert(&unwritable, raw.blob(b"on other")?, 0o100644)?;
+		let tree = raw.find_tree(tree.write()?)?;
+		let signature = git2::Signature::now("test", "test@test.com")?;
+		raw.commit(Some("refs/heads/other"), &signature, &signature, "other", &tree, &[&head])?;
+	}
+
+	fs::write(path.join("a.md"), "edited, never committed")?;
+
+	repo.checkout("other", false).expect_err("a file that cannot be written fails the switch");
+
+	assert_eq!(fs::read_to_string(path.join("[ab].md"))?, "on master");
+	assert_eq!(fs::read_to_string(path.join("a.md"))?, "edited, never committed");
+
+	Ok(())
+}
+
+/// A branch another worktree has on its HEAD is refused before anything is written.
+///
+/// `set_head` refuses such a branch, but it runs after the working copy is written: the catalog stayed
+/// on the branch it was on with the other branch's files left as local edits, and the next publish
+/// would have pushed them there.
+#[rstest]
+fn switching_to_a_branch_checked_out_in_another_worktree_leaves_the_working_copy(
+	sandbox: TempDir,
+	#[with(&sandbox)] repo: Repo<TestCreds>,
+) -> Result {
+	let path = sandbox.path();
+
+	fs::write(path.join("file"), "on master")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	repo.new_branch("other")?;
+	repo.checkout("other", false)?;
+	fs::write(path.join("file"), "on other")?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+	repo.checkout("master", false)?;
+
+	let elsewhere = TempDir::new()?;
+	let other = repo.repo().find_reference("refs/heads/other")?;
+	let mut opts = gramaxgit::git2::WorktreeAddOptions::new();
+	opts.reference(Some(&other));
+	repo.repo().worktree("elsewhere", &elsewhere.path().join("wt"), Some(&opts))?;
+
+	let refusal = repo.checkout("other", false).expect_err("the branch is another worktree's HEAD");
+
+	assert!(
+		matches!(refusal, gramaxgit::error::Error::BranchCheckedOutElsewhere(ref name) if name == "other"),
+		"{refusal:?}"
+	);
+	assert_eq!(fs::read_to_string(path.join("file"))?, "on master");
+	assert_eq!(repo.repo().head()?.shorthand(), Some("master"));
+	assert!(repo.repo().statuses(None)?.is_empty(), "the working copy must stay clean");
+
+	Ok(())
+}

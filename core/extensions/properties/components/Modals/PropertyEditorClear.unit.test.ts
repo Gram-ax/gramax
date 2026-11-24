@@ -20,13 +20,6 @@ jest.mock("@ext/localization/locale/translate", () => ({
 	default: (key: string) => key,
 }));
 
-// Keep the style enum tiny so the zod schema has a non-empty value list.
-jest.mock("@components/HomePage/Cards/model/Style", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { solid: "solid" },
-}));
-
 // Children unrelated to clearing: the icon grid, the random-icon hook, the
 // enum-values editor and the modals the editor may open.
 jest.mock("@ext/markdown/elements/icon/edit/components/IconPicker/IconPicker", () => ({ IconPicker: () => null }));
@@ -67,7 +60,7 @@ const renderEditor = (onSubmit: jest.Mock) => {
 			TooltipProvider,
 			null,
 			createElement(PropertyEditor, {
-				data: { id: "p1", name: "Status", type: "Text", style: "solid", icon: "star" } as never,
+				data: { id: "p1", name: "Status", type: "Text", style: "blue", icon: "star" } as never,
 				properties: [],
 				onSubmit,
 			}),

@@ -1,3 +1,4 @@
+import ApplicationCache from "@app/cache/ApplicationCache";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
@@ -11,7 +12,13 @@ let rsf: Repository;
 describe("RepositorySettingsFile", () => {
 	beforeEach(async () => {
 		await fp.mkdir(path("test/.git/gramax"));
-		rsf = new WorkdirRepository(path("test"), fp, new GitVersionControl(path("test"), fp), null);
+		rsf = new WorkdirRepository(
+			path("test"),
+			fp,
+			new GitVersionControl(path("test"), fp),
+			null,
+			new ApplicationCache(),
+		);
 	});
 
 	afterEach(async () => {
@@ -21,7 +28,7 @@ describe("RepositorySettingsFile", () => {
 
 	test("записывает состояние", async () => {
 		const state = await rsf.getState();
-		await state.saveState({ value: "default", data: "testData" } as any);
+		await state.saveState({ value: "default", data: "testData" } as never);
 
 		expect(await fp.read(path("test/.git/gramax/state.json"))).toBe(`{"value":"default","data":"testData"}`);
 	});

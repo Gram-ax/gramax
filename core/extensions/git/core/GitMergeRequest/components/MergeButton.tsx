@@ -1,17 +1,17 @@
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
 import Tooltip from "@components/Atoms/Tooltip";
+import isSameEmail from "@core/utils/isSameEmail";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
-import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
-import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import type { MergeRequestStatus } from "@ext/git/core/GitMergeRequest/components/Elements/Status";
-import type { MergeRequestConfirmProps } from "@ext/git/core/GitMergeRequest/components/MergeRequestConfirm";
 import type { MergeRequest } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
-import { useCallback } from "react";
+import { ConfirmPopover } from "@ui-kit/ConfirmPopover";
+import { Loader } from "@ui-kit/Loader";
+import { useState } from "react";
 
 export type MergeButtonProps = {
 	mergeRequest: MergeRequest;
@@ -28,49 +28,78 @@ const useIsMergeAvailable = ({ mergeRequest, status, hasConflicts }: MergeButton
 	if (status === "approved" && hasConflicts)
 		return { disabled: true, reason: t("git.merge-requests.disable-button-reason.has-conflicts") };
 
-	if (mergeRequest.creator.email !== pageProps.user.info?.mail)
+	if (!isSameEmail(mergeRequest.creator.email, pageProps.user.info?.mail))
 		return { disabled: true, reason: t("git.merge-requests.disable-button-reason.not-author") };
 
 	return { disabled: false, reason: null };
 };
 
-const MergeButton = ({ mergeRequest, status }: MergeButtonProps) => {
+const getBodyKey = (squash: boolean, deleteAfterMerge: boolean) => {
+	if (squash) {
+		return deleteAfterMerge
+			? "git.merge-requests.confirm.body.squash-delete-branch-comment"
+			: "git.merge-requests.confirm.body.squash-comment";
+	}
+	return deleteAfterMerge
+		? "git.merge-requests.confirm.body.delete-branch-after-merge"
+		: "git.merge-requests.confirm.body.not-delete-branch-after-merge";
+};
+
+const MergeConfirmDescription = ({ mergeRequest }: { mergeRequest: MergeRequest }) => {
+	const bodyHtml = t(getBodyKey(mergeRequest.options?.squash, mergeRequest.options?.deleteAfterMerge))
+		.replaceAll("{{sourceBranch}}", mergeRequest.sourceBranchRef)
+		.replaceAll("{{targetBranch}}", mergeRequest.targetBranchRef);
+
+	// biome-ignore lint/style/useNamingConvention: expected
+	return <span className="article !bg-transparent" dangerouslySetInnerHTML={{ __html: bodyHtml }} />;
+};
+
+const useMerge = () => {
 	const apiUrlCreator = ApiUrlCreatorService.value;
+	const [isMerging, setIsMerging] = useState(false);
 
+	const merge = async () => {
+		setIsMerging(true);
+		try {
+			const res = await FetchService.fetch(apiUrlCreator.validateMerge());
+			if (!res.ok) return;
+
+			await FetchService.fetch(apiUrlCreator.mergeRequestMerge(false));
+			await BranchUpdaterService.updateBranch(apiUrlCreator);
+			await ArticleUpdaterService.update(apiUrlCreator);
+		} finally {
+			setIsMerging(false);
+		}
+	};
+
+	return { merge, isMerging };
+};
+
+const MergeButton = ({ mergeRequest, status }: MergeButtonProps) => {
 	const { disabled, reason } = useIsMergeAvailable({ mergeRequest, status, hasConflicts: false });
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: context service values can change between renders
-	const startMerge = useCallback(async () => {
-		const validateMergeUrl = apiUrlCreator.validateMerge();
-		ModalToOpenService.setValue(ModalToOpen.Loading);
-		const res = await FetchService.fetch(validateMergeUrl);
-		ModalToOpenService.resetValue();
-		if (!res.ok) return;
-
-		const mergeUrl = apiUrlCreator.mergeRequestMerge(false);
-		ModalToOpenService.setValue<MergeRequestConfirmProps>(ModalToOpen.MergeRequestConfirm, {
-			sourceBranch: mergeRequest.sourceBranchRef,
-			targetBranch: mergeRequest.targetBranchRef,
-			deleteAfterMerge: mergeRequest.options?.deleteAfterMerge,
-			squash: mergeRequest.options?.squash,
-			onMergeClick: async () => {
-				ModalToOpenService.setValue(ModalToOpen.Loading);
-				await FetchService.fetch(mergeUrl);
-				ModalToOpenService.resetValue();
-
-				await BranchUpdaterService.updateBranch(apiUrlCreator);
-				await ArticleUpdaterService.update(apiUrlCreator);
-			},
-		});
-	}, [apiUrlCreator, mergeRequest]);
+	const { merge, isMerging } = useMerge();
 
 	const button = (
-		<Button className="w-full" disabled={disabled} onClick={startMerge} size="md" variant="primary">
+		<Button className="w-full" disabled={disabled || isMerging} size="md" variant="primary">
+			{isMerging && <Loader size="sm" />}
 			{t("git.merge.branches")}
 		</Button>
 	);
 
-	return disabled ? <Tooltip content={reason}>{button}</Tooltip> : button;
+	if (disabled) return <Tooltip content={reason}>{button}</Tooltip>;
+
+	return (
+		<ConfirmPopover
+			confirmText={t("git.merge.merge")}
+			description={<MergeConfirmDescription mergeRequest={mergeRequest} />}
+			icon="alert-circle"
+			onConfirm={merge}
+			status="warning"
+			title={t("git.merge-requests.confirm.title")}
+		>
+			{button}
+		</ConfirmPopover>
+	);
 };
 
 export default MergeButton;

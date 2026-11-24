@@ -1,18 +1,18 @@
-import Style from "@components/HomePage/Cards/model/Style";
 import { type Property, PropertyTypes, type PropertyValue } from "@ext/properties/models";
+import PropertyColor from "@ext/properties/models/PropertyColor";
 import { normalizeArticleProperties, normalizeCatalogProperties } from "./normalizeProperties";
 
 describe("normalizeCatalogProperties", () => {
 	test("returns properties with id when id is already present", () => {
-		const props: Property[] = [{ id: "color", name: "color", type: PropertyTypes.enum, style: Style.red }];
+		const props: Property[] = [{ id: "color", name: "color", type: PropertyTypes.enum, style: PropertyColor.red }];
 
 		const result = normalizeCatalogProperties(props);
 
-		expect(result).toEqual([{ id: "color", name: "color", type: PropertyTypes.enum, style: Style.red }]);
+		expect(result).toEqual([{ id: "color", name: "color", type: PropertyTypes.enum, style: PropertyColor.red }]);
 	});
 
 	test("fills id from name when id is missing", () => {
-		const props = [{ name: "size", type: PropertyTypes.enum, style: Style.blue }] as Property[];
+		const props = [{ name: "size", type: PropertyTypes.enum, style: PropertyColor.blue }] as Property[];
 
 		const result = normalizeCatalogProperties(props);
 
@@ -22,7 +22,7 @@ describe("normalizeCatalogProperties", () => {
 
 	test("handles null id explicitly", () => {
 		const props = [
-			{ id: null, name: "status", type: PropertyTypes.flag, style: Style.red },
+			{ id: null, name: "status", type: PropertyTypes.flag, style: PropertyColor.red },
 		] as unknown as Property[];
 
 		const result = normalizeCatalogProperties(props);
@@ -39,7 +39,7 @@ describe("normalizeCatalogProperties", () => {
 	});
 
 	test("does not mutate original array", () => {
-		const props = [{ name: "x", type: PropertyTypes.flag, style: Style.red }] as Property[];
+		const props = [{ name: "x", type: PropertyTypes.flag, style: PropertyColor.red }] as Property[];
 		const result = normalizeCatalogProperties(props);
 
 		expect(result[0]).not.toBe(props[0]);
@@ -49,10 +49,16 @@ describe("normalizeCatalogProperties", () => {
 
 describe("normalizeArticleProperties", () => {
 	const catalogProperties: Property[] = [
-		{ id: "color", name: "color", type: PropertyTypes.enum, style: Style.red, values: ["red", "blue"] },
-		{ id: "priority", name: "priority", type: PropertyTypes.enum, style: Style.blue, values: ["high", "low"] },
+		{ id: "color", name: "color", type: PropertyTypes.enum, style: PropertyColor.red, values: ["red", "blue"] },
+		{
+			id: "priority",
+			name: "priority",
+			type: PropertyTypes.enum,
+			style: PropertyColor.blue,
+			values: ["high", "low"],
+		},
 		// biome-ignore lint/suspicious/noExplicitAny: expected
-		{ name: "flag", type: PropertyTypes.flag, style: Style.green } as any,
+		{ name: "flag", type: PropertyTypes.flag, style: PropertyColor.green } as any,
 	];
 
 	test("returns property with catalog id and copied value", () => {

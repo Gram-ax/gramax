@@ -66,6 +66,7 @@ fn normal_merge_no_conflicts(sandbox: TempDir, #[with(&sandbox)] repo: Repo<Test
 
 	let merge_commit = repo.repo().find_commit(revwalk.next().unwrap()?)?;
 	assert_eq!(merge_commit.parent_count(), 2);
+	assert!(merge_commit.message().unwrap().starts_with("Merge branch 'dev' into 'master'\n"));
 
 	let commit = repo.repo().find_commit(revwalk.next().unwrap()?)?;
 	assert!(commits.iter().any(|c| c == commit.message().unwrap()));
@@ -323,5 +324,85 @@ fn has_merge_conflicts_with_staged_changes(sandbox: TempDir, #[with(&sandbox)] r
 	let conflicts = repo.has_merge_conflicts("dev")?;
 	assert_eq!(conflicts, vec![PathBuf::from("file")]);
 
+	Ok(())
+}
+
+/// A merge of `dev` stopped on a conflict, where `dev` also committed a file `.gitignore` matches: earlier versions
+/// staged explicit paths without asking `.gitignore`, so such files are on remotes.
+fn conflict_with_an_ignored_file_from_dev(root: &Path, repo: &Repo<TestCreds>) -> Result {
+	fs::write(root.join(".gitignore"), "*.log\n")?;
+	fs::write(root.join("file"), "init")?;
+	repo.add(".gitignore")?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+
+	repo.new_branch("dev")?;
+	repo.checkout("dev", false)?;
+	fs::write(root.join("file"), "dev\nd")?;
+	fs::write(root.join("published.log"), "committed on dev")?;
+	repo.add("file")?;
+	repo.add("published.log")?;
+	repo.commit_debug()?;
+
+	repo.checkout("master", false)?;
+	fs::write(root.join("file"), "master\nd")?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+
+	let Ok(MergeResult::Conflicts(_)) = repo.merge(MergeOptions::theirs("dev")) else {
+		panic!("conflict was expected")
+	};
+	Ok(())
+}
+
+/// What `GitMergeConflictResolver` does: the resolution is written and staged, and the commit names every path the
+/// index changed against `HEAD`.
+fn resolve_merge_conflict(root: &Path, repo: &Repo<TestCreds>) -> Result<bool> {
+	fs::write(root.join("file"), "resolved")?;
+	repo.add_glob_force(vec!["file"])?;
+
+	let head = repo.repo().head()?.peel_to_tree()?;
+	let index = repo.repo().index()?;
+	let changed = repo
+		.repo()
+		.diff_tree_to_index(Some(&head), Some(&index), None)?
+		.deltas()
+		.filter_map(|delta| delta.new_file().path().or(delta.old_file().path()).map(Path::to_path_buf))
+		.collect::<Vec<_>>();
+
+	let merge = repo.commit(CommitOptions {
+		message: "merge".to_string(),
+		parent_refs: Some(vec!["master".to_string(), "dev".to_string()]),
+		files: Some(changed),
+	})?;
+	Ok(repo.repo().find_commit(merge)?.tree()?.get_path(Path::new("published.log")).is_ok())
+}
+
+#[rstest]
+fn resolving_a_merge_keeps_an_ignored_file_the_other_branch_committed(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	conflict_with_an_ignored_file_from_dev(sandbox.path(), &repo)?;
+
+	assert!(
+		resolve_merge_conflict(sandbox.path(), &repo)?,
+		"the merge deleted a file dev had committed"
+	);
+	Ok(())
+}
+
+// `versionControl/statuses` stages the whole working copy on every read, conflict or not.
+#[rstest]
+fn staging_everything_during_a_merge_conflict_keeps_an_ignored_file_the_other_branch_committed(
+	sandbox: TempDir,
+	#[with(&sandbox)] repo: Repo<TestCreds>,
+) -> Result {
+	conflict_with_an_ignored_file_from_dev(sandbox.path(), &repo)?;
+
+	repo.add_all()?;
+
+	assert!(repo.repo().index()?.get_path(Path::new("published.log"), 0).is_some());
+	assert!(
+		resolve_merge_conflict(sandbox.path(), &repo)?,
+		"the merge deleted a file dev had committed"
+	);
 	Ok(())
 }

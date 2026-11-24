@@ -2,6 +2,7 @@ import getEnterpriseErrors from "@ext/enterprise/errors/getEnterpriseErrors";
 import NetworkApiErrorComponent from "@ext/errorHandlers/network/components/NetworkApiError";
 import { NetworkApiErrorCode } from "@ext/errorHandlers/network/NetworkApiError";
 import getMergeRequestErrors from "@ext/git/core/GitMergeRequest/errors/getMergeRequestErrors";
+import PdfSaveFailedError, { PDF_SAVE_FAILED } from "@ext/print/errors/PdfSaveFailed";
 import getStorageErrors from "@ext/storage/components/getStorageErrors";
 import getWorkspaceErrors from "@ext/workspace/error/getWorkspaceErrors";
 import { DialogContent } from "@ui-kit/Dialog";
@@ -27,6 +28,7 @@ const getComponents = (): {
 	...getEnterpriseErrors(),
 	...getWorkspaceErrors(),
 	[NetworkApiErrorCode]: NetworkApiErrorComponent,
+	[PDF_SAVE_FAILED]: PdfSaveFailedError,
 });
 
 const GetErrorComponent = (args: GetErrorComponentProps): ReactNode => {

@@ -1,0 +1,82 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Epics carry the "
+					},
+					{
+						"type": "text",
+						"marks": [
+							{
+								"type": "code"
+							}
+						],
+						"text": "Plan"
+					},
+					{
+						"type": "text",
+						"text": " property (e.g. "
+					},
+					{
+						"type": "text",
+						"marks": [
+							{
+								"type": "code"
+							}
+						],
+						"text": "2026-q3"
+					},
+					{
+						"type": "text",
+						"text": ") for live views."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Epics carry the "
+					},
+					{
+						"type": "text",
+						"marks": [
+							{
+								"type": "code"
+							}
+						],
+						"text": "Plan"
+					},
+					{
+						"type": "text",
+						"text": " property (e.g. "
+					},
+					{
+						"type": "text",
+						"marks": [
+							{
+								"type": "code"
+							}
+						],
+						"text": "202-q3"
+					},
+					{
+						"type": "text",
+						"text": ") for live views."
+					}
+				]
+			}
+		]
+	}
+}

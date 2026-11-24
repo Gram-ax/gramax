@@ -11,6 +11,7 @@ const StrongMenuButton = ({ editor }: { editor: Editor }) => {
 			active={isActive}
 			data-testid="tb-bold"
 			disabled={disabled}
+			disabledReason={t("disabled-reason.editor-not-applicable")}
 			hotKey={"Mod-B"}
 			onClick={() => editor.chain().focus().toggleStrong().run()}
 			tooltipText={t("editor.bold")}

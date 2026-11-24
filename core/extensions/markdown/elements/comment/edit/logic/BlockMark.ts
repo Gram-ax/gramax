@@ -2,18 +2,22 @@ import type { Range } from "@tiptap/core";
 import type { Attrs, MarkType, Node } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 
+const canCarryComment = (node: Node) => Boolean(node?.type?.spec?.attrs?.comment);
+
+/**
+ * A code block allows no marks, so it takes the comment on the node whatever part of it was selected;
+ * any other node takes it only when the range holds the node whole.
+ */
+const takesCommentOnNode = (node: Node, pos: number, range: Range, markType: MarkType) => {
+	if (!canCarryComment(node)) return false;
+	if (node.isTextblock) return !node.type.allowsMarkType(markType);
+	return range.from <= pos && range.to >= pos + node.nodeSize;
+};
+
 interface BlockMarkInterface {
 	setMarkup(range: Range, attributes: Attrs): Transaction;
 	deleteMarkup(range: Range): Transaction;
 }
-
-type ElementType = "text";
-
-type CommentPosition = {
-	type: ElementType;
-	from: number;
-	to: number;
-};
 
 export interface BlockMarkData {
 	data: Attrs;
@@ -27,23 +31,6 @@ class CommentBlockMark implements BlockMarkInterface {
 		private readonly _tr: Transaction,
 		private readonly _markType: MarkType,
 	) {}
-
-	static getCommentPosition(doc: Node, commentId: string): CommentPosition[] {
-		const commentMarksWithRange: CommentPosition[] = [];
-
-		doc.descendants((node, pos) => {
-			const commentMark = node.marks.find((mark) => mark.type.name === "comment" && mark.attrs.id === commentId);
-			if (!commentMark) return;
-
-			commentMarksWithRange.push({
-				type: "text",
-				from: pos,
-				to: pos + node.nodeSize,
-			});
-		});
-
-		return commentMarksWithRange;
-	}
 
 	setMarkup(range: Range, attributes: Attrs) {
 		return this._set(range, attributes);
@@ -60,11 +47,17 @@ class CommentBlockMark implements BlockMarkInterface {
 
 	private _delete(range: Range) {
 		this._tr.doc.nodesBetween(range.from, range.to, (node, pos) => {
-			const clampedFrom = Math.max(pos, range.from);
-			const clampedTo = Math.min(pos + node.nodeSize, range.to);
+			if (node.isText) {
+				this._deleteTextAttributes(this._tr, {
+					from: Math.max(pos, range.from),
+					to: Math.min(pos + node.nodeSize, range.to),
+				});
+				return;
+			}
 
-			if (node.isText) return this._deleteTextAttributes(this._tr, { from: clampedFrom, to: clampedTo });
-			if ((node.isBlock || node.isInline) && !node.isTextblock) return this._deleteBlockAttributes(this._tr, pos);
+			if (!takesCommentOnNode(node, pos, range, this._markType)) return;
+			this._deleteBlockAttributes(this._tr, pos);
+			return false;
 		});
 
 		return this._tr;
@@ -72,26 +65,28 @@ class CommentBlockMark implements BlockMarkInterface {
 
 	private _set(range: Range, attributes: Attrs) {
 		this._tr.doc.nodesBetween(range.from, range.to, (node, pos) => {
-			const clampedFrom = Math.max(pos, range.from);
-			const clampedTo = Math.min(pos + node.nodeSize, range.to);
+			if (node.isText) {
+				this._setTextAttributes(
+					this._tr,
+					{ from: Math.max(pos, range.from), to: Math.min(pos + node.nodeSize, range.to) },
+					attributes,
+				);
+				return;
+			}
 
-			if (node.isText) return this._setTextAttributes(this._tr, { from: clampedFrom, to: clampedTo }, attributes);
-			if ((node.isBlock || node.isInline) && !node.isTextblock)
-				return this._setBlockAttributes(this._tr, pos, attributes);
+			if (!takesCommentOnNode(node, pos, range, this._markType)) return;
+			this._setBlockAttributes(this._tr, pos, attributes);
+			return false;
 		});
 
 		return this._tr;
 	}
 
 	private _setBlockAttributes(tr: Transaction, pos: number, attributes: Attrs) {
-		const newNode = tr.doc.nodeAt(pos);
-		if (newNode?.isText || newNode?.isTextblock) return;
 		tr.setNodeAttribute(pos, this._markType.name, attributes);
 	}
 
 	private _deleteBlockAttributes(tr: Transaction, pos: number) {
-		const newNode = tr.doc.nodeAt(pos);
-		if (newNode?.isText || newNode?.isTextblock) return;
 		tr.setNodeAttribute(pos, this._markType.name, undefined);
 	}
 

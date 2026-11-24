@@ -3,6 +3,7 @@ import getTextByProperty from "@ext/markdown/elements/inlineProperty/edit/logic/
 import { resolveExportScopeProperty } from "@ext/markdown/elements/inlineProperty/edit/logic/resolveExportProperty";
 import { paragraphCase } from "@ext/markdown/elements/paragraph/pdf/paragraph";
 import type { pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
+import getTemplateProperties from "@ext/templates/logic/getTemplateProperties";
 import type { JSONContent } from "@tiptap/core";
 import type { Content } from "pdfmake/interfaces";
 
@@ -12,9 +13,10 @@ export const inlinePropertyHandler = async (tag: Tag | JSONContent, context: pdf
 
 	const article = context.parserContext.getArticle();
 	const catalog = context.catalog;
-	const template = catalog.customProviders.templateProvider.getArticle(article.props.template);
-	const catalogProperties =
-		template?.props?.customProperties?.length > 0 ? template.props.customProperties : catalog.props.properties;
+	const templateProperties = article.props.template
+		? await getTemplateProperties(catalog, article.props.template)
+		: [];
+	const catalogProperties = templateProperties.length > 0 ? templateProperties : catalog.props.properties;
 
 	const resolved = resolveExportScopeProperty(catalog, catalogProperties, article.props?.properties, attrs.bind);
 	if (!resolved) return [];

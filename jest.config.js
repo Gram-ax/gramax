@@ -8,7 +8,7 @@ module.exports = {
 		"^.+\\.svg$": "<rootDir>/scripts/jest/svgTransform.js",
 		"^.+\\.(ts)x?$": ["ts-jest", { diagnostics: true, babelConfig: true }],
 	},
-	testMatch: ["<rootDir>/**/*.test.ts"],
+	testMatch: ["<rootDir>/**/*.test.ts?(x)"],
 	modulePathIgnorePatterns: ["<rootDir>/.cargo", "<rootDir>/target"],
 	testPathIgnorePatterns: [
 		"<rootDir>/node_modules",
@@ -19,7 +19,7 @@ module.exports = {
 		"<rootDir>/public",
 		"<rootDir>/docs",
 		"<rootDir>/application",
-		"<rootDir>/apps/tauri",
+		"<rootDir>/apps/tauri/(?!src/)",
 		"<rootDir>/.worktrees",
 		...(process.env.JEST_INCLUDE_GES === "1" ? [] : ["\\.ges\\.test\\.ts$"]),
 	],

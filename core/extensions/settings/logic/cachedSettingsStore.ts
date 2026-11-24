@@ -11,7 +11,7 @@ import {
 } from "@ext/settings/logic/schemaUtils";
 import type { EffectiveSettings, SettingsKey, SettingsValue } from "@ext/settings/logic/types";
 import { createStore } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
 type Schema = typeof AppSettings;
 type Values = EffectiveSettings<Schema>;
@@ -44,12 +44,35 @@ const cloneAndSet = (values: Values, patch: Record<string, unknown>): Values => 
 	return next;
 };
 
-// DocPortal stores in cookies so SSR can read them on first paint. Other
-// platforms keep localStorage — it has no size limit and no per-request cost,
-// and their server (if any) shares the same machine as the client.
+const SSR_COOKIE_PATHS = ["general.theme", "general.language"];
+
+type PersistedBlob = { state?: { values?: Record<string, unknown> }; version?: number };
+
+const toSsrCookie = (value: string): string => {
+	const blob = JSON.parse(value) as PersistedBlob;
+	return JSON.stringify({
+		state: { values: projectByPaths(blob.state?.values ?? {}, SSR_COOKIE_PATHS) },
+		version: blob.version,
+	});
+};
+
+// Cookies travel with every request, so on DocPortal they carry only what SSR paints first (theme, language);
+// the full blob lives in localStorage. The cookie fallback reads blobs persisted before the split.
+const docPortalStorage: StateStorage = {
+	getItem: (name) => localStorage.getItem(name) ?? (cookieStorage.getItem(name) as string | null),
+	setItem: (name, value) => {
+		localStorage.setItem(name, value);
+		cookieStorage.setItem(name, toSsrCookie(value));
+	},
+	removeItem: (name) => {
+		localStorage.removeItem(name);
+		cookieStorage.removeItem(name);
+	},
+};
+
 const storage =
 	typeof window !== "undefined"
-		? createJSONStorage(() => (PlatformServiceNew.isDocPortal ? cookieStorage : localStorage))
+		? createJSONStorage(() => (PlatformServiceNew.isDocPortal ? docPortalStorage : localStorage))
 		: undefined;
 
 export const cachedSettingsStore = createStore<State>()(
@@ -84,13 +107,15 @@ export const cachedSettingsStore = createStore<State>()(
 			storage,
 			version: SETTINGS_STORAGE_VERSION,
 			skipHydration: typeof window === "undefined",
-			// Cookies travel with every request — persist only the paths SSR
-			// actually needs (clientOverridable: theme, language) on DocPortal.
-			partialize: (s) => ({
-				values: PlatformServiceNew.isDocPortal
-					? (projectByPaths(s.values, getOverridablePaths(AppSettings)) as Values)
-					: s.values,
-			}),
+			// Hosted SSR must persist both: the settings form reads `appValues`, the article reads `values`,
+			// and persisting only one showed the form the server value over the local one after reload.
+			partialize: (s) =>
+				PlatformServiceNew.isHostedSsr
+					? {
+							values: projectByPaths(s.values, getOverridablePaths(AppSettings)) as Values,
+							appValues: projectByPaths(s.appValues, getOverridablePaths(AppSettings)) as Values,
+						}
+					: { values: s.values },
 			// Deep-merge over fresh defaults instead of the default shallow
 			// replace: the persisted blob may be sparse (DocPortal projection)
 			// or predate newly added schema keys.

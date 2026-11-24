@@ -52,13 +52,16 @@ export async function runGitCommit({ app, ctx, input }: ToolExecutionContext): P
 		await gvc.commit(message, sourceData, undefined, commitPaths);
 		await catalog.repo.storage.updateSyncCount();
 
-		return ok({
-			catalogName,
-			message: message.trim(),
-			committedPaths: commitPaths.map((path) => path.value),
-			pushed: false,
-			mergeRequestCreated: false,
-		});
+		return ok(
+			{
+				catalogName,
+				message: message.trim(),
+				committedPaths: commitPaths.map((path) => path.value),
+				pushed: false,
+				mergeRequestCreated: false,
+			},
+			{ navChanged: true },
+		);
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		return fail(`Failed to commit changes: ${msg}`);

@@ -13,6 +13,8 @@ export type UpdateItemPropsResult = {
 	ref: ClientItemRef;
 	fileName: string;
 	logicPath: string;
+	/** What the tree shows for the item: the title, or the file name when the title is empty. */
+	shownTitle: string;
 };
 
 const updateProps: Command<{ ctx: Context; catalogName: string; props: ClientArticleProps }, UpdateItemPropsResult> =
@@ -54,6 +56,7 @@ const updateProps: Command<{ ctx: Context; catalogName: string; props: ClientArt
 				ref,
 				fileName: updatedItem.getFileName(),
 				logicPath: updatedItem.logicPath,
+				shownTitle: updatedItem.getTitle(),
 			};
 		},
 

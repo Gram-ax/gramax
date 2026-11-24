@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { addRootArticleButton, addSubArticleButton, catalogNav, navItem } from "@utils/catalogTree";
+import { catalogNav, navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 
 // Renaming a section moves its whole folder. The tree is patched in place for that, so every
@@ -15,20 +15,17 @@ catalogTest.use({
 	},
 });
 
-catalogTest("a child of a renamed section still opens from the tree", async ({ basePage, sharedPage }) => {
+catalogTest("a child of a renamed section still opens from the tree", async ({ basePage, sharedPage, catalogPage }) => {
 	await basePage.waitForLoad();
 
-	await addRootArticleButton(sharedPage).click();
-	await basePage.waitForLoad();
+	await catalogPage.createRootArticle();
 	const parentUrl = sharedPage.url();
 
-	await navItem(sharedPage, "Untitled").hover();
-	await addSubArticleButton(sharedPage, "Untitled").click();
-	await expect(async () => expect(sharedPage.url()).toContain("/untitled/untitled")).toPass({ timeout: 10_000 });
-	await basePage.waitForLoad();
+	await catalogPage.createChildArticle("Untitled");
+	await expect(sharedPage).toHaveURL(/\/untitled\/untitled$/);
 	await sharedPage.keyboard.type("Child");
 	await sharedPage.keyboard.press("Enter");
-	await expect(async () => expect(sharedPage.url()).toContain("/untitled/child")).toPass({ timeout: 10_000 });
+	await expect(sharedPage).toHaveURL(/\/untitled\/child/);
 	await basePage.waitForLoad();
 
 	await basePage.navigate(new URL(parentUrl).pathname);
@@ -37,11 +34,11 @@ catalogTest("a child of a renamed section still opens from the tree", async ({ b
 	await sharedPage.locator('[data-testid="article-editor"] .ProseMirror > *').first().click();
 	await sharedPage.keyboard.type("Alpha");
 	await sharedPage.keyboard.press("Enter");
-	await expect(async () => expect(sharedPage.url()).toContain("/alpha")).toPass({ timeout: 10_000 });
+	await expect(sharedPage).toHaveURL(/\/alpha/);
 	await basePage.waitForLoad();
 
 	await navItem(sharedPage, "Child").click();
-	await expect(async () => expect(sharedPage.url()).toContain("/alpha/child")).toPass({ timeout: 10_000 });
+	await expect(sharedPage).toHaveURL(/\/alpha\/child/);
 	await basePage.waitForLoad();
 	await expect(sharedPage.getByTestId("article-editor")).toContainText("Child");
 	await expect(catalogNav(sharedPage)).toBeVisible();

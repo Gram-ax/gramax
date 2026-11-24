@@ -1,6 +1,7 @@
+import type { FileHandle } from "../mcp/parser/agentFileHandler";
 import type { ToolPreview } from "../mcp/toolPreview";
 import type { AgentErrorType, AgentWarningType } from "./agentError";
-import type { AgentAttachment } from "./attachmentStore";
+import type { ChatAttachment } from "./attachmentStore";
 
 export type AgentTurnStatus = "completed" | "failed" | "cancelled";
 
@@ -13,11 +14,12 @@ export type AgentEvent =
 			ts: number;
 			content: string;
 			browserAllowed?: boolean;
-			attachments?: AgentAttachment[];
+			attachments?: ChatAttachment[];
 			quote?: AgentQuote;
 			useSkill?: string;
 			openCatalogName?: string;
 			openItemPath?: string;
+			contextDescription?: string;
 	  }
 	| {
 			type: "context_compacted";
@@ -43,6 +45,7 @@ export type AgentEvent =
 			name: string;
 			arguments: unknown;
 			preview?: ToolPreview;
+			origin?: "system";
 	  }
 	| {
 			type: "tool_result";
@@ -56,6 +59,7 @@ export type AgentEvent =
 			isError: boolean;
 			refreshPage?: boolean;
 			catalogMutated?: boolean;
+			files?: FileHandle[];
 	  }
 	| {
 			type: "tool_awaiting_confirmation";
@@ -73,5 +77,21 @@ export type AgentEvent =
 			status: AgentTurnStatus;
 			refreshPage?: boolean;
 	  }
+	| { type: "turn_retried"; turnId: string; ts: number }
+	| { type: "catalog_snapshot"; turnId: string; ts: number; catalogName: string; content: string }
 	| { type: "warning"; turnId: string; ts: number; message: string; warningType: AgentWarningType }
 	| { type: "error"; turnId: string; ts: number; message: string; errorType: AgentErrorType };
+
+export const isBrowserAllowedForTurn = (events: AgentEvent[]): boolean =>
+	events.findLast((event): event is Extract<AgentEvent, { type: "user_message" }> => event.type === "user_message")
+		?.browserAllowed ?? false;
+
+export const findLastCatalogSnapshot = (events: AgentEvent[]) =>
+	events.findLast(
+		(event): event is Extract<AgentEvent, { type: "catalog_snapshot" }> => event.type === "catalog_snapshot",
+	);
+
+export const findCatalogSnapshot = (events: AgentEvent[]) => {
+	const lastCompactionIndex = events.findLastIndex((event) => event.type === "context_compacted");
+	return findLastCatalogSnapshot(events.slice(lastCompactionIndex + 1));
+};

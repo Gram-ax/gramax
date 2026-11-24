@@ -15,9 +15,7 @@ homeTest.describe("Create catalog", () => {
 		const item = await addCatalogDropdown.findItemByTitle("Create new catalog")!;
 		await item.click();
 
-		await homePage.waitForLoad();
-
-		homePage.assertUrl("/-/-/-/-/untitled");
+		await homePage.assertUrl("/-/-/-/-/untitled");
 		await homePage.workspace.assertHasCatalogs(["untitled"]);
 	});
 });

@@ -76,4 +76,4 @@ export const workspacePlugins = (plugins: Record<string, FileTree>): FileTree =>
 });
 
 export const waitForSentinel = async (page: Page) =>
-	expect.poll(() => page.evaluate(() => (window as TestWindow).__sentinelLoaded), { timeout: 10_000 }).toBe(true);
+	expect.poll(() => page.evaluate(() => (window as TestWindow).__sentinelLoaded)).toBe(true);

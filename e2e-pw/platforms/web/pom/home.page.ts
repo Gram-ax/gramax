@@ -14,11 +14,11 @@ export default class TopMenu {
 	}
 
 	async assertVisible(): Promise<void> {
-		await expect(this._locator, "TopBar should be visible").toBeVisible({ timeout: 10000, visible: true });
+		await expect(this._locator, "TopBar should be visible").toBeVisible({ visible: true });
 	}
 
 	async getAddCatalog(): Promise<Dropdown> {
-		const dropdown = new Dropdown(this._page, this._locator.getByTestId("add-catalog"));
+		const dropdown = new Dropdown(this._page, this._locator.getByTestId("add-catalog"), undefined, undefined);
 
 		await dropdown.assertTriggerVisible();
 		return dropdown;
@@ -26,14 +26,24 @@ export default class TopMenu {
 
 	async getSwitchWorkspace(): Promise<[WorkspacePom, Dropdown]> {
 		const workspace = new WorkspacePom(this._page);
-		const dropdown = new Dropdown(this._page, this._locator.getByTestId(WorkspacePom.SwitchWorkspaceTriggerTestId));
+		const dropdown = new Dropdown(
+			this._page,
+			this._locator.getByTestId(WorkspacePom.SwitchWorkspaceTriggerTestId),
+			undefined,
+			undefined,
+		);
 
 		await dropdown.assertTriggerVisible();
 		return [workspace, dropdown];
 	}
 
 	async getSwitchUiLanguage(): Promise<Dropdown> {
-		const dropdown = new Dropdown(this._page, this._locator.getByTestId("switch-ui-language"));
+		const dropdown = new Dropdown(
+			this._page,
+			this._locator.getByTestId("switch-ui-language"),
+			undefined,
+			undefined,
+		);
 
 		await dropdown.assertTriggerVisible();
 		return dropdown;
@@ -55,5 +65,46 @@ export class HomePage extends BaseSharedPage {
 
 	get workspace() {
 		return new WorkspacePom(this._page);
+	}
+
+	get scrollContainer(): Locator {
+		return this._page.getByRole("region", { name: "Home", exact: true });
+	}
+
+	async getScrollTop(): Promise<number> {
+		return this.scrollContainer.evaluate((el: HTMLElement) => el.scrollTop);
+	}
+
+	// A `scrollTop` write dispatches `scroll` asynchronously; waiting for it lets the app record the position first.
+	async scrollTo(top: number): Promise<void> {
+		await this.scrollContainer.evaluate(
+			(el: HTMLElement, nextTop: number) =>
+				new Promise<void>((resolve) => {
+					if (Math.round(el.scrollTop) === nextTop) {
+						resolve();
+						return;
+					}
+					el.addEventListener("scroll", () => resolve(), { once: true });
+					el.scrollTop = nextTop;
+				}),
+			top,
+		);
+	}
+
+	/** Centers `target` in the home container with an exact, test-controlled `scrollTop`. */
+	async scrollToCard(target: Locator): Promise<void> {
+		const containerBox = await this.scrollContainer.boundingBox();
+		const targetBox = await target.boundingBox();
+		if (!containerBox || !targetBox) throw new Error("home page: scroll container or target is not attached");
+		const currentTop = await this.getScrollTop();
+
+		await this.scrollTo(
+			Math.max(
+				0,
+				Math.round(
+					currentTop + (targetBox.y - containerBox.y) - containerBox.height / 2 + targetBox.height / 2,
+				),
+			),
+		);
 	}
 }

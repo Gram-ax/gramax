@@ -1,5 +1,4 @@
 import { expect } from "@playwright/test";
-import { sleep } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
 const tableWithHeader = (method: string, values: number[]) =>
@@ -68,7 +67,6 @@ editorTest.describe("Table aggregation", () => {
 
 	editorTest("shows dash when no numeric data", async ({ editor, sharedPage }) => {
 		await editor.setMarkdown(tableWithHeader("sum", []));
-		await sleep(1000);
 		await expect(sharedPage.locator("tfoot td").first()).toHaveText("-");
 	});
 
@@ -79,7 +77,6 @@ editorTest.describe("Table aggregation", () => {
 		await sharedPage.locator("table > tbody > tr:nth-of-type(2) > td").first().click();
 		await sharedPage.keyboard.type("40");
 
-		await sleep(1000);
 		await expect(sharedPage.locator("tfoot td").first()).toHaveText("1,060");
 	});
 

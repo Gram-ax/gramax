@@ -7,10 +7,12 @@
 	"scripts": {
 		"start": "bun run dist/index.js --port=$PORT",
 		"run": "bun run build && bun run start",
-		"dev": "VITE_ENVIRONMENT=docportal bun watch.ts --port=$PORT",
-		"build": "VITE_ENVIRONMENT=docportal bun ./build/server.ts && bun ./build/client.ts"
+		"dev": "bun run build-sdk && VITE_ENVIRONMENT=docportal bun watch.ts --port=$PORT",
+		"build-sdk": "bun ../../scripts/plugins/build-sdk.mjs",
+		"build": "bun run build-sdk && VITE_ENVIRONMENT=docportal bun ./build/server.ts && bun ./build/client.ts"
 	},
 	"dependencies": {
-		"@emotion/server": "^11.11.0"
+		"@emotion/server": "^11.11.0",
+		"prom-client": "^15.1.3"
 	}
 }

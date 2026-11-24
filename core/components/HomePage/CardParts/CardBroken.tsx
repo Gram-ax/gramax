@@ -1,5 +1,7 @@
 import { useDismissableToast } from "@components/Atoms/DismissableToast";
+import { useCanCloneAgain } from "@components/HomePage/CardParts/useCanManageClone";
 import { useApi } from "@core-ui/hooks/useApi";
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import { makeGitShareData } from "@ext/git/actions/Clone/logic/makeGitShareData";
 import { useCloneRepo } from "@ext/git/actions/Clone/logic/useCloneRepo";
@@ -43,6 +45,7 @@ const CardBroken = ({ link, ...props }: CardBrokenProps) => {
 	const shareData = useMemo(() => makeGitShareData(link.pathname), [link]);
 	const url = useMemo(() => getUrlFromShareData(shareData), [shareData]);
 	const source = useStorage(shareData.domain);
+	const canCloneAgain = useCanCloneAgain(link.name, source);
 
 	const { startClone } = useCloneRepo({
 		storageData: {
@@ -68,7 +71,7 @@ const CardBroken = ({ link, ...props }: CardBrokenProps) => {
 			<ProgressBlockTemplate
 				data-qa="loader"
 				onCancel={() => removeCatalog()}
-				onRetry={() => startClone()}
+				onRetry={canCloneAgain ? () => startClone() : undefined}
 				size="sm"
 				title={t("git.clone.error.title")}
 				value={42}

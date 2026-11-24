@@ -7,7 +7,7 @@ import BranchUpdaterService, {
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevision";
 import SyncService, { type SyncServiceEvents } from "@ext/git/actions/Sync/logic/SyncService";
-import { type DependencyList, useCallback, useEffect } from "react";
+import { type DependencyList, useCallback, useEffect, useRef } from "react";
 import { type AuthoredCommentsByAuthor, setComments } from "./CommentsStore";
 
 interface CommentsCounterProviderProps {
@@ -27,11 +27,30 @@ const CommentsCounterProvider = ({ children, deps = [] }: CommentsCounterProvide
 		onDone: (data) => setComments(data || {}),
 	});
 
+	// `useApi` drops a call made while one is in flight. Since a checkout no longer waits for the recount, a second
+	// quick checkout lands in the first one's recount and the counter kept the first branch's number; a recount asked
+	// for meanwhile runs once the current one settles.
+	const isLoading = useRef(false);
+	isLoading.current = status === RequestStatus.Loading;
+	const recountAgain = useRef(false);
+
 	const refreshComments = useCallback(async () => {
 		if (skip) return;
+		if (isLoading.current) {
+			recountAgain.current = true;
+			return;
+		}
 		await call();
 	}, [call, skip]);
 
+	useEffect(() => {
+		if (status === RequestStatus.Loading || !recountAgain.current) return;
+		recountAgain.current = false;
+		void refreshComments();
+	}, [status, refreshComments]);
+
+	// Not returned: `updateBranch` and sync "finish" await their listeners, and a recount walks every
+	// article — on a large catalog the branch panel stayed on "Loading" for seconds after a checkout.
 	useEffect(() => {
 		const onBranchUpdate: OnBranchUpdateListener = (_, caller) => {
 			if (
@@ -40,11 +59,11 @@ const CommentsCounterProvider = ({ children, deps = [] }: CommentsCounterProvide
 			) {
 				return;
 			}
-			return refreshComments();
+			void refreshComments();
 		};
 		const onSyncFinish: SyncServiceEvents["finish"] = ({ syncData }) => {
 			if (!syncData.isVersionChanged) return;
-			return refreshComments();
+			void refreshComments();
 		};
 
 		BranchUpdaterService.addListener(onBranchUpdate);

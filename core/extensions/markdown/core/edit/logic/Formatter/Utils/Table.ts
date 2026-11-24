@@ -33,12 +33,28 @@ const TableUtils = {
 	},
 	tableIsSimple(node: Node): boolean {
 		if (node.childCount <= 1) return false;
+		if (node.attrs.header !== "row") return false;
+
 		let tableIsSimple = true;
-		if (node.attrs.header !== "row") tableIsSimple = false;
-		node.forEach((n) => {
-			if (tableIsSimple && !TableUtils.rowIsSimple(n)) tableIsSimple = false;
+		node.forEach((row) => {
+			if (tableIsSimple && !TableUtils.rowIsSimple(row)) tableIsSimple = false;
 		});
-		return tableIsSimple;
+
+		return tableIsSimple && TableUtils.alignmentIsByColumn(node);
+	},
+	// Markdown states alignment once per column: a cell aligned otherwise would lose it.
+	alignmentIsByColumn(node: Node): boolean {
+		const columns: string[] = [];
+		node.firstChild.forEach((cell) => columns.push(cell.attrs.align ?? null));
+
+		let byColumn = true;
+		node.forEach((row, _, rowIndex) => {
+			if (rowIndex === 0) return;
+			row.forEach((cell, __, column) => {
+				if ((cell.attrs.align ?? null) !== columns[column]) byColumn = false;
+			});
+		});
+		return byColumn;
 	},
 	rowIsSimple(node: Node): boolean {
 		let rowIsSimple = true;
@@ -61,8 +77,10 @@ const TableUtils = {
 		if (node.childCount > 1) return false;
 		if (node.firstChild.type.name !== "paragraph") return false;
 		if (this.cellIncludeLineBreaks(node.content.firstChild)) return false;
+		// `align` and `colwidth` are the attributes a Markdown table can carry: the first in the
+		// delimiter row, the second in the header cell. Everything else needs the extended XML form.
 		if (
-			JSON.stringify(node.attrs) !==
+			JSON.stringify({ ...node.attrs, align: null, colwidth: null }) !==
 			`{"aggregation":null,"colspan":1,"rowspan":1,"colwidth":null,"align":null,"filter":null,"sort":null}`
 		)
 			return false;

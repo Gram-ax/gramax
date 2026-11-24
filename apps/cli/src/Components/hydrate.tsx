@@ -2,9 +2,11 @@ import type { AppConfig } from "@app/config/AppConfig";
 import type Application from "@app/types/Application";
 import getApp from "@app/web/app";
 import getCommands from "@app/web/commands";
+import type { PageProps } from "@components/Pages/models/Pages";
 import type Query from "@core/Api/Query";
 import { parserQuery } from "@core/Api/Query";
 import Path from "@core/FileProvider/Path/Path";
+import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import CustomArticlePresenter from "@core/SitePresenter/CustomArticlePresenter";
 import type { HomePageData } from "@core/SitePresenter/SitePresenter";
@@ -22,6 +24,7 @@ import useLocation from "../../../web/src/logic/Api/useLocation";
 import { type ExtendedWindow, InitialDataKeys } from "../../src/logic/initialDataUtils/types";
 import type { InitialData } from "../logic/ArticleTypes";
 import { getCatalogNameFromInitialData } from "../logic/initialDataUtils/getCatalogName";
+import { getVersionPrefix } from "../logic/initialDataUtils/getVersionPrefix";
 // biome-ignore lint/style/noRestrictedImports: CSS-only import for theme variables
 import "ics-ui-kit/theme.css";
 import "../../../../core/ui-kit/index.css";
@@ -48,9 +51,12 @@ const handle404 = async () => {
 	}
 };
 
+// `<base>` is the root of the deployment, where the assets shared by every site live. The router
+// runs under the site's own directory, so a version site routes `/docs/article` exactly as the
+// unversioned one does.
 const getBasePath = () => {
-	const basePath = new URL(document.baseURI).pathname;
-	return basePath === "/" ? Path.empty : new Path(basePath);
+	const basePath = new Path(new URL(document.baseURI).pathname).join(new Path(getVersionPrefix()));
+	return basePath.value === "/" ? Path.empty : basePath;
 };
 global.config = (window as ExtendedWindow)[InitialDataKeys.CONFIG];
 setFeatureList();
@@ -80,12 +86,53 @@ const getData = async (route: string, query: Query) => {
 		language,
 		query,
 	});
-	return commands.page.getPageData.do({ ctx, path: route, options: { mode: "read" } });
+	const data = await commands.page.getPageData.do({ ctx, path: route, options: { mode: "read" } });
+	return withBuiltVersions(data);
+};
+
+/**
+ * The version list, the version being read and the branch name are answers from the build, which had
+ * git; the browser has neither git nor the resolver, so recomputing page data on an in-site navigation
+ * answers `null` for all three and the version dropdown disappears until the reader reloads. Nothing
+ * about them changes while a site is being read — switching versions opens the neighbouring site as a
+ * new document — so the build's own answer carries forward.
+ */
+const withBuiltVersions = (data: PageProps): PageProps => {
+	if (data.page !== "article") return data;
+
+	const built = initialData.data?.catalogProps;
+	const props = data.data?.catalogProps;
+	if (!built || !props) return data;
+
+	props.versions ??= built.versions;
+	props.resolvedVersions ??= built.resolvedVersions;
+	props.resolvedVersion ??= built.resolvedVersion;
+	props.currentBranch ??= built.currentBranch;
+
+	return data;
 };
 
 const removeBasePath = (path: string) => {
 	const basePath = (global.config as AppConfig).paths.base.value;
 	return path.startsWith(basePath) ? path.slice(basePath.length) : path;
+};
+
+/**
+ * The site has no git to read another version of its catalog from, and a route into one
+ * (`/docs:release-1.0/...`, a saved link or an older bundle's version switch) is answered with this site's page.
+ */
+const toSiteRoute = (route: string): string => {
+	const segments = route.split("/");
+	const index = segments.findIndex(Boolean);
+	const segment = segments[index];
+	const isOtherVersion =
+		index !== -1 &&
+		segment !== catalogName &&
+		BaseCatalog.parseName(segment).name === BaseCatalog.parseName(catalogName).name;
+	if (!isOtherVersion) return route;
+
+	segments[index] = catalogName;
+	return segments.join("/");
 };
 
 const Component = () => {
@@ -116,11 +163,17 @@ const Component = () => {
 
 	const refresh = useCallback(async () => {
 		try {
+			const cleanPath = removeBasePath(path);
+			const siteRoute = toSiteRoute(cleanPath);
+			if (siteRoute !== cleanPath) {
+				// The page shown came for the version route; the route replacing it loads its own.
+				isFirstRender.current = false;
+				return setLocation(path.replace(cleanPath, siteRoute), { replace: true });
+			}
 			if (isFirstRender.current) {
 				isFirstRender.current = false;
 				return;
 			}
-			const cleanPath = removeBasePath(path);
 			if (!cleanPath || cleanPath === "/" || !initialData.context.isArticle) return window.location.reload();
 
 			const data = await getData(cleanPath, parserQuery(query));
@@ -129,7 +182,7 @@ const Component = () => {
 			console.error(err);
 			setError(err);
 		}
-	}, [path, query]);
+	}, [path, query, setLocation]);
 
 	useEffect(() => {
 		document.title = getPageTitle(data);

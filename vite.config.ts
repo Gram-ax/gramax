@@ -1,6 +1,7 @@
 import fs from "fs";
 import { networkInterfaces } from "os";
 import * as path from "path";
+import { fileURLToPath } from "url";
 import { type Plugin, searchForWorkspaceRoot, type UserConfig } from "vite";
 import { createHtmlPlugin } from "vite-plugin-html";
 import { nodePolyfills as polyfills } from "vite-plugin-node-polyfills";
@@ -17,6 +18,24 @@ const isProduction = isProductionFunc();
 const ipv4 = networkInterfaces()?.en0?.[1]?.address ?? "localhost";
 
 const BUILD_ID = Date.now();
+
+/**
+ * In git worktrees `node_modules` is a symlink to the main checkout, and the dev server 403s outside `fs.allow`.
+ * Also checks the config dir: the config is loaded from `apps/web`, which has no `node_modules`.
+ */
+const resolvedNodeModules = (): string[] => {
+	const roots = [process.cwd(), path.dirname(fileURLToPath(import.meta.url))];
+
+	return [...new Set(roots)].flatMap((root) => {
+		const link = path.join(root, "node_modules");
+		try {
+			const real = fs.realpathSync(link);
+			return real === link ? [] : [real];
+		} catch {
+			return [];
+		}
+	});
+};
 
 // https://github.com/vitejs/vite/issues/15012
 const muteWarningsPlugin = (warningsToIgnore: string[][]): Plugin => {
@@ -46,10 +65,32 @@ const muteWarningsPlugin = (warningsToIgnore: string[][]): Plugin => {
 	};
 };
 
-const cacheDir = path.resolve(__dirname, ".cache/vite");
+const htmlInjectData = () => ({
+	criticalStyle: `<style>${readFileAsString("core/styles/base.css")}</style>`,
+	vars: `<style>${readFileAsString("core/styles/vars.css")}</style>`,
+	themes: `<style>${readFileAsString("core/styles/themes.css")}</style>`,
+	bodyDatasetInjector: `<script>${readFileAsString("scripts/web/bodyDatasetInjector.js")}</script>`,
+	polyfill: `<script>${readFileAsString("scripts/web/polyfill.js")}</script>`,
+	tryOpenInDesktop: desktopHandoffScript(process.env, readFileAsString),
+	ensureCustomStyleLast: `<script>${readFileAsString("scripts/static/ensureCustomStyleLast.js")}</script>`,
+	htmlBuildId: BUILD_ID,
+});
 
-export default (): UserConfig => ({
-	cacheDir,
+// Several pages switch vite-plugin-html into MPA mode, where only pages listed in `pages` get the inject data.
+const htmlPluginOptions = (htmlPages: string[]): Parameters<typeof createHtmlPlugin>[0] => {
+	const data = htmlInjectData();
+	if (htmlPages.length === 1) return { inject: { data }, minify: false, entry: "" };
+
+	return {
+		minify: false,
+		pages: htmlPages.map((template) => ({ filename: template, template, injectOptions: { data } })),
+	};
+};
+
+export const appCacheDir = (app: string) => path.resolve(__dirname, ".cache/vite", app);
+
+export default (app: string, htmlPages: string[] = ["index.html"]): UserConfig => ({
+	cacheDir: appCacheDir(app),
 	logLevel: "info",
 	appType: "spa",
 
@@ -70,25 +111,7 @@ export default (): UserConfig => ({
 			exclude: ["buffer", "module", "fs"],
 		}),
 		isProduction && process.env.BUGSNAG_API_KEY && process.env.BUILD_VERSION && ViteSourceMapUploader(),
-		createHtmlPlugin({
-			inject: {
-				data: {
-					criticalStyle: `<style>${readFileAsString("core/styles/base.css")}</style>`,
-					vars: `<style>${readFileAsString("core/styles/vars.css")}</style>`,
-					themes: `<style>${readFileAsString("core/styles/themes.css")}</style>`,
-					bodyDatasetInjector: `<script>${readFileAsString("scripts/web/bodyDatasetInjector.js")}</script>`,
-					polyfill: `<script>${readFileAsString("scripts/web/polyfill.js")}</script>`,
-					tryOpenInDesktop: desktopHandoffScript(process.env, readFileAsString),
-					ensureCustomStyleLast: `<script>${readFileAsString(
-						"scripts/static/ensureCustomStyleLast.js",
-					)}</script>`,
-					htmlBuildId: BUILD_ID,
-				},
-			},
-
-			minify: false,
-			entry: "",
-		}),
+		createHtmlPlugin(htmlPluginOptions(htmlPages)),
 	],
 
 	clearScreen: false,
@@ -120,7 +143,7 @@ export default (): UserConfig => ({
 			port: 5174,
 		},
 		fs: {
-			allow: [path.join(searchForWorkspaceRoot(process.cwd(), "../../"))],
+			allow: [path.join(searchForWorkspaceRoot(process.cwd(), "../../")), ...resolvedNodeModules()],
 		},
 	},
 
@@ -133,14 +156,16 @@ export default (): UserConfig => ({
 		__BUILD_ID__: BUILD_ID,
 	},
 	publicDir: "./core/public",
-	envPrefix: ["VITE", "TAURI", "GX"],
+	envPrefix: ["VITE_"],
 
 	worker: {
 		format: "es",
 	},
 
 	build: {
-		target: "esnext",
+		// ES2023 is what WebKit 16.4 runs: the WKWebView of macOS 13.3, the desktop app's minimumSystemVersion.
+		// Below esnext Vite adds an esbuild pass over every chunk (+0.5 GB heap), which only the minified build runs anyway
+		target: isProduction ? "es2023" : "esnext",
 		emptyOutDir: true,
 		modulePreload: true,
 		chunkSizeWarningLimit: 5000,

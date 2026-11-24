@@ -1,0 +1,19 @@
+title: Grouping Catalog
+syntax: MarkdownIt
+supportedLanguages: []
+properties:
+  - id: st4tus
+    name: Status
+    type: Enum
+    style: green
+    values:
+      - Draft
+      - Done
+  - id: te4ms
+    name: Teams
+    type: Many
+    style: blue
+    values:
+      - Frontend
+      - Backend
+      - Design

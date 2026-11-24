@@ -6,6 +6,8 @@ export const getGesErrorTitle = (code: GesErrorCode): string => {
 		case "offline":
 		case "unavailable":
 			return t("enterprise.admin.errors.causes.offline");
+		case "workspace-editor-required":
+			return t("enterprise.admin.errors.causes.workspace-editor-required");
 		default:
 			return t("enterprise.admin.errors.causes.unknown");
 	}
@@ -16,6 +18,8 @@ export const getGesErrorBadgeText = (code: GesErrorCode): string => {
 		case "offline":
 		case "unavailable":
 			return t("enterprise.admin.errors.no-connection");
+		case "workspace-editor-required":
+			return t("enterprise.admin.errors.causes.workspace-editor-required");
 		default:
 			return t("enterprise.admin.errors.causes.unknown");
 	}
@@ -26,6 +30,8 @@ export const getGesErrorDescription = (code: GesErrorCode, url: string): string 
 		case "offline":
 		case "unavailable":
 			return t("enterprise.admin.errors.descriptions.offline").replace("{url}", url);
+		case "workspace-editor-required":
+			return t("enterprise.admin.errors.descriptions.workspace-editor-required");
 		default:
 			return t("enterprise.admin.errors.descriptions.unknown");
 	}

@@ -1,4 +1,5 @@
 import GramaxAi from "@ext/ai/logic/GramaxAiExtension";
+import AlertComponent from "@ext/markdown/elements/alert/edit/model/alert";
 import QuestionAnswer from "@ext/markdown/elements/answer/edit/models/answer";
 import DocKeyboardShortcuts from "@ext/markdown/elements/article/edit/DocKeyboardShortcuts";
 import DragScroller from "@ext/markdown/elements/article/edit/DragScroller";
@@ -23,6 +24,7 @@ import ArticleSearch from "@ext/markdown/elements/find/edit/models/ArticleSearch
 import { FloatExtension } from "@ext/markdown/elements/float/edit/model/extension";
 import Fragment from "@ext/markdown/elements/fragment/edit/model/fragment";
 import FragmentLink from "@ext/markdown/elements/fragment-link/edit/model/fragmentLink";
+import Gallery from "@ext/markdown/elements/gallery/edit/model/gallery";
 import GapParagraph from "@ext/markdown/elements/gapParagraph/plugin";
 import Heading from "@ext/markdown/elements/heading/edit/model/heading";
 import Highlight from "@ext/markdown/elements/highlight/edit/model/mark";
@@ -49,6 +51,7 @@ import OpenApi from "@ext/markdown/elements/openApi/edit/models/openApi";
 import Paragraph from "@ext/markdown/elements/paragraph/edit/model/paragraph";
 import PasteMarkdown from "@ext/markdown/elements/pasteMarkdown/pasteMarkdown";
 import Question from "@ext/markdown/elements/question/edit/models/question";
+import { InlineSourceComment, SourceComment } from "@ext/markdown/elements/sourceComment/edit/models/sourceComment";
 import Strike from "@ext/markdown/elements/strikethrough/edit/strike";
 import Strong from "@ext/markdown/elements/strong/edit/strong";
 import CustomTable from "@ext/markdown/elements/table/edit/model/nodes/customTable";
@@ -84,6 +87,7 @@ const getExtensions = (options?: GetExtensionsPropsOptions): Extensions => {
 		InlineMdComponent,
 		BlockMd,
 		VideoComponent,
+		AlertComponent,
 		NoteComponent,
 		NoteTitle,
 		ArticleSearch,
@@ -96,6 +100,7 @@ const getExtensions = (options?: GetExtensionsPropsOptions): Extensions => {
 		Dropcursor,
 		Tabs,
 		Tab,
+		Gallery,
 		Suggestion,
 		Fragment,
 		CustomTableCell,
@@ -107,6 +112,8 @@ const getExtensions = (options?: GetExtensionsPropsOptions): Extensions => {
 		PasteMarkdown,
 		Heading,
 		Html,
+		SourceComment,
+		InlineSourceComment,
 		View,
 		GapParagraph,
 		GramaxAi,

@@ -14,6 +14,8 @@ declare module "*.png" {
 	export default content;
 }
 
+declare module "*.css";
+
 declare module "*?worker" {
 	const workerConstructor: {
 		new (): Worker;

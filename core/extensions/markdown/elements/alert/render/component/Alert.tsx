@@ -8,15 +8,17 @@ export enum AlertType {
 	error = "error",
 }
 
+const toStyledType = (type: string): AlertType => (type === AlertType.error ? AlertType.error : AlertType.warning);
+
 interface AlertProps {
-	type?: AlertType;
+	type?: string;
 	title?: string;
 	children: ReactNode;
 	className?: string;
 }
 
 const Alert = styled((props: AlertProps) => {
-	const { type = AlertType.warning, title, children, className } = props;
+	const { type, title, children, className } = props;
 	const alertRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
@@ -26,7 +28,11 @@ const Alert = styled((props: AlertProps) => {
 	}, []);
 
 	return (
-		<div className={`${className} admonition alert-${type} admonition-column`} data-focusable="true" ref={alertRef}>
+		<div
+			className={`${className} admonition alert-${toStyledType(type)} admonition-column`}
+			data-focusable="true"
+			ref={alertRef}
+		>
 			<div className={"admonition-heading"}>
 				<div className="admonition-icon">
 					<Icon code={"circle-alert"} strokeWidth="2" />

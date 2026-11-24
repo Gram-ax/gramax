@@ -9,6 +9,7 @@ catalogTest.use({
 	startUrl: "/test-catalog",
 	dir: new URL(".", import.meta.url),
 	isolated: true,
+	answeredServices: ["icon-categories"],
 });
 
 const openAppearanceSettings = async (catalogPage: CatalogPage) => {
@@ -31,8 +32,6 @@ const openIconPicker = async (catalogPage: CatalogPage, sharedPage: Page) => {
 
 catalogTest.describe("Managing catalog appearance settings", () => {
 	catalogTest("Set catalog logo as icon", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
 		await openAppearanceSettings(catalogPage);
 		await openIconPicker(catalogPage, sharedPage);
 
@@ -41,7 +40,6 @@ catalogTest.describe("Managing catalog appearance settings", () => {
 		await sharedPage.keyboard.press("Escape");
 
 		await catalogPage.modal.getByText("Save").click();
-		await catalogPage.waitForLoad();
 
 		const element = sharedPage.getByTestId("left-navigation-top");
 		await expect(element).toBeVisible();
@@ -51,8 +49,6 @@ catalogTest.describe("Managing catalog appearance settings", () => {
 	});
 
 	catalogTest("Set catalog logo as emoji", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
 		await openAppearanceSettings(catalogPage);
 		await openIconPicker(catalogPage, sharedPage);
 
@@ -62,7 +58,6 @@ catalogTest.describe("Managing catalog appearance settings", () => {
 		await sharedPage.keyboard.press("Escape");
 
 		await catalogPage.modal.getByText("Save").click();
-		await catalogPage.waitForLoad();
 
 		const element = sharedPage.getByTestId("left-navigation-top");
 		await expect(element).toBeVisible();
@@ -72,8 +67,6 @@ catalogTest.describe("Managing catalog appearance settings", () => {
 	});
 
 	catalogTest("Set catalog logo as image", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
 		await openAppearanceSettings(catalogPage);
 		await openIconPicker(catalogPage, sharedPage);
 
@@ -83,7 +76,6 @@ catalogTest.describe("Managing catalog appearance settings", () => {
 		await catalogPage.modal.getByText("logo.svg").first()!.click();
 
 		await catalogPage.modal.getByText("Save").click();
-		await catalogPage.waitForLoad();
 
 		const element = sharedPage.getByTestId("left-navigation-top");
 		await expect(element).toBeVisible();

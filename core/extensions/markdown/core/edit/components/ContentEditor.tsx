@@ -1,7 +1,10 @@
+import Path from "@core/FileProvider/Path/Path";
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import useWatch from "@core-ui/hooks/useWatch";
+import useGetArticleContextData from "@core-ui/ScopedContextWrapper/useGetArticleContextData";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import {
 	type BaseEditorContext,
@@ -11,7 +14,11 @@ import {
 	getEditorStore,
 	setEditorStore,
 } from "@core-ui/stores/EditorStore";
+import LiveDiff from "@ext/git/core/Diff/components/LiveDiff";
 import { updateEditorExtensions } from "@ext/git/core/Diff/components/store/EditorExtensionsStore";
+import { useDiffExtensions } from "@ext/git/core/Diff/logic/hooks/useDiffExtensions";
+import { isRevisionSession, parseScope, useLiveDiffSession } from "@ext/git/core/Diff/logic/live/liveDiffStore";
+import { Level, traced } from "@ext/loggers/opentelemetry";
 import ArticleMat from "@ext/markdown/core/edit/components/ArticleMat";
 import useContentEditorHooks from "@ext/markdown/core/edit/components/UseContentEditorHooks";
 import { useShouldShowInlineToolbar } from "@ext/markdown/core/edit/logic/hooks/useShouldShowInlineToolbar";
@@ -25,12 +32,11 @@ import Controllers from "@ext/markdown/elements/controllers/controllers";
 import CopyArticles from "@ext/markdown/elements/copyArticles/copyArticles";
 import { InlineLinkMenu } from "@ext/markdown/elements/link/edit/components/LinkMenu/InlineLinkMenu";
 import Placeholder from "@ext/markdown/elements/placeholder/placeholder";
-import { useIsStorageConnected } from "@ext/storage/logic/utils/useStorage";
 import type { Range } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import type { Mark, Node } from "@tiptap/pm/model";
 import { EditorContent, EditorContext, type Extensions, type JSONContent, useEditor } from "@tiptap/react";
-import { type RefObject, useEffect, useMemo, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { highlightFragmentInEditorByUrl } from "../../../../../components/Article/SearchHandler/ArticleSearchFragmentHander";
 import PageDataContextService from "../../../../../ui-logic/ContextServices/PageDataContext";
 import OnAddMark from "../../../elements/onAdd/OnAddMark";
@@ -52,7 +58,18 @@ interface ContentEditorProps {
 	apiUrlCreatorRef: RefObject<ApiUrlCreator>;
 	onTitleLoseFocus: (props: { newTitle: string } & BaseEditorContext) => void;
 	onUpdate: (editorContext: EditorContextType) => void;
+	flushUpdate?: () => Promise<void>;
 }
+
+const resolvedFlush = async () => undefined;
+
+const reportContentError = (articleId: string, error: Error) => {
+	try {
+		traced("ContentEditor.contentError", { level: Level.Important, args: [articleId] }, () => {
+			throw error;
+		});
+	} catch {}
+};
 
 const ContentEditor = (props: ContentEditorProps) => {
 	const {
@@ -64,13 +81,49 @@ const ContentEditor = (props: ContentEditorProps) => {
 		handlePaste,
 		articlePropsRef,
 		apiUrlCreatorRef,
+		flushUpdate = resolvedFlush,
 	} = props;
 
 	const catalogProps = useCatalogPropsStore((state) => state.data);
 	const pageDataContext = PageDataContextService.value;
-	const isStorageConnected = useIsStorageConnected();
 
 	const catalogPropsRef = useRef(catalogProps);
+
+	// The title handler writes to the file bypassing `onUpdate`; it must stay muted
+	// while a revision is shown.
+	const foreignContent = useRef(false);
+	const [hasForeignContent, setHasForeignContent] = useState(false);
+	const setForeignContent = useCallback((foreign: boolean) => {
+		foreignContent.current = foreign;
+		setHasForeignContent(foreign);
+	}, []);
+	const onTitleLoseFocusRef = useRef(onTitleLoseFocus);
+	onTitleLoseFocusRef.current = onTitleLoseFocus;
+	const guardedOnTitleLoseFocus = useCallback((props: { newTitle: string } & BaseEditorContext) => {
+		if (foreignContent.current) return;
+		onTitleLoseFocusRef.current(props);
+	}, []);
+	// `update` fires even with `editable: false` (cut expand changes node attrs);
+	// foreign content must never be saved.
+	const onUpdateRef = useRef(onUpdate);
+	onUpdateRef.current = onUpdate;
+	const guardedOnUpdate = useCallback((context: EditorContextType) => {
+		if (foreignContent.current) return;
+		onUpdateRef.current(context);
+	}, []);
+
+	const session = useLiveDiffSession();
+	const revisionScope = isRevisionSession(session) ? parseScope(session.scope) : undefined;
+	const revisionPath = session?.data?.sideBarData?.data?.filePath?.path;
+	const revisionContext = useGetArticleContextData({
+		articlePath:
+			revisionScope && catalogProps?.name && revisionPath ? Path.join(catalogProps.name, revisionPath) : null,
+		catalogName: revisionScope ? catalogProps?.name : null,
+		scope: revisionScope,
+	});
+	const editorApiUrlCreator =
+		revisionScope && !revisionContext.isLoading ? revisionContext.apiUrlCreator : apiUrlCreatorRef.current;
+	const readOnly = !!revisionScope;
 
 	const { onDeleteNodes, onDeleteMarks, onAddMarks } = useContentEditorHooks();
 	const {
@@ -85,8 +138,8 @@ const ContentEditor = (props: ContentEditorProps) => {
 		onDeleteNodes,
 		onMarkAddedComment,
 		onMarkDeletedComment,
-		onTitleLoseFocus,
-		onUpdate,
+		onTitleLoseFocus: guardedOnTitleLoseFocus,
+		onUpdate: guardedOnUpdate,
 	});
 	callbacksRef.current = {
 		handlePaste,
@@ -95,8 +148,8 @@ const ContentEditor = (props: ContentEditorProps) => {
 		onDeleteNodes,
 		onMarkAddedComment,
 		onMarkDeletedComment,
-		onTitleLoseFocus,
-		onUpdate,
+		onTitleLoseFocus: guardedOnTitleLoseFocus,
+		onUpdate: guardedOnUpdate,
 	};
 	catalogPropsRef.current = catalogProps;
 
@@ -110,7 +163,6 @@ const ContentEditor = (props: ContentEditorProps) => {
 			OnDeleteNode.configure({ onDeleteNodes: (nodes: Node[]) => callbacksRef.current.onDeleteNodes(nodes) }),
 			OnAddMark.configure({ onAddMarks: () => callbacksRef.current.onAddMarks() }),
 			Comment.configure({
-				enabled: isStorageConnected,
 				onMarkAdded: (id: string) => callbacksRef.current.onMarkAddedComment(id),
 				onMarkDeleted: (id: string, positions: Range[]) =>
 					callbacksRef.current.onMarkDeletedComment(id, positions),
@@ -122,14 +174,23 @@ const ContentEditor = (props: ContentEditorProps) => {
 					callbacksRef.current.onTitleLoseFocus({ newTitle, apiUrlCreator, articleProps }),
 			}),
 		],
-		[extensions, isStorageConnected],
+		[extensions],
 	);
 
-	const extensionsList = ext;
+	// The diff-editor store must get the set without these: it has its own, with its own baseline.
+	const {
+		extensions: diffExtensions,
+		onEditorCreate: onDiffEditorCreate,
+		updateDiffOptions,
+	} = useDiffExtensions({
+		enabled: false,
+		isLeftPinned: true,
+	});
+	const extensionsList = useMemo(() => [...ext, ...diffExtensions], [ext, diffExtensions]);
 
 	useEffect(() => {
-		updateEditorExtensions(extensionsList);
-	}, [extensionsList]);
+		updateEditorExtensions(ext);
+	}, [ext]);
 
 	const editorProps = useGetEditorProps();
 
@@ -138,7 +199,7 @@ const ContentEditor = (props: ContentEditorProps) => {
 			content: JSON.parse(content) as JSONContent,
 			extensions: extensionsList,
 			enableContentCheck: true,
-			onContentError: (props) => console.error(props.error),
+			onContentError: ({ error }) => reportContentError(articleId, error),
 			injectCSS: false,
 			editorProps: {
 				...editorProps,
@@ -153,11 +214,12 @@ const ContentEditor = (props: ContentEditorProps) => {
 					),
 			},
 			onUpdate: ({ editor }) =>
-				callbacksRef.current.onUpdate({
+				guardedOnUpdate({
 					editor,
 					apiUrlCreator: apiUrlCreatorRef.current,
 					articleProps: articlePropsRef.current,
 				}),
+			onCreate: ({ editor }) => onDiffEditorCreate(editor),
 			editable: true,
 		},
 		[extensionsList],
@@ -177,8 +239,10 @@ const ContentEditor = (props: ContentEditorProps) => {
 		}
 	}, [articlePropsRef.current?.template, editor]);
 
-	useEditorContext(editor);
-	useSyncEditorDocument(editor, articleId, content, extensionsList);
+	// Foreign content: direct writers (comments) must not write to the file.
+	useEditorContext(editor, { noWrite: readOnly });
+	// Resume external document updates only after LiveDiff has restored the working state.
+	useSyncEditorDocument(readOnly || hasForeignContent ? null : editor, articleId, content, extensionsList);
 
 	useEffect(() => {
 		if (!editor || editor.isDestroyed || !editor.isEditable) return;
@@ -209,26 +273,39 @@ const ContentEditor = (props: ContentEditorProps) => {
 	return (
 		<EditorContext.Provider value={{ editor }}>
 			<ButtonStateService.Provider editor={editor}>
-				<CommentEditorProvider
-					articlePropsRef={articlePropsRef}
-					editor={editor}
-					onCommentSaved={onCommentSaved}
-				>
-					<div>
-						<InlineLinkMenu editor={editor} />
-						<InlineToolbar editor={editor} shouldShow={shouldShow} />
-						<EditorDestroyGuard editor={editor}>
-							<ProseMirrorMountGuard editor={editor}>
-								<EditorContent
-									data-iseditable={true}
-									data-qa="article-editor"
-									data-testid="article-editor"
+				<ApiUrlCreatorService.Provider value={editorApiUrlCreator}>
+					<CommentEditorProvider
+						articlePropsRef={articlePropsRef}
+						editor={editor}
+						onCommentSaved={onCommentSaved}
+						scopedArticle={readOnly}
+					>
+						<div>
+							<InlineLinkMenu editor={editor} />
+							<InlineToolbar editor={editor} shouldShow={shouldShow} />
+							<EditorDestroyGuard editor={editor}>
+								<ProseMirrorMountGuard editor={editor}>
+									<EditorContent
+										data-iseditable={!readOnly}
+										data-qa="article-editor"
+										data-testid="article-editor"
+										editor={editor}
+									/>
+								</ProseMirrorMountGuard>
+							</EditorDestroyGuard>
+							{editor && (
+								<LiveDiff
+									articlePath={articlePropsRef.current?.ref?.path}
 									editor={editor}
+									flushUpdate={flushUpdate}
+									revisionContext={revisionScope ? revisionContext : undefined}
+									setForeignContent={setForeignContent}
+									updateDiffOptions={updateDiffOptions}
 								/>
-							</ProseMirrorMountGuard>
-						</EditorDestroyGuard>
-					</div>
-				</CommentEditorProvider>
+							)}
+						</div>
+					</CommentEditorProvider>
+				</ApiUrlCreatorService.Provider>
 				<ArticleMat editor={editor} />
 			</ButtonStateService.Provider>
 		</EditorContext.Provider>

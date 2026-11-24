@@ -3,10 +3,17 @@ import { getExecutingEnvironment } from "@app/resolveModule/env";
 import type Application from "@app/types/Application";
 import type Context from "@core/Context/Context";
 import { agentBrowserConfig } from "../browser/config";
+import { getAgentMode } from "../core/agentMode";
 import type { AgentLlmClient } from "../llm/agentLlmClient";
 import { getToolsDescriptions } from "../prompts";
 import { type AgentToolCallPolicy, allowAllAgentToolCallPolicy } from "./policy";
-import { fail, type ToolDefinition, type ToolExecutionContext, type ToolExecutionResult } from "./tool";
+import {
+	fail,
+	type ToolAvailability,
+	type ToolDefinition,
+	type ToolExecutionContext,
+	type ToolExecutionResult,
+} from "./tool";
 import { runBrowserClick } from "./tools/browserClick";
 import { runBrowserNavigate } from "./tools/browserNavigate";
 import { runBrowserReadElement } from "./tools/browserReadElement";
@@ -31,6 +38,7 @@ import { runMoveCatalogItem } from "./tools/moveCatalogItem";
 import { runReadCatalogItem } from "./tools/readCatalogItem";
 import { runReadDocument } from "./tools/readDocument";
 import { runReadFile } from "./tools/readFile";
+import { getImageRecognitionEndpoint, runRecognizeImage } from "./tools/recognizeImage";
 import { runReplaceCatalogItem } from "./tools/replaceCatalogItem";
 import { runSaveChatAttachment } from "./tools/saveChatAttachment";
 import { runSearchCatalogs } from "./tools/searchCatalogs";
@@ -38,26 +46,22 @@ import { runSearchFiles } from "./tools/searchFiles";
 import { runTranscribeAudio } from "./tools/transcribeAudio";
 import { runWriteCatalogItem } from "./tools/writeCatalogItem";
 
+const isTauri = () => getExecutingEnvironment() === "tauri";
+const isBrowserAvailable = ({ browserAllowed }: ToolAvailability) => isTauri() && browserAllowed;
+
 export class AgentToolRegistry {
-	readonly tools: ToolDefinition[];
-	readonly policy: AgentToolCallPolicy;
+	readonly policy: AgentToolCallPolicy = allowAllAgentToolCallPolicy;
 	private readonly _toolsWithSecretResolving = new Set(["http_request", "mail_request"]);
 
-	constructor() {
-		this.policy = allowAllAgentToolCallPolicy;
-		this.tools = this._createTools();
-	}
-
-	getTools(app: Application): ToolDefinition[] {
-		const browserAllowed = !!app.agentManager.browserAllowed;
-		return this._createTools(getToolsDescriptions()).filter((tool) => {
-			if ((tool.name.startsWith("browser_") || tool.name === "search_web") && !browserAllowed) return false;
-			if (tool.name === "search_web" && !agentBrowserConfig.provider.trim()) return false;
-			return true;
-		});
+	getTools(availability: ToolAvailability): ToolDefinition[] {
+		const readOnly = getAgentMode() === "readOnly";
+		return this._createTools(getToolsDescriptions()).filter(
+			(tool) => (!readOnly || tool.readOnly) && (tool.isAvailable?.(availability) ?? true),
+		);
 	}
 
 	async executeTool(
+		tools: ToolDefinition[],
 		name: string,
 		input: unknown,
 		app: Application,
@@ -69,16 +73,8 @@ export class AgentToolRegistry {
 		signal?: AbortSignal,
 	): Promise<ToolExecutionResult> {
 		const session = sessionId ? app.agentManager.sessions.get(sessionId) : null;
-		const tool = this.tools.find((tool) => tool.name === name);
-		if (!tool) {
-			return fail(`Unknown tool name: ${name}`);
-		}
-		if ((tool.name.startsWith("browser_") || tool.name === "search_web") && !app.agentManager.browserAllowed) {
-			return fail("Browser tools are disabled for this message");
-		}
-		if (tool.name === "search_web" && !agentBrowserConfig.provider.trim()) {
-			return fail("Web search tool is disabled: provider is not configured");
-		}
+		const tool = tools.find((tool) => tool.name === name);
+		if (!tool) return fail(`Unknown tool name: ${name}`);
 		let toolInput = input;
 		if (this._toolsWithSecretResolving.has(tool.name)) {
 			const resolved = app.agentManager.secrets.resolve(JSON.stringify(input));
@@ -98,7 +94,9 @@ export class AgentToolRegistry {
 					openCatalogName: session?.openCatalogName ?? undefined,
 					openItemPath: session?.openItemPath ?? undefined,
 					llmClient,
+					tools,
 					onUsage,
+					signal,
 				}),
 			signal,
 		);
@@ -146,10 +144,11 @@ export class AgentToolRegistry {
 		});
 	}
 
-	private _createTools(docs = getToolsDescriptions()): ToolDefinition[] {
-		const tools: ToolDefinition[] = [
+	private _createTools(docs: ReturnType<typeof getToolsDescriptions>): ToolDefinition[] {
+		return [
 			{
 				name: "browser_navigate",
+				isAvailable: isBrowserAvailable,
 				description: docs.browserNavigate.description,
 				inputSchema: {
 					type: "object",
@@ -165,6 +164,7 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "browser_read_page",
+				isAvailable: isBrowserAvailable,
 				description: docs.browserReadPage.description,
 				inputSchema: { type: "object", properties: {}, additionalProperties: false },
 				async execute(context) {
@@ -173,6 +173,7 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "browser_read_element",
+				isAvailable: isBrowserAvailable,
 				description: docs.browserReadElement.description,
 				inputSchema: {
 					type: "object",
@@ -188,6 +189,7 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "browser_click",
+				isAvailable: isBrowserAvailable,
 				description: docs.browserClick.description,
 				inputSchema: {
 					type: "object",
@@ -203,6 +205,7 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "browser_type",
+				isAvailable: isBrowserAvailable,
 				description: docs.browserType.description,
 				inputSchema: {
 					type: "object",
@@ -219,6 +222,7 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "browser_scroll",
+				isAvailable: isBrowserAvailable,
 				description: docs.browserScroll.description,
 				inputSchema: { type: "object", properties: {}, additionalProperties: false },
 				async execute(context) {
@@ -251,6 +255,7 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "list_catalogs",
+				readOnly: true,
 				description: docs.listCatalogs.description,
 				inputSchema: { type: "object", properties: {}, additionalProperties: false },
 				async execute(context) {
@@ -259,6 +264,7 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "read_catalog_item",
+				readOnly: true,
 				description: docs.readCatalogItem.description,
 				inputSchema: {
 					type: "object",
@@ -278,12 +284,14 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "get_catalog_item_headings",
+				readOnly: true,
 				description: docs.getCatalogItemHeadings.description,
 				inputSchema: {
 					type: "object",
 					properties: {
 						catalogName: { type: "string", description: docs.getCatalogItemHeadings.input.catalogName },
 						itemPath: { type: "string", description: docs.getCatalogItemHeadings.input.itemPath },
+						depth: { type: "number", description: docs.getCatalogItemHeadings.input.depth },
 					},
 					required: ["catalogName", "itemPath"],
 					additionalProperties: false,
@@ -294,14 +302,18 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "search_catalogs",
+				readOnly: true,
 				description: docs.searchCatalogs.description,
 				inputSchema: {
 					type: "object",
 					properties: {
 						query: { type: "string", description: docs.searchCatalogs.input.query },
 						catalogName: { type: "string", description: docs.searchCatalogs.input.catalogName },
+						itemPath: { type: "string", description: docs.searchCatalogs.input.itemPath },
+						recursive: { type: "boolean", description: docs.searchCatalogs.input.recursive },
 						regex: { type: "boolean", description: docs.searchCatalogs.input.regex },
 						maxHits: { type: "number", description: docs.searchCatalogs.input.maxHits },
+						maxMatches: { type: "number", description: docs.searchCatalogs.input.maxMatches },
 					},
 					required: ["query"],
 					additionalProperties: false,
@@ -312,12 +324,14 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "get_navigation",
+				readOnly: true,
 				description: docs.getNavigation.description,
 				inputSchema: {
 					type: "object",
 					properties: {
 						catalogName: { type: "string", description: docs.getNavigation.input.catalogName },
 						itemPath: { type: "string", description: docs.getNavigation.input.itemPath },
+						depth: { type: "number", description: docs.getNavigation.input.depth },
 					},
 					required: ["catalogName"],
 					additionalProperties: false,
@@ -406,7 +420,7 @@ export class AgentToolRegistry {
 						newContent: { type: "string", description: docs.replaceCatalogItem.input.newContent },
 						replaceAll: { type: "boolean", description: docs.replaceCatalogItem.input.replaceAll },
 					},
-					required: ["catalogName", "itemPath", "oldContent", "newContent", "replaceAll"],
+					required: ["catalogName", "oldContent", "newContent", "replaceAll"],
 					additionalProperties: false,
 				},
 				async execute(context) {
@@ -602,6 +616,7 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "mail_request",
+				isAvailable: isTauri,
 				description: docs.mailRequest.description,
 				inputSchema: {
 					type: "object",
@@ -628,6 +643,13 @@ export class AgentToolRegistry {
 							type: "string",
 							description: docs.transcribeAudio.input.attachmentItemPath,
 						},
+						language: { type: "string", description: docs.transcribeAudio.input.language },
+						diarize: { type: "boolean", description: docs.transcribeAudio.input.diarize },
+						numSpeakers: {
+							type: "integer",
+							minimum: 1,
+							description: docs.transcribeAudio.input.numSpeakers,
+						},
 					},
 					required: ["attachmentItemPath"],
 					additionalProperties: false,
@@ -637,7 +659,34 @@ export class AgentToolRegistry {
 				},
 			},
 			{
+				name: "recognize_image",
+				isAvailable: ({ endpoint }) => !!getImageRecognitionEndpoint(endpoint),
+				description: docs.recognizeImage.description,
+				inputSchema: {
+					type: "object",
+					properties: {
+						attachmentItemPaths: {
+							type: "array",
+							items: { type: "string" },
+							description: docs.recognizeImage.input.attachmentItemPaths,
+						},
+						prompt: { type: "string", description: docs.recognizeImage.input.prompt },
+						pages: {
+							type: "array",
+							items: { type: "integer", minimum: 1 },
+							description: docs.recognizeImage.input.pages,
+						},
+					},
+					required: ["attachmentItemPaths", "prompt"],
+					additionalProperties: false,
+				},
+				async execute(context) {
+					return runRecognizeImage(context);
+				},
+			},
+			{
 				name: "compact_context",
+				readOnly: true,
 				description: docs.compactContext.description,
 				inputSchema: { type: "object", properties: {}, additionalProperties: false },
 				async execute(context) {
@@ -646,6 +695,7 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "search_web",
+				isAvailable: (availability) => isBrowserAvailable(availability) && !!agentBrowserConfig.provider.trim(),
 				description: docs.searchWeb.description,
 				inputSchema: {
 					type: "object",
@@ -661,23 +711,5 @@ export class AgentToolRegistry {
 				},
 			},
 		];
-
-		if (getExecutingEnvironment() !== "tauri") {
-			return tools.filter(
-				(tool) =>
-					!tool.name.startsWith("browser_") && tool.name !== "search_web" && tool.name !== "mail_request",
-			);
-		}
-
-		return tools;
 	}
-}
-
-export function getAgentToolsRegistryForSession(app: Application): ToolDefinition[] {
-	const browserAllowed = !!app.agentManager.browserAllowed;
-	return new AgentToolRegistry().tools.filter((tool) => {
-		if ((tool.name.startsWith("browser_") || tool.name === "search_web") && !browserAllowed) return false;
-		if (tool.name === "search_web" && !agentBrowserConfig.provider.trim()) return false;
-		return true;
-	});
 }

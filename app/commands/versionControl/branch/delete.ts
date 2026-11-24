@@ -1,5 +1,6 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import type Context from "@core/Context/Context";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
@@ -15,7 +16,7 @@ const deleteBranch: Command<{ ctx: Context; catalogName: string; branch: string 
 
 	kind: ResponseKind.plain,
 
-	middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
 	async do({ ctx, catalogName, branch }) {
 		const { rp, wm } = this._app;
@@ -40,7 +41,7 @@ const deleteBranch: Command<{ ctx: Context; catalogName: string; branch: string 
 		} catch (e) {
 			remoteErr = e;
 			// if the branch doesn't exist remotely, it's ok to ignore the error
-			if (!(e instanceof GitError && e.props.errorCode == GitErrorCode.NotFoundError)) throw e;
+			if (!(e instanceof GitError && e.props.errorCode === GitErrorCode.NotFoundError)) throw e;
 		}
 
 		const vc = catalog.repo.gvc;
@@ -52,7 +53,7 @@ const deleteBranch: Command<{ ctx: Context; catalogName: string; branch: string 
 		} catch (e) {
 			localErr = e;
 			// if the branch doesn't exist locally, it's ok to ignore the error
-			if (!(e instanceof GitError && e.props.errorCode == GitErrorCode.NotFoundError)) throw e;
+			if (!(e instanceof GitError && e.props.errorCode === GitErrorCode.NotFoundError)) throw e;
 		}
 
 		assert(

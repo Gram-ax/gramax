@@ -1,31 +1,53 @@
-function createGesCloudUrlByOrg(organizationId: string, baseUrl: string): string {
-	const originalUrl = new URL(baseUrl);
-	const newUrl = new URL(`${originalUrl.protocol}//${organizationId}.${originalUrl.host}${originalUrl.pathname}`);
-
-	for (const [key, value] of originalUrl.searchParams) {
-		newUrl.searchParams.set(key, value);
-	}
-	const stringifiedUrl = newUrl.toString();
-	return stringifiedUrl.endsWith("/") ? stringifiedUrl.slice(0, -1) : stringifiedUrl;
+function splitHost(url: URL): { subdomain: string; domain: string } | null {
+	const [subdomain, ...domainParts] = url.hostname.split(".");
+	if (domainParts.length < 2) return null;
+	return { subdomain, domain: domainParts.join(".") };
 }
 
 export function updateGesCloudUrl(
-	newBaseUrl: string,
+	newAppUrl: string,
 	currentGesCloudUrl: string,
 ): { updated: false } | { updated: true; newGesCloudUrl: string } {
+	let appUrl: URL;
+	let currentUrl: URL;
 	try {
-		const baseHost = new URL(newBaseUrl).hostname;
-		const currentHost = new URL(currentGesCloudUrl).hostname;
-
-		if (currentHost === baseHost) return { updated: false };
-
-		if (currentHost.split(".").length !== baseHost.split(".").length + 1)
-			return { updated: true, newGesCloudUrl: newBaseUrl };
-
-		if (currentHost.endsWith(`.${baseHost}`)) return { updated: false };
-
-		return { updated: true, newGesCloudUrl: createGesCloudUrlByOrg(currentHost.split(".")[0], newBaseUrl) };
+		appUrl = new URL(newAppUrl);
+		currentUrl = new URL(currentGesCloudUrl);
 	} catch {
 		return { updated: false };
 	}
+
+	const app = splitHost(appUrl);
+	const current = splitHost(currentUrl);
+	if (!app || !current || current.domain === app.domain) return { updated: false };
+
+	if (current.subdomain === app.subdomain) return { updated: true, newGesCloudUrl: appUrl.origin };
+
+	const port = appUrl.port ? `:${appUrl.port}` : "";
+	return { updated: true, newGesCloudUrl: `${appUrl.protocol}//${current.subdomain}.${app.domain}${port}` };
+}
+
+export interface LinkOrganization {
+	organizationId: string;
+	needsSwitch: boolean;
+}
+
+/**
+ * The GES Cloud organization a short editor link (`orgId/wsId/repo`) opened from `linkHost` belongs to, or `null` when
+ * the link is not from the GES Cloud the current organization `gesCloudUrl` lives in.
+ */
+export function getLinkOrganization(linkHost: string, gesCloudUrl: string, group: string): LinkOrganization | null {
+	let link: ReturnType<typeof splitHost>;
+	let current: ReturnType<typeof splitHost>;
+	try {
+		link = splitHost(new URL(`https://${linkHost}`));
+		current = splitHost(new URL(gesCloudUrl));
+	} catch {
+		return null;
+	}
+
+	if (!link || !current || link.domain !== current.domain) return null;
+	if (group.split("/")[0] !== link.subdomain) return null;
+
+	return { organizationId: link.subdomain, needsSwitch: link.subdomain !== current.subdomain };
 }

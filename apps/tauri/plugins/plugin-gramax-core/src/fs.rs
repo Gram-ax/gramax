@@ -1,6 +1,5 @@
 #![allow(dead_code)]
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
@@ -22,6 +21,8 @@ use gramaxfs::DirStat;
 use serde::Serialize;
 use tauri::command;
 use tauri::Emitter;
+use tauri::EventTarget;
+use tauri::Manager;
 use tauri::Runtime;
 use tauri::Window;
 use tauri_otel_context::OtelContext;
@@ -29,11 +30,13 @@ use tauri_otel_context::OtelContext;
 use gramaxfs::error::Result;
 use gramaxfs::FileInfo;
 
-static WATCHERS: OnceLock<Mutex<HashMap<u64, (PathBuf, WatchHandle)>>> = OnceLock::new();
+use crate::watch_registry::WatcherRegistry;
+
+static WATCHERS: OnceLock<Mutex<WatcherRegistry<WatchHandle>>> = OnceLock::new();
 static NEXT_WATCH_ID: AtomicU64 = AtomicU64::new(1);
 
-fn watchers() -> &'static Mutex<HashMap<u64, (PathBuf, WatchHandle)>> {
-	WATCHERS.get_or_init(|| Mutex::new(HashMap::new()))
+fn watchers() -> &'static Mutex<WatcherRegistry<WatchHandle>> {
+	WATCHERS.get_or_init(|| Mutex::new(WatcherRegistry::default()))
 }
 
 #[derive(Serialize, Clone)]
@@ -121,34 +124,38 @@ pub(crate) fn scan_catalog(
 
 #[command(async)]
 pub(crate) fn watch_workspace<R: Runtime>(window: Window<R>, _otel: OtelContext, scope: FsScope, opts: Option<WatchOpts>) -> CoreResult<u64> {
-	let FsScope::Disk { root } = &scope else {
+	let FsScope::Disk { .. } = &scope else {
 		return Err(gramaxcore::Error::Other("unsupported scope; only disk is supported".to_string()));
 	};
 
 	let id = NEXT_WATCH_ID.fetch_add(1, Ordering::SeqCst);
-	let key = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+	let label = window.label().to_string();
+	let window_app = window.app_handle().clone();
+	// `emit` reaches every window, and each would apply this workspace's paths to its own catalogs.
+	let target = EventTarget::webview_window(label.clone());
 
 	let handle = core::watch_workspace(scope, opts.unwrap_or_default(), move |events| {
-		let _ = window.emit("fs-event", FsEventPayload { id, events });
+		let _ = window.emit_to(target.clone(), "fs-event", FsEventPayload { id, events });
 	})?;
 
-	let mut map = watchers().lock().unwrap();
-	let stale: Vec<u64> = map.iter().filter(|(_, (p, _))| p == &key).map(|(k, _)| *k).collect();
-
-	for old in stale {
-		if let Some((_, h)) = map.remove(&old) {
-			h.stop();
-		}
+	let replaced = watchers().lock().unwrap().insert(id, &label, handle);
+	replaced.into_iter().for_each(WatchHandle::stop);
+	// The window may have closed while the watch was starting; its `Destroyed` found nothing to stop.
+	if window_app.get_webview_window(&label).is_none() {
+		stop_window_watchers(&label);
 	}
-
-	map.insert(id, (key, handle));
 	Ok(id)
+}
+
+pub(crate) fn stop_window_watchers(window: &str) {
+	let watchers = watchers().lock().unwrap().remove_window(window);
+	watchers.into_iter().for_each(WatchHandle::stop);
 }
 
 #[command]
 pub(crate) fn unwatch_workspace(_otel: OtelContext, id: u64) -> CoreResult<()> {
-	if let Some((_, h)) = watchers().lock().unwrap().remove(&id) {
-		h.stop();
+	if let Some(handle) = watchers().lock().unwrap().remove(id) {
+		handle.stop();
 	}
 
 	Ok(())

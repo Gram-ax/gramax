@@ -2,6 +2,7 @@ import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import { useMemo } from "react";
 import AccessTokensComponent from "../../../../../enterpriseCommon/components/accessTokens/AccessTokensComponent";
+import { StickyHeader } from "../../components/StickyHeader";
 
 const GesCloudTokensComponent = () => {
 	const { url: gesCloudUrl } = PageDataContextService.value.conf.enterpriseCloud;
@@ -16,7 +17,14 @@ const GesCloudTokensComponent = () => {
 
 	const revokeToken = useMemo(() => (id: string | number) => gesCloudApi.revokeToken(id as number), [gesCloudApi]);
 
-	return <AccessTokensComponent createToken={createToken} getTokens={getTokens} revokeToken={revokeToken} />;
+	return (
+		<AccessTokensComponent
+			createToken={createToken}
+			getTokens={getTokens}
+			renderHeader={({ title }) => <StickyHeader className="items-baseline" title={title} />}
+			revokeToken={revokeToken}
+		/>
+	);
 };
 
 export default GesCloudTokensComponent;

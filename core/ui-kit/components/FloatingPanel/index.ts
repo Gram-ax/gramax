@@ -4,6 +4,7 @@ export { FloatingPanelLayout } from "./components/FloatingPanelLayout";
 export { FloatingPanelZones } from "./components/FloatingPanelZones";
 export { FloatingTriggerButton, type FloatingTriggerButtonProps } from "./components/FloatingTriggerButton";
 export * from "./components/Panel/Common/PanelEmptyState";
+export * from "./components/Panel/Common/PanelList";
 export * from "./components/Panel/Common/PanelLoader";
 export { useFloatingPanelDnd } from "./hooks/useFloatingPanelDnd";
 export { usePanelToggle } from "./hooks/usePanelToggle";

@@ -14,7 +14,8 @@ export default class ShareLinkHandler {
 	}
 
 	getShareLink(ticket: string): ShareData {
-		return this._parseData(this._encoder.decode(this._accessToken, ticket, "hex"));
+		const data = this._encoder.decode(this._accessToken, ticket, "hex");
+		return this._parseData(data);
 	}
 
 	private _stringifyData(data: ShareData): string[] {
@@ -23,6 +24,12 @@ export default class ShareLinkHandler {
 
 	private _parseData(data: string[]): ShareData {
 		if (!data) throw new Error(t("share.error.incorrect-ticket"));
-		return JSON.parse(data[0]);
+		try {
+			return JSON.parse(data[0]);
+		} catch {
+			// A legacy ticket read with the wrong key survives its padding check about once in 256
+			// and yields bytes that are not json at all.
+			throw new Error(t("share.error.incorrect-ticket"));
+		}
 	}
 }

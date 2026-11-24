@@ -8,6 +8,10 @@ interface DropCursorOptions {
 	class?: string;
 }
 
+const claimedEvents = new WeakSet<DragEvent>();
+
+export const claimDropCursor = (event: DragEvent) => claimedEvents.add(event);
+
 type DropCursorEventName = "dragover" | "dragend" | "drop" | "dragleave";
 
 export class DropCursorView {
@@ -150,6 +154,7 @@ export class DropCursorView {
 
 	dragover(event: DragEvent) {
 		if (!this.editorView.editable) return;
+		if (claimedEvents.has(event)) return this.setCursor(null);
 		const pos = this.editorView.posAtCoords({ left: event.clientX, top: event.clientY });
 
 		const node = pos && pos.inside >= 0 ? this.editorView.state.doc.nodeAt(pos.inside) : null;

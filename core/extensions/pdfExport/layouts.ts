@@ -27,6 +27,7 @@ import { orderedListHandler } from "@ext/markdown/elements/list/pdf/orderedList"
 import { moduleHandler } from "@ext/markdown/elements/module/pdf/module";
 import { noteHandler } from "@ext/markdown/elements/note/pdf/note";
 import { paragraphCase } from "@ext/markdown/elements/paragraph/pdf/paragraph";
+import { sourceCommentHandler } from "@ext/markdown/elements/sourceComment/pdf/sourceComment";
 import { strikeHandler } from "@ext/markdown/elements/strikethrough/pdf/strike";
 import { strongHandler } from "@ext/markdown/elements/strong/pdf/storng";
 import { tableCase } from "@ext/markdown/elements/table/pdf/table";
@@ -58,6 +59,7 @@ export const inlineLayouts = {
 	Br: brHandler,
 	br: brHandler,
 	"inline-property": inlinePropertyHandler,
+	"inline-source-comment": sourceCommentHandler,
 	inlineImage: inlineImageHandler,
 	// Icon,
 	//Formula,
@@ -66,6 +68,7 @@ export const inlineLayouts = {
 
 export const blockLayouts = {
 	p: paragraphCase,
+	"source-comment": sourceCommentHandler,
 	orderedList: orderedListHandler,
 	bulletList: bulletListHandler,
 	listItem: listItemHandler,

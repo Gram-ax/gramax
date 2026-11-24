@@ -7,15 +7,10 @@ export type MissingSecretWarning = {
 
 const MISSING_SECRET_PREFIX = "Missing secret:";
 
-/** Derives a missing-secret warning from `http_request`, `mail_request` or `transcribe_audio` tool result JSON — UI-only,
+/** Derives a missing-secret warning from `http_request` or `mail_request` tool result JSON — UI-only,
  *  computed on demand from existing chat data rather than stored as a separate event. */
 export const getMissingSecretsFromToolResult = (message: ToolResultMessage): MissingSecretWarning | null => {
-	if (
-		message.toolName !== "http_request" &&
-		message.toolName !== "mail_request" &&
-		message.toolName !== "transcribe_audio"
-	)
-		return null;
+	if (message.toolName !== "http_request" && message.toolName !== "mail_request") return null;
 	if (!message.toolResultIsError) return null;
 	if (!message.toolResultContent) return null;
 

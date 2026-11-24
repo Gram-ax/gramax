@@ -70,14 +70,26 @@ describe("ArticleLayout", () => {
 		expect(container.querySelector<HTMLElement>(".article-content-wrapper").style.length).toBe(0);
 	});
 
-	it("disables containment for printing", () => {
+	it("drops the containment box when printing", () => {
 		render(createElement(ArticleLayout, { article: createElement("div"), useArticleDefaultStyles: true }));
 		const printRules = Array.from(document.styleSheets)
 			.flatMap((sheet) => Array.from(sheet.cssRules))
 			.filter((rule) => rule instanceof CSSMediaRule && rule.conditionText === "print")
 			.map((rule) => rule.cssText)
 			.join("\n");
-		expect(printRules).toContain("contain: none");
+		expect(printRules).toContain("display: contents");
+	});
+
+	it("applies the reader's width on screen only, so print keeps the normal column", () => {
+		render(createElement(ArticleLayout, { article: createElement("div"), useArticleDefaultStyles: true }));
+
+		const readerWidthRules = Array.from(document.styleSheets)
+			.flatMap((sheet) => Array.from(sheet.cssRules))
+			.filter((rule) => rule.cssText.includes("--article-screen-width"));
+		expect(readerWidthRules.length).toBeGreaterThan(0);
+		for (const rule of readerWidthRules) {
+			expect(rule instanceof CSSMediaRule ? rule.conditionText : "top level").toMatch(/screen/);
+		}
 	});
 
 	it("ships the narrow layout in CSS before hydration", () => {
@@ -136,9 +148,57 @@ describe("ArticleLayout", () => {
 			}),
 		);
 
-		const styles = getComputedStyle(getByTestId("article-scroll-container"));
-		expect(styles.transition).toBe("padding 300ms ease-out");
-		expect(styles.contain).toBe("layout paint");
+		const scroller = getByTestId("article-scroll-container");
+		expect(getComputedStyle(scroller).transition).toBe("padding 300ms ease-out");
+		expect(getComputedStyle(scroller.parentElement).contain).toBe("layout paint");
+	});
+
+	it("keeps containment off the scroller, so its fixed descendants do not scroll with the article", () => {
+		const { getByTestId } = render(
+			createElement(ArticleLayout, {
+				article: createElement("div", null, "article"),
+				useArticleDefaultStyles: true,
+			}),
+		);
+
+		expect(getComputedStyle(getByTestId("article-scroll-container")).contain).not.toMatch(
+			/layout|paint|strict|content/,
+		);
+	});
+
+	it("keeps the article inset still while printing lays the page out for the sheet and back", () => {
+		let frames: FrameRequestCallback[] = [];
+		const nextFrame = () => {
+			const due = frames;
+			frames = [];
+			for (const callback of due) callback(0);
+		};
+		const requestFrame = jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		try {
+			const { getByTestId } = render(
+				createElement(ArticleLayout, {
+					article: createElement("div", null, "article"),
+					useArticleDefaultStyles: true,
+				}),
+			);
+			const transition = () => getComputedStyle(getByTestId("article-scroll-container")).transition;
+
+			act(() => window.dispatchEvent(new Event("beforeprint")));
+			expect(transition()).toBe("none");
+
+			// The screen styles come back on the frame after printing, and the padding must not animate there.
+			act(() => window.dispatchEvent(new Event("afterprint")));
+			act(nextFrame);
+			expect(transition()).toBe("none");
+
+			act(nextFrame);
+			expect(transition()).toBe("padding 300ms ease-out");
+		} finally {
+			requestFrame.mockRestore();
+		}
 	});
 
 	it("does not publish an inherited width variable through the article", () => {

@@ -1,6 +1,7 @@
 import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import { FORM_DATA_QA, FORM_STYLES } from "@ext/catalog/actions/propsEditor/consts/form";
 import { useFormSelectValues } from "@ext/catalog/actions/propsEditor/hooks/useFormSelectValues";
+import ReformatCatalogButton from "@ext/catalog/actions/reformat/ReformatCatalogButton";
 import t from "@ext/localization/locale/translate";
 import SectionHeader from "@ext/settings/components/SectionHeader";
 import { FormField } from "@ui-kit/Form";
@@ -34,6 +35,7 @@ export const EditAdvancedProps = () => {
 				name="syntax"
 				title={t("forms.catalog-extended-edit-props.props.syntax.name")}
 			/>
+			<ReformatCatalogButton />
 		</SectionContainer>
 	);
 };

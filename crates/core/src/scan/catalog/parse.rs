@@ -29,6 +29,8 @@ pub enum NodeDto {
 		directory: PathBuf,
 		has_index: bool,
 		front_matter: serde_json::Value,
+		/// Why the index's frontmatter could not be read; `front_matter` is then empty.
+		parse_error: Option<String>,
 		children: Vec<NodeDto>,
 	},
 }
@@ -99,9 +101,9 @@ impl<'p> CatalogScanner<'p> {
 			return None;
 		}
 
-		let front_matter = match index_entry.as_ref() {
+		let (front_matter, parse_error) = match index_entry.as_ref() {
 			Some(e) => self.read_index_frontmatter(&dir.join(&e.name)),
-			None => empty_object(),
+			None => (empty_object(), None),
 		};
 
 		let directory = rel(self.path, dir);
@@ -115,6 +117,7 @@ impl<'p> CatalogScanner<'p> {
 			directory,
 			has_index,
 			front_matter,
+			parse_error,
 			children,
 		})
 	}
@@ -198,12 +201,14 @@ impl<'p> CatalogScanner<'p> {
 		children
 	}
 
-	fn read_index_frontmatter(&self, path: &Path) -> serde_json::Value {
+	/// A section's own properties, and why they could not be read — a section is an article with
+	/// children, and an unreadable `_index.md` costs it the same title and order.
+	fn read_index_frontmatter(&self, path: &Path) -> (serde_json::Value, Option<String>) {
 		let bytes = match self.fp.read_frontmatter(path) {
 			Ok(b) => b,
-			Err(_) => return empty_object(),
+			Err(_) => return (empty_object(), None),
 		};
-		parse_frontmatter(&bytes).0
+		parse_frontmatter(&bytes)
 	}
 
 	fn read_article(&self, path: &Path) -> Option<NodeDto> {

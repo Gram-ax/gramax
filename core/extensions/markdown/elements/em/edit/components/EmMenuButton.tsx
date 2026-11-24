@@ -11,6 +11,7 @@ const EmMenuButton = ({ editor }: { editor: Editor }) => {
 			active={isActive}
 			data-testid="tb-italic"
 			disabled={disabled}
+			disabledReason={t("disabled-reason.editor-not-applicable")}
 			hotKey={"Mod-I"}
 			onClick={() => editor.chain().focus().toggleItalic().run()}
 			tooltipText={t("editor.italic")}

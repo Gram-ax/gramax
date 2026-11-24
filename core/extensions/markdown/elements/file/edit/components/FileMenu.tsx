@@ -1,6 +1,4 @@
 import resolveModule from "@app/resolveModule/frontend";
-import ButtonsLayout from "@components/Layouts/ButtonLayout";
-import ModalLayoutDark from "@components/Layouts/ModalLayoutDark";
 import Path from "@core/FileProvider/Path/Path";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
@@ -9,24 +7,40 @@ import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import downloadResource from "@core-ui/downloadResource";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import FileTranscription from "@ext/ai/components/Audio/FileTranscription";
+import { useLegacyAiAvailable } from "@ext/ai/components/useLegacyAiAvailable";
 import { ALLOWED_MEDIA_EXTENSIONS as ALLOWED_MEDIA_EXTENSIONS_AI } from "@ext/ai/models/consts";
 import t from "@ext/localization/locale/translate";
-import Button from "@ext/markdown/core/edit/components/Menu/Button";
+import {
+	resolveToolbarContext,
+	type ToolbarContext,
+} from "@ext/markdown/elements/article/edit/helpers/resolveToolbarContext";
+import type { Editor } from "@tiptap/core";
+import { GlassToolbarButton, GlassToolbarIcon, GlassToolbarSeparator } from "@ui-kit/GlassToolbar";
 import { toast } from "@ui-kit/Toast";
+import { TooltipProvider } from "@ui-kit/Tooltip";
 import Name from "./Menu/Name";
 
 interface FileMenuProps {
-	resourcePath: string;
-	aiEnabled: boolean;
-	onDelete: () => void;
+	editor: Editor;
+	context: Extract<ToolbarContext, { kind: "file" }>;
 }
 
-const FileMenu = ({ onDelete, resourcePath, aiEnabled }: FileMenuProps) => {
+const FileMenu = ({ editor, context }: FileMenuProps) => {
+	const { resourcePath } = context;
+	const isLegacyAiAvailable = useLegacyAiAvailable();
 	const { isTauri, isWeb, isStatic } = usePlatform();
 	const workspace = WorkspaceService.current();
 	const path = new Path(window.decodeURIComponent(resourcePath));
-	const isMediaFile = aiEnabled && ALLOWED_MEDIA_EXTENSIONS_AI.includes(path.extension.toLowerCase());
+	const isMediaFile = isLegacyAiAvailable && ALLOWED_MEDIA_EXTENSIONS_AI.includes(path.extension.toLowerCase());
 	const apiUrlCreator = ApiUrlCreator.value;
+
+	const onDelete = () => {
+		if (!editor || editor.isDestroyed) return;
+		const current = resolveToolbarContext(editor.state);
+		if (current.kind !== "file" || current.from !== context.from || current.resourcePath !== resourcePath) return;
+		editor.view.dispatch(editor.state.tr.removeMark(current.from, current.to, editor.schema.marks.file));
+		editor.commands.focus();
+	};
 
 	const onError = (err: ResourceError | null) => {
 		if (err instanceof LfsPointerError) {
@@ -65,29 +79,24 @@ const FileMenu = ({ onDelete, resourcePath, aiEnabled }: FileMenuProps) => {
 	};
 
 	return (
-		<ModalLayoutDark>
-			<div>
-				<ButtonsLayout>
-					<Name
-						downloadResource={download}
-						onError={onError}
-						openInSupportedApp={openInSupportedApp}
-						path={path}
-					/>
-					<div className="divider" />
-					{isMediaFile && <FileTranscription path={path} />}
-					{(isWeb || isStatic) && <Button icon="download" onClick={download} tooltipText={t("download")} />}
-					{isTauri && (
-						<Button
-							icon="external-link"
-							onClick={openInSupportedApp}
-							tooltipText={t("open-in-supported-app")}
-						/>
-					)}
-					<Button icon="trash" onClick={onDelete} tooltipText={t("delete-file")} />
-				</ButtonsLayout>
-			</div>
-		</ModalLayoutDark>
+		<TooltipProvider>
+			<Name downloadResource={download} onError={onError} openInSupportedApp={openInSupportedApp} path={path} />
+			<GlassToolbarSeparator variant="inline" />
+			{isMediaFile && <FileTranscription path={path} />}
+			{(isWeb || isStatic) && (
+				<GlassToolbarButton onClick={download} tooltipText={t("download")}>
+					<GlassToolbarIcon icon="download" />
+				</GlassToolbarButton>
+			)}
+			{isTauri && (
+				<GlassToolbarButton onClick={openInSupportedApp} tooltipText={t("open-in-supported-app")}>
+					<GlassToolbarIcon icon="external-link" />
+				</GlassToolbarButton>
+			)}
+			<GlassToolbarButton onClick={onDelete} tooltipText={t("delete-file")}>
+				<GlassToolbarIcon icon="trash" />
+			</GlassToolbarButton>
+		</TooltipProvider>
 	);
 };
 

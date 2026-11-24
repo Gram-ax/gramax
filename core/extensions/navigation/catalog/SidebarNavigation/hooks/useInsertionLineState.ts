@@ -1,19 +1,22 @@
 import { useCallback, useMemo } from "react";
-import { useNavigationTreeStore } from "../store/navigationTreeStore";
+import { isUnnestableArticle, useNavigationTreeStore } from "../store/navigationTreeStore";
 import { useCreateArticle } from "./useCreateArticle";
 
 export function useInsertionLineState(id: string, level: number, isFolder: boolean, open: boolean) {
-	const { childrenMap, parentMap, setHover, isAnchor } = useNavigationTreeStore((s) => ({
-		childrenMap: s.childrenMap,
-		parentMap: s.parentMap,
-		setHover: s.setHover,
-		isAnchor: s.hoveredAnchorId === id,
-	}));
+	const { childrenMap, parentMap, setHover, isAnchor, noRootArticles, isUnnestable } = useNavigationTreeStore(
+		(s) => ({
+			childrenMap: s.childrenMap,
+			parentMap: s.parentMap,
+			setHover: s.setHover,
+			isAnchor: s.hoveredAnchorId === id,
+			noRootArticles: s.catalogBehavior.noRootArticles,
+			isUnnestable: isUnnestableArticle(s, id),
+		}),
+	);
 
 	const showsLine = useNavigationTreeStore((s) => {
-		const { hoveredParentId, hoveredAnchorId, childrenMap: cm, rootIds: roots } = s;
+		const { hoveredParentId, hoveredAnchorId, childrenMap: cm } = s;
 		if (!hoveredParentId || !hoveredAnchorId) return false;
-		if (roots.includes(hoveredParentId)) return false;
 		const siblings = cm[hoveredParentId] ?? [];
 		const myIndex = siblings.indexOf(id);
 		if (myIndex < 0) return false;
@@ -60,8 +63,10 @@ export function useInsertionLineState(id: string, level: number, isFolder: boole
 			};
 		}
 
+		if (noRootArticles) minDepth = Math.max(minDepth, 2);
+		if (isUnnestable) maxDepth = level;
 		return { minDepth, maxDepth, getParentId };
-	}, [isOpenFolder, level, id, parentMap, childrenMap?.[id]]);
+	}, [isOpenFolder, level, id, parentMap, childrenMap?.[id], noRootArticles, isUnnestable]);
 
 	const handleParentHover = useCallback(
 		(depth: number | null) => {

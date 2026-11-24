@@ -1,4 +1,3 @@
-import type { Router } from "@core/Api/Router";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type Url from "@core-ui/ApiServices/Types/Url";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
@@ -7,8 +6,7 @@ import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import type UserSettings from "@ext/enterprise/types/UserSettings";
 
-const initEnterprise = async (router: Router, addWorkspaceUrl: Url, cloneCatalogsUrl: Url) => {
-	router.pushPath("/");
+const initEnterprise = async (addWorkspaceUrl: Url, cloneCatalogsUrl: Url): Promise<UserSettings | undefined> => {
 	const id = ModalToOpenService.addModal(ModalToOpen.Loading);
 	const res = await FetchService.fetch<UserSettings>(addWorkspaceUrl);
 	if (!res.ok) {
@@ -20,6 +18,7 @@ const initEnterprise = async (router: Router, addWorkspaceUrl: Url, cloneCatalog
 	await FetchService.fetch(cloneCatalogsUrl, JSON.stringify(userSettings));
 	ModalToOpenService.removeModal(id);
 	refreshPage();
+	return userSettings;
 };
 
 export default initEnterprise;

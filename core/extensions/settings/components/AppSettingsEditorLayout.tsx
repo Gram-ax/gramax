@@ -4,6 +4,7 @@ import type { CatalogSettingsModalProps } from "@ext/catalog/actions/propsEditor
 import ModalErrorHandler from "@ext/errorHandlers/client/components/ModalErrorHandler";
 import type { AppSettingsTab } from "@ext/settings/logic/formSchema";
 import { Level } from "@ext/settings/logic/settings";
+import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import { Dialog, DialogClose, DialogContent } from "@ui-kit/Dialog";
 import { Icon } from "@ui-kit/Icon";
 import {
@@ -19,10 +20,12 @@ import type { ReactNode } from "react";
 export interface AppSettingsEditorProps {
 	defaultLevel?: Level;
 	defaultAppTab?: AppSettingsTab;
+	/** Workspace the Workspace level edits. Defaults to the active one. */
+	workspacePath?: WorkspacePath;
 	onClose?: () => void;
 	/** Forwarded to the catalog body — callers like CatalogExistsError react to a successful catalog save. */
 	onCatalogSubmit?: CatalogSettingsModalProps["onSubmit"];
-	/** Extra DialogContent attributes (e.g. data-upper-error to stack above an error dialog). */
+	/** Extra DialogContent attributes. */
 	modalContentProps?: Record<string, unknown>;
 }
 

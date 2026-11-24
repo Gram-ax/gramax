@@ -1,11 +1,11 @@
 import { GroupSource } from "@ext/enterprise/components/admin/settings/workspace/components/access/components/group/types/GroupTypes";
 import { act, renderHook } from "@testing-library/react";
-import { makeAccess, makeAggregate, makeGroup, makeRepo, makeUser } from "../../../__tests__/fixtures";
+import { makeAccess, makeAggregate, makeGroup, makeGuest, makeRepo, makeUser } from "../../../__tests__/fixtures";
 import type { GroupMember } from "../../../members/model/Member";
 import { useGroupCard } from "../useGroupCard";
 
 jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
-	useSettings: () => ({ searchBranches: async () => [] }),
+	useSettings: () => ({ settings: { resources: [] }, searchBranches: async () => [] }),
 }));
 
 type RenderDeps = Parameters<typeof makeAggregate>[0];
@@ -19,6 +19,55 @@ const render = (group: GroupMember | null, deps: RenderDeps = {}) => {
 };
 
 describe("useGroupCard", () => {
+	describe("rename", () => {
+		it("renames display name while retaining the original group ID", async () => {
+			const group = makeGroup("original-id", { name: "Display Name" });
+			const { result, onApply } = render(group, { groups: [group] });
+			expect(result.current.data.nameReadonly).toBe(false);
+
+			act(() => result.current.data.setName("  Renamed Group  "));
+			await act(async () => {
+				await result.current.form.persist();
+			});
+
+			expect(onApply).toHaveBeenCalledWith([
+				{ kind: "renameGroup", groupId: "original-id", groupName: "Renamed Group" },
+			]);
+		});
+
+		it.each(["", "   ", "Taken Name"])("rejects invalid name %j", async (name) => {
+			const group = makeGroup("original-id", { name: "Display Name" });
+			const other = makeGroup("different-id", { name: "Taken Name" });
+			const { result, onApply } = render(group, { groups: [group, other] });
+
+			act(() => result.current.data.setName(name));
+			await act(async () => {
+				await result.current.form.persist();
+			});
+
+			expect(onApply).not.toHaveBeenCalled();
+			expect(result.current.data.nameError).toBeTruthy();
+		});
+
+		it("accepts unchanged display name even when it differs from ID", async () => {
+			const group = makeGroup("original-id", { name: "Display Name" });
+			const { result, onApply } = render(group, { groups: [group] });
+			await act(async () => {
+				await result.current.form.persist();
+			});
+			expect(onApply).not.toHaveBeenCalled();
+			expect(result.current.data.nameError).toBeNull();
+		});
+
+		it.each([makeGroup("Everyone"), makeGroup("sso-id", { source: GroupSource.SSO_GROUPS })])(
+			"keeps name read-only for $id",
+			(group) => {
+				const { result } = render(group, { groups: [group] });
+				expect(result.current.data.nameReadonly).toBe(true);
+			},
+		);
+	});
+
 	describe("create", () => {
 		it("calls onApply with createGroup change", async () => {
 			const { result, onApply } = render(null);
@@ -111,6 +160,35 @@ describe("useGroupCard", () => {
 					source: GroupSource.GX_GROUPS,
 					role: "reader",
 				},
+			]);
+		});
+	});
+
+	describe("external readers", () => {
+		it("lists an external reader among group users and keeps them on save", async () => {
+			const group = makeGroup("group-1");
+			const user = makeUser("user@test.com");
+			const { result, onApply } = render(group, {
+				groups: [group],
+				users: [user],
+				guests: [makeGuest("guest@test.com")],
+				groupToUsers: [["group-1", ["guest@test.com"]]],
+			});
+
+			expect(result.current.user.rows).toEqual([
+				{ value: "guest@test.com", isEditor: false, isWorkspaceOwner: false, isGuest: true },
+			]);
+
+			act(() => {
+				result.current.user.picker.picked([user]);
+			});
+
+			await act(async () => {
+				await result.current.form.persist();
+			});
+
+			expect(onApply).toHaveBeenCalledWith([
+				{ kind: "setGroupUsers", groupId: "group-1", emails: ["guest@test.com", "user@test.com"] },
 			]);
 		});
 	});

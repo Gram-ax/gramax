@@ -20,7 +20,8 @@ export class RpcFsProvider implements FsProvider {
 
 	writeArrayBuffer(path: string, content: Uint8Array): Promise<void> {
 		const fullPath = this._getFullPath(path);
-		return this._fp.write(fullPath, Buffer.from(content.buffer, content.byteOffset, content.byteLength));
+		// article-search writes what it has just serialized for this write and drops it afterwards
+		return this._fp.writeTransferring(fullPath, content);
 	}
 
 	readFile(path: string): Promise<string> {

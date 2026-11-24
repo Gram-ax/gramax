@@ -1,12 +1,18 @@
 ARG BRANCH
 ARG USE_IMAGE_TAG="latest-dev"
 ARG NEXUS_MCR
+ARG NEXUS_DOCKERHUB
 
 FROM gitlab.ics-it.ru:4567/ics/doc-reader/spa:${USE_IMAGE_TAG:-latest-dev} AS spa
+
+FROM ${NEXUS_DOCKERHUB}/caddy:2.11.4 AS caddy
 
 FROM ${NEXUS_MCR}/playwright:v1.57.0-noble
 
 ENV DEBIAN_FRONTEND=noninteractive
+
+ARG NEXUS_APT_MIRROR
+COPY --chmod=755 .ci/scripts/apt-get-mirror.sh /usr/local/bin/apt-get
 
 RUN printf 'retry = 3\nretry-delay = 2\nretry-connrefused\nretry-all-errors\n' > /root/.curlrc \
 	&& printf 'Acquire::Retries "3";\n' > /etc/apt/apt.conf.d/80-retries
@@ -28,10 +34,6 @@ RUN apt-get update && \
 		libgif-dev \
 		librsvg2-dev \
 		libkrb5-dev && \
-	curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg && \
-	curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list && \
-	apt-get update && \
-	apt-get install -y --no-install-recommends caddy && \
 	rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /root/.bun/bin && \
@@ -65,3 +67,4 @@ RUN mkdir -p /etc/apt/keyrings && \
 	rm -rf /var/lib/apt/lists/*
 
 COPY --from=spa /usr/bin/spa /usr/bin/spa
+COPY --from=caddy /usr/bin/caddy /usr/bin/caddy

@@ -10,12 +10,13 @@ import ItemExport, { ExportFormat } from "../../extensions/wordExport/components
 
 interface ExportToDocxOrPdfProps {
 	fileName: string;
+	title: string;
 	itemRefPath: string;
 	isCategory: boolean;
 }
 
 const ExportToDocxOrPdf = (props: ExportToDocxOrPdfProps) => {
-	const { fileName, itemRefPath, isCategory } = props;
+	const { fileName, title, itemRefPath, isCategory } = props;
 
 	return (
 		<DropdownMenuSub>
@@ -30,6 +31,7 @@ const ExportToDocxOrPdf = (props: ExportToDocxOrPdfProps) => {
 						fileName={fileName}
 						isCategory={isCategory}
 						itemRefPath={itemRefPath}
+						title={title}
 					/>
 				)}
 				<ItemExport
@@ -37,6 +39,7 @@ const ExportToDocxOrPdf = (props: ExportToDocxOrPdfProps) => {
 					fileName={fileName}
 					isCategory={false}
 					itemRefPath={itemRefPath}
+					title={title}
 				/>
 				{isCategory && <DropdownMenuSeparator />}
 				{isCategory && (
@@ -45,6 +48,7 @@ const ExportToDocxOrPdf = (props: ExportToDocxOrPdfProps) => {
 						fileName={fileName}
 						isCategory={isCategory}
 						itemRefPath={itemRefPath}
+						title={title}
 					/>
 				)}
 
@@ -53,6 +57,7 @@ const ExportToDocxOrPdf = (props: ExportToDocxOrPdfProps) => {
 					fileName={fileName}
 					isCategory={false}
 					itemRefPath={itemRefPath}
+					title={title}
 				/>
 			</DropdownMenuSubContent>
 		</DropdownMenuSub>

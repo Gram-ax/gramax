@@ -1,4 +1,12 @@
 import renderOpenApiCode from "@ext/markdown/elements/openApi/render/openApiCode";
+import { createElement, Fragment, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+/**
+ * The sample as the reader sees it: the renderer returns React content, so this is where it becomes text.
+ * Written without JSX on purpose — the suite matches `*.test.ts`, and a `.tsx` spec would quietly stop running.
+ */
+const drawn = (node: ReactNode): string => renderToStaticMarkup(createElement(Fragment, null, node));
 
 /**
  * The bridge between an `x-codeSamples` sample and Gramax's own highlighter. The viewer supplies `lang`
@@ -7,30 +15,30 @@ import renderOpenApiCode from "@ext/markdown/elements/openApi/render/openApiCode
  */
 describe("OpenAPI code samples through the Gramax highlighter", () => {
 	test("keeps the sample source", () => {
-		expect(renderOpenApiCode("curl -X GET /cpes", { lang: "Shell" })).toContain("curl -X GET /cpes");
+		expect(drawn(renderOpenApiCode("curl -X GET /cpes", { lang: "Shell" }))).toContain("curl -X GET /cpes");
 	});
 
-	test("escapes markup characters in the sample source", () => {
-		const html = renderOpenApiCode('curl -H "X: <token>"', { lang: "Shell" });
+	test("shows markup characters in the sample as text, never as markup", () => {
+		const html = drawn(renderOpenApiCode('curl -H "X: <token>"', { lang: "Shell" }));
 		expect(html).toContain("&lt;token&gt;");
 		expect(html).not.toContain("<token>");
 	});
 
 	test("leaves a sample whose lang names no grammar untokenized", () => {
-		expect(renderOpenApiCode("use LWP::UserAgent;", { lang: "Perl (LWP)" })).not.toContain("hljs-");
+		expect(drawn(renderOpenApiCode("use LWP::UserAgent;", { lang: "Perl (LWP)" }))).not.toContain("hljs-");
 	});
 
 	test("leaves a sample that declares no lang untokenized", () => {
-		expect(renderOpenApiCode("plain sample", { lang: "" })).not.toContain("hljs-");
+		expect(drawn(renderOpenApiCode("plain sample", { lang: "" }))).not.toContain("hljs-");
 	});
 
 	test("wraps no block of its own around the tokens — the viewer's <pre> owns the block", () => {
-		expect(renderOpenApiCode("import requests", { lang: "Python" })).not.toContain('class="hljs"');
+		expect(drawn(renderOpenApiCode("import requests", { lang: "Python" }))).not.toContain('class="hljs"');
 	});
 
 	test("loads the grammar a lang names, and tokenizes the sample on the next render", async () => {
-		expect(renderOpenApiCode("echo hi", { lang: "Bash" })).not.toContain("hljs-");
+		expect(drawn(renderOpenApiCode("echo hi", { lang: "Bash" }))).not.toContain("hljs-");
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(renderOpenApiCode("echo hi", { lang: "Bash" })).toContain("hljs-");
+		expect(drawn(renderOpenApiCode("echo hi", { lang: "Bash" }))).toContain("hljs-");
 	});
 });

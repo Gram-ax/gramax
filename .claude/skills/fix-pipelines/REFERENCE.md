@@ -41,8 +41,8 @@ bun run test:unit path/to/foo.unit.test.ts
 
 ```sh
 ./gx make-icons
-cargo test --all-targets -p spa       --tests --manifest-path ./Cargo.toml
-cargo test --all-targets -p gramax-git --tests --manifest-path ./Cargo.toml
+cargo test --all-targets --tests --manifest-path ./Cargo.toml          # default-members: gramax-git, gramax-fs, gramax-core, test-utils
+cargo test --all-targets --tests -p spa --manifest-path ./Cargo.toml  # spa is not a default member
 ```
 
 ## Biome / lint — CI job `biome`
@@ -106,16 +106,24 @@ the scheduled `e2e-temp-cleanup` job (`$E2E_CLEANUP == "true"`), which runs
 
 ## static (cli) — CI job `static-e2e-pw`
 
-Exercises the **CLI build path** (the `playwright --project static` run is
-commented out in the job). Needs the `GX_E2E_GIT_*` creds — the same ones the
-e2e jobs use — to clone the fixture catalog:
+Builds the fixture catalog with the CLI twice (plain and `--versions`), serves
+it with `spa` on 6002, runs the Playwright `static` project. Needs the
+`GX_E2E_GIT_*` creds — the same ones the e2e jobs use:
 
 ```sh
 cd apps/cli
 git clone "https://git:$GX_E2E_GIT_TOKEN@$GX_E2E_GIT_HOST/$GX_E2E_GIT_GROUP/$GX_E2E_GIT_TEST_REPO.git"
+bun run --cwd ../next/crates/next-gramax-core build
 bun run build
 bun run dist/index.js build -s "$GX_E2E_GIT_TEST_REPO" --skip-check
+npx ./dist build -s "$GX_E2E_GIT_TEST_REPO" --skip-check --versions   # CI runs this under Node 20 (`n use 20`)
+cd ../..
+bun run --cwd e2e-pw static:start &
+until curl -s --max-time 5 -o /dev/null http://127.0.0.1:6002/; do sleep 1; done
+bun run --cwd e2e-pw static:ci
 ```
+
+The CI job also starts with `rm -rf services`; do not repeat that locally.
 
 ## Common failure signatures
 

@@ -68,6 +68,11 @@ export const getExecutingEnvironment = (): Environment => {
 	return executing === "docportal" ? "next" : executing;
 };
 
+/** DocPortal: one process serves many users, so every request has to be checked against its user. */
+export const isServerMode = (): boolean => getExecutingEnvironment() === "next";
+
+export const isDocportal = (): boolean => executing === "docportal";
+
 export const isTauriMobile = () => {
 	return executing === "tauri" && !!Env("IS_MOBILE");
 };

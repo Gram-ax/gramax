@@ -1,6 +1,7 @@
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import { downloadFile } from "@core-ui/downloadResource";
 import { useApi } from "@core-ui/hooks/useApi";
+import type { AgentSessionError } from "@ext/agent/core/session";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { Label } from "@ui-kit/Label";
@@ -20,7 +21,7 @@ type Props = { sessionId: string | null };
 export const SentContextSection = ({ sessionId }: Props) => {
 	const [state, setState] = useState<State>({ kind: "loading" });
 
-	const { call: callContext } = useApi<{ messages: unknown[] }>({
+	const { call: callContext } = useApi<{ model: string; messages: unknown[]; errors: AgentSessionError[] }>({
 		url: (api) => api.getAgentSessionContextUrl(sessionId ?? ""),
 		opts: CONTEXT_OPTS,
 	});
@@ -37,7 +38,7 @@ export const SentContextSection = ({ sessionId }: Props) => {
 				setState({ kind: "error" });
 				return;
 			}
-			const json = JSON.stringify(body.messages ?? [], null, 2);
+			const json = JSON.stringify({ model: body.model, messages: body.messages, errors: body.errors }, null, 2);
 			setState({ kind: "ready", json });
 		} catch {
 			setState({ kind: "error" });

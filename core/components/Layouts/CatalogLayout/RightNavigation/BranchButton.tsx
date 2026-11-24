@@ -32,14 +32,8 @@ export const BranchButton = ({ collapseWithRightNavigation, disabled, iconOnly, 
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const { isOpen, toggle } = usePanelToggle(BRANCH_PANEL_ID, triggerRef);
 	const isStorageConnected = useIsStorageConnected();
-	const { repositoryError, resolvedView } = useCatalogPropsStore(
-		(state) => ({
-			repositoryError: state.data?.repositoryError,
-			resolvedView: state.data?.resolvedView,
-		}),
-		"shallow",
-	);
-	const canShowBranch = isStorageConnected && !repositoryError && !resolvedView;
+	const repositoryError = useCatalogPropsStore((state) => state.data?.repositoryError);
+	const canShowBranch = isStorageConnected && !repositoryError;
 	const canLoadBranch = canShowBranch && !disabled;
 	const { branch, hasError } = useCurrentBranch(canLoadBranch, apiUrlCreator);
 
@@ -62,6 +56,7 @@ export const BranchButton = ({ collapseWithRightNavigation, disabled, iconOnly, 
 				className="max-w-56"
 				data-testid="branch-trigger"
 				disabled={disabled}
+				disabledReason={t("disabled-reason.branches-offline")}
 				onClick={handleClick}
 				ref={triggerRef}
 				tooltipText={branchTooltip}

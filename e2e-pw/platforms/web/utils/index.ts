@@ -1,9 +1,21 @@
+import type Application from "@gramax/app/types/Application";
 import type { Page as PlaywrightPage } from "@playwright/test";
 import { evaluateOnApp } from "@utils/app";
 import fs from "fs/promises";
 import type JsZip from "jszip";
 import { resolve } from "path";
 import { fileURLToPath } from "url";
+
+declare global {
+	interface Window {
+		app: Promise<Application>;
+		debug: typeof import("@gramax/apps/web/src/debug");
+		appBusy?: () => import("@gramax/core/ui-logic/AppBusy").AppBusySnapshot;
+		refreshPage: () => Promise<void>;
+		/** Тестовый флаг: `false`, пока запланированная перерисовка не завершилась. См. `setMarkdown`. */
+		gxRefreshDone?: boolean;
+	}
+}
 
 export type FileTree = {
 	[key: string]: FileTree | string | number[];

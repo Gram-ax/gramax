@@ -5,3 +5,7 @@ export type AgentSkill = {
 	description: string;
 	content: string;
 };
+
+export type UserAgentSkill = AgentSkill & {
+	id: string;
+};

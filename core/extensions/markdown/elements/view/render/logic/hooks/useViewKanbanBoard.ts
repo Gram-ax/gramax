@@ -10,7 +10,13 @@ export interface UseKanbanBoardParams {
 	groupby: string[];
 	defs: PropertyValue[];
 	catalogProperties: Map<string, Property> | undefined;
-	updateArticle?: (articlePath: string, property: string, value: string, isDelete?: boolean) => void;
+	updateArticle?: (
+		articlePath: string,
+		property: string,
+		value: string,
+		isDelete?: boolean,
+		moveFrom?: string | null,
+	) => void;
 }
 
 export interface UseKanbanBoardResult {
@@ -35,13 +41,21 @@ export const useViewKanbanBoard = (props: UseKanbanBoardParams): UseKanbanBoardR
 		setData(content);
 	}, [content]);
 
-	const onCardDrop = useCallback(
-		(columnID: number, cardID: number, newColumnID: number, isDelete?: boolean, selectedValue?: string) => {
+	const applyCardMove = useCallback(
+		(
+			columnID: number,
+			cardID: number,
+			newColumnID: number,
+			isDelete: boolean | undefined,
+			selectedValue: string | undefined,
+			asDrag: boolean,
+		) => {
 			if (disabled) return;
 			setData((prevData) => {
 				const {
 					data: newData,
 					newValue,
+					previousValue,
 					isDelete: effectiveIsDelete,
 				} = moveCardInKanban({
 					data: prevData,
@@ -49,18 +63,32 @@ export const useViewKanbanBoard = (props: UseKanbanBoardParams): UseKanbanBoardR
 					cardID,
 					newColumnID,
 					groupbyProperty: groupby[0],
+					property: catalogProperties?.get(groupby[0]),
 					defs,
 					isDelete,
 					selectedValue,
 				});
 
 				const article = prevData[columnID]?.subgroups?.[0]?.articles[cardID];
-				article && updateArticle?.(article.itemPath, groupby[0], newValue, effectiveIsDelete);
+				article &&
+					updateArticle?.(
+						article.itemPath,
+						groupby[0],
+						newValue,
+						effectiveIsDelete,
+						asDrag ? previousValue : undefined,
+					);
 
 				return newData;
 			});
 		},
-		[disabled, updateArticle, groupby, defs],
+		[disabled, updateArticle, groupby, defs, catalogProperties],
+	);
+
+	const onCardDrop = useCallback(
+		(columnID: number, cardID: number, newColumnID: number, isDelete?: boolean, selectedValue?: string) =>
+			applyCardMove(columnID, cardID, newColumnID, isDelete, selectedValue, true),
+		[applyCardMove],
 	);
 
 	const updateHandler = useCallback(
@@ -72,7 +100,7 @@ export const useViewKanbanBoard = (props: UseKanbanBoardParams): UseKanbanBoardR
 
 			if (groupby.includes(property)) {
 				const newColumnID = currentData.findIndex((group) => group.group?.[0] === value);
-				return onCardDrop(columnID, cardID, newColumnID, isDelete || newColumnID === columnID, value);
+				return applyCardMove(columnID, cardID, newColumnID, isDelete || newColumnID === columnID, value, false);
 			}
 
 			setData((prevData) => {
@@ -89,7 +117,7 @@ export const useViewKanbanBoard = (props: UseKanbanBoardParams): UseKanbanBoardR
 			});
 			updateArticle?.(itemPath, property, value, isDelete);
 		},
-		[catalogProperties, updateArticle, groupby, onCardDrop],
+		[catalogProperties, updateArticle, groupby, applyCardMove],
 	);
 
 	return { data, onCardDrop, updateHandler };

@@ -59,10 +59,13 @@ const Table = ({ content, className, groupby, select, commentId }: TableProps) =
 							</tr>
 							{content?.map((group) => (
 								<Group
+									Cell="td"
 									catalogName={catalogName}
 									catalogProperties={properties}
 									group={group}
+									groupCount={groupby.length}
 									key={group.group?.[0]}
+									Row="tr"
 									select={select}
 								/>
 							))}

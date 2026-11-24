@@ -252,26 +252,81 @@ describe("useSearchResults", () => {
 			expect(articleRow.items.map((i) => i.type)).toEqual(["link", "link", "link", "link", "link"]);
 		});
 
-		test("after expand, focus moves to the last newly revealed paragraph", () => {
+		test.each([7, 12])("expanding %i paragraphs without hover or focus succeeds", (count) => {
+			const rows = buildRows([makeArticle("/a", paragraphNames(count))]);
+			const { result } = renderHook(() => useTestHook(rows));
+			const expander = findExpander((result.current.results[0] as { items: unknown[] }).items)!;
+			expect(result.current.focus.current).toBeUndefined();
+
+			act(() => expander.expand());
+
+			const articleRow = result.current.results[0] as { items: Array<{ id: string }> };
+			expect(visibleLinkCount(articleRow)).toBe(Math.min(count, 8));
+			expect(result.current.focus.current?.id).toBe(articleRow.items[3].id);
+			expect(result.current.focus.keyboardRequest).toBe(0);
+
+			const remainingExpander = findExpander(articleRow.items);
+			if (remainingExpander) {
+				act(() => remainingExpander.expand());
+				expect(visibleLinkCount(result.current.results[0])).toBe(count);
+				expect(result.current.focus.keyboardRequest).toBe(0);
+			}
+		});
+
+		test.each([5, 12])(
+			"mouse expansion of %i paragraphs focuses the first revealed row without scrolling",
+			(count) => {
+				const rows = buildRows([makeArticle("/a", paragraphNames(count))]);
+				const { result } = renderHook(() => useTestHook(rows));
+				const expander = findExpander((result.current.results[0] as { items: unknown[] }).items)!;
+				act(() => result.current.focus.set(expander.id));
+
+				act(() => expander.expand());
+
+				const articleRow = result.current.results[0] as { items: Array<{ id: string }> };
+				expect(result.current.focus.current?.id).toBe(articleRow.items[3].id);
+				expect(result.current.focus.keyboardRequest).toBe(0);
+				expect(visibleLinkCount(articleRow)).toBe(Math.min(count, 8));
+			},
+		);
+
+		test.each([
+			["diagram", makeDiagramArticle("/a", paragraphNames(12)), 0],
+			["nested file block", makeFileBlockArticleWithTwoExpandableGroups("/a"), 1],
+		] as const)("mouse expansion inside %s focuses its enclosing block", (_, article, expanderIndex) => {
+			const rows = buildRows([article]);
+			const { result } = renderHook(() => useTestHook(rows));
+			const articleRow = result.current.results[0] as { items: Array<{ id: string }> };
+			const expander = findExpanders(articleRow.items)[expanderIndex];
+
+			act(() => expander.expand());
+
+			expect(result.current.focus.current?.id).toBe(articleRow.items[0].id);
+			expect(result.current.focus.keyboardRequest).toBe(0);
+		});
+
+		test("keyboard expansion focuses the last newly revealed paragraph", () => {
 			const rows = buildRows([makeArticle("/a", ["p1", "p2", "p3", "p4", "p5"])]);
 			const { result } = renderHook(() => useTestHook(rows));
 
 			const lastParagraphId = (result.current.results[0] as { items: Array<{ id: string }> }).items[2].id;
 			const expander = findExpander((result.current.results[0] as { items: unknown[] }).items)!;
 
-			act(() => expander.expand());
+			act(() => result.current.focus.set(expander.id));
+			act(() => void result.current.focus.handleKeyDown({ code: "Enter" }));
 
 			const lastVisibleId = (result.current.results[0] as { items: Array<{ id: string }> }).items[4].id;
 			expect(result.current.focus.current?.id).toBe(lastVisibleId);
 			expect(result.current.focus.current?.id).not.toBe(lastParagraphId);
 		});
 
-		test("expander that still hides items keeps the focus on itself", () => {
+		test("keyboard expansion keeps focus on the expander while items remain hidden", () => {
 			const rows = buildRows([makeArticle("/a", paragraphNames(12))]);
 			const { result } = renderHook(() => useTestHook(rows));
 
 			const expander = findExpander((result.current.results[0] as { items: unknown[] }).items)!;
-			act(() => expander.expand());
+			act(() => result.current.focus.set(expander.id));
+			act(() => void result.current.focus.handleKeyDown({ code: "Enter" }));
 
 			expect(result.current.focus.current?.id).toBe(expander.id);
 			expect(result.current.focus.keyboardRequest).toBeGreaterThan(0);
@@ -296,7 +351,8 @@ describe("useSearchResults", () => {
 			const { result } = renderHook(() => useTestHook(rows));
 
 			const expander = findExpander((result.current.results[0] as { items: unknown[] }).items)!;
-			act(() => expander.expand());
+			act(() => result.current.focus.set(expander.id));
+			act(() => void result.current.focus.handleKeyDown({ code: "Enter" }));
 
 			expect(result.current.focus.current?.type).toBe("temp");
 

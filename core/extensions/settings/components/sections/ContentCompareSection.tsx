@@ -1,36 +1,64 @@
 import t from "@ext/localization/locale/translate";
-import { getSimpleExtensions } from "@ext/markdown/core/edit/logic/getExtensions";
-import Comment from "@ext/markdown/elements/comment/edit/model/comment";
 import SectionHeader from "@ext/settings/components/SectionHeader";
 import SettingField from "@ext/settings/components/SettingField";
+import { useComparePreviewEditor } from "@ext/settings/components/sections/useComparePreviewEditor";
 import type { AppSettingsFormData } from "@ext/settings/logic/formSchema";
-import { DiffExtension } from "@gaurussel/tiptap-diff-utility";
-import Document from "@tiptap/extension-document";
-import { EditorContent, EditorContext, type JSONContent, useEditor } from "@tiptap/react";
+import { EditorContent, EditorContext } from "@tiptap/react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui-kit/Collapsible";
 import { Divider } from "@ui-kit/Divider";
 import { FormStack } from "@ui-kit/Form";
+import { Icon } from "@ui-kit/Icon";
 import { Label } from "@ui-kit/Label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
 import { Slider, SliderRange, SliderThumb, SliderTrack } from "@ui-kit/Slider";
-import { useEffect, useMemo } from "react";
+import { useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 
+type SliderName =
+	| "collapseThreshold"
+	| "minSimilarity"
+	| "debounce"
+	| "minMatchLength"
+	| "stopWordMinBlocks"
+	| "cutDownMinWords"
+	| "cutDownMinKept";
+
 type SliderSpec = {
-	name: "minSimilarity" | "debounce" | "minMatchLength";
+	name: SliderName;
 	titleKey:
+		| "app-settings.content-compare.collapse-threshold.title"
 		| "app-settings.content-compare.min-similarity.title"
 		| "app-settings.content-compare.debounce.title"
-		| "app-settings.content-compare.min-match-length.title";
+		| "app-settings.content-compare.min-match-length.title"
+		| "app-settings.content-compare.stop-word-min-blocks.title"
+		| "app-settings.content-compare.cut-down-min-words.title"
+		| "app-settings.content-compare.cut-down-min-kept.title";
 	descKey:
+		| "app-settings.content-compare.collapse-threshold.description"
 		| "app-settings.content-compare.min-similarity.description"
 		| "app-settings.content-compare.debounce.description"
-		| "app-settings.content-compare.min-match-length.description";
+		| "app-settings.content-compare.min-match-length.description"
+		| "app-settings.content-compare.stop-word-min-blocks.description"
+		| "app-settings.content-compare.cut-down-min-words.description"
+		| "app-settings.content-compare.cut-down-min-kept.description";
 	min: number;
 	max: number;
 	step: number;
 };
 
-const SLIDERS: readonly SliderSpec[] = [
+const USER_SLIDERS: readonly SliderSpec[] = [
+	{
+		name: "collapseThreshold",
+		titleKey: "app-settings.content-compare.collapse-threshold.title",
+		descKey: "app-settings.content-compare.collapse-threshold.description",
+		// Zero would collapse every typo.
+		min: 0.1,
+		max: 1,
+		step: 0.1,
+	},
+];
+
+const DEVELOPER_SLIDERS: readonly SliderSpec[] = [
 	{
 		name: "minSimilarity",
 		titleKey: "app-settings.content-compare.min-similarity.title",
@@ -55,73 +83,42 @@ const SLIDERS: readonly SliderSpec[] = [
 		max: 10,
 		step: 1,
 	},
+	{
+		name: "stopWordMinBlocks",
+		titleKey: "app-settings.content-compare.stop-word-min-blocks.title",
+		descKey: "app-settings.content-compare.stop-word-min-blocks.description",
+		min: 1,
+		max: 64,
+		step: 1,
+	},
+	{
+		name: "cutDownMinWords",
+		titleKey: "app-settings.content-compare.cut-down-min-words.title",
+		descKey: "app-settings.content-compare.cut-down-min-words.description",
+		min: 1,
+		max: 20,
+		step: 1,
+	},
+	{
+		name: "cutDownMinKept",
+		titleKey: "app-settings.content-compare.cut-down-min-kept.title",
+		descKey: "app-settings.content-compare.cut-down-min-kept.description",
+		min: 0.5,
+		max: 1,
+		step: 0.05,
+	},
 ];
 
-const paragraph = (text: string): JSONContent => ({
-	type: "paragraph",
-	content: [{ type: "text", text }],
-});
-
-const doc = (...texts: string[]): JSONContent => ({ type: "doc", content: texts.map(paragraph) });
-
-const previewBaseline = () =>
-	doc(
-		t("app-settings.content-compare.preview.before.typo"),
-		t("app-settings.content-compare.preview.before.reworded"),
-		t("app-settings.content-compare.preview.before.survivors"),
-	);
-
-const previewContent = () =>
-	doc(
-		t("app-settings.content-compare.preview.after.typo"),
-		t("app-settings.content-compare.preview.after.reworded"),
-		t("app-settings.content-compare.preview.after.survivors"),
-	);
-
 const EditorPreview = ({ form }: { form: UseFormReturn<AppSettingsFormData> }) => {
-	const sensitivity = form.watch("contentCompare.sensitivity");
-	const minSimilarity = form.watch("contentCompare.minSimilarity");
-	const debounce = form.watch("contentCompare.debounce");
-	const minMatchLength = form.watch("contentCompare.minMatchLength");
-
-	const baseline = useMemo(() => previewBaseline(), []);
-	const content = useMemo(() => previewContent(), []);
-
-	const editor = useEditor({
-		editable: false,
-		extensions: [
-			Document,
-			Comment.configure({
-				enabled: false,
-			}),
-			...getSimpleExtensions(),
-			DiffExtension.configure({
-				baseline,
-				minSimilarity: minSimilarity,
-				debounceMs: debounce,
-				minMatchLength: minMatchLength,
-				sensitivity: sensitivity,
-			}),
-		],
-		content,
-	});
-
-	useEffect(() => {
-		if (!editor) return;
-		editor.commands.setDiffOptions({
-			enabled: true,
-			baseline,
-			minSimilarity: minSimilarity,
-			debounceMs: debounce,
-			minMatchLength: minMatchLength,
-			sensitivity: sensitivity,
-		});
-	}, [baseline, minSimilarity, debounce, minMatchLength, sensitivity, editor]);
+	const editor = useComparePreviewEditor(form);
 
 	return (
 		<div className="space-y-0.5 shrink-0 px-5 py-5 pt-0">
 			<Label>{t("app-settings.content-compare.preview.title")}</Label>
-			<div className="article w-full min-h-14 rounded-lg border border-secondary-border bg-secondary-bg px-3 py-2.5 shadow-soft-sm outline-none lg:py-2 font-sans text-sm">
+			<div
+				className="article w-full min-h-14 rounded-lg border border-secondary-border bg-secondary-bg px-3 py-2.5 shadow-soft-sm outline-none lg:py-2 font-sans text-sm"
+				data-qa="content-compare-preview"
+			>
 				<div className="article-body">
 					<EditorContext.Provider value={{ editor }}>
 						<EditorContent editor={editor} />
@@ -132,7 +129,36 @@ const EditorPreview = ({ form }: { form: UseFormReturn<AppSettingsFormData> }) =
 	);
 };
 
+const SliderField = ({ name, titleKey, descKey, min, max, step }: SliderSpec) => (
+	<SettingField
+		control={({ field }) => (
+			<div className="flex items-center gap-3 w-full">
+				<Slider
+					max={max}
+					min={min}
+					onValueChange={([v]) => field.onChange(v)}
+					step={step}
+					value={[Number(field.value ?? min)]}
+				>
+					<SliderTrack>
+						<SliderRange />
+					</SliderTrack>
+					<SliderThumb />
+				</Slider>
+				<output className="text-sm tabular-nums min-w-[2.5rem] text-right">{Number(field.value ?? min)}</output>
+			</div>
+		)}
+		description={t(descKey)}
+		labelClassName="w-max"
+		layout="vertical"
+		name={`contentCompare.${name}` as const}
+		title={t(titleKey)}
+	/>
+);
+
 export const ContentCompareSection = ({ form }: { form: UseFormReturn<AppSettingsFormData> }) => {
+	const [developerOpen, setDeveloperOpen] = useState(false);
+
 	return (
 		<div className="flex flex-col h-full min-h-0 gap-4">
 			<div className="flex flex-1 min-h-0 flex-col gap-5 overflow-y-auto p-5">
@@ -164,33 +190,35 @@ export const ContentCompareSection = ({ form }: { form: UseFormReturn<AppSetting
 						name="contentCompare.sensitivity"
 						title={t("app-settings.content-compare.sensitivity.title")}
 					/>
-					{SLIDERS.map(({ name, titleKey, descKey, min, max, step }) => (
-						<SettingField
-							control={({ field }) => (
-								<div className="flex items-center gap-3 w-full">
-									<Slider
-										max={max}
-										min={min}
-										onValueChange={([v]) => field.onChange(v)}
-										step={step}
-										value={[Number(field.value ?? min)]}
-									>
-										<SliderTrack>
-											<SliderRange />
-										</SliderTrack>
-										<SliderThumb />
-									</Slider>
-									<output className="text-sm tabular-nums min-w-[2.5rem] text-right">
-										{Number(field.value ?? min)}
-									</output>
-								</div>
-							)}
-							description={t(descKey)}
-							key={name}
-							name={`contentCompare.${name}` as const}
-							title={t(titleKey)}
-						/>
+					{USER_SLIDERS.map((spec) => (
+						<SliderField key={spec.name} {...spec} />
 					))}
+					<Collapsible onOpenChange={setDeveloperOpen} open={developerOpen}>
+						<CollapsibleTrigger asChild>
+							<button
+								className="flex w-full items-center gap-2 text-left text-sm"
+								data-qa="content-compare-developer"
+								type="button"
+							>
+								<Icon icon={developerOpen ? "chevron-down" : "chevron-right"} />
+								<span>
+									<span className="font-medium">
+										{t("app-settings.content-compare.developer.title")}
+									</span>
+									<span className="ml-2 text-muted">
+										{t("app-settings.content-compare.developer.description")}
+									</span>
+								</span>
+							</button>
+						</CollapsibleTrigger>
+						<CollapsibleContent className="overflow-visible data-[state=closed]:overflow-hidden">
+							<FormStack className="mt-4 min-h-0">
+								{DEVELOPER_SLIDERS.map((spec) => (
+									<SliderField key={spec.name} {...spec} />
+								))}
+							</FormStack>
+						</CollapsibleContent>
+					</Collapsible>
 				</FormStack>
 			</div>
 			<Divider />

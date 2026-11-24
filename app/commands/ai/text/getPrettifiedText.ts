@@ -1,5 +1,6 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import DefaultGramaxAi from "@ext/ai/logic/GramaxAi";
 import assert from "assert";
@@ -11,7 +12,7 @@ const getPrettifiedText: Command<{ ctx: Context; catalogName: string; command: s
 
 		kind: ResponseKind.plain,
 
-		middlewares: [new AuthorizeMiddleware()],
+		middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
 		async do({ ctx, text, command, catalogName }) {
 			const { wm } = this._app;

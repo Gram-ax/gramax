@@ -8,6 +8,7 @@ import { pullGitLfsObjects, toRepoRelativeLfsPath } from "@core/GitLfs/logic/pul
 import HashItemRef from "@core/Hash/HashItems/HashItemRef";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import { isLogoIcon } from "@ext/catalog/logo/catalogLogoIcon";
+import { span } from "@ext/loggers/opentelemetry";
 import Theme from "@ext/Theme/Theme";
 
 const getLogo: Command<
@@ -36,7 +37,12 @@ const getLogo: Command<
 		const content = await workspace.getFileProvider().readAsBinary(itemRef.path);
 		if (isLikelyLfsPointer(content)) {
 			const repoRelativePath = toRepoRelativeLfsPath(catalog, itemRef.path);
-			await pullGitLfsObjects({ catalog, ctx, paths: [repoRelativePath], rp });
+			try {
+				await pullGitLfsObjects({ catalog, ctx, paths: [repoRelativePath], rp });
+			} catch (e) {
+				span()?.addEvent("lfs-pull-failed", { error: String(e) });
+				return;
+			}
 		}
 
 		const hashItem: HashItemRef = new HashItemRef(itemRef, workspace);

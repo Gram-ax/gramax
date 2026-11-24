@@ -1,4 +1,4 @@
-import { useUiLanguage } from "@core-ui/ContextServices/Language";
+import DateUtils from "@core-ui/utils/dateUtils";
 import t from "@ext/localization/locale/translate";
 import { Calendar } from "@ui-kit/Calendar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, DropdownMenuTriggerButton } from "@ui-kit/Dropdown";
@@ -49,8 +49,6 @@ const StyledDropdownMenuTriggerButton = styled(DropdownMenuTriggerButton)`
 const MetricsDateFilter: FC<MetricsDateFilterProps> = ({ interval, disabled, dateRange, onChange }) => {
 	const [isOpen, setIsOpen] = useState(false);
 
-	const language = useUiLanguage();
-
 	const currentDateRange = useMemo(
 		() => ({
 			from: new Date(dateRange.startDate),
@@ -73,7 +71,7 @@ const MetricsDateFilter: FC<MetricsDateFilterProps> = ({ interval, disabled, dat
 	};
 
 	const getDisplayValue = () => {
-		const formatter = new Intl.DateTimeFormat(language, {
+		const formatter = DateUtils.getDateFormatter({
 			year: "numeric",
 			month: "short",
 			day: "numeric",

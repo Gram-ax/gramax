@@ -40,7 +40,7 @@ const SignOutEnterprise = ({ workspaceConfig, onClose }: SignOutEnterpriseProps)
 
 	return (
 		<AlertDialog onOpenChange={onOpenChange} open={isOpen}>
-			<AlertDialogContent status="info">
+			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle>
 						{`${t("enterprise.workspace-exit")} «${formateName(workspaceConfig.name, {
@@ -60,7 +60,7 @@ const SignOutEnterprise = ({ workspaceConfig, onClose }: SignOutEnterpriseProps)
 					<AlertDialogAction
 						onClick={() => {
 							onOpenChange(false);
-							removeWorkspace();
+							void removeWorkspace();
 						}}
 						type="button"
 						variant="primary"

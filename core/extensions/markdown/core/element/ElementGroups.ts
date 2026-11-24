@@ -5,6 +5,7 @@ const ElementGroups = {
 	listItemContent: "listItemContent",
 	list: "list",
 	tab: "tab",
+	galleryItem: "galleryItem",
 	paragraph: "paragraph",
 	answer: "questionAnswer",
 };

@@ -1,3 +1,4 @@
+import DateUtils from "@core-ui/utils/dateUtils";
 import t from "@ext/localization/locale/translate";
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 import dayjs from "dayjs";
@@ -71,8 +72,11 @@ export const getDateRangeForInterval = (interval: PresetInterval): { startDate: 
 };
 
 export const getDisplayText = (startDate: string, endDate: string): string => {
-	const language = getCachedSetting("general.language");
-	const start = dayjs(startDate).locale(language);
-	const end = dayjs(endDate).subtract(1, "day").locale(language);
-	return `${t("metrics.data-for")} ${start.format("DD.MM")} - ${end.format("DD.MM, YYYY")}`;
+	const start = DateUtils.formatDate(dayjs(startDate).toDate(), { day: "2-digit", month: "2-digit" });
+	const end = DateUtils.formatDate(dayjs(endDate).subtract(1, "day").toDate(), {
+		day: "2-digit",
+		month: "2-digit",
+		year: "numeric",
+	});
+	return `${t("metrics.data-for")} ${start} - ${end}`;
 };

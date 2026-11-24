@@ -1,11 +1,15 @@
 import type { SettingsContextType } from "@ext/enterprise/components/admin/contexts/SettingsContext";
-import type { AccessSnapshot } from "@ext/enterprise/components/admin/settings/members/model/applyAccessChanges";
+import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
+import {
+	type AccessSnapshot,
+	applyAccessChanges,
+} from "@ext/enterprise/components/admin/settings/members/model/applyAccessChanges";
 import type { ResourcesSettings } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import { deepEqual } from "@ext/enterprise/utils/deepEqual";
 
 export type AccessDraftMutators = Pick<
 	SettingsContextType,
-	"addResource" | "deleteResources" | "addGroup" | "deleteGroups" | "update" | "ensureLoaded"
+	"addResource" | "deleteResources" | "addGroup" | "renameGroup" | "deleteGroups" | "update" | "ensureLoaded"
 >;
 
 export const flushAccessDraft = async (base: AccessSnapshot, draft: AccessSnapshot, m: AccessDraftMutators) => {
@@ -25,11 +29,17 @@ export const flushAccessDraft = async (base: AccessSnapshot, draft: AccessSnapsh
 	const nextGroups = draft.groups;
 	let groupsChanged = false;
 	for (const [groupId, data] of Object.entries(nextGroups)) {
-		if (!deepEqual(baseGroups[groupId], data)) {
+		const previous = baseGroups[groupId];
+		if (!previous || !deepEqual(previous.members, data.members)) {
 			await m.addGroup({ groupId, groupValue: data.members ?? [], groupName: data.name });
+			groupsChanged = true;
+		} else if (previous.name !== data.name) {
+			await m.renameGroup(groupId, data.name);
 			groupsChanged = true;
 		}
 	}
+	if (draft.workspace && !deepEqual(base.workspace, draft.workspace)) await m.update("workspace", draft.workspace);
+
 	const groupDeletes = Object.keys(baseGroups).filter((id) => !(id in nextGroups));
 	if (groupDeletes.length) {
 		await m.deleteGroups(groupDeletes);
@@ -37,10 +47,12 @@ export const flushAccessDraft = async (base: AccessSnapshot, draft: AccessSnapsh
 	}
 
 	if (draft.editors && !deepEqual(base.editors, draft.editors)) await m.update("editors", draft.editors);
-	if (draft.workspace && !deepEqual(base.workspace, draft.workspace)) await m.update("workspace", draft.workspace);
 	if (groupsChanged) await m.ensureLoaded("groups", true);
 	if (resourcesChanged) await m.ensureLoaded("resources", true);
 };
+
+export const collectChangedResources = (base: AccessSnapshot, changes: AccessChange[]): ResourcesSettings[] =>
+	diffResources(base.resources, applyAccessChanges(base, changes).resources).upserts;
 
 const diffResources = (base: ResourcesSettings[], next: ResourcesSettings[]) => {
 	const baseMap = new Map(base.map((x) => [x.id, x]));

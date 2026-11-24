@@ -1,11 +1,25 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
+import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import { pullLfsResourceIfPointer } from "@core/GitLfs/logic/pullLfsResourceIfPointer";
 import HashResourceByPathManager from "@core/Hash/HashItems/HashResourceByPathManager";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
+import SecurityRules from "@ext/security/logic/SecurityRules";
+
+/**
+ * No article stands behind the file, so a portal hands it only to a reader of the whole catalog, and only from inside
+ * the catalog and outside the folders the catalog keeps for itself (`.git`, `.gramax`).
+ */
+const servesToReader = (catalog: ContextualCatalog, ctx: Context, fullResourcePath: Path) => {
+	if (getExecutingEnvironment() !== "next") return true;
+	if (!SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)) return false;
+	const inside = catalog.basePath.subDirectory(catalog.basePath.join(fullResourcePath));
+	return !!inside?.value && !inside.value.split("/").some((part) => part.startsWith("."));
+};
 
 const get: Command<
 	{
@@ -14,7 +28,7 @@ const get: Command<
 		catalogName: string;
 		mimeType: MimeTypes;
 	},
-	{ mime: MimeTypes; hashItem: HashResourceByPathManager }
+	{ mime: MimeTypes; hashItem: HashResourceByPathManager } | undefined
 > = Command.create({
 	path: "article/resource/getByPath",
 
@@ -28,6 +42,10 @@ const get: Command<
 		const catalog = await workspace.getCatalog(catalogName, ctx);
 		if (!catalog) {
 			addEvent("no-catalog", Level.Internal, { catalogName });
+			return;
+		}
+		if (!servesToReader(catalog, ctx, fullResourcePath)) {
+			addEvent("resource-not-served", Level.Internal, { catalogName, path: fullResourcePath.value });
 			return;
 		}
 

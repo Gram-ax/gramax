@@ -65,7 +65,7 @@ const IconMenuButton = ({ editor }: IconMenuButtonProps) => {
 			<DropdownMenuSubTrigger disabled={disabled}>
 				<div className="flex flex-row items-center gap-2 w-full">
 					<Icon icon="smile" />
-					{t("icon")}
+					{t("icon-picker.trigger")}
 				</div>
 			</DropdownMenuSubTrigger>
 			<DropdownMenuSubContent className="p-0 min-w-32" sideOffset={8}>

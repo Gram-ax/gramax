@@ -6,7 +6,10 @@ export type GesErrorCode =
 	| "unavailable"
 	| "offline"
 	| "malformed"
+	| "workspace-editor-required"
 	| "unknown";
+
+const WORKSPACE_EDITOR_REQUIRED_REASON = "EditorRoleRequiresWorkspaceEditor";
 
 export class GesError extends Error {
 	constructor(
@@ -24,6 +27,14 @@ export const gesErrorCodeByStatus = (status: number): GesErrorCode => {
 	if (status >= 500) return "unavailable";
 	if (status >= 400) return "invalid";
 	return "unavailable";
+};
+
+export const gesErrorCodeByResponse = async (res: Response): Promise<GesErrorCode> => {
+	if (res.status === 400) {
+		const body = (await res.json().catch(() => null)) as { reason?: string } | null;
+		if (body?.reason === WORKSPACE_EDITOR_REQUIRED_REASON) return "workspace-editor-required";
+	}
+	return gesErrorCodeByStatus(res.status);
 };
 
 export const toGesErrorCode = (error: unknown): GesErrorCode => (error instanceof GesError ? error.code : "unknown");

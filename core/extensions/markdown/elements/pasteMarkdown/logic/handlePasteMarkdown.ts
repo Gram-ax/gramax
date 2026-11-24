@@ -1,24 +1,18 @@
 import Parser from "@ext/markdown/core/Parser/Parser";
-import { markdownDetection } from "@ext/markdown/elements/pasteMarkdown/logic/markdownDetection";
+import { isMarkdownText } from "@ext/markdown/elements/pasteMarkdown/logic/markdownDetection";
+
+export { isMarkdownText };
+
 import { Slice } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { handlePaste } from "prosemirror-tables";
 
-const insertSlice = (tr: Transaction, view: EditorView, slice: Slice) => {
+export const insertSlice = (tr: Transaction, view: EditorView, slice: Slice) => {
 	tr.replaceSelection(slice);
 	tr.setMeta("paste", true);
 	tr.setMeta("uiEvent", "paste");
 	view.dispatch(tr);
-};
-
-export const isMarkdownText = (text: string) => {
-	if (!text) return false;
-
-	return Object.values(markdownDetection).some(({ regexp }) => {
-		regexp.lastIndex = 0;
-		return regexp.test(text);
-	});
 };
 
 const handlePasteMarkdown = async (view: EditorView, event: ClipboardEvent, slice: Slice) => {

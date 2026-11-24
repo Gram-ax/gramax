@@ -4,9 +4,9 @@ import BugsnagErrorBoundary from "@ext/bugsnag/components/BugsnagErrorBoundary";
 import OnNetworkApiErrorService from "@ext/errorHandlers/client/OnNetworkApiErrorService";
 import ErrorConfirmService from "../ErrorConfirmService";
 
-export type ErrorBoundaryProps = { context?: PageDataContext; children: JSX.Element };
+export type ErrorBoundaryProps = { context?: PageDataContext; resetKey?: string; children: JSX.Element };
 
-const ErrorBoundary = ({ context, children }: ErrorBoundaryProps) => {
+const ErrorBoundary = ({ context, resetKey, children }: ErrorBoundaryProps) => {
 	const { environment } = usePlatform();
 	const services = (
 		<ErrorConfirmService.Provider>
@@ -16,7 +16,7 @@ const ErrorBoundary = ({ context, children }: ErrorBoundaryProps) => {
 	if (!context?.conf?.isProduction) return services;
 
 	return (
-		<BugsnagErrorBoundary context={context} environment={environment}>
+		<BugsnagErrorBoundary context={context} environment={environment} resetKey={resetKey}>
 			{services}
 		</BugsnagErrorBoundary>
 	);

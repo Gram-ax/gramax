@@ -43,6 +43,7 @@ pub trait Clone<C: ActualCreds> {
 
 impl<C: ActualCreds> Clone<C> for Repo<'_, C> {
 	fn clone(creds: C, opts: CloneOptions, callback: RemoteProgressCallback) -> Result<()> {
+		crate::repo::init_network_timeouts();
 		crate::ext::lfs::lfs_init_once();
 
 		let lock_file_ctx = opts.clone();

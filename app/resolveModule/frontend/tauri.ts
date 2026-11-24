@@ -2,14 +2,24 @@ import LazyDiffFileInputTauri from "@components/Atoms/FileInput/DiffFileInput/La
 import LazyFileInputTauri from "@components/Atoms/FileInput/LazyFileInput";
 import * as tauriCommands from "../../../apps/tauri/src/window/commands";
 import enterpriseLogin from "../../../apps/tauri/src/window/enterpriseLogin";
+import savesPdfToFile from "../../../apps/tauri/src/window/savesPdfToFile";
 import TauriLink from "../../../apps/web/src/components/Atoms/Link";
 import useUrlObjectImage2 from "../../../apps/web/src/hooks/useUrlObjectImage";
 import getWebFetchService from "../../../apps/web/src/logic/Api/getWebFetchService";
 import TauriRouter from "../../../apps/web/src/logic/Api/WebRouter";
 import { getPdfjs } from "../../../apps/web/src/pdfjs/getPdfjs";
+import gesCloudAcceptInvite from "../../../core/extensions/enterprise-cloud/desktop/gesCloudAcceptInvite";
 import gesCloudLogin from "../../../core/extensions/enterprise-cloud/desktop/gesCloudLogin";
-import gesCloudPaymentMethodBinding from "../../../core/extensions/enterprise-cloud/desktop/gesCloudPaymentMethodBinding";
+import gesCloudOpenAcquiring from "../../../core/extensions/enterprise-cloud/desktop/gesCloudOpenAcquiring";
+import type { PdfFileSaver } from "../../../core/extensions/print/types";
 import type { DynamicModules } from "..";
+import { isTauriMobile } from "../env";
+
+const desktopPdfFileSaver: PdfFileSaver = {
+	chooseDestination: tauriCommands.choosePdfDestination,
+	save: tauriCommands.savePdf,
+	showInFolder: tauriCommands.showInFolder,
+};
 
 export const getTauriModules = (): DynamicModules => {
 	return {
@@ -20,7 +30,8 @@ export const getTauriModules = (): DynamicModules => {
 		openChildWindow: tauriCommands.openChildWindow,
 		enterpriseLogin,
 		gesCloudLogin,
-		gesCloudPaymentMethodBinding,
+		gesCloudOpenAcquiring,
+		gesCloudAcceptInvite,
 		FileInput: LazyFileInputTauri,
 		DiffFileInput: LazyDiffFileInputTauri,
 		openDirectory: tauriCommands.openDirectory,
@@ -28,6 +39,7 @@ export const getTauriModules = (): DynamicModules => {
 		mailFetch: tauriCommands.mailFetch,
 		setBadge: tauriCommands.setBadge,
 		openInExplorer: tauriCommands.openInExplorer,
+		pdfFileSaver: () => (savesPdfToFile(navigator.userAgent) && !isTauriMobile() ? desktopPdfFileSaver : null),
 		openWindowWithUrl: tauriCommands.openWindowWithUrl,
 		openInWeb: tauriCommands.openInWeb,
 		getPdfjs,

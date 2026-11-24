@@ -1,5 +1,3 @@
-/** biome-ignore-all lint/correctness/useHookAtTopLevel: hook used normal */
-
 import Workspace from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import {
@@ -38,14 +36,20 @@ export const useQuestionsStore = <T,>(
 	return useStoreWithEqualityFn(questionsStoreContext, selector, equalityFn);
 };
 
-const ChildrenOfProvider = ({ children, path }: { children: ReactNode; path: string }) => {
+const ChildrenOfProvider = ({
+	children,
+	path,
+	hasQuestions,
+}: {
+	children: ReactNode;
+	path: string;
+	hasQuestions: boolean;
+}) => {
 	const { isNext } = usePlatform();
 	const workspace = Workspace.current();
-	if (!workspace?.enterprise?.gesUrl || !isNext) return children;
-
 	const deps = useMemo(() => [path], [path]);
 
-	useIsAnsweredToTest(deps);
+	useIsAnsweredToTest(deps, !!workspace?.enterprise?.gesUrl && isNext && hasQuestions);
 	return children;
 };
 
@@ -60,7 +64,9 @@ export const QuestionsProvider = memo(({ children, questions, path }: QuestionsP
 
 	return (
 		<QuestionsContext.Provider value={storeRef.current}>
-			<ChildrenOfProvider path={path}>{children}</ChildrenOfProvider>
+			<ChildrenOfProvider hasQuestions={!!questions && Object.keys(questions).length > 0} path={path}>
+				{children}
+			</ChildrenOfProvider>
 		</QuestionsContext.Provider>
 	);
 });

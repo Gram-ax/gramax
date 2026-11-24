@@ -4,7 +4,7 @@ import { useAlertMessage } from "@ext/enterprise/components/admin/hooks/useAlert
 import type { WorkspaceSettings } from "@ext/enterprise/components/admin/settings/workspace/types/WorkspaceComponent";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { getGesErrorBadgeText, getGesErrorTitle, getSaveErrorText } from "@ext/enterprise/errors/getGesErrorText";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const defaultSettings: WorkspaceSettings = {
 	name: "",
@@ -20,30 +20,30 @@ const defaultSettings: WorkspaceSettings = {
 	pdfTemplates: [],
 };
 
+const withDefaults = (workspaceSettings: WorkspaceSettings): WorkspaceSettings => ({
+	...defaultSettings,
+	...workspaceSettings,
+	wordTemplates: workspaceSettings.wordTemplates ?? [],
+	pdfTemplates: workspaceSettings.pdfTemplates ?? [],
+	git: {
+		lfs: workspaceSettings.git?.lfs ?? { patterns: [] },
+		source: workspaceSettings.git?.source || workspaceSettings.source,
+	},
+});
+
 export function useWorkspaceSettings() {
 	const { settings, gesUrl, update } = useSettings();
 	const workspaceSettings = settings?.workspace;
-	const [localSettings, setLocalSettings] = useState<WorkspaceSettings>(workspaceSettings || defaultSettings);
+	const savedSettings = useMemo(() => workspaceSettings && withDefaults(workspaceSettings), [workspaceSettings]);
+	const [localSettings, setLocalSettings] = useState<WorkspaceSettings>(savedSettings || defaultSettings);
 	const [isSaving, setIsSaving] = useState(false);
 	const [isScrolled, setIsScrolled] = useState(false);
 	const scrollContainer = useScrollContainer();
 	const saveError = useAlertMessage();
 
 	useEffect(() => {
-		if (workspaceSettings) {
-			const newSettings: WorkspaceSettings = {
-				...defaultSettings,
-				...workspaceSettings,
-				wordTemplates: workspaceSettings.wordTemplates ?? [],
-				pdfTemplates: workspaceSettings.pdfTemplates ?? [],
-				git: {
-					lfs: workspaceSettings.git?.lfs ?? { patterns: [] },
-					source: workspaceSettings.git?.source || workspaceSettings.source,
-				},
-			};
-			setLocalSettings(newSettings);
-		}
-	}, [workspaceSettings]);
+		if (savedSettings) setLocalSettings(savedSettings);
+	}, [savedSettings]);
 
 	useEffect(() => {
 		if (!scrollContainer) return;
@@ -88,6 +88,7 @@ export function useWorkspaceSettings() {
 	};
 
 	return {
+		savedSettings,
 		localSettings,
 		setLocalSettings,
 		isSaving,

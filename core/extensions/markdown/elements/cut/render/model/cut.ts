@@ -15,7 +15,7 @@ export const cut: Schema = {
 		const inline = isInline(children);
 		const text = node.attributes.text ?? "";
 		if (inline) {
-			return new Tag("Cut", { text, isInline: true, expanded: node.attributes.expanded === "true" }, children);
+			return new Tag("Cut", { text, isInline: true, expanded: node.attributes.expanded !== "false" }, children);
 		}
 		return new Tag("Note", { title: text, collapsed: true, type: NoteType.hotfixes }, children);
 	},

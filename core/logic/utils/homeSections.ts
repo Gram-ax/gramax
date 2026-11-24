@@ -4,8 +4,11 @@ import type { WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
 
 const HOME_SECTION_PREFIX = "/home";
 
+const layoutCatalogNames = (items: WorkspaceLayoutItem[]): string[] =>
+	items.flatMap((item) => (item.type === "catalog" ? [item.name] : layoutCatalogNames(item.items)));
+
 const homeSections = {
-	isHomeSectionPath: (path: string) => path?.startsWith?.(HOME_SECTION_PREFIX),
+	isHomeSectionPath: (path: string) => path === HOME_SECTION_PREFIX || path?.startsWith(`${HOME_SECTION_PREFIX}/`),
 
 	getHomePathSections: (path: string) => {
 		return homeSections.isHomeSectionPath(path) ? path.split("/").slice(2) : [];
@@ -18,6 +21,8 @@ const homeSections = {
 	buildHomeLayout: (catalogLinks: CatalogLink[], items: WorkspaceLayoutItem[]): Section => {
 		const linksByName = new Map(catalogLinks.map((link) => [link.name, link]));
 		const placed = new Set<CatalogLink>();
+		// A catalog the layout places explicitly stays only there: its doc-root `group` would list it a second time.
+		const namesInLayout = new Set(layoutCatalogNames(items));
 
 		const build = (layoutItems: WorkspaceLayoutItem[], path: string[], level: number): Section => {
 			const section: Section = {
@@ -41,7 +46,7 @@ const homeSections = {
 				const child = build(item.items, [...path, item.id], level + 1);
 				if (level === 0) {
 					for (const link of catalogLinks) {
-						if (link.group === item.id && !child.catalogLinks.includes(link)) {
+						if (link.group === item.id && !namesInLayout.has(link.name)) {
 							child.catalogLinks.push(link);
 							placed.add(link);
 						}

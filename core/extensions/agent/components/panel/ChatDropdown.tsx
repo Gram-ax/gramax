@@ -1,11 +1,15 @@
+import { ChatSearchResultList } from "@ext/agent/components/search/ChatSearchResultList";
+import type { ChatSearchFragment } from "@ext/agent/components/search/chatSearchResults";
+import { useChatHistorySearch } from "@ext/agent/components/search/useChatHistorySearch";
+import { requestMessageJump } from "@ext/agent/components/store/ChatStore";
 import t from "@ext/localization/locale/translate";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
+	DropdownMenuEmptyItem,
 	DropdownMenuSearchItem,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
-	useSearchableMenu,
 } from "@ui-kit/Dropdown";
 import { FloatingTriggerButton } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
@@ -27,35 +31,48 @@ export const ChatDropdown = ({ sessions, activeId, onSelect, onClose, onRename }
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const [layout, setLayout] = useState({ alignOffset: 0, width: 288 });
 	const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
-	const { search, setSearch, contentRef, inputRef, handleContentKeyDown, handleInputKeyDown, filterItems } =
-		useSearchableMenu();
-	const visibleSessions = useMemo(() => {
-		return filterItems(
-			sessions
-				.filter((session) => session.hasUserMessage)
-				.map((session) => ({ ...session, label: session.title })),
-		);
-	}, [filterItems, sessions]);
+	const {
+		search,
+		setSearch,
+		contentRef,
+		inputRef,
+		handleContentKeyDown,
+		handleInputKeyDown,
+		isSearching,
+		isPending,
+		isFailed,
+		results,
+		takeSnapshot,
+	} = useChatHistorySearch();
+	const visibleSessions = useMemo(() => sessions.filter((session) => session.hasUserMessage), [sessions]);
+
+	const openMessage = useCallback(
+		(id: string, fragment: ChatSearchFragment) => {
+			requestMessageJump({ sessionId: id, ts: fragment.ts, turnTs: fragment.turnTs });
+			onSelect(id);
+		},
+		[onSelect],
+	);
 
 	const handleOpenChange = useCallback(
 		(open: boolean) => {
 			if (!open) {
-				setSearch("");
 				setEditingSessionId(null);
 				return;
 			}
 
+			takeSnapshot();
 			const trigger = triggerRef.current;
 			const panel = trigger?.closest<HTMLElement>("[data-floating-panel-id]");
 			if (!trigger || !panel) return;
 
 			setLayout(getDropdownLayout(panel.getBoundingClientRect(), trigger.getBoundingClientRect(), 16));
 		},
-		[setSearch],
+		[takeSnapshot],
 	);
 
 	return (
-		<DropdownMenu onOpenChange={handleOpenChange}>
+		<DropdownMenu modal={false} onOpenChange={handleOpenChange}>
 			<Tooltip>
 				<TooltipTrigger asChild>
 					<span className="inline-flex">
@@ -86,14 +103,23 @@ export const ChatDropdown = ({ sessions, activeId, onSelect, onClose, onRename }
 					onChange={(e) => setSearch(e.target.value)}
 					onClick={(e) => e.stopPropagation()}
 					onKeyDown={handleInputKeyDown}
+					onPointerEnter={(e) => e.currentTarget.focus()}
 					placeholder={t("agent.history.search-placeholder")}
 					ref={inputRef}
 					value={search}
 				/>
 				<DropdownMenuSeparator />
 				<ScrollShadowContainer className="max-h-96">
-					{visibleSessions.length === 0 ? (
-						<div className="p-4 text-center text-sm text-muted-foreground">{t("agent.history.empty")}</div>
+					{isSearching ? (
+						<ChatSearchResultList
+							isFailed={isFailed}
+							isPending={isPending}
+							onOpenMessage={openMessage}
+							onOpenSession={onSelect}
+							results={results}
+						/>
+					) : visibleSessions.length === 0 ? (
+						<DropdownMenuEmptyItem>{t("agent.history.empty")}</DropdownMenuEmptyItem>
 					) : (
 						visibleSessions.map((session) => (
 							<ChatDropdownItem

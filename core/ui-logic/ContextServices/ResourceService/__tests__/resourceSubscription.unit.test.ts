@@ -1,3 +1,4 @@
+import { ResourceNotFoundError } from "@core-ui/ContextServices/ResourceService/errors";
 import { useGetResource } from "@core-ui/ContextServices/ResourceService/hooks/useGetResource";
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
@@ -16,12 +17,16 @@ jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
 	default: { value: {} },
 }));
 
-jest.mock("@core-ui/ContextServices/ResourceService/utils/utils", () => ({
-	checkLfsPointer: () => undefined,
-	loadInternalData: jest.fn(() => new Promise(() => {})),
-	loadExternalData: jest.fn(() => new Promise(() => {})),
-	getNoParentResource: jest.fn(() => new Promise(() => {})),
-}));
+jest.mock("@core-ui/ContextServices/ResourceService/utils/utils", () => {
+	const { LfsPointerError } = jest.requireActual("@core-ui/ContextServices/ResourceService/errors");
+	return {
+		checkLfsPointer: (buffer: Buffer, src: string) =>
+			buffer.toString() === "lfs-pointer" ? new LfsPointerError(src) : undefined,
+		loadInternalData: jest.fn(() => new Promise(() => {})),
+		loadExternalData: jest.fn(() => new Promise(() => {})),
+		getNoParentResource: jest.fn(() => new Promise(() => {})),
+	};
+});
 
 interface ProbeReport {
 	renders: number;
@@ -112,13 +117,18 @@ const MultiPrintHarness = (): ReactElement =>
 		),
 	);
 
+const lastResourceRequest = () => {
+	const { id, provider, articleScope, catalogName, src } = jest.mocked(loadInternalData).mock.calls.at(-1)[0];
+	return { id, provider, articleScope, catalogName, src };
+};
+
 beforeEach(() => {
 	reports.clear();
 	serviceValues = [];
 	storeApi = undefined;
 	printCallbackResolvers.length = 0;
 	printCallbackSources.length = 0;
-	ResourceService._loadingPromises.clear();
+	ResourceService.pendingLoads.clear();
 	jest.mocked(loadInternalData)
 		.mockReset()
 		.mockImplementation(() => new Promise(() => {}));
@@ -157,6 +167,75 @@ describe("resource delivery", () => {
 
 		act(() => storeApi.getState().update("a.png", Buffer.from("changed-bytes")));
 		expect(reportFor("a.png").buffers).toEqual(["a-bytes", "changed-bytes"]);
+	});
+
+	it("delivers identical bytes again once a load in between failed", async () => {
+		render(createElement(Harness));
+		act(() => storeApi.getState().update("a.png", Buffer.from("a-bytes")));
+
+		jest.mocked(loadInternalData).mockResolvedValueOnce({ error: new ResourceNotFoundError("a.png") });
+		act(() => storeApi.getState().clear());
+		await act(() => Promise.resolve());
+		act(() => storeApi.getState().update("a.png", Buffer.from("a-bytes")));
+
+		expect(reportFor("a.png").buffers).toStrictEqual(["a-bytes", undefined, "a-bytes"]);
+	});
+
+	it("does not redeliver an LFS pointer when another resource arrives", () => {
+		render(createElement(Harness));
+
+		act(() => storeApi.getState().update("a.png", Buffer.from("lfs-pointer")));
+		act(() => storeApi.getState().update("b.png", Buffer.from("b-bytes")));
+
+		expect(reportFor("a.png").buffers).toStrictEqual([undefined]);
+	});
+
+	it("asks for the resources of a fragment within its article scope", async () => {
+		const props = { id: "qqqq", provider: "fragment", articleScope: "workspace" } as ResourceStoreProviderProps;
+		render(createElement(ResourceStoreProvider, props, createElement(Probe, { src: "a.png" })));
+		await act(() => Promise.resolve());
+
+		expect(lastResourceRequest()).toEqual({
+			id: "qqqq",
+			provider: "fragment",
+			articleScope: "workspace",
+			src: "a.png",
+		});
+	});
+
+	it("reloads a resource when only the fragment's article scope changes", async () => {
+		const ScopedHarness = ({ articleScope }: { articleScope?: string }): ReactElement =>
+			createElement(
+				ResourceStoreProvider,
+				{ id: "qqqq", provider: "fragment", articleScope } as ResourceStoreProviderProps,
+				createElement(Probe, { src: "a.png" }),
+			);
+		const view = render(createElement(ScopedHarness, {}));
+		await act(() => Promise.resolve());
+
+		view.rerender(createElement(ScopedHarness, { articleScope: "workspace" }));
+		await act(() => Promise.resolve());
+
+		expect(lastResourceRequest()).toEqual({
+			id: "qqqq",
+			provider: "fragment",
+			articleScope: "workspace",
+			src: "a.png",
+		});
+	});
+
+	it("asks for them in the catalog the fragment was looked up in, when that is not the current one", async () => {
+		const props = { id: "inner", provider: "fragment", articleCatalog: "tools" } as ResourceStoreProviderProps;
+		render(createElement(ResourceStoreProvider, props, createElement(Probe, { src: "a.png" })));
+		await act(() => Promise.resolve());
+
+		expect(lastResourceRequest()).toEqual({
+			id: "inner",
+			provider: "fragment",
+			articleScope: undefined,
+			catalogName: "tools",
+			src: "a.png",
+		});
 	});
 
 	it("ignores a late response from the previous resource scope", async () => {
@@ -228,6 +307,6 @@ describe("resource delivery", () => {
 		view.unmount();
 		await act(() => Promise.resolve());
 
-		expect(ResourceService._loadingPromises.size).toBe(0);
+		expect(ResourceService.pendingLoads.size).toBe(0);
 	});
 });

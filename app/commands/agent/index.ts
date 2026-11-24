@@ -6,28 +6,35 @@ import browserReveal from "./browser/reveal";
 import browserScroll from "./browser/scroll";
 import browserSetAllowed from "./browser/setBrowserAllowed";
 import browserType from "./browser/type";
+import docportalHealthcheck from "./docportal/healthcheck";
+import messageRetry from "./message/retry";
 import messageSend from "./message/send";
-import messageTranscribeAudio from "./message/transcribeAudio";
 import secretsDelete from "./secrets/delete";
 import secretsList from "./secrets/list";
 import secretsSet from "./secrets/set";
 import secretsUpdate from "./secrets/update";
+import sessionAttachment from "./session/attachment";
 import sessionCancel from "./session/cancel";
 import sessionContext from "./session/context";
 import createSession from "./session/create";
 import sessionDelete from "./session/delete";
+import sessionDeleteAttachment from "./session/deleteAttachment";
 import sessionDraft from "./session/draft";
 import sessionList from "./session/list";
 import sessionRename from "./session/rename";
 import sessionRestore from "./session/restore";
 import sessionSaveDraft from "./session/saveDraft";
 import sessionState from "./session/state";
+import sessionUploadAttachment from "./session/uploadAttachment";
 import skillsList from "./skills/list";
 
 export default {
 	session: {
 		create: createSession,
 		state: sessionState,
+		attachment: sessionAttachment,
+		uploadAttachment: sessionUploadAttachment,
+		deleteAttachment: sessionDeleteAttachment,
 		context: sessionContext,
 		cancel: sessionCancel,
 		delete: sessionDelete,
@@ -49,7 +56,10 @@ export default {
 	},
 	message: {
 		send: messageSend,
-		transcribeAudio: messageTranscribeAudio,
+		retry: messageRetry,
+	},
+	docportal: {
+		healthcheck: docportalHealthcheck,
 	},
 	skills: {
 		list: skillsList,

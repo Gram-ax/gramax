@@ -9,10 +9,12 @@ import { useDeferApi } from "@core-ui/hooks/useApi";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { cn } from "@core-ui/utils/cn";
 import { type CollisionDetection, DndContext, DragOverlay, MeasuringFrequency, MeasuringStrategy } from "@dnd-kit/core";
+import { usePutArticleIntoGroup } from "@ext/catalog/views/logic/hooks/usePutArticleIntoGroup";
 import type OtherLanguagesPresentWarning from "@ext/localization/actions/OtherLanguagesPresentWarning";
 import { shouldShowActionWarning } from "@ext/localization/actions/OtherLanguagesPresentWarning";
 import DragTreeTransformer from "@ext/navigation/catalog/drag/logic/DragTreeTransformer";
 import { useProvideCreateArticle } from "@ext/navigation/catalog/SidebarNavigation/hooks/useCreateArticle";
+import { useGroupedNavigationDnd } from "@ext/navigation/catalog/SidebarNavigation/hooks/useGroupedNavigationDnd";
 import { useNavigationDnd } from "@ext/navigation/catalog/SidebarNavigation/hooks/useNavigationDnd";
 import {
 	navigationTreeStore,
@@ -20,6 +22,7 @@ import {
 } from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
 import { parseBeforeItemSlotId } from "@ext/navigation/catalog/SidebarNavigation/utils/beforeItemSlot";
 import { DropMode, type PersistedDropMode } from "@ext/navigation/catalog/SidebarNavigation/utils/dropMode";
+import { isGroupNode } from "@ext/navigation/catalog/SidebarNavigation/utils/isGroupNode";
 import { navigationCollisionDetection } from "@ext/navigation/catalog/SidebarNavigation/utils/navigationCollisionDetection";
 import { nodeModelsToItemLinks } from "@ext/navigation/catalog/SidebarNavigation/utils/nodeModelsToItemLinks";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
@@ -52,6 +55,7 @@ export const NavigationTree = ({ items, beforeGroups }: { items: ItemLink[]; bef
 	const articleProps = ArticlePropsService.value;
 	const supportedLanguages = useCatalogPropsStore((state) => state.data?.supportedLanguages, "shallow");
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const catalogBehavior = useCatalogPropsStore((state) => state.data?.behavior, "shallow");
 	const router = useRouter();
 	const treeScope = `${catalogName ?? ""}:${PageDataContextService.value.language.content ?? ""}`;
 
@@ -63,16 +67,25 @@ export const NavigationTree = ({ items, beforeGroups }: { items: ItemLink[]; bef
 
 	const { call: updateCatalogNav } = useDeferApi<NodeModel<ItemLink>[]>({ opts: { mime: MimeTypes.json } });
 
-	const { setNavItems, setOnDrop, setOnToggle, setDragLocked, flatIndex, draggingId } = useNavigationTreeStore(
-		(s) => ({
-			setNavItems: s.setNavItems,
-			setOnDrop: s.setOnDrop,
-			setOnToggle: s.setOnToggle,
-			setDragLocked: s.setDragLocked,
-			flatIndex: s.flatIndex,
-			draggingId: s.draggingId,
-		}),
-	);
+	const {
+		setNavItems,
+		setOnDrop,
+		setOnToggle,
+		setDragLocked,
+		setGrouped,
+		setCatalogBehavior,
+		flatIndex,
+		draggingId,
+	} = useNavigationTreeStore((s) => ({
+		setNavItems: s.setNavItems,
+		setOnDrop: s.setOnDrop,
+		setOnToggle: s.setOnToggle,
+		setDragLocked: s.setDragLocked,
+		setGrouped: s.setGrouped,
+		setCatalogBehavior: s.setCatalogBehavior,
+		flatIndex: s.flatIndex,
+		draggingId: s.draggingId,
+	}));
 
 	const containerRef = useRef<HTMLDivElement>(null);
 	articlePropsRef.current = articleProps;
@@ -84,7 +97,13 @@ export const NavigationTree = ({ items, beforeGroups }: { items: ItemLink[]; bef
 	const [overlayHost, setOverlayHost] = useState<HTMLElement | null>(null);
 	useEffect(() => setOverlayHost(document.body), []);
 
-	useProvideCreateArticle();
+	const putIntoGroup = usePutArticleIntoGroup();
+	const isGroupedView = useNavigationTreeStore((state) =>
+		state.rootIds.some((id) => isGroupNode(state.flatIndex[id])),
+	);
+
+	useEffect(() => setGrouped(isGroupedView), [isGroupedView, setGrouped]);
+	useProvideCreateArticle(putIntoGroup);
 
 	useLayoutEffect(() => {
 		if (pendingDropScopeRef.current === treeScope) return;
@@ -125,6 +144,7 @@ export const NavigationTree = ({ items, beforeGroups }: { items: ItemLink[]; bef
 			pendingDropScopeRef.current = treeScope;
 			setDragLocked(true);
 			updateDisplayedItems(nodeModelsToItemLinks(newTree, DragTreeTransformer.getRootId()));
+			if (mode === DropMode.Into) navigationTreeStore.getState().toggleExpanded(anchorId, true);
 			try {
 				const newItems = await updateCatalogNav({
 					url: (api) => api.updateCatalogNav(articlePropsRef.current.ref.path),
@@ -142,7 +162,7 @@ export const NavigationTree = ({ items, beforeGroups }: { items: ItemLink[]; bef
 				if (navigationTreeStore.getState().scope !== treeScope) return;
 
 				const currentItem = newItems.find((i) => i.data.isCurrentLink);
-				if (currentItem) void router.pushPath(currentItem.data.pathname);
+				if (currentItem) void router.pushPath(currentItem.data.pathname, undefined, { keepSticky: true });
 
 				const preservedItems = reconcileDrop(flatItems, newItems, draggedId);
 				updateDisplayedItems(nodeModelsToItemLinks(preservedItems, DragTreeTransformer.getRootId()));
@@ -179,6 +199,10 @@ export const NavigationTree = ({ items, beforeGroups }: { items: ItemLink[]; bef
 		setOnDrop(isReadOnly ? null : onDrop);
 	}, [isReadOnly, onDrop, setOnDrop]);
 
+	useLayoutEffect(() => {
+		if (catalogBehavior) setCatalogBehavior(catalogBehavior);
+	}, [catalogBehavior, setCatalogBehavior]);
+
 	useEffect(() => {
 		setOnToggle((id, open) => {
 			const path = navigationTreeStore.getState().flatIndex[id]?.ref?.path;
@@ -188,7 +212,9 @@ export const NavigationTree = ({ items, beforeGroups }: { items: ItemLink[]; bef
 		return () => setOnToggle(null);
 	}, [toggle, setOnToggle]);
 
-	const { sensors, onDragStart, onDragMove, onDragEnd, onDragCancel } = useNavigationDnd(containerRef);
+	const hierarchicalDnd = useNavigationDnd(containerRef);
+	const groupedDnd = useGroupedNavigationDnd(containerRef, putIntoGroup);
+	const { sensors, onDragStart, onDragMove, onDragEnd, onDragCancel } = isGroupedView ? groupedDnd : hierarchicalDnd;
 
 	return (
 		<DndContext

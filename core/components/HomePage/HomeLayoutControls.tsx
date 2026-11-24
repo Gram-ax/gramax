@@ -11,7 +11,6 @@ const HomeLayoutControls = () => {
 		activeView,
 		beginEdit,
 		canShowSharedView,
-		editDisabledByDuplicateCatalog,
 		editDisabledByPermission,
 		editScopeTarget,
 		isEditing,
@@ -64,23 +63,19 @@ const HomeLayoutControls = () => {
 						<DropdownMenuItem
 							className="rounded-lg"
 							data-qa="qa-clickable"
-							disabled={isEditing || editDisabledByPermission || editDisabledByDuplicateCatalog}
+							disabled={isEditing || editDisabledByPermission}
 							onSelect={() => beginEdit(editScopeTarget)}
 						>
 							<Icon icon="pen-line" />
 							{editButtonLabel}
 						</DropdownMenuItem>
 					</TooltipTrigger>
-					{editDisabledByPermission ? (
+					{editDisabledByPermission && (
 						<TooltipContent>{t("only-workspace-owner-can-edit-shared-view")}</TooltipContent>
-					) : (
-						editDisabledByDuplicateCatalog && (
-							<TooltipContent>{t("edit-homepage-view-disabled-duplicate-catalog")}</TooltipContent>
-						)
 					)}
 				</Tooltip>
 			</DropdownMenuGroup>
-			<DropdownMenuSeparator className="mx-0" />
+			{canShowSharedView && <DropdownMenuSeparator className="mx-0" />}
 		</>
 	);
 };

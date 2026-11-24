@@ -27,6 +27,7 @@ const LazyOpenApiPreview = lazy(() => import("@ext/markdown/elements/openApi/edi
 const langs: { [type in DiagramType]: string } = {
 	Mermaid: "mermaid",
 	"Plant-uml": "plant-uml",
+	Bpmn: "bpmn",
 };
 
 type DiagramNames = "OpenApi" | DiagramType;
@@ -79,7 +80,6 @@ const DiagramsEditor = (props: DiagramsEditorProps) => {
 	};
 
 	const saveContent = (newContent = "") => {
-		if (!content) return;
 		editor.commands.updateAttributes("diagrams", { content: newContent });
 	};
 
@@ -290,8 +290,12 @@ const OverloadDiagramRenderer: FC<OverloadRendererProps> = memo((props) => {
 	const { diagramName, content = "", src } = props;
 	const className = "diagram-background-without-lightbox";
 
+	// The OpenAPI preview is not a drawing on a canvas. A diagram is dark strokes on white paper and keeps
+	// that sheet in both themes (--color-diagram-bg is #ffffff / #f6f8fa); the viewer is the same themed
+	// document the article renders, so on a white sheet a dark reader got white type on white. It takes the
+	// article's own surface instead, and follows the theme with everything else in the window.
 	if (!DIAGRAM_FUNCTIONS?.[diagramName]) {
-		return <OpenApiDiagramRenderer className={className} content={content} src={src} />;
+		return <OpenApiDiagramRenderer className="openapi-preview-surface" content={content} src={src} />;
 	}
 	return <FunctionDiagramRenderer {...props} className={className} />;
 });
@@ -323,6 +327,20 @@ export default styled(DiagramsEditor)`
 	}
 	.diagram-background-without-lightbox.openapi-preview {
 		background-color: var(--color-article-bg);
+	}
+
+	.openapi-preview-surface {
+		background-color: var(--color-article-bg);
+		border-radius: var(--radius-large);
+	}
+
+	/* Monaco is drawn on a transparent editor background so it sits on the dialog's own surface — the theme
+	   in FileInputBundle sets editor.background to #00000000. Sticky scroll inherits that transparency, so
+	   the lines it pins, the enclosing keys of the spec, floated over the code scrolling under them: two
+	   layers of text in the same place. It is the one part of the editor that has to be opaque, and the
+	   colour it needs is the surface it is drawn on. */
+	.monaco-editor .sticky-widget {
+		background-color: hsl(var(--secondary-bg));
 	}
 
 	.modal-confirm {

@@ -1,6 +1,5 @@
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
-import { Loader } from "@ui-kit/Loader";
 import { memo, useMemo, useRef } from "react";
 import type { ChatMessage } from "../types/chat";
 import { partitionSectionMessages } from "../utils/partitionSectionMessages";
@@ -9,6 +8,7 @@ import { MessageCard } from "./MessageCard";
 import { MissingSecretWarning } from "./MessageCard/MissingSecretWarning";
 import { MessageGroup } from "./MessageGroup";
 import { ThinkingCollapsible } from "./ThinkingCollapsible";
+import { WorkingStatus } from "./WorkingStatus";
 
 export type Section = {
 	user: ChatMessage;
@@ -37,7 +37,6 @@ type SectionBlockProps = {
 export const SectionBlock = memo(({ section, isLast, streamingMessageId, showThinking }: SectionBlockProps) => {
 	const { user, responses } = section;
 
-	const thinkingStartRef = useRef<number | null>(null);
 	const turnEverActiveRef = useRef(false);
 	if (showThinking) turnEverActiveRef.current = true;
 
@@ -51,17 +50,12 @@ export const SectionBlock = memo(({ section, isLast, streamingMessageId, showThi
 	);
 	const hasThinkingBlock = firstCompletedExpIdx !== -1;
 
-	if (hasThinkingBlock && thinkingStartRef.current === null) {
-		thinkingStartRef.current = minTs(responses) ?? turnStartedAt;
-	}
-
 	const effectiveDurationMs = useMemo(() => {
 		if (!hasThinkingBlock) return undefined;
-		const workStartedAt = thinkingStartRef.current ?? turnStartedAt;
-		if (turnDuration?.ts !== undefined) return turnDuration.ts - workStartedAt;
+		if (turnDuration?.ts !== undefined) return turnDuration.ts - turnStartedAt;
 		if (turnEverActiveRef.current) return undefined;
 		const lastTs = maxTs(responses);
-		return lastTs > workStartedAt ? lastTs - workStartedAt : undefined;
+		return lastTs > turnStartedAt ? lastTs - turnStartedAt : undefined;
 	}, [hasThinkingBlock, responses, turnDuration, turnStartedAt]);
 
 	const statusMessages = useMemo(
@@ -148,7 +142,7 @@ export const SectionBlock = memo(({ section, isLast, streamingMessageId, showThi
 		showCopyButton && missingSecretWarning && !renderMissingSecretWarningAtSectionEnd ? lastAssistantId : null;
 
 	return (
-		<div className={cn("group/turn w-full min-w-0 shrink-0")}>
+		<div className={cn("group/turn w-full min-w-0 shrink-0")} data-turn-ts={user.ts}>
 			<MessageCard message={user} stickyUserPrompt streamDescription={streamingMessageId === user.id} />
 
 			{(preThinkingMessages.length > 0 || showThinking || hasThinkingBlock) && (
@@ -167,10 +161,7 @@ export const SectionBlock = memo(({ section, isLast, streamingMessageId, showThi
 					)}
 
 					{!hasThinkingBlock && showThinking && streamingMessageId === null && (
-						<div className="flex select-none items-center gap-2 text-sm text-muted-foreground">
-							<Loader className="px-0 text-muted-foreground" size="sm" />
-							<span>{t("agent.thinking")}</span>
-						</div>
+						<WorkingStatus label={t("agent.thinking")} startedAt={turnStartedAt} />
 					)}
 
 					{hasThinkingBlock && (
@@ -180,7 +171,7 @@ export const SectionBlock = memo(({ section, isLast, streamingMessageId, showThi
 									durationMs={effectiveDurationMs}
 									hasContent={insideMessages.length > 0}
 									isActive={showThinking}
-									startedAt={thinkingStartRef.current!}
+									startedAt={turnStartedAt}
 								>
 									<MessageGroup
 										isFinished={isFinished}

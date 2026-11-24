@@ -6,6 +6,7 @@ import { useGesCloudOrganizationStore } from "@ext/enterprise-cloud/ui-logic/sto
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import { configureWorkspacePermission, editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import { useEffect } from "react";
+import type { OrganizationInfo } from "../../../extensions/enterprise-cloud/GesCloudApi";
 import { useHomepageLayoutStore } from "../store/homepageLayoutStore";
 import type { HomeLayoutEditScope } from "../utils/homeLayoutTypes";
 
@@ -14,16 +15,17 @@ export const useHomeLayoutControls = () => {
 	const setActiveView = useHomepageLayoutStore((state) => state.setActiveView);
 	const beginEdit = useHomepageLayoutStore((state) => state.beginEdit);
 	const editScope = useHomepageLayoutStore((state) => state.editScope);
-	const isMainPage = useHomepageLayoutStore((state) => state.isMainPage);
+	const isMainPage = useHomepageLayoutStore((state) => state.homeHref === "/");
 	const isEditing = editScope !== null;
 	const { isDocportal, isStatic } = usePlatform();
 	const workspacePath = WorkspaceService.current()?.path;
 	const canConfigureWorkspace = PermissionService.useCheckPermission(configureWorkspacePermission, workspacePath);
 	const canEditAnyCatalog = PermissionService.useCheckAnyCatalogPermission(editCatalogPermission);
-	const isCloud = Boolean(PageDataContextService.value.conf.enterpriseCloud?.url);
+	const { url: gesCloudUrl, enabled: gesCloudEnabledFlag } = PageDataContextService.value.conf.enterpriseCloud;
+	const isCloud = Boolean(gesCloudUrl && gesCloudEnabledFlag);
 	const currentCloudOrganization = useGesCloudOrganizationStore((state) =>
-		state.organizations.find((organization) => organization.current),
-	);
+		state.organizations.find((item) => item.type === "organization" && item.organizationInfo.current),
+	)?.organizationInfo as OrganizationInfo;
 	const isGesWorkspace = useIsEnterprise();
 	const hasIdentity = !isGesWorkspace || PageDataContextService.value.isLogged;
 	const canEditSharedView = isCloud
@@ -34,9 +36,6 @@ export const useHomeLayoutControls = () => {
 	const canShowSharedView = isManagedWorkspace && (canEditSharedView || canEditPersonalView);
 	const editScopeTarget: HomeLayoutEditScope = canShowSharedView ? activeView : "personal";
 	const editDisabledByPermission = editScopeTarget === "global" && !canEditSharedView;
-	const editDisabledByDuplicateCatalog = useHomepageLayoutStore(
-		(state) => state.duplicateCatalogByScope[editScopeTarget],
-	);
 	const hasCatalogs = useHomepageLayoutStore(
 		(state) => state.hasCatalogsByScope.global || state.hasCatalogsByScope.personal,
 	);
@@ -49,7 +48,6 @@ export const useHomeLayoutControls = () => {
 		activeView,
 		beginEdit,
 		canShowSharedView,
-		editDisabledByDuplicateCatalog,
 		editDisabledByPermission,
 		editScopeTarget,
 		isEditing,

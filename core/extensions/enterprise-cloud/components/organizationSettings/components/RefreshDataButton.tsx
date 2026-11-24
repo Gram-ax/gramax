@@ -6,7 +6,7 @@ export const RefreshDataButton = ({ handleRefresh }: { handleRefresh: () => void
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>
-				<IconButton icon="refresh-cw" onClick={handleRefresh} variant="outline" />
+				<IconButton aria-label={t("refresh")} icon="refresh-cw" onClick={handleRefresh} variant="outline" />
 			</TooltipTrigger>
 			<TooltipContent>{t("refresh")}</TooltipContent>
 		</Tooltip>

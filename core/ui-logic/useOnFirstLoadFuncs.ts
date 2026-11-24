@@ -4,7 +4,7 @@ import useRemoveQueryT from "@core-ui/useRemoveQueryT";
 import { useSyncViewQueryParam } from "@ext/catalog/views/logic/hooks/useSyncViewQueryParam";
 import useEnterpriseTokenHandler from "@ext/enterprise/utils/useEnterpriseTokenHandler";
 import useSwitchToEnterpriseWorkspace from "@ext/enterprise/utils/useSwitchToEnterpriseWorkspace";
-import useInviteMismatchHandler from "@ext/enterprise-cloud/utils/useInviteMismatchHandler";
+import useGesCloudQueryModalsHandler from "@ext/enterprise-cloud/utils/useGesCloudQueryModalsHandler";
 import { saveTempTokenIfPresent } from "@ext/git/actions/Source/tempToken";
 import usePathnameCloneHandler from "@ext/git/core/GitPathnameHandler/clone/logic/usePathnameCloneHandler";
 import usePathnameHandler from "@ext/git/core/GitPathnameHandler/usePathnameHandler";
@@ -31,7 +31,7 @@ const useOnFirstLoadFuncs = () => {
 	useSyncViewQueryParam();
 	closeIfChild();
 	useRemoveQueryT(isFirstLoad);
-	useInviteMismatchHandler(isFirstLoad);
+	useGesCloudQueryModalsHandler(isFirstLoad);
 	useEnterpriseTokenHandler(isFirstLoad);
 	usePathnameCloneHandler();
 	usePathnameHandler(isFirstLoad);

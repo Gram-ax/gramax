@@ -1,4 +1,3 @@
-import ActionButton from "@components/controls/HoverController/ActionButton";
 import t from "@ext/localization/locale/translate";
 import type { QuestionType } from "@ext/markdown/elements/question/types";
 import type { Node } from "@tiptap/pm/model";
@@ -10,6 +9,8 @@ import {
 	DropdownMenuRadioItem,
 	DropdownMenuTrigger,
 } from "@ui-kit/Dropdown";
+import { GlassToolbarButton, GlassToolbarIcon, GlassToolbarTriggerChevron } from "@ui-kit/GlassToolbar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 
 interface QuestionActionsProps {
 	node: Node;
@@ -17,6 +18,9 @@ interface QuestionActionsProps {
 	getPos: () => number;
 }
 const QuestionActions = ({ node, getPos, editor }: QuestionActionsProps) => {
+	const requiredTooltip = t("editor.question.required");
+	const typeTooltip = t("editor.question.types.name");
+
 	const setQuestionType = (type: QuestionType) => {
 		editor
 			.chain()
@@ -35,16 +39,26 @@ const QuestionActions = ({ node, getPos, editor }: QuestionActionsProps) => {
 
 	return (
 		<>
-			<ActionButton
-				icon="check"
+			<GlassToolbarButton
+				aria-label={requiredTooltip}
+				aria-pressed={node.attrs.required}
+				data-state={node.attrs.required ? "on" : "off"}
 				onClick={setRequired}
-				selected={node.attrs.required}
-				tooltipText={t("editor.question.required")}
-			/>
+				tooltipText={requiredTooltip}
+			>
+				<GlassToolbarIcon icon="check" />
+			</GlassToolbarButton>
 			<DropdownMenu>
-				<DropdownMenuTrigger asChild>
-					<ActionButton icon="type" tooltipText={t("editor.question.types.name")} />
-				</DropdownMenuTrigger>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<DropdownMenuTrigger asChild>
+							<GlassToolbarTriggerChevron aria-label={typeTooltip}>
+								<GlassToolbarIcon icon="type" />
+							</GlassToolbarTriggerChevron>
+						</DropdownMenuTrigger>
+					</TooltipTrigger>
+					<TooltipContent sideOffset={2}>{typeTooltip}</TooltipContent>
+				</Tooltip>
 				<DropdownMenuContent>
 					<DropdownMenuRadioGroup onValueChange={setQuestionType} value={node.attrs.type}>
 						<DropdownMenuRadioItem value="many">{t("editor.question.types.many")}</DropdownMenuRadioItem>

@@ -16,6 +16,7 @@ import { AiDataProvider } from "@ext/ai/logic/AiDataProvider";
 import EnterpriseManager from "@ext/enterprise/EnterpriseManager";
 import { EnterpriseWorkspace } from "@ext/enterprise/EnterpriseWorkspace";
 import MergeNotificationHandler from "@ext/enterprise/notifications/MergeNotificationHandler";
+import { pinWorkspaceGesUrl } from "@ext/enterprise/utils/pinWorkspaceGesUrl";
 import { GesCloudManager } from "@ext/enterprise-cloud/GesCloudManager";
 import RepositoryProviderEventHandlers from "@ext/git/core/Repository/events/RepositoryProviderEventHandlers";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
@@ -46,6 +47,7 @@ import { WordTemplateManager } from "@ext/wordExport/WordTemplateManager";
 import WorkspaceManager from "@ext/workspace/WorkspaceManager";
 import EnvAuth from "../../core/extensions/security/logic/AuthProviders/EnvAuth";
 import FSTemplateEvents from "../../core/extensions/templates/logic/FSTemplateEvents";
+import ApplicationCache from "../cache/ApplicationCache";
 import { type AppConfig, getConfig } from "../config/AppConfig";
 import type Application from "../types/Application";
 
@@ -65,7 +67,8 @@ const init = async (config: AppConfig): Promise<Application> => {
 	const healthcheckRegistry = new HealthcheckRegistry(config.tokens.healthcheck);
 	const em = new EnterpriseManager(config.enterprise);
 
-	const rp = new RepositoryProvider(config);
+	const cache = new ApplicationCache();
+	const rp = new RepositoryProvider(config, cache);
 
 	const templateEventHandlers: FSTemplateEvents = new FSTemplateEvents();
 
@@ -100,6 +103,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 		config,
 		fileConfig,
 	);
+	cache.mountWorkspace(wm);
 	tablesManager.mountWorkspaceManager(wm); // TODO: remove
 	parserContextFactory.mount(
 		wm,
@@ -117,6 +121,8 @@ const init = async (config: AppConfig): Promise<Application> => {
 		icon: "layers",
 		enterprise: enterpriseConfig.gesUrl ? { ...enterpriseConfig, lastUpdateDate: 0 } : {},
 	});
+	if (workspace && enterpriseConfig.gesUrl)
+		await pinWorkspaceGesUrl(wm.getWorkspaceConfig(workspace).config, enterpriseConfig.gesUrl);
 	await wm.setWorkspace(workspace);
 	const ticketManager = new TicketManager(config.tokens.share);
 
@@ -138,6 +144,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 		rp,
 		customArticlePresenter,
 		config.isReadOnly,
+		cache,
 	);
 	const readContentHealthState = new ReadContentHealthState();
 	new ReadContentHealthchecker(wm, readContentHealthState, healthcheckRegistry);
@@ -161,6 +168,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 	const agentManager = await AgentManager.create(config);
 
 	return {
+		cache,
 		amp,
 		rp,
 		wm,
@@ -215,9 +223,9 @@ const init = async (config: AppConfig): Promise<Application> => {
 	};
 };
 
-const getApp = (): Promise<Application> => {
+const getApp = (config?: AppConfig): Promise<Application> => {
 	if (global.app) return global.app;
-	const app = init(getConfig());
+	const app = init(config ?? getConfig());
 	global.app =
 		getExecutingEnvironment() === "cli"
 			? app

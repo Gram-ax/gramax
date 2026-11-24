@@ -1,6 +1,7 @@
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 import type { FileTree } from "@web/utils";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import type { TextItem } from "pdfjs-dist/types/src/display/api";
 import { expect, type Locator, type Page } from "playwright/test";
 
 /**
@@ -167,7 +168,7 @@ const printedSheets = async (page: Page): Promise<Sheet[]> => {
 		const view = sheet.getViewport({ scale: 1 });
 		const text = await sheet.getTextContent();
 		const numbers = text.items
-			.filter((item): item is { str: string; width: number; transform: number[] } => "str" in item)
+			.filter((item): item is TextItem => "str" in item)
 			// The strip's own corner — bottom eighth, to the right of article content. Content reaches that
 			// low, and a line of text reaches that far right, but nothing does both.
 			.filter((item) => item.transform[5] < view.height / 8 && item.transform[4] > view.width * 0.8)
@@ -206,10 +207,11 @@ catalogTest.describe("A catalog in the PDF export", () => {
 		await basePage.waitForLoad();
 		await exportCatalogToPdf(sharedPage);
 
-		// The box is laid out at 900x1350 and printed at whatever scale fits its height onto the sheet, which
-		// leaves the sheet wider than the box by 12mm. Where those 12mm go is the whole of this scenario:
-		// split in two they are a margin, and left where they were they are a blank band down the right of
-		// every page with the text shoved against the left edge.
+		// The box is the sheet's shape and is printed to the sheet's size, so its sides meet the sheet's and the
+		// margins are the box's own padding, the same on both sides. When the box was 900x1350 and fitted by its
+		// height, the sheet was 12mm wider than the box and those 12mm went to the right-hand edge alone: a
+		// blank band down every page with the text against the left edge. This scenario keeps either shape
+		// honest: whatever the box is, it has to sit in the middle of the sheet.
 		//
 		// Read through the page number, the one element the export puts at the box's own edge: the paper
 		// says where it printed, the layout says how far it sits from the edge of the box, and the two

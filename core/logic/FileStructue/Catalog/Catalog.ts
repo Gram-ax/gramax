@@ -4,6 +4,13 @@ import { createEventEmitter, type HasEvents, type UnsubscribeToken } from "@core
 import type ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import BaseCatalog, { type BaseCatalogInitProps } from "@core/FileStructue/Catalog/BaseCatalog";
+import {
+	assertCanAddTo,
+	assertCanMoveItem,
+	assertCanNestUnder,
+	assertFileNameKept,
+	assertItemChangeable,
+} from "@core/FileStructue/Catalog/CatalogBehavior";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
 import { CatalogItemSearcher } from "@core/FileStructue/Catalog/CatalogItemSearcher";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
@@ -20,6 +27,7 @@ import type CatalogEditProps from "@ext/catalog/actions/propsEditor/model/Catalo
 import { CatalogViewProvider } from "@ext/catalog/views/logic/CatalogViewProvider";
 import type Repository from "@ext/git/core/Repository/Repository";
 import InboxProvider from "@ext/inbox/logic/InboxProvider";
+import { ContentLanguage } from "@ext/localization/core/model/Language";
 import { addEvent, Level, trace } from "@ext/loggers/opentelemetry";
 import ParseError from "@ext/markdown/core/Parser/Error/ParseError";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
@@ -136,6 +144,10 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		return this._customProviders;
 	}
 
+	get articleScopes() {
+		return this._fs.articleScopes;
+	}
+
 	setLoadCallback(): void {
 		throw new Error("Cannot set load callback for Catalog; Catalog is already loaded.");
 	}
@@ -241,16 +253,8 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		return this.basePath.join(relativeRepoPath);
 	}
 
-	toCatalogRelativePath(workspaceRel: Path): Path | null {
-		const base = this.basePath.removeExtraSymbols.value;
-		const path = workspaceRel.removeExtraSymbols.value;
-		if (!base) return new Path(path);
-		if (path === base) return Path.empty;
-		if (!path.startsWith(`${base}/`)) return null;
-		return new Path(path.slice(base.length + 1));
-	}
-
 	async deleteItem(ref: ItemRef, parser?: ArticleParser, silent?: boolean) {
+		assertItemChangeable(this, this.findItemByItemRef(ref));
 		await this._deleteItem(ref, parser);
 		if (!silent) await this.events.emit("item-deleted", { catalog: this, ref, parser });
 	}
@@ -261,25 +265,31 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		parentRef?: ItemRef,
 		silent?: boolean,
 		afterRef?: ItemRef,
+		fileName?: string,
 	): Promise<Article> {
 		const parentItem = parentRef
 			? (this.findItemByItemRef<Category>(parentRef) ?? this._resolveRootCategory())
 			: this._resolveRootCategory();
 
+		assertCanAddTo(this, parentItem, ItemType.article);
 		if (parentItem.type === ItemType.article) {
 			const category = await this.createCategoryByArticle(makeResourceUpdater, parentItem as Article);
-			if (!silent)
-				await this.events.emit("item-created", {
-					catalog: this,
-					makeResourceUpdater,
-					parentRef,
-				});
-			return await this.createArticle(makeResourceUpdater, markdown, category.ref, true);
+			const article = await this.createArticle(
+				makeResourceUpdater,
+				markdown,
+				category.ref,
+				true,
+				undefined,
+				fileName,
+			);
+			if (!silent) await this._emitItemCreated(makeResourceUpdater, parentRef, article);
+			return article;
 		}
 
 		const ref: ItemRef = itemRefUtils.create(
 			parentItem.ref,
 			parentItem.items.map((i) => i.ref),
+			fileName ?? this.behavior.newArticleFileName?.(parentItem),
 		);
 
 		await this._fp.write(ref.path, markdown);
@@ -300,13 +310,13 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		);
 
 		await this._onItemChanged({ item: article, status: FileStatus.new });
-		if (!silent)
-			await this.events.emit("item-created", {
-				catalog: this,
-				makeResourceUpdater,
-				parentRef,
-			});
+		if (!silent) await this._emitItemCreated(makeResourceUpdater, parentRef, article);
 		return article;
+	}
+
+	private async _emitItemCreated(makeResourceUpdater: MakeResourceUpdater, parentRef: ItemRef, article: Article) {
+		const fileName = this.behavior.newArticleFileName ? article.getFileName() : undefined;
+		await this.events.emit("item-created", { catalog: this, makeResourceUpdater, parentRef, fileName });
 	}
 
 	async createCategory(name: string, parentRef?: ItemRef): Promise<Category> {
@@ -316,6 +326,8 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 
 		if (parentItem.type === ItemType.article)
 			throw new Error(`Cannot create category: parent item is article; ref: ${parentItem.ref.path.value}`);
+		const isLanguageRoot = this.props.supportedLanguages.includes(ContentLanguage[name]);
+		if (!isLanguageRoot) assertCanAddTo(this, parentItem, ItemType.category);
 
 		const category = await this._fs.createCategory(
 			parentItem.folderPath.join(new Path([name, CATEGORY_ROOT_FILENAME])),
@@ -346,6 +358,8 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 	/** The item is passed in, not looked up by path: a path changes on rename and repeats between items. */
 	async updateItemProps(item: Item, props: UpdateItemProps, makeResourceUpdater: MakeResourceUpdater) {
 		if (!item) return;
+		assertItemChangeable(this, item);
+		assertFileNameKept(this, item, "fileName" in props ? props.fileName : undefined);
 		const ref = { ...item.ref };
 		await item.updateProps(props, makeResourceUpdater(this), this);
 		await this.events.emit("item-props-updated", {
@@ -365,26 +379,36 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 	}
 
 	async updateNeededPermission(permission: IPermission) {
+		await this._fs.assertCatalogWritable(this);
 		await this._rootCategory.setNeededPermission(permission);
 		this.props.private = this._rootCategory.neededPermission.getValues();
 		await this._fs.saveCatalog(this);
 	}
 
 	async updateProps(props: CatalogEditProps | CatalogProps, makeResourceUpdater: MakeResourceUpdater) {
+		await this._fs.assertCatalogWritable(this);
+		const newName = props.url && props.url !== this.name ? await this._acceptName(props.url) : null;
 		await super.updateProps(props, makeResourceUpdater);
 
 		await this._fs.saveCatalog(this);
 		if (props.docroot) await this._moveRootCategoryIfNeed(new Path(props.docroot), makeResourceUpdater);
 		await this.update();
-		if (props.url && props.url !== this.name) await this.updateName(props.url);
+		if (newName) await this._rename(newName);
 	}
 
 	async updateName(name: string) {
-		const mutableName = { name };
-		const prev = this.name;
-		await this.events.emit("before-set-name", { catalog: this, mutableName });
+		return await this._rename(await this._acceptName(name));
+	}
 
-		const newBasePath = this.basePath.getNewName(mutableName.name);
+	private async _acceptName(name: string): Promise<string> {
+		const mutableName = { name };
+		await this.events.emit("before-set-name", { catalog: this, mutableName });
+		return mutableName.name;
+	}
+
+	private async _rename(name: string) {
+		const prev = this.name;
+		const newBasePath = this.basePath.getNewName(name);
 		await this._fp.move(this.basePath, newBasePath);
 		this.basePath = newBasePath;
 		await this.update();
@@ -468,6 +492,7 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 
 		const item = this.findItemByItemRef<Article>(from);
 		assert(item, `Item '${from.path.value}' wasn't found in catalog ${this.basePath.value}`);
+		if (isRoot) this.assertCanMove(item, to);
 
 		// every language version is moved by its own moveItem call, and only the item that owns aliases
 		// (the main-language one) records the move — a translation leaves it to its twin
@@ -514,9 +539,26 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 				recordMoveAlias(movedItem.props, aliasFrom, aliasTo);
 				await movedItem.save();
 			}
+
+			// Must stay last: a navigation tree read while the move was in flight is cached until this drops it.
+			await this._onItemChanged([
+				{ item, status: FileStatus.delete },
+				{ item: movedItem, status: FileStatus.new },
+			]);
 		}
 
 		return movedItem;
+	}
+
+	assertCanMove(item: Item, to: ItemRef, asType: ItemType = item.type) {
+		const movedTo = asType === ItemType.category ? to.path.parentDirectoryPath : to.path;
+		const fileName = asType === ItemType.category ? movedTo.nameWithExtension : movedTo.name;
+		const parentFolder = movedTo.parentDirectoryPath;
+		const root = this.getRootCategory();
+		const parent = root.folderPath.compare(parentFolder)
+			? root
+			: root.items.find((i) => i.type === ItemType.category && (i as Category).folderPath.compare(parentFolder));
+		assertCanMoveItem({ source: this, item, parent, asType, fileName });
 	}
 
 	relativeLogicPath(logicPath: string): string {
@@ -560,6 +602,7 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		parentArticle: Article,
 		forcePath?: Path,
 	): Promise<Category> {
+		assertCanNestUnder(this, parentArticle);
 		const path = forcePath ?? (await this.categoryPathByArticle(parentArticle));
 		const oldArticlePath = parentArticle.ref.path;
 
@@ -790,9 +833,9 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 
 		const root = this.getRootCategory();
 		const ref = root.ref;
-		const to = ref.path.rootDirectory.join(rootRelative).join(new Path(ref.path.nameWithExtension));
-		if (!to.rootDirectory.compare(ref.path.rootDirectory)) throw new Error(`Invalid path: ${rootRelative.value}`);
-		const rootPath = new Path(`${this.name}/${ref.path.nameWithExtension}`);
+		const to = this.basePath.join(rootRelative).join(new Path(ref.path.nameWithExtension));
+		if (!this.basePath.subDirectory(to)) throw new Error(`Invalid path: ${rootRelative.value}`);
+		const rootPath = this.basePath.join(new Path(ref.path.nameWithExtension));
 
 		if (!ref.path.compare(rootPath)) {
 			await this._fp.move(ref.path, rootPath);

@@ -1,0 +1,110 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Читайте "
+					},
+					{
+						"type": "text",
+						"marks": [
+							{
+								"type": "link",
+								"attrs": {
+									"href": "https://a.test/old",
+									"resourcePath": "",
+									"hash": "",
+									"isFile": false,
+									"title": null
+								}
+							}
+						],
+						"text": "старый текст"
+					},
+					{
+						"type": "text",
+						"text": " и "
+					},
+					{
+						"type": "text",
+						"marks": [
+							{
+								"type": "link",
+								"attrs": {
+									"href": "https://b.test/old",
+									"resourcePath": "",
+									"hash": "",
+									"isFile": false,
+									"title": null
+								}
+							}
+						],
+						"text": "другой старый"
+					},
+					{
+						"type": "text",
+						"text": "."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Читайте "
+					},
+					{
+						"type": "text",
+						"marks": [
+							{
+								"type": "link",
+								"attrs": {
+									"href": "https://a.test/new",
+									"resourcePath": "",
+									"hash": "",
+									"isFile": false,
+									"title": null
+								}
+							}
+						],
+						"text": "новый текст"
+					},
+					{
+						"type": "text",
+						"text": " и "
+					},
+					{
+						"type": "text",
+						"marks": [
+							{
+								"type": "link",
+								"attrs": {
+									"href": "https://b.test/new",
+									"resourcePath": "",
+									"hash": "",
+									"isFile": false,
+									"title": null
+								}
+							}
+						],
+						"text": "другой новый"
+					},
+					{
+						"type": "text",
+						"text": "."
+					}
+				]
+			}
+		]
+	}
+}

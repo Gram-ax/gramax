@@ -31,8 +31,8 @@ export function CloseConfirmationDialog({
 	title = t("confirmation.unsaved2.title"),
 	description = t("confirmation.unsaved2.body"),
 	cancelText = t("confirmation.buttons.cancel"),
-	discardText = t("dont-save"),
-	isDestructive = false,
+	discardText = t("confirmation.unsaved2.discard"),
+	isDestructive = true,
 }: CloseConfirmationDialogProps) {
 	const handleDiscard = async () => {
 		await (onDiscard ?? onClose)();

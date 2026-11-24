@@ -23,7 +23,7 @@ export default ApplyApiMiddleware(
 
 		const src = req.query.resourcePath as string;
 
-		const { mime, hashItem } = await this.commands.article.resource.get.do({
+		const resource = await this.commands.article.resource.get.do({
 			src: new Path(src),
 			ctx: context,
 			articlePath: article.ref.path,
@@ -33,10 +33,11 @@ export default ApplyApiMiddleware(
 			providerType: null,
 		});
 
-		if (!(await hashItem.getContent())) {
+		if (!resource || !(await resource.hashItem.getContent())) {
 			exceptionsResponse.getResourceException(catalogName, articleId, src);
 			return;
 		}
+		const { mime, hashItem } = resource;
 
 		if (mime) res.setHeader("Content-Type", mime);
 		if (mime === MimeTypes.xml || mime === MimeTypes.xls || mime === MimeTypes.xlsx)

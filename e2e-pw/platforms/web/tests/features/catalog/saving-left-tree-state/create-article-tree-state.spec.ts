@@ -8,12 +8,6 @@ catalogTest.use({
 });
 
 catalogTest.describe("creating a child article preserves parent tree state", () => {
-	catalogTest.beforeEach(async ({ sharedPage, catalogPage }) => {
-		await sharedPage.evaluate(() => localStorage.removeItem("nav-tree-state"));
-		await sharedPage.reload();
-		await catalogPage.waitForLoad();
-	});
-
 	catalogTest("parent category stays expanded after adding a child article", async ({ catalogPage }) => {
 		const leafArticle = catalogPage.navItem("Leaf Article");
 
@@ -65,7 +59,6 @@ catalogTest.describe("creating a child article preserves parent tree state", () 
 			const leafInNav = catalogPage.navItem("Leaf Article");
 
 			await sharedPage.goto("/-/-/-/-/test-catalog/parent-category/child-category/leaf-article");
-			await catalogPage.waitForLoad();
 			await expect(leafInNav).toBeVisible();
 
 			await catalogPage.createChildArticle("Parent Category");

@@ -54,6 +54,11 @@ export default class GitBaseConflictResolver {
 		);
 	}
 
+	// Staging the whole working copy here took in whatever else lay on disk, invisible to the browser until then.
+	protected _resolvedPaths(files: { path: string }[]): Path[] {
+		return files.map((file) => new Path(file.path));
+	}
+
 	async isMergeStateValidate(files: GitMergeResult[]): Promise<boolean> {
 		if (!files.length) return false;
 		const fileContents: string[] = [];

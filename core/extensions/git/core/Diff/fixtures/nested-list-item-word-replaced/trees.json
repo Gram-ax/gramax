@@ -1,0 +1,228 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "bulletList",
+				"attrs": {
+					"tight": true,
+					"containTaskList": false
+				},
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Первый пункт"
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Второй пункт"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"attrs": {
+									"tight": true,
+									"containTaskList": false
+								},
+								"content": [
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Вложенный пункт"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Второй вложенный"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Третий пункт"
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "bulletList",
+				"attrs": {
+					"tight": true,
+					"containTaskList": false
+				},
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Первый пункт"
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Второй пункт"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"attrs": {
+									"tight": true,
+									"containTaskList": false
+								},
+								"content": [
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "пункт исправлен"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Второй вложенный"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Третий пункт"
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

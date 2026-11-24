@@ -1,3 +1,4 @@
+import belongsToRenderedSpec from "@ext/markdown/elements/openApi/edit/logic/belongsToRenderedSpec";
 import openApiSchema from "@ext/markdown/elements/openApi/edit/models/openApiSchema";
 import OPEN_API_NAME from "@ext/markdown/elements/openApi/name";
 import getExtensionOptions from "@ext/markdown/logic/getExtensionOptions";
@@ -25,7 +26,11 @@ const OpenApi = Node.create({
 	},
 
 	addNodeView() {
-		return ReactNodeViewRenderer(OpenApiComponent);
+		// tiptap's own stopEvent recognises a control only when the event target is the control itself, which
+		// is never the case inside the viewer -- see `belongsToRenderedSpec` for where the line runs.
+		return ReactNodeViewRenderer(OpenApiComponent, {
+			stopEvent: ({ event }) => belongsToRenderedSpec(event.target),
+		});
 	},
 
 	addCommands() {

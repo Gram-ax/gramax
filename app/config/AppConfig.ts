@@ -83,6 +83,10 @@ export type AppConfig = {
 		instanceName: string;
 	};
 
+	versioning: {
+		enabled: boolean;
+	};
+
 	forceUiLangSync: boolean;
 };
 
@@ -90,6 +94,8 @@ const getNumber = (value: string) => {
 	const int = parseInt(value, 10);
 	return Number.isNaN(int) ? undefined : int;
 };
+
+const getBoolean = (value: string) => (value ? value === "true" : undefined);
 
 const getServices = (): ServicesConfig => {
 	return {
@@ -205,7 +211,7 @@ export const getConfig = (): AppConfig => {
 
 		enterpriseCloud: {
 			url: env("GES_CLOUD_URL"),
-			enabled: true,
+			enabled: getBoolean(env("GES_CLOUD_DEFAULT_ENABLED")),
 		},
 
 		logo: {
@@ -221,6 +227,10 @@ export const getConfig = (): AppConfig => {
 		forceUiLangSync: env("FORCE_UI_LANG_SYNC") === "true",
 
 		allowedGramaxUrls: (env("ALLOWED_GRAMAX_URLS") || null)?.split(",").map((origin) => origin.trim()) || [],
+
+		versioning: {
+			enabled: ["next", "tauri", "web"].includes(getExecutingEnvironment()),
+		},
 	} as AppConfig;
 
 	if (getExecutingEnvironment() === "next" && !global.config.tokens.cookie) {

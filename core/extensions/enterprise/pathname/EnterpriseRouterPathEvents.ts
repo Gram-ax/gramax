@@ -2,27 +2,19 @@ import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
 import Path from "@core/FileProvider/Path/Path";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
+import type { GesCloudManager } from "@ext/enterprise-cloud/GesCloudManager";
+import { needsGesCloudWorkspaceInit } from "@ext/enterprise-cloud/utils/needsGesCloudWorkspaceInit";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
+import { expandShortEditorPath, isShortEditorPath, shortenEditorPath } from "./shortEditorPath";
 import { showGesRequiredModal } from "./showGesRequiredModal";
-
-export const isShortEditorPath = (segments: string[]): boolean => {
-	const offset = segments[0] === "public" ? 1 : 0;
-	return (
-		segments.slice(offset, offset + 3).length === 3 &&
-		segments.slice(offset, offset + 3).every((segment) => segment !== "-") &&
-		segments[offset + 3] === "-"
-	);
-};
-
-export const expandShortEditorPath = (segments: string[]): string[] =>
-	segments[0] === "public" ? ["public", "-", ...segments.slice(1)] : ["-", ...segments];
-
-export const shortenEditorPath = (path: Path): Path => new Path(path.value.split("/").slice(1));
 
 export default class EnterpriseRouterPathEvents implements EventHandlerCollection {
 	private _tokens: UnsubscribeToken[] = [];
 
-	constructor(private _workspaceManager?: WorkspaceManager) {}
+	constructor(
+		private _workspaceManager?: WorkspaceManager,
+		private _gesCloudManager?: GesCloudManager,
+	) {}
 
 	mount(): void {
 		if (this._tokens.length) return;
@@ -39,6 +31,12 @@ export default class EnterpriseRouterPathEvents implements EventHandlerCollectio
 				if (!data.sourceName && data.group && data.repo) mutable.path = shortenEditorPath(mutable.path);
 			}),
 			RouterPathProvider.events.on("unresolved-path", ({ path, mutable }) => {
+				if (this._isGesCloudWorkspaceInitPending()) {
+					mutable.handled = true;
+					mutable.skipRedirect = true;
+					return;
+				}
+
 				const segments = RouterPathProvider.parseItemLogicPath(new Path(path)).fullPath;
 				const config = this._workspaceManager?.maybeCurrent()?.yaml().inner();
 				const isManagedWorkspace = config?.enterprise?.gesUrl || config?.enterpriseCloud?.url;
@@ -60,6 +58,14 @@ export default class EnterpriseRouterPathEvents implements EventHandlerCollectio
 				showGesRequiredModal();
 			}),
 		];
+	}
+
+	private _isGesCloudWorkspaceInitPending(): boolean {
+		if (!this._workspaceManager || !this._gesCloudManager) return false;
+		return needsGesCloudWorkspaceInit(
+			Boolean(this._gesCloudManager.isEnabled()),
+			this._workspaceManager.workspaces(),
+		);
 	}
 
 	unmount(): void {

@@ -1,5 +1,5 @@
 import t from "@ext/localization/locale/translate";
-import type { CatalogLink } from "@ext/navigation/NavigationLinks";
+import { type CatalogLink, isCloningStatus } from "@ext/navigation/NavigationLinks";
 import { useIsRepoOk } from "@ext/storage/logic/utils/useStorage";
 import { useCallback, useMemo } from "react";
 import GlobalSyncCountService, { type CatalogSyncValue, type CatalogSyncValues } from "./GlobalSyncCount";
@@ -24,8 +24,9 @@ export const useSyncCount = (catalog: string | CatalogLink): UseSyncCountReturn 
 	const context = GlobalSyncCountService.context();
 
 	const catalogName = typeof catalog === "string" ? catalog : catalog.name;
-	const isCloning = typeof catalog === "object" && catalog.isCloning;
-	const isBroken = (!useIsRepoOk(null, false) || (typeof catalog === "object" && catalog.broken)) && !isCloning;
+	const status = typeof catalog === "object" ? catalog.status : undefined;
+	const isCloning = isCloningStatus(status);
+	const isBroken = (!useIsRepoOk(null, false) || status === "broken" || status === "clone-failed") && !isCloning;
 
 	const syncCount = context.syncCounts[catalogName];
 

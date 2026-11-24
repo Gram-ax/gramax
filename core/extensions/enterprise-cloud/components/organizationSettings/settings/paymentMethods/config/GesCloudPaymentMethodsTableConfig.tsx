@@ -5,6 +5,23 @@ import { Icon } from "@ui-kit/Icon";
 import { TABLE_SELECT_COLUMN_CODE } from "../../../../../../enterprise/components/admin/ui-kit/table/TableComponent";
 import type { GesCloudPaymentMethodRow } from "../types/GesCloudPaymentMethodsComponentTypes";
 
+const getMethodType = (method: GesCloudPaymentMethodRow): string => {
+	switch (method.type) {
+		case "bank_card":
+			return method.card?.cardType ?? "—";
+		case "sberbank":
+			return "SberPay";
+		case "tinkoff_bank":
+			return "T-Pay";
+		case "alfa_pay":
+			return "Alfa Pay";
+		case "sbp":
+			return t("enterprise-cloud.org-settings.payment-methods.sbp");
+		case "other":
+			return t("enterprise-cloud.org-settings.payment-methods.other");
+	}
+};
+
 export const getGesCloudPaymentMethodsTableColumns: () => ColumnDef<GesCloudPaymentMethodRow>[] = () => [
 	{
 		id: TABLE_SELECT_COLUMN_CODE,
@@ -41,12 +58,9 @@ export const getGesCloudPaymentMethodsTableColumns: () => ColumnDef<GesCloudPaym
 		size: 32,
 	},
 	{
-		accessorKey: "title",
-		header: t("enterprise-cloud.org-settings.payment-methods.card"),
-		cell: ({ row }) => {
-			const { title, card } = row.original;
-			return <span>{title ?? (card ? `•••• ${card.last4}` : "—")}</span>;
-		},
+		accessorKey: "label",
+		header: t("enterprise-cloud.org-settings.payment-methods.method"),
+		cell: ({ row }) => <span>{row.original.label ?? "—"}</span>,
 	},
 	{
 		id: "expiry",
@@ -59,7 +73,7 @@ export const getGesCloudPaymentMethodsTableColumns: () => ColumnDef<GesCloudPaym
 	{
 		id: "cardType",
 		header: t("enterprise-cloud.org-settings.payment-methods.type"),
-		cell: ({ row }) => <span>{row.original.card?.cardType ?? "—"}</span>,
+		cell: ({ row }) => <span>{getMethodType(row.original)}</span>,
 	},
 	{
 		accessorKey: "isDefault",

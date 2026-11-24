@@ -33,7 +33,6 @@ test.describe("merge a branch without conflicts", () => {
 
 	test("merging into master carries the change and removes the branch", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.assertCurrentBranch(BRANCH);
@@ -46,7 +45,6 @@ test.describe("merge a branch without conflicts", () => {
 
 	test("master carries the merged change and has nothing left to publish", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.assertCurrentBranch("master");

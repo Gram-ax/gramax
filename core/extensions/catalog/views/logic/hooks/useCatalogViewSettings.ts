@@ -1,24 +1,60 @@
 import generateUniqueID from "@core/utils/generateUniqueID";
 import { useDeferApi } from "@core-ui/hooks/useApi";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import type { CatalogViewDraft } from "@ext/catalog/views/components/Sections/EditCatalogView/EditCatalogView";
 import {
 	type EditCatalogViewSchema,
 	getEditCatalogViewSchema,
 } from "@ext/catalog/views/logic/schema/getEditCatalogViewSchema";
 import createViewModel from "@ext/catalog/views/logic/utils/createViewModel";
+import isTempView from "@ext/catalog/views/logic/utils/isTempView";
+import { HIERARCHY_GROUPING, isHierarchyGrouping, resolveGroupBy } from "@ext/catalog/views/logic/utils/resolveGroupBy";
 import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
 import { CATALOG_TEMP_VIEW_ID } from "@ext/catalog/views/models/consts";
 import t from "@ext/localization/locale/translate";
-import type { PropertyValue } from "@ext/properties/models";
+import type { PropertyID } from "@ext/properties/models";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { type FormEvent, useCallback, useState } from "react";
-import { useForm } from "react-hook-form";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type UseFormReturn, useForm } from "react-hook-form";
 
 export type CatalogViewState = "idle" | "editing" | "saving";
 
+const emptyDraft: EditCatalogViewSchema = {
+	name: "",
+	filters: [],
+	properties: [],
+	groupBy: HIERARCHY_GROUPING,
+	options: {},
+};
+
+const draftOf = (view: CatalogView): EditCatalogViewSchema =>
+	isTempView(view)
+		? {
+				...emptyDraft,
+				filters: view.filters ?? [],
+				properties: view.properties ?? [],
+				groupBy: resolveGroupBy(view.groupBy),
+			}
+		: emptyDraft;
+
+const useDraftForOpenCatalog = (form: UseFormReturn<EditCatalogViewSchema>) => {
+	const { catalogName, resolvedView } = useCatalogPropsStore(
+		(state) => ({ catalogName: state.data?.name, resolvedView: state.data?.resolvedView }),
+		"shallow",
+	);
+	const drafted = useRef<string>(null);
+
+	useEffect(() => {
+		if (!catalogName || drafted.current === catalogName) return;
+		drafted.current = catalogName;
+		form.reset(draftOf(resolvedView));
+	}, [catalogName, resolvedView, form]);
+};
+
 interface UseCatalogViewSettingsProps {
 	items: CatalogView[];
-	onSaveClick: (view: CatalogView) => void;
-	onUpdateClick: (view: CatalogView) => void;
+	onSaveClick?: (view: CatalogView) => Promise<void> | void;
+	onUpdateClick?: (view: CatalogView) => Promise<void> | void;
 }
 
 export const useCatalogViewSettings = ({ items, onSaveClick, onUpdateClick }: UseCatalogViewSettingsProps) => {
@@ -27,8 +63,10 @@ export const useCatalogViewSettings = ({ items, onSaveClick, onUpdateClick }: Us
 
 	const form = useForm<EditCatalogViewSchema>({
 		resolver: zodResolver(getEditCatalogViewSchema()),
-		defaultValues: { name: "", filters: [], properties: [] },
+		defaultValues: emptyDraft,
 	});
+
+	useDraftForOpenCatalog(form);
 
 	const { call: applyTempView } = useDeferApi({
 		onDone: () => {
@@ -37,43 +75,46 @@ export const useCatalogViewSettings = ({ items, onSaveClick, onUpdateClick }: Us
 	});
 
 	const applyTempViewHandler = useCallback(
-		(name: string, filters: PropertyValue[], properties: PropertyValue[]) => {
-			const body =
-				filters.length > 0 || properties.length > 0
-					? createViewModel({
-							id: CATALOG_TEMP_VIEW_ID,
-							name,
-							filters,
-							properties,
-							options: { temp: true },
-						})
-					: null;
+		(name: string, draft: CatalogViewDraft) => {
+			const { filters, properties, groupBy } = draft;
+			const isEmptyDraft = !filters.length && !properties.length && isHierarchyGrouping(groupBy);
+			const body = isEmptyDraft
+				? null
+				: createViewModel({
+						id: CATALOG_TEMP_VIEW_ID,
+						name,
+						filters,
+						properties,
+						groupBy,
+						options: { temp: true },
+					});
 
-			applyTempView({ url: (api) => api.applyTempCatalogView(), opts: { body } });
+			void applyTempView({ url: (api) => api.applyTempCatalogView(), opts: { body } });
 		},
 		[applyTempView],
 	);
 
 	const exitFromViewHandler = useCallback(() => {
-		applyTempView({
+		void applyTempView({
 			url: (api) => api.applyTempCatalogView(),
 			opts: { body: null },
 		});
 	}, [applyTempView]);
 
 	const reset = useCallback(() => {
-		form.reset({ name: "", filters: [], properties: [], options: {} });
+		form.reset(emptyDraft);
 		exitFromViewHandler();
 		setEditingId(null);
 		setState("idle");
 	}, [form, exitFromViewHandler]);
 
 	const onChange = useCallback(
-		(filters: PropertyValue[], properties: PropertyValue[]) => {
-			form.setValue("filters", filters);
-			form.setValue("properties", properties);
+		(draft: CatalogViewDraft) => {
+			form.setValue("filters", draft.filters);
+			form.setValue("properties", draft.properties);
+			form.setValue("groupBy", draft.groupBy);
 			const name = form.getValues("name") || t("catalog.views.temp-view");
-			applyTempViewHandler(name, filters, properties);
+			applyTempViewHandler(name, draft);
 		},
 		[form, applyTempViewHandler],
 	);
@@ -82,13 +123,15 @@ export const useCatalogViewSettings = ({ items, onSaveClick, onUpdateClick }: Us
 		(view: CatalogView) => {
 			setState("editing");
 			setEditingId(view.id);
+			const groupBy = resolveGroupBy(view.groupBy);
 			form.reset({
 				name: view.name,
 				filters: view.filters,
 				properties: view.properties,
+				groupBy,
 				options: view.options ?? {},
 			});
-			applyTempViewHandler(view.name, view.filters, view.properties);
+			applyTempViewHandler(view.name, { filters: view.filters, properties: view.properties, groupBy });
 		},
 		[form, applyTempViewHandler],
 	);
@@ -98,25 +141,27 @@ export const useCatalogViewSettings = ({ items, onSaveClick, onUpdateClick }: Us
 	}, []);
 
 	const onSubmit = useCallback(
-		(e: FormEvent) => {
+		async (e: FormEvent) => {
 			e.preventDefault();
-			form.handleSubmit(async (data) => {
+			await form.handleSubmit(async (data) => {
 				if (state === "saving") {
-					onSaveClick({
+					await onSaveClick?.({
 						id: generateUniqueID(),
 						name: data.name,
 						filters: data.filters,
 						properties: data.properties,
+						groupBy: resolveGroupBy(data.groupBy as PropertyID[]),
 						options: data.options,
 					} as CatalogView);
 				} else if (state === "editing") {
 					const editingView = items.find((v) => v.id === editingId);
 					if (editingView)
-						onUpdateClick({
+						await onUpdateClick?.({
 							...editingView,
 							name: data.name,
 							filters: data.filters,
 							properties: data.properties,
+							groupBy: resolveGroupBy(data.groupBy as PropertyID[]),
 							options: data.options,
 						} as CatalogView);
 				}

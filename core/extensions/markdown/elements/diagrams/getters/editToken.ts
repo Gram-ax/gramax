@@ -6,8 +6,7 @@ const getEditToken = (name: string) => (context?: PrivateParserContext) => ({
 	node: name,
 	getAttrs: (tok) => {
 		if (!context) return getAttrs(tok.attrs);
-		const rm = context.getResourceManager();
-		rm.set(new Path(tok.attrs.path));
+		if (tok.attrs.path) context.getResourceManager().set(new Path(tok.attrs.path));
 		return getAttrs(tok.attrs);
 	},
 });

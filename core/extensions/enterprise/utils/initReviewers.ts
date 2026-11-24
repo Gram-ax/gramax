@@ -4,6 +4,7 @@ import type { ApprovalSignature } from "@ext/git/core/GitMergeRequest/model/Merg
 import type GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import t from "@ext/localization/locale/translate";
+import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import type Storage from "@ext/storage/logic/Storage";
@@ -15,10 +16,15 @@ const initReviewers = async (
 	approvers: ApprovalSignature[],
 	branch: string,
 ) => {
+	if (!approvers.length) return;
 	if (!isGitSourceType(source.sourceType) || !isGitSourceType(await storage.getType())) return;
 
 	const gitSource = source as GitSourceData;
-	if (!gesUrl || !gesUrl.includes(gitSource.domain)) return;
+	if (!gesUrl) return;
+	if (!gesUrl.includes(gitSource.domain)) {
+		addEvent("reviewers-skip", Level.Important, { reason: "storage-not-managed-by-ges", domain: gitSource.domain });
+		return;
+	}
 
 	const api = new EnterpriseApi(gesUrl);
 	const gitStorage = storage as GitStorage;

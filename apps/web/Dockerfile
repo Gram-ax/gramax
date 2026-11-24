@@ -13,6 +13,7 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc ./install-deps.sh --ci
 ARG BUGSNAG_API_KEY
 ARG PRODUCTION
 ARG BRANCH
+ARG CI_COMMIT_BRANCH
 
 ENV NODE_OPTIONS=--max_old_space_size=8192 \
     BUGSNAG_API_KEY=${BUGSNAG_API_KEY} \
@@ -24,6 +25,8 @@ RUN [ "npm", "--prefix", "apps/web", "run", "build" ]
 FROM gitlab.ics-it.ru:4567/ics/doc-reader/spa:${USE_IMAGE_TAG:-latest-dev} AS run
 
 WORKDIR /app
+
+ARG NEXUS_APT_MIRROR
 
 RUN apt-get update && apt-get upgrade -y && \
 	rm -rf /var/lib/apt/lists/*

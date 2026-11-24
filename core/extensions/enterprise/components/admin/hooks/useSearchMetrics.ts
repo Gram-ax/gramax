@@ -3,6 +3,7 @@ import type { ArticleRatingsResponse } from "@ext/enterprise/components/admin/se
 import type { SearchTableDataResponse } from "@ext/enterprise/components/admin/settings/metrics/search/table/SearchMetricsTableConfig";
 import type {
 	ChartDataPoint,
+	GetSearchMetricsCatalogs,
 	MetricsCatalogsResponse,
 	MetricsUsersResponse,
 	SearchQueryDetailsResponse,
@@ -99,9 +100,9 @@ export const useSearchMetrics = (args: UseSearchMetricsArgs) => {
 		[enterpriseService, token],
 	);
 
-	const getSearchMetricsCatalogs = useCallback(
-		async (search?: string, limit?: number, cursor?: number): Promise<MetricsCatalogsResponse | null> => {
-			return orNull(() => enterpriseService.getSearchMetricsCatalogs(token, search, limit, cursor));
+	const getSearchMetricsCatalogs = useCallback<GetSearchMetricsCatalogs>(
+		async (search, limit, cursor, names) => {
+			return orNull(() => enterpriseService.getSearchMetricsCatalogs(token, search, limit, cursor, names));
 		},
 		[enterpriseService, token],
 	);
@@ -119,6 +120,7 @@ export const useSearchMetrics = (args: UseSearchMetricsArgs) => {
 				? { startDate: searchFilters.startDate, endDate: searchFilters.endDate }
 				: getDateRangeForInterval(searchFilters.interval);
 		const catalogFilter = searchFilters.selectedCatalogs?.length ? searchFilters.selectedCatalogs : undefined;
+		const userEmails = searchFilters.selectedUserEmails?.length ? searchFilters.selectedUserEmails : undefined;
 
 		setStateObjectValue(setRefreshing, "metrics", true);
 		try {
@@ -131,6 +133,7 @@ export const useSearchMetrics = (args: UseSearchMetricsArgs) => {
 				sortOrder,
 				limit ?? 25,
 				catalogFilter,
+				userEmails,
 			);
 
 			if (!response) {
@@ -154,9 +157,20 @@ export const useSearchMetrics = (args: UseSearchMetricsArgs) => {
 		sortBy?: string,
 		sortOrder?: string,
 		limit?: number,
+		userEmails?: string[],
 	): Promise<SearchQueryDetailsResponse | null> => {
 		return orNull(() =>
-			enterpriseService.getSearchQueryDetails(token, query, startDate, endDate, cursor, sortBy, sortOrder, limit),
+			enterpriseService.getSearchQueryDetails(
+				token,
+				query,
+				startDate,
+				endDate,
+				cursor,
+				sortBy,
+				sortOrder,
+				limit,
+				userEmails,
+			),
 		);
 	};
 
@@ -168,6 +182,7 @@ export const useSearchMetrics = (args: UseSearchMetricsArgs) => {
 		sortOrder?: string,
 		limit?: number,
 		catalogFilter?: string[],
+		userEmails?: string[],
 	): Promise<ArticleRatingsResponse | null> => {
 		return orNull(() =>
 			enterpriseService.getArticleRatings(
@@ -179,6 +194,7 @@ export const useSearchMetrics = (args: UseSearchMetricsArgs) => {
 				sortOrder,
 				limit,
 				catalogFilter,
+				userEmails,
 			),
 		);
 	};

@@ -1,9 +1,12 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import { isSearcherType, type SearcherType } from "@ext/serach/SearcherManager";
 import { Command } from "../../types/Command";
 
 const resetSearchData: Command<{ type?: SearcherType; force?: boolean; catalogName?: string }, void> = Command.create({
 	path: "search/resetSearchData",
+
+	middlewares: [new DesktopModeMiddleware()],
 
 	kind: ResponseKind.none,
 

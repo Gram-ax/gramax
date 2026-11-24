@@ -1,5 +1,7 @@
+import type { CatalogNamesInUse } from "@app/commands/catalog/getBrotherFileNames";
 import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
+import type { ReservedCatalogName } from "@core/FileStructue/Catalog/CatalogRegistry";
 import { useEditLfsOptions } from "@core/GitLfs/hooks/useEditLfsOptions";
 import { customLfsExclude } from "@core/GitLfs/logic/autoLfsAttachments";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
@@ -66,6 +68,7 @@ const hasLogoField = (
 
 interface UseCatalogPropsEditorActionsReturn {
 	allCatalogNames: string[];
+	reservedCatalogNames: ReservedCatalogName[];
 	open: boolean;
 	setOpen: (value: boolean) => void;
 	getOriginalProps: () => Promise<ExtendedCatalogEditProps>;
@@ -90,6 +93,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 	const [autoLfsChecking, setAutoLfsChecking] = useState(false);
 	const autoLfsCheckingRef = useRef(false);
 	const [allCatalogNames, setAllCatalogNames] = useState<string[]>([]);
+	const [reservedCatalogNames, setReservedCatalogNames] = useState<ReservedCatalogName[]>([]);
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [lfsKnown, setLfsKnown] = useState(false);
@@ -144,8 +148,9 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 			if (!response.ok) {
 				throw new Error(`Failed to fetch catalog names: ${response.statusText}`);
 			}
-			const names = await response.json();
+			const { names, reserved }: CatalogNamesInUse = await response.json();
 			setAllCatalogNames(names);
+			setReservedCatalogNames(reserved);
 			setError(null);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Unknown error occurred");
@@ -410,6 +415,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 
 	return {
 		allCatalogNames,
+		reservedCatalogNames,
 		open,
 		setOpen,
 		getOriginalProps,

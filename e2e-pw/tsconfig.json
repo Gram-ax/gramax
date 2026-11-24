@@ -1,9 +1,9 @@
 {
 	"compilerOptions": {
 		// Environment setup & latest features
-		"lib": ["ESNext"],
+		"lib": ["ESNext", "DOM", "DOM.Iterable"],
 		"target": "ESNext",
-		"module": "NodeNext",
+		"module": "Preserve",
 		"moduleDetection": "force",
 
 		"jsx": "react-jsx",
@@ -12,25 +12,31 @@
 		// Bundler mode
 		"moduleResolution": "bundler",
 		"allowImportingTsExtensions": true,
-		"verbatimModuleSyntax": true,
+		"isolatedModules": true,
 		"noEmit": true,
 
-		// Best practices
-		"strict": true,
+		// The root tsconfig's checks: the core modules the tests import are type-checked here too
+		"strict": false,
+		"alwaysStrict": true,
+		"noImplicitThis": true,
+		"strictFunctionTypes": false,
+		"strictNullChecks": false,
+		"experimentalDecorators": true,
 		"skipLibCheck": true,
 		"noFallthroughCasesInSwitch": true,
-		"noUncheckedIndexedAccess": true,
-		"noImplicitOverride": true,
 
 		// Some stricter flags (disabled by default)
 		"noUnusedLocals": false,
 		"noUnusedParameters": false,
 		"noPropertyAccessFromIndexSignature": false,
 
-		"types": ["Bun", "@playwright/test"],
+		"types": ["bun", "@playwright/test"],
 
 		"paths": {
+			"@gramax/sdk": ["../plugins/sdk/src/index.ts"],
+			"@gramax/sdk/*": ["../plugins/sdk/src/*/index.ts"],
 			"@gramax/*": ["../*"],
+			"apps/*": ["../apps/*"],
 			"@shared-pom/*": ["./shared-pom/atoms/*", "./shared-pom/*"],
 			"@web/*": ["./platforms/web/*"],
 			"@static/*": ["./platforms/static/*"],
@@ -49,5 +55,6 @@
 			"@app/*": ["../app/*"],
 			"@app-plugins/git": ["../apps/tauri/plugins/plugin-gramax-git/webview-src"]
 		}
-	}
+	},
+	"include": ["**/*", "../app/index.d.ts"]
 }

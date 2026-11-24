@@ -205,6 +205,41 @@ fn malformed_frontmatter_yields_parse_error(fixture: Fixture) {
 }
 
 #[rstest]
+fn frontmatter_keys_keep_the_order_they_were_written_in(fixture: Fixture) {
+	// The frontend writes these props back to the file. Sorted keys here mean the first save of any
+	// article reorders the frontmatter its author wrote (serde_json needs `preserve_order` for this).
+	fixture.file("cat/ordered.md", "---\ntags:\n  - x\ntitle: T\nslug: s\n---\nbody");
+
+	let tree = scan(&fixture, "cat", None);
+	match &tree.children[0] {
+		NodeDto::Article { front_matter, .. } => {
+			let keys: Vec<&str> = front_matter.as_object().unwrap().keys().map(|k| k.as_str()).collect();
+			assert_eq!(keys, vec!["tags", "title", "slug"]);
+		}
+		_ => panic!("expected Article"),
+	}
+}
+
+#[rstest]
+fn malformed_index_frontmatter_yields_parse_error(fixture: Fixture) {
+	// A section is an article with children: an `_index.md` nobody can read costs it its title and
+	// order just the same, so the scan has to say so rather than hand back an empty section.
+	fixture.file("cat/sec/category.yaml", "---\ntitle: [unclosed\n---\n");
+	fixture.file("cat/sec/child.md", "child");
+
+	let tree = scan(&fixture, "cat", None);
+	match &tree.children[0] {
+		NodeDto::Category {
+			parse_error, front_matter, ..
+		} => {
+			assert!(parse_error.is_some(), "expected parse_error for a malformed section index");
+			assert!(front_matter.as_object().unwrap().is_empty());
+		}
+		_ => panic!("expected Category"),
+	}
+}
+
+#[rstest]
 fn article_without_frontmatter(fixture: Fixture) {
 	fixture.file("cat/plain.md", "just a body, no front matter\n");
 
@@ -471,3 +506,4 @@ fn docroot_props_keep_file_key_order(fixture: Fixture) {
 	let keys: Vec<&str> = tree.catalog_props.as_object().unwrap().keys().map(String::as_str).collect();
 	assert_eq!(keys, vec!["order", "title", "language"]);
 }
+

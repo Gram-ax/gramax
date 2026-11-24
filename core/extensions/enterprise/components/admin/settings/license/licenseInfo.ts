@@ -1,7 +1,9 @@
-export const formatLicenseExpirationDate = (expirationDate: string, locale: string): string | null => {
+import DateUtils from "@core-ui/utils/dateUtils";
+
+export const formatLicenseExpirationDate = (expirationDate: string): string | null => {
 	const date = new Date(expirationDate);
 	if (Number.isNaN(date.getTime())) return null;
-	return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(date);
+	return DateUtils.formatDate(date, { dateStyle: "long", timeZone: "UTC" });
 };
 
 export const isPerpetualLicense = (expirationDate: string): boolean =>

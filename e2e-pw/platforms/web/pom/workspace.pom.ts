@@ -13,23 +13,32 @@ export class WorkspacePom {
 
 	constructor(private _page: PlaywrightPage) {}
 
+	// Все три читают состояние приложения, а не DOM, поэтому автоожидания Playwright тут нет.
+	// Одноразовое чтение ловит момент до переключения: на CI это выглядело как «создали Test Space,
+	// а активным остался Default Space». Ретраим само чтение.
 	async assertCurrentWorkspace(config: Partial<WorkspaceConfig>) {
-		const { current } = await this._info();
-		expect(current).toMatchObject(config);
+		await expect(async () => {
+			const { current } = await this._info();
+			expect(current).toMatchObject(config);
+		}).toPass();
 	}
 
 	async assertHasCatalogs(catalogs: string[]) {
-		expect(await this._catalogs()).toEqual(catalogs);
+		await expect(async () => {
+			expect(await this._catalogs()).toEqual(catalogs);
+		}).toPass();
 	}
 
 	async assertWorkspaces(configs: Partial<ClientWorkspaceConfig>[]) {
-		const { workspaces } = await this._info();
+		await expect(async () => {
+			const { workspaces } = await this._info();
 
-		expect(workspaces).toHaveLength(configs.length);
+			expect(workspaces).toHaveLength(configs.length);
 
-		for (let i = 0; i < configs.length; i++) {
-			expect(workspaces[i]).toMatchObject(configs[i]!);
-		}
+			for (let i = 0; i < configs.length; i++) {
+				expect(workspaces[i]).toMatchObject(configs[i]!);
+			}
+		}).toPass();
 	}
 
 	private async _catalogs(): Promise<string[]> {

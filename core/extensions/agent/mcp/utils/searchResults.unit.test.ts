@@ -1,6 +1,7 @@
 import Path from "@core/FileProvider/Path/Path";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { agentConfig } from "../../core/agentConfig";
+import { AgentFileHandler } from "../parser/agentFileHandler";
 import { LineMatcher } from "./lines";
 import { SearchResults } from "./searchResults";
 
@@ -15,10 +16,13 @@ const createItem = (catalogName: string, itemPath: string, title: string, conten
 	getContent: async () => content,
 });
 
+const catalogFolders: Record<string, string> = { docs: "docs", "workspace-tools": ".workspace/tools" };
+
 const createApp = (item: ReturnType<typeof createItem> | undefined, catalogName = "docs") => {
 	const catalog = {
 		name: catalogName,
 		props: {},
+		toCatalogRelativePath: (path: Path) => new Path(catalogFolders[catalogName] ?? catalogName).subDirectory(path),
 		findItemByItemPath: () => item,
 		getRootCategoryRef: () => ({ path: new Path("doc-root.yml") }),
 		getRepositoryRelativePath: (ref: { path: Path }) => new Path(ref.path.value.slice(catalogName.length + 1)),
@@ -28,14 +32,15 @@ const createApp = (item: ReturnType<typeof createItem> | undefined, catalogName 
 
 	return {
 		wm: { current: () => ({ getCatalog: async () => catalog, getContextlessCatalog: async () => catalog }) },
+		agentManager: { sessions: { fileHandles: () => undefined } },
 	} as never;
 };
 
 const defaultApp = createApp(undefined);
 
-const articleHit = (refPath: string, items: unknown[]) => ({
+const articleHit = (refPath: string, items: unknown[], catalogName = "docs") => ({
 	refPath,
-	catalog: { name: "docs" },
+	catalog: { name: catalogName },
 	items,
 });
 
@@ -66,6 +71,19 @@ describe("SearchResults.compact", () => {
 
 		await expect(compact(defaultApp, raw, 5, 2)).resolves.toEqual([
 			{ catalogName: "docs", itemPath: "section/a", title: "", matches: [{ line: null, text: "match one" }] },
+		]);
+	});
+
+	test("item path of a catalog below the workspace root is relative to its folder", async () => {
+		const raw = [articleHit(".workspace/tools/fragments/a.md", [{ searchText: "match" }], "workspace-tools")];
+
+		await expect(compact(createApp(undefined, "workspace-tools"), raw, 5, 2)).resolves.toEqual([
+			{
+				catalogName: "workspace-tools",
+				itemPath: "fragments/a",
+				title: "",
+				matches: [{ line: null, text: "match" }],
+			},
 		]);
 	});
 
@@ -175,6 +193,16 @@ describe("SearchResults.compact", () => {
 		expect(result[0]?.matches).toEqual([{ line: null, text: "first match" }]);
 	});
 
+	test("flags a hit with more matches than the limit", async () => {
+		const raw = [articleHit("docs/a.md", [{ searchText: "first match" }, { searchText: "second match" }])];
+
+		const fits = await compact(defaultApp, raw, 5, 2);
+		const cut = await compact(defaultApp, raw, 5, 1);
+
+		expect(fits[0]).not.toHaveProperty("moreMatches");
+		expect(cut[0]?.moreMatches).toBe(true);
+	});
+
 	test("collects snippets from nested items", async () => {
 		const raw = [
 			articleHit("docs/a.md", [
@@ -202,6 +230,36 @@ describe("SearchResults.compact", () => {
 		const result = await compact(defaultApp, raw, 5, 2);
 		expect(result).toHaveLength(1);
 		expect(result[0]?.itemPath).toBe("ok");
+	});
+});
+
+describe("SearchResults.resolveAgentViewMatches", () => {
+	const handles = new AgentFileHandler();
+	const resource = (resourceName: string) =>
+		({ kind: "resource", catalogName: "docs", articleItemPath: "a", resourceName }) as const;
+	handles.issue(resource("report.pdf"));
+	for (let i = 2; i <= 12; i++) handles.issue(resource(`other-${i}.png`));
+	const markdown = "Intro\n[Отчёт](@resources/r1)\n![](@resources/r12)\nreport text";
+	const parser = { getMarkdownForAgent: async () => markdown, fileHandles: handles } as never;
+	const resolve = (query: string) =>
+		SearchResults.resolveAgentViewMatches(async () => parser, LineMatcher.build(query, false), 5, []);
+
+	test("finds a file by its name through its number and names it in files", async () => {
+		expect(await resolve("report.pdf")).toEqual({
+			matches: [{ line: 2, text: "[Отчёт](@resources/r1)" }],
+			files: [{ itemPath: "@resources/r1", originalFilename: "report.pdf" }],
+		});
+	});
+
+	test("names the files on matched lines found by text", async () => {
+		expect(await resolve("Отчёт")).toEqual({
+			matches: [{ line: 2, text: "[Отчёт](@resources/r1)" }],
+			files: [{ itemPath: "@resources/r1", originalFilename: "report.pdf" }],
+		});
+	});
+
+	test("leaves files out when no matched line has a file", async () => {
+		expect(await resolve("report text")).toEqual({ matches: [{ line: 4, text: "report text" }] });
 	});
 });
 

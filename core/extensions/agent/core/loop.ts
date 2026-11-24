@@ -4,10 +4,13 @@ import type Context from "@core/Context/Context";
 import type { AgentLlmClient, ChatCompletionToolCall, ChatCompletionUsage } from "../llm";
 import { agentLlmConfig } from "../llm";
 import { LinkAdapter } from "../mcp/parser/adapters/linkAdapter";
+import type { ToolDefinition } from "../mcp/tool";
 import { buildToolPreview } from "../mcp/toolPreview";
+import { buildCatalogSnapshot } from "../prompts";
 import { agentConfig } from "./agentConfig";
 import { AgentErrorType } from "./agentError";
-import type { AgentEvent } from "./events";
+import { ContextCompactor } from "./compaction";
+import { type AgentEvent, findCatalogSnapshot, findLastCatalogSnapshot, isBrowserAllowedForTurn } from "./events";
 
 export type AgentLoopCallbacks = {
 	onEvent: (e: AgentEvent) => void;
@@ -33,15 +36,24 @@ export async function runAgentTurn(options: {
 	const session = app.agentManager.sessions.get(sessionId);
 	const catalogName = session?.openCatalogName ?? undefined;
 
-	const tools = llmClient.mapper.toolsToLlmFormat(toolRegistry.getTools(app));
+	const toolDefs = toolRegistry.getTools({
+		endpoint: llmClient.adapter.endpoint,
+		browserAllowed: isBrowserAllowedForTurn(events),
+	});
+	if (catalogName && !findCatalogSnapshot(events)) {
+		await pushCatalogSnapshot(app, ctx, catalogName, turnId, push);
+	}
+
 	const compactionTriggerTokens = (agentLlmConfig.contextWindowTokens * agentConfig.compactionTriggerPercent) / 100;
+	let compactionFailed = false;
 
 	for (let step = 0; maxSteps === null || step < maxSteps; step++) {
 		const overThreshold = !!session && session.usage.contextTokensUsed >= compactionTriggerTokens;
-		if (overThreshold) {
-			await executeOneToolCall({
+		if (overThreshold && !compactionFailed) {
+			const compacted = await executeOneToolCall({
+				tools: toolDefs,
 				tc: {
-					id: `compact-${globalThis.crypto.randomUUID()}`,
+					id: ContextCompactor.newSystemCallId(),
 					type: "function",
 					function: { name: "compact_context", arguments: "{}" },
 				},
@@ -54,36 +66,34 @@ export async function runAgentTurn(options: {
 				push,
 				previewMax,
 				onLlmUsage,
+				origin: "system",
 				signal,
 			});
+			compactionFailed = !compacted;
 		}
 
-		const messages = await llmClient.mapper.eventsToMessages(app, ctx, commands, events, catalogName);
+		const requestBody = await llmClient.mapper.buildRequestBody(
+			app,
+			ctx,
+			commands,
+			events,
+			toolDefs.length ? toolDefs : undefined,
+			catalogName,
+			llmClient.adapter,
+		);
 		const streamed = await llmClient.chat.streamIteration(
 			llmClient.adapter,
-			messages,
-			tools.length ? tools : undefined,
+			requestBody,
 			(piece) => push({ type: "assistant_delta", turnId, ts: Date.now(), content: piece }),
 			signal,
 			onLlmUsage,
 		);
 
 		const toolCalls = streamed.tool_calls;
-		const textOut = typeof streamed.content === "string" ? streamed.content : "";
-
-		if (!toolCalls?.length && streamed.content == null) {
-			push({
-				type: "error",
-				turnId,
-				ts: Date.now(),
-				message: "Empty response from model",
-				errorType: AgentErrorType.Unexpected,
-			});
-			return;
-		}
+		const textOut = streamed.content ?? "";
 
 		if (textOut || streamed.reasoning_content) {
-			const contentPreview = await LinkAdapter.toChat(textOut, app.wm).catch(() => textOut);
+			const contentPreview = await LinkAdapter.toChat(textOut, app.wm, session?.fileHandles).catch(() => textOut);
 			push({
 				type: "assistant_message",
 				turnId,
@@ -97,6 +107,7 @@ export async function runAgentTurn(options: {
 		if (toolCalls?.length) {
 			for (const tc of toolCalls) {
 				await executeOneToolCall({
+					tools: toolDefs,
 					tc,
 					turnId,
 					app,
@@ -126,6 +137,7 @@ export async function runAgentTurn(options: {
 }
 
 async function executeOneToolCall(options: {
+	tools: ToolDefinition[];
 	tc: ChatCompletionToolCall;
 	turnId: string;
 	app: Application;
@@ -136,10 +148,26 @@ async function executeOneToolCall(options: {
 	push: (e: AgentEvent) => void;
 	previewMax: number;
 	onLlmUsage?: (usage: ChatCompletionUsage) => void;
+	origin?: "system";
 	signal?: AbortSignal;
-}): Promise<void> {
-	const { tc, turnId, app, ctx, commands, sessionId, llmClient, push, previewMax, onLlmUsage, signal } = options;
+}): Promise<boolean> {
+	const {
+		tools,
+		tc,
+		turnId,
+		app,
+		ctx,
+		commands,
+		sessionId,
+		llmClient,
+		push,
+		previewMax,
+		onLlmUsage,
+		origin,
+		signal,
+	} = options;
 	const toolRegistry = app.agentManager.toolRegistry;
+	const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
 	const name = tc.function.name;
 	const argumentsText = tc.function.arguments ?? "{}";
 	let args: unknown;
@@ -158,6 +186,7 @@ async function executeOneToolCall(options: {
 		name,
 		arguments: args,
 		preview,
+		origin,
 	});
 
 	const decision = await toolRegistry.policy.beforeToolCall({
@@ -183,12 +212,13 @@ async function executeOneToolCall(options: {
 			message: "Tool confirmation is not implemented",
 			errorType: AgentErrorType.Unexpected,
 		});
-		return;
+		return false;
 	}
 
 	let toolResult: Awaited<ReturnType<typeof toolRegistry.executeTool>>;
 	try {
 		toolResult = await toolRegistry.executeTool(
+			tools,
 			name,
 			args,
 			app,
@@ -212,6 +242,7 @@ async function executeOneToolCall(options: {
 				contentPreview: text,
 				fullLength: text.length,
 				isError: true,
+				files: fileHandles?.takeIssued(text),
 			});
 		}
 		throw e;
@@ -241,6 +272,7 @@ async function executeOneToolCall(options: {
 		isError: !toolResult.ok,
 		refreshPage: shouldRefreshPage,
 		catalogMutated,
+		files: fileHandles?.takeIssued(text),
 	});
 
 	if (name === "compact_context" && toolResult.ok) {
@@ -255,5 +287,21 @@ async function executeOneToolCall(options: {
 			summary: data.summary,
 			tailUserMessages: data.tailUserMessages,
 		});
+		const session = app.agentManager.sessions.get(sessionId);
+		const lastSnapshot = session && findLastCatalogSnapshot(session.events);
+		const catalogName = lastSnapshot?.catalogName ?? session?.openCatalogName;
+		if (catalogName) await pushCatalogSnapshot(app, ctx, catalogName, turnId, push);
 	}
+	return toolResult.ok;
+}
+
+async function pushCatalogSnapshot(
+	app: Application,
+	ctx: Context,
+	catalogName: string,
+	turnId: string,
+	push: (e: AgentEvent) => void,
+): Promise<void> {
+	const content = await buildCatalogSnapshot(app, ctx, catalogName);
+	if (content) push({ type: "catalog_snapshot", turnId, ts: Date.now(), catalogName, content });
 }

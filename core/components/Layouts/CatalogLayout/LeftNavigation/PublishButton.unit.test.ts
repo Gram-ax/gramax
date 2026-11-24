@@ -21,6 +21,8 @@ jest.mock("@core-ui/hooks/useWatch", () => ({
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (selector: (state: unknown) => unknown) => selector({ data: { name: "catalog" } }),
 }));
+const mockIsRevision = jest.fn(() => false);
+jest.mock("@ext/git/actions/Revisions/logic/hooks/useIsRevision", () => ({ useIsRevision: () => mockIsRevision() }));
 jest.mock("@ext/git/core/GitMergeRequest/logic/getMrStatus", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
@@ -67,5 +69,12 @@ describe("PublishButton", () => {
 		expect(button.textContent).toBe("1");
 		expect(button.querySelectorAll("[data-icon]")).toHaveLength(1);
 		expect(getByTestId("badge").textContent).toBe("1");
+	});
+
+	it("shows no changes badge on a revision, whose statuses are the commit's and not the changes to publish", () => {
+		mockIsRevision.mockReturnValue(true);
+		const { queryByTestId } = render(createElement(PublishButton));
+
+		expect(queryByTestId("badge")).toBeNull();
 	});
 });

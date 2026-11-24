@@ -1,8 +1,4 @@
-import {
-	LinksSectionContent,
-	useLinksSectionData,
-} from "@components/Layouts/CatalogLayout/RightNavigation/sections/LinksSection";
-import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
+import { LinksSectionContent } from "@components/Layouts/CatalogLayout/RightNavigation/sections/LinksSection";
 import { CatalogView } from "@ext/catalog/views/components/CatalogView";
 import t from "@ext/localization/locale/translate";
 import TableOfContents from "@ext/navigation/article/render/TableOfContents";
@@ -12,8 +8,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ui-kit/Popover";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type ReactNode, useState } from "react";
+import { CollapsedArticleActions } from "./CollapsedArticleActions";
 import { CollapsedNavigationTrigger } from "./CollapsedNavigationTrigger";
-import { ArticlePropertiesSectionContent, useArticlePropertiesSectionData } from "./sections/ArticlePropertiesSection";
+import { ArticlePropertiesSectionContent } from "./sections/ArticlePropertiesSection";
+import type { CollapsedRightNavigationContent } from "./useCollapsedRightNavigationContent";
 
 const POPOVER_CLASS = "flex max-h-[60vh] w-64 flex-col";
 
@@ -46,61 +44,60 @@ const CollapsedPopover = ({ icon, tooltip, children, testId }: CollapsedPopoverP
 	);
 };
 
-export const CollapsedRightNavigation = () => {
-	const linksSectionData = useLinksSectionData();
-	const { errorCode, tocItems } = useArticlePropsStore(
-		(state) => ({ errorCode: state.data?.errorCode, tocItems: state.data?.tocItems }),
-		"shallow",
-	);
-	const { hasContent: hasProperties, ...propertiesData } = useArticlePropertiesSectionData();
-	const showTableOfContents = errorCode !== 500 && !!tocItems?.length;
-	const showArticleActions = errorCode !== 500 && hasProperties;
+export const CollapsedRightNavigation = ({ content }: { content: CollapsedRightNavigationContent }) => {
+	const { showViews, showTableOfContents, showVersions, showProperties, properties, links, articleActions } = content;
+	const viewsTooltip = t("catalog.views.trigger");
 
 	return (
 		<ComponentVariantProvider variant="glass">
-			<Tooltip>
-				<CatalogView
-					trigger={
-						<TooltipTrigger asChild>
-							<CollapsedNavigationTrigger icon="layout-grid" label={t("catalog.views.trigger")} />
-						</TooltipTrigger>
-					}
-				/>
-				<TooltipContent focus="high">{t("catalog.views.trigger")}</TooltipContent>
-			</Tooltip>
+			{showViews && (
+				<Tooltip>
+					<CatalogView
+						trigger={
+							<TooltipTrigger asChild>
+								<CollapsedNavigationTrigger icon="layout-grid" label={viewsTooltip} />
+							</TooltipTrigger>
+						}
+					/>
+					<TooltipContent focus="high">{viewsTooltip}</TooltipContent>
+				</Tooltip>
+			)}
 			{showTableOfContents && (
 				<CollapsedPopover icon="list" tooltip={t("in-article")}>
 					<TableOfContents className="min-h-0 overflow-y-auto px-2.5" />
 				</CollapsedPopover>
 			)}
-			<Tooltip>
-				<SwitchVersion
-					trigger={
-						<TooltipTrigger asChild>
-							<CollapsedNavigationTrigger icon="layers" label={t("versions.switch")} />
-						</TooltipTrigger>
-					}
-				/>
-				<TooltipContent focus="high">{t("versions.switch")}</TooltipContent>
-			</Tooltip>
-			{showArticleActions && (
+			{showVersions && (
+				<Tooltip>
+					<SwitchVersion
+						trigger={
+							<TooltipTrigger asChild>
+								<CollapsedNavigationTrigger icon="layers" label={t("versions.switch")} />
+							</TooltipTrigger>
+						}
+					/>
+					<TooltipContent focus="high">{t("versions.switch")}</TooltipContent>
+				</Tooltip>
+			)}
+			{showProperties && (
 				<CollapsedPopover
 					icon="list-plus"
 					testId="catalog-properties-section-trigger"
 					tooltip={t("properties.name")}
 				>
 					<div className="min-h-0 flex-1 overflow-y-auto">
-						<ArticlePropertiesSectionContent {...propertiesData} className="px-1" />
+						<ArticlePropertiesSectionContent {...properties} className="px-1" />
 					</div>
 				</CollapsedPopover>
 			)}
-			{linksSectionData.hasContent && (
-				<CollapsedPopover icon="ellipsis" tooltip={t("actions")}>
+			{links.hasContent && (
+				<CollapsedPopover icon="link" tooltip={t("links")}>
 					<div className="min-h-0 flex-1 overflow-y-auto">
-						<LinksSectionContent data={linksSectionData} />
+						<LinksSectionContent data={links} />
 					</div>
 				</CollapsedPopover>
 			)}
+			<CollapsedArticleActions actions={articleActions} />
 		</ComponentVariantProvider>
 	);
 };

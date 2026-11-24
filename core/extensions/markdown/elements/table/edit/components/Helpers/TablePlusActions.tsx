@@ -93,6 +93,7 @@ const TablePlusActions = (props: TablePlusActionsProps) => {
 	const cols = tableSizes?.cols || [];
 	const rows = tableSizes?.rows || [];
 	const rowIndexes = tableSizes?.rowIndexes || [];
+	const colIndexes = tableSizes?.colIndexes || [];
 	const style = {
 		"--table-controls-helper-top": HELPERS_TOP,
 		"--table-controls-vertical-top": CONTROLS_CONTAINER_VERTICAL_TOP,
@@ -170,32 +171,50 @@ const TablePlusActions = (props: TablePlusActionsProps) => {
 						className="plus-actions-container relative h-3 pointer-events-none [&>*]:pointer-events-auto"
 						data-col-number={-1}
 					>
-						<PlusActions dataQa="qa-add-column-right" index={-1} onClick={plusColumn} tableRef={tableRef} />
-					</div>
-					{cols.map((_, index) => (
-						<div
-							className="plus-actions-container relative h-3 pointer-events-none [&>*]:pointer-events-auto"
-							data-col-number={index}
-							// biome-ignore lint/suspicious/noArrayIndexKey: column controls follow table column order
-							key={index}
-						>
-							<PlusMenu
-								dataQa={`qa-column-menu-${index}`}
-								editor={editor}
-								index={index}
-								node={node}
-								onOpenChange={onMenuOpenChange}
-								pos={pos}
-								tableSheet={tableSheet}
-							/>
+						{colIndexes[0] !== null && (
 							<PlusActions
-								dataQa={`qa-add-column-${index}`}
-								index={index}
+								dataQa="qa-add-column-right"
+								index={-1}
 								onClick={plusColumn}
 								tableRef={tableRef}
 							/>
-						</div>
-					))}
+						)}
+					</div>
+					{cols.map((_, index) => {
+						const colIndex = colIndexes[index];
+
+						if (colIndex === null) {
+							// biome-ignore lint/suspicious/noArrayIndexKey: column controls follow table column order
+							return <div className="plus-actions-container relative h-3" key={index} />;
+						}
+
+						return (
+							<div
+								className="plus-actions-container relative h-3 pointer-events-none [&>*]:pointer-events-auto"
+								data-col-number={colIndex}
+								// biome-ignore lint/suspicious/noArrayIndexKey: column controls follow table column order
+								key={index}
+							>
+								<PlusMenu
+									dataQa={`qa-column-menu-${colIndex}`}
+									editor={editor}
+									index={colIndex}
+									node={node}
+									onOpenChange={onMenuOpenChange}
+									pos={pos}
+									tableSheet={tableSheet}
+								/>
+								{colIndexes[index + 1] !== null && (
+									<PlusActions
+										dataQa={`qa-add-column-${colIndex}`}
+										index={colIndex}
+										onClick={plusColumn}
+										tableRef={tableRef}
+									/>
+								)}
+							</div>
+						);
+					})}
 				</div>
 
 				<div className="controls-container-vertical absolute left-0 top-[var(--table-controls-vertical-top)] grid grid-rows-[var(--table-grid-template-rows)] justify-center overflow-y-visible">

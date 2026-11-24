@@ -14,6 +14,7 @@ import { Input } from "@ui-kit/Input";
 import { Popover, PopoverContent, PopoverTriggerButton } from "@ui-kit/Popover";
 import { Textarea } from "@ui-kit/Textarea";
 import { TextOverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { FORM_DATA_QA } from "../../consts/form";
 import type { FormData, FormProps } from "../../logic/createFormSchema";
@@ -24,7 +25,8 @@ export type BasicProps = {
 };
 
 export const EditBasicProps = ({ formProps, form }: BasicProps) => {
-	const { inputRef } = usePreventAutoFocusToInput(true);
+	const [isTitleInvalidOnMount] = useState(() => form.getFieldState("title").invalid);
+	const { inputRef } = usePreventAutoFocusToInput(!isTitleInvalidOnMount);
 
 	return (
 		<>
@@ -37,7 +39,10 @@ export const EditBasicProps = ({ formProps, form }: BasicProps) => {
 								data-qa={FORM_DATA_QA.TITLE}
 								placeholder={t("forms.catalog-edit-props.props.title.placeholder")}
 								{...field}
-								ref={inputRef}
+								ref={(element) => {
+									field.ref(element);
+									inputRef.current = element;
+								}}
 							/>
 						)}
 						description={t("forms.catalog-edit-props.props.title.description")}

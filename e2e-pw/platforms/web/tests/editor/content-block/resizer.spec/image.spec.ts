@@ -57,7 +57,9 @@ resizerTest.describe("Resizer — Image", () => {
 			await dragResizer(60);
 			await editor.forceSave();
 
-			await editor.assertMarkdownContains(/scale="\d+px"/);
+			// The picture has nothing but a size on it, so it is written as a Markdown image and the
+			// width it was dragged to sits in the same annotation.
+			await editor.assertMarkdownContains(/\{[^}]*scale=\d+px[^}]*\}/);
 		},
 	);
 
@@ -92,7 +94,7 @@ resizerTest.describe("Resizer — Image", () => {
 			await editor.forceSave();
 
 			const md = await editor.markdown();
-			const match = md.match(/scale="(\d+px)"/);
+			const match = md.match(/\{[^}]*scale=(\d+px)[^}]*\}/);
 			expect(match).not.toBeNull();
 			if (!match?.[1]) return;
 			expect(parseInt(match[1], 10)).toBeGreaterThanOrEqual(100);

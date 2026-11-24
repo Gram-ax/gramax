@@ -1,19 +1,17 @@
 #!/usr/bin/env -S node --no-warnings
 
-import { WORKSPACE_CONFIG_FILENAME } from "@app/config/const";
+import { createRequire } from "node:module";
+import { setNativeModule } from "@app/resolveModule/rustcall/cli";
 import ErrorType from "@ext/errorHandlers/model/ErrorTypes";
 import { Command } from "commander";
-import fs from "fs-extra";
-import { basename } from "path";
 import type CliUserError from "./logic/CliUserError";
 import { generateBuildCommand } from "./logic/cli/build/command";
 import { generateCheckCommand } from "./logic/cli/check/command";
 import { generateExportCommand } from "./logic/cli/export/command";
+import { generateFormatCommand } from "./logic/cli/format/command";
 import { generateImportYandexCommand } from "./logic/cli/import/command";
 import { STEP_ERROR_NAME } from "./logic/cli/utils/logger";
 import ChalkLogger from "./utils/ChalkLogger";
-
-type WriteFileFn = typeof fs.writeFile;
 
 const program = new Command();
 
@@ -23,6 +21,7 @@ program.helpCommand("help [command]", "Display help for a specific command");
 generateBuildCommand(program);
 generateCheckCommand(program);
 generateExportCommand(program);
+generateFormatCommand(program);
 generateImportYandexCommand(program);
 
 const origWrite = process.stderr.write.bind(process.stderr) as typeof process.stderr.write;
@@ -36,15 +35,19 @@ const filterUiKitError = ((...args: Parameters<typeof origWrite>): ReturnType<ty
 
 process.stderr.write = filterUiKitError;
 
+// Git for `build --versions` is the optional dependency `gramax-core-native` (apps/next/crates/next-gramax-core),
+// published for linux-x64-glibc only. Wherever npm skipped it, the CLI runs without git, as it always has.
+// By file, not by `main`: that one is left to the Next and docportal loaders of the same directory.
+const loadNativeModule = () => {
+	try {
+		return createRequire(import.meta.url)("gramax-core-native/gramax-core.node");
+	} catch {
+		return null;
+	}
+};
+
 const startCli = async () => {
-	const originalWriteFile = fs.writeFile;
-	Object.defineProperty(fs, "writeFile", {
-		writable: true,
-		value: (...args: Parameters<WriteFileFn>) => {
-			if (typeof args[0] === "string" && basename(args[0]) !== WORKSPACE_CONFIG_FILENAME)
-				originalWriteFile.apply(fs, args);
-		},
-	});
+	setNativeModule(loadNativeModule());
 	const { default: packageInfo } = await import("./package.json", { with: { type: "json" } });
 	const { name, description, version } = packageInfo;
 	program.name(name).description(description).version(version);
@@ -63,7 +66,11 @@ const startCli = async () => {
 			};
 
 			if ((error as CliUserError).type === ErrorType.CliUser) {
-				logErrorMessage(error.message);
+				const [title, ...details] = error.message.split("\n");
+				ChalkLogger.log([title, ...details.map((line) => `   ${line}`)].join("\n"), {
+					prefix: "ERROR",
+					styles: ["red", "bold"],
+				});
 			} else {
 				if (typeof error.cause === "string") logErrorMessage(error.cause);
 

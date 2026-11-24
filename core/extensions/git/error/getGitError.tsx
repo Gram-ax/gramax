@@ -1,4 +1,5 @@
 import CloneErrorComponent from "@ext/git/actions/Clone/error/components/CloneError";
+import PushDeclinedByRemoteErrorComponent from "@ext/git/actions/Publish/error/components/PushDeclinedByRemoteError";
 import { RepositoryHealthcheckError } from "@ext/git/actions/RepositoryBroken/RepositoryHealthcheckFailed";
 import type { ComponentProps, ReactNode } from "react";
 import type GetErrorComponent from "../../errorHandlers/logic/GetErrorComponent";
@@ -14,6 +15,7 @@ const getGitErrors = (): {
 	[GitErrorCode.CloneError]: CloneErrorComponent,
 	[GitErrorCode.RemoteRepositoryNotFoundError]: CloneErrorComponent,
 	[GitErrorCode.HealthcheckFailed]: RepositoryHealthcheckError,
+	[GitErrorCode.PushDeclinedByRemoteError]: PushDeclinedByRemoteErrorComponent,
 });
 
 export default getGitErrors;

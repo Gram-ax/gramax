@@ -3,10 +3,10 @@ import t from "@ext/localization/locale/translate";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui-kit/Collapsible";
 import { Divider } from "@ui-kit/Divider";
 import { Icon } from "@ui-kit/Icon";
-import { Loader } from "@ui-kit/Loader";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useAutoScrollGuard } from "../context/scrollGuardContext";
 import { formatElapsed } from "../utils/formatDuration";
+import { WorkingStatus } from "./WorkingStatus";
 
 type ThinkingCollapsibleProps = {
 	children: ReactNode;
@@ -25,17 +25,9 @@ export const ThinkingCollapsible = ({
 }: ThinkingCollapsibleProps) => {
 	const [isOpen, setIsOpen] = useState(false);
 	useAutoScrollGuard(isOpen);
-	const [elapsed, setElapsed] = useState(() => Date.now() - startedAt);
 
 	const isFinished = durationMs !== undefined;
 	const showWorking = isActive && !isFinished;
-
-	useEffect(() => {
-		if (!showWorking) return;
-		setElapsed(Date.now() - startedAt);
-		const id = setInterval(() => setElapsed(Date.now() - startedAt), 1000);
-		return () => clearInterval(id);
-	}, [showWorking, startedAt]);
 
 	return (
 		<Collapsible onOpenChange={hasContent ? setIsOpen : undefined} open={isOpen}>
@@ -48,11 +40,7 @@ export const ThinkingCollapsible = ({
 				>
 					<div className="flex select-none items-center gap-2">
 						{showWorking ? (
-							<>
-								<Loader className="px-0 text-muted-foreground" size="sm" />
-								<span>{t("agent.thinking-working")}</span>
-								<span className="tabular-nums">{formatElapsed(elapsed)}</span>
-							</>
+							<WorkingStatus label={t("agent.thinking-working")} startedAt={startedAt} />
 						) : (
 							<>
 								<Icon className="size-3.5 shrink-0" icon="pencil-ruler" />

@@ -85,12 +85,84 @@
       - if: '$BUILD_IMAGES == "true" && $CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
         changes:
           - .ci/images/*.dockerfile
+          - .ci/scripts/apt-get-mirror.sh
           - .ci/.templates.yml
           - .ci/build.yml
+
+  e2e-common:
+    - !reference [.rules, default-pipeline-guards]
+    - !reference [.rules, never-if-skip-tests]
+    - if: $CI_COMMIT_TITLE =~ /!?\[?all.?tests?\]?/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+      changes:
+        - app/**/*
+        - core/**/*
+        - crates/**/*
+        - e2e-pw/shared-pom/**/*
+        - e2e-pw/utils/**/*
+        - e2e-pw/scripts/**/*
+        - e2e-pw/*.ts
+        - e2e-pw/package.json
+        - package.json
+        - bun.lock
+        - .npmrc
+        - tsconfig.json
+        - Cargo.toml
+        - Cargo.lock
+        - '*.config.*'
+        - gx
+        - install-deps.sh
+        - '.ci/**/*'
+        - '.gitlab-ci.yml'
+  e2e-web:
+    - !reference [.rules, e2e-common]
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+      changes:
+        - apps/web/**/*
+        - e2e-pw/platforms/web/**/*
+  e2e-enterprise:
+    - !reference [.rules, e2e-common]
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+      changes:
+        - apps/web/**/*
+        - services/**/*
+        - scripts/enterprise/**/*
+        - e2e-pw/platforms/web/enterprise/**/*
+  e2e-next:
+    - !reference [.rules, e2e-common]
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+      changes:
+        - apps/next/**/*
+        - e2e-pw/platforms/docportal/**/*
+  e2e-docportal:
+    - !reference [.rules, e2e-common]
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+      changes:
+        - apps/docportal/**/*
+        - apps/next/crates/**/*
+        - e2e-pw/platforms/docportal/**/*
+  e2e-static:
+    - !reference [.rules, e2e-common]
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+      changes:
+        - apps/cli/**/*
+        - e2e-pw/platforms/static/**/*
 
 .ci-job-duration-metrics:
   after_script:
     - bash ./.ci/metrics/push-ci-job-duration-metrics.sh || true
+
+# Vite's "rendering chunks" step of the web app does not fit Node's default ~4 GB heap. The peak is short:
+# the jobs keep their memory request, a larger one only lengthens the queue.
+.template.node-heap-8gb:
+  variables:
+    NODE_OPTIONS: '--max-old-space-size=8192'
+
+.ci-job-cpu-metrics:
+  after_script:
+    - ./.ci/metrics/push-ci-job-cpu-metrics.sh
 
 .cargo-cache:
   cache:
@@ -130,6 +202,9 @@
       chmod 600 /root/.ssh/config /root/.ssh/github-private-key
       ssh -T -o ConnectTimeout=8 git@github.com || echo "github.com ssh auth"
       git config --global url.ssh://git@github.com/.insteadOf https://github.com/
+      # Prefer ics/cargo-mirrors for Cargo git deps; wrapper falls back to GitHub on failure.
+      install -m 755 .ci/scripts/git-mirror-fallback.sh /usr/local/bin/git
+      export CARGO_NET_GIT_FETCH_WITH_CLI=true
 
 .template.docker.kubernetes:
   extends: .template.docker.base

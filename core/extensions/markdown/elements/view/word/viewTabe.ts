@@ -1,7 +1,8 @@
 import docx from "@dynamicImports/docx";
 import t from "@ext/localization/locale/translate";
 import { extractNameAndAnchor } from "@ext/markdown/elements/link/word/link";
-import type { ViewRenderData, ViewRenderGroup } from "@ext/properties/models";
+import getGroupTitle from "@ext/properties/logic/grouping/getGroupTitle";
+import type { Property, PropertyID, ViewRenderData, ViewRenderGroup } from "@ext/properties/models";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
 import type { TitleInfo } from "@ext/wordExport/options/WordTypes";
 import {
@@ -53,12 +54,13 @@ export const getTableWithGrouping = async (
 	data: ViewRenderGroup[],
 	titlesMap: Map<string, TitleInfo>,
 	groupby: string[],
+	props: Map<PropertyID, Property>,
 ) => {
 	const { Table } = await docx();
 	const wordBordersType = await getWordBordersType();
-	const headers = await createTableHeaders(groupby);
+	const headers = await createTableHeaders(groupby, props);
 
-	const body = await createTableBody(data, titlesMap);
+	const body = await createTableBody(data, titlesMap, props);
 
 	body.unshift(headers);
 
@@ -69,14 +71,24 @@ export const getTableWithGrouping = async (
 	});
 };
 
-const createTableBody = async (data: ViewRenderGroup[], titlesMap: Map<string, TitleInfo>) => {
-	const rows = await data.mapAsync((group) => processGroupForTable(group, titlesMap, group.group || []));
+const groupValuesOf = (group: ViewRenderGroup, props: Map<PropertyID, Property>): string[] =>
+	group.group?.length ? [getGroupTitle(group, props)] : [];
+
+const createTableBody = async (
+	data: ViewRenderGroup[],
+	titlesMap: Map<string, TitleInfo>,
+	props: Map<PropertyID, Property>,
+) => {
+	const rows = await data.mapAsync((group) =>
+		processGroupForTable(group, titlesMap, props, groupValuesOf(group, props)),
+	);
 	return rows.flat();
 };
 
 const processGroupForTable = async (
 	group: ViewRenderGroup,
 	titlesMap: Map<string, TitleInfo>,
+	props: Map<PropertyID, Property>,
 	currentGroupValues: (string | null)[] = [],
 ) => {
 	const { TableRow, TableCell, Paragraph, TextRun } = await docx();
@@ -111,15 +123,15 @@ const processGroupForTable = async (
 
 	if (group.subgroups?.length > 0) {
 		await group.subgroups.forEachAsync(async (subgroup) => {
-			const subgroupValues = [...currentGroupValues, ...(subgroup.group || [])];
-			rows.push(...(await processGroupForTable(subgroup, titlesMap, subgroupValues)));
+			const subgroupValues = [...currentGroupValues, ...groupValuesOf(subgroup, props)];
+			rows.push(...(await processGroupForTable(subgroup, titlesMap, props, subgroupValues)));
 		});
 	}
 
 	return rows;
 };
 
-const createTableHeaders = async (groupby: string[]) => {
+const createTableHeaders = async (groupby: string[], props: Map<PropertyID, Property>) => {
 	const { TableRow, TableCell, Paragraph, TextRun } = await docx();
 	const headerCells = groupby.map((key) => {
 		return new TableCell({
@@ -127,7 +139,7 @@ const createTableHeaders = async (groupby: string[]) => {
 				new Paragraph({
 					children: [
 						new TextRun({
-							text: key,
+							text: props.get(key)?.name ?? key,
 							style: WordFontStyles.tableTitle,
 						}),
 					],

@@ -5,7 +5,8 @@ function linkToken(context?: PrivateParserContext) {
 	return {
 		mark: "link",
 		getAttrs: async (tok) => {
-			if (!context) return { href: tok.attrGet("href"), hash: "", resourcePath: "" };
+			const title = tok.attrGet("title") || null;
+			if (!context) return { href: tok.attrGet("href"), hash: "", resourcePath: "", title };
 			const { href, resourcePath, hash, isFile } = await linkCreator.getLink(tok.attrGet("href"), context);
 
 			if (resourcePath) {
@@ -17,6 +18,7 @@ function linkToken(context?: PrivateParserContext) {
 				isFile,
 				hash: hash ?? "",
 				resourcePath: resourcePath?.value ?? "",
+				title,
 			};
 		},
 	};

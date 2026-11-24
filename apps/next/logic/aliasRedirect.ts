@@ -22,8 +22,11 @@ const getSearchString = (query: PageQuery) => {
 
 export const getAliasRedirect = (articleProps: AliasRedirectProps, query: PageQuery) => {
 	if (!articleProps?.aliasedFrom || !articleProps.pathname || articleProps.errorCode) return null;
+	// A read-only catalog's pathname already starts with "/" (`getReadOnlyPathname`);
+	// a second one makes a protocol-relative `//catalog/...` URL.
+	const pathname = articleProps.pathname.replace(/^\/+/, "");
 	return {
-		destination: `/${articleProps.pathname}${getSearchString(query)}`,
+		destination: `/${pathname}${getSearchString(query)}`,
 		statusCode: 302 as const,
 	};
 };

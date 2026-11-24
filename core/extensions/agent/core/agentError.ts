@@ -2,10 +2,22 @@ import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 
 export enum AgentErrorType {
 	Unauthorized = "unauthorized",
+	SessionExpired = "session_expired",
 	Forbidden = "forbidden",
-	PaymentRequired = "payment_required",
+	AiNotConfigured = "ai_not_configured",
+	UpstreamRejected = "upstream_rejected",
+	AccessDenied = "access_denied",
+	AccessRestricted = "access_restricted",
+	BalanceEmpty = "balance_empty",
+	BalanceExhausted = "balance_exhausted",
+	RateLimited = "rate_limited",
+	ModelOverloaded = "model_overloaded",
+	ServiceUnavailable = "service_unavailable",
+	EmptyResponse = "empty_response",
 	MaxStepsExceeded = "max_steps_exceeded",
 	NetworkError = "network_error",
+	SendFailed = "send_failed",
+	SessionRestarted = "session_restarted",
 	Unexpected = "unexpected",
 }
 
@@ -15,11 +27,13 @@ export enum AgentWarningType {
 
 export class AgentError extends DefaultError {
 	readonly errorType: AgentErrorType;
+	readonly status?: number;
 
-	constructor(errorType: AgentErrorType, message: string, cause?: Error) {
-		super(message, cause, { errorType });
+	constructor(errorType: AgentErrorType, message: string, status?: number) {
+		super(message, undefined, { errorType });
 		this.name = "AgentError";
 		this.errorType = errorType;
+		this.status = status;
 	}
 }
 

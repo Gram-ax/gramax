@@ -3,6 +3,7 @@ import OpenApi from "@ext/markdown/elements/openApi/render/OpenApi";
 import type { OpenApiDiagnostic } from "@gramax/openapi-viewer";
 import { act, render } from "@testing-library/react";
 import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 
 jest.mock("@ext/bugsnag/logic/sendBug", () => jest.fn());
 
@@ -20,9 +21,12 @@ jest.mock("@core-ui/ContextServices/ResourceService/ResourceService", () => ({
 // The resource layer is replaced by a hand-driven one: the test decides when a spec arrives, so a load is a
 // plain await instead of a timing race against the real fetch pipeline.
 jest.mock("@core-ui/ContextServices/ResourceService/hooks/useGetResource", () => {
-	const mockState: { deliver?: (text: string) => Promise<void> } = {};
+	const mockState: { deliver?: (text: string) => Promise<void>; callbacks: ((buffer: Buffer) => unknown)[] } = {
+		callbacks: [],
+	};
 	return {
 		useGetResource: (callback: (buffer: Buffer, error?: unknown) => Promise<void> | void) => {
+			mockState.callbacks.push(callback);
 			mockState.deliver = async (text: string) => {
 				await callback(Buffer.from(text));
 			};
@@ -56,6 +60,7 @@ jest.mock("@ext/markdown/elements/comment/edit/components/View/BlockCommentView"
 });
 
 interface ViewerProps {
+	spec?: unknown;
 	hideInfo?: boolean;
 	showDiagnostics?: boolean;
 	onError?: (error: Error, phase: string, diagnostics: OpenApiDiagnostic[]) => void;
@@ -64,6 +69,7 @@ interface ViewerProps {
 
 const resource = jest.requireMock("@core-ui/ContextServices/ResourceService/hooks/useGetResource").mockState as {
 	deliver: (text: string) => Promise<void>;
+	callbacks: ((buffer: Buffer) => Promise<void> | void)[];
 };
 const viewer = jest.requireMock("@ext/markdown/elements/openApi/render/OpenApiViewer").mockState as {
 	throwOnRender: boolean;
@@ -267,5 +273,37 @@ describe("OpenAPI U4 panel visibility follows the viewing mode", () => {
 
 	test("printing hides the panel even for an author", async () => {
 		expect(await deliverAndReadFlag({ isEditing: true, isPrint: true })).toBe(false);
+	});
+});
+
+describe("OpenAPI block on a page the server rendered", () => {
+	beforeEach(() => {
+		viewer.throwOnRender = false;
+	});
+
+	test("hydrates the server's markup, then shows the spec loaded while hydrating", async () => {
+		const article = createElement(
+			"div",
+			null,
+			createElement("span", null, "rest of the article"),
+			createElement(OpenApi, { src: SRC }),
+		);
+		const container = document.body.appendChild(document.createElement("div"));
+		container.innerHTML = renderToString(article);
+		const firstClientRender = resource.callbacks.length;
+		const errors: unknown[] = [];
+
+		const { findByTestId } = render(article, {
+			container,
+			hydrate: true,
+			onRecoverableError: (error) => errors.push(error),
+		});
+		await act(async () => {
+			await resource.callbacks[firstClientRender](Buffer.from(SPEC));
+		});
+
+		expect(errors).toEqual([]);
+		expect(await findByTestId("openapi-viewer")).toBeTruthy();
+		expect(viewer.props?.spec).toMatchObject({ info: { title: "Petstore" } });
 	});
 });

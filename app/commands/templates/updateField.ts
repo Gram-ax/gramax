@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import type { JSONContent } from "@tiptap/core";
 import { Command } from "../../types/Command";
@@ -8,6 +9,8 @@ const updateField: Command<
 	void
 > = Command.create({
 	path: "templates/updateArticleField",
+
+	middlewares: [new DesktopModeMiddleware()],
 
 	kind: ResponseKind.json,
 

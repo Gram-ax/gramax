@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -10,6 +11,7 @@ use serde::Serialize;
 use crate::creds::Creds;
 use crate::error::OrUtf8Err;
 use crate::prelude::Repo;
+use crate::utils::blob;
 use crate::OidInfo;
 use crate::Result;
 
@@ -98,15 +100,58 @@ impl<C: Creds> Diff for Repo<'_, C> {
 	fn diff(&self, opts: DiffConfig) -> Result<DiffTree2TreeInfo> {
 		let merge_base = self.diff_find_merge_base(&opts)?;
 
-		let mut diff = match merge_base {
-			Some(merge_base) => self.diff_using_merge_base(merge_base, &opts)?,
-			None => self.diff_without_merge_base(&opts)?,
+		let create_diff = |paths| match merge_base {
+			Some(merge_base) => self.diff_using_merge_base(merge_base, &opts, paths),
+			None => self.diff_without_merge_base(&opts, paths),
 		};
+		let mut diff = create_diff(None)?;
 
 		if opts.renames {
+			let (mut exact_paths, mut small_paths) = self.diff_rename_paths(&diff, &opts.compare)?;
 			let mut find_opts = DiffFindOptions::new();
 			find_opts.renames(true);
+			// Similarity detection loads whole blobs, independently of DiffOptions::max_size.
+			find_opts.exact_match_only(!exact_paths.is_empty());
 			diff.find_similar(Some(&mut find_opts))?;
+
+			if !exact_paths.is_empty() && !small_paths.is_empty() {
+				loop {
+					let mut protected = BTreeSet::new();
+					for delta in diff.deltas().filter(|delta| delta.status() == Delta::Renamed) {
+						let old = delta.old_file();
+						let new = delta.new_file();
+						if [old.path(), new.path()].into_iter().flatten().any(|path| exact_paths.contains(path)) {
+							for path in [old.path(), new.path()].into_iter().flatten().flat_map(Path::ancestors) {
+								if small_paths.remove(path) {
+									protected.insert(path.to_path_buf());
+								}
+							}
+						}
+					}
+					if protected.is_empty() {
+						break;
+					}
+					exact_paths.extend(protected);
+				}
+				if small_paths.is_empty() {
+					return self.collect_diff_deltas(diff, merge_base);
+				}
+				let mut small_diff = create_diff(Some(&small_paths))?;
+				find_opts.exact_match_only(false);
+				small_diff.find_similar(Some(&mut find_opts))?;
+
+				let mut result = self.collect_diff_deltas(diff, merge_base)?;
+				let small_result = self.collect_diff_deltas(small_diff, merge_base)?;
+				result
+					.files
+					.retain(|file| exact_paths.contains(&file.path) || file.old_path.as_ref().is_some_and(|path| exact_paths.contains(path)));
+				result.files.extend(small_result.files);
+				result.files.sort_by(|a, b| a.path.cmp(&b.path));
+				result.added = result.files.iter().map(|file| file.added).sum();
+				result.deleted = result.files.iter().map(|file| file.deleted).sum();
+				result.has_changes = result.added + result.deleted > 0;
+				return Ok(result);
+			}
 		}
 
 		self.collect_diff_deltas(diff, merge_base)
@@ -114,6 +159,41 @@ impl<C: Creds> Diff for Repo<'_, C> {
 }
 
 impl<C: Creds> Repo<'_, C> {
+	fn diff_rename_paths(&self, diff: &git2::Diff<'_>, compare: &DiffCompareOptions) -> Result<(BTreeSet<PathBuf>, BTreeSet<PathBuf>)> {
+		let mut paths = BTreeSet::new();
+		let mut large_paths = BTreeSet::new();
+		let odb = self.0.odb()?;
+		for delta in diff.deltas() {
+			for (is_workdir, file) in [
+				(false, delta.old_file()),
+				(matches!(compare, DiffCompareOptions::Tree2Workdir { .. }), delta.new_file()),
+			] {
+				let Some(path) = file.path() else { continue };
+				paths.insert(path.to_path_buf());
+				if !matches!(file.mode(), FileMode::Blob | FileMode::BlobExecutable | FileMode::Link) {
+					continue;
+				}
+				let size = if is_workdir || file.id().is_zero() {
+					file.size()
+				} else {
+					odb.read_header(file.id())?.0 as u64
+				};
+				if size > blob::DIFF_MAX_BLOB_SIZE as u64 {
+					large_paths.insert(path.to_path_buf());
+				}
+			}
+		}
+		// Literal pathspecs include descendants, even when wildcard matching is disabled.
+		let exact_paths = large_paths
+			.iter()
+			.flat_map(|path| path.ancestors())
+			.filter(|path| paths.contains(*path))
+			.map(Path::to_path_buf)
+			.collect::<BTreeSet<_>>();
+		paths.retain(|path| !exact_paths.contains(path));
+		Ok((exact_paths, paths))
+	}
+
 	fn diff_find_merge_base(&self, opts: &DiffConfig) -> Result<Option<Oid>> {
 		if !opts.use_merge_base {
 			return Ok(None);
@@ -137,11 +217,16 @@ impl<C: Creds> Repo<'_, C> {
 		Ok(Some(merge_base))
 	}
 
-	fn diff_without_merge_base(&self, opts: &DiffConfig) -> Result<git2::Diff<'_>> {
-		let mut diff_opts = git2::DiffOptions::new();
+	fn diff_without_merge_base(&self, opts: &DiffConfig, literal_paths: Option<&BTreeSet<PathBuf>>) -> Result<git2::Diff<'_>> {
+		let mut diff_opts = blob::diff_options();
 		diff_opts.context_lines(0).ignore_submodules(true);
 
-		if let Some(paths) = &opts.pathspecs {
+		if let Some(paths) = literal_paths {
+			diff_opts.disable_pathspec_match(true);
+			for path in paths {
+				diff_opts.pathspec(path);
+			}
+		} else if let Some(paths) = &opts.pathspecs {
 			for path in paths {
 				diff_opts.pathspec(path);
 			}
@@ -189,11 +274,16 @@ impl<C: Creds> Repo<'_, C> {
 		Ok(diff)
 	}
 
-	fn diff_using_merge_base(&self, merge_base: Oid, opts: &DiffConfig) -> Result<git2::Diff<'_>> {
-		let mut diff_opts = git2::DiffOptions::new();
+	fn diff_using_merge_base(&self, merge_base: Oid, opts: &DiffConfig, literal_paths: Option<&BTreeSet<PathBuf>>) -> Result<git2::Diff<'_>> {
+		let mut diff_opts = blob::diff_options();
 		diff_opts.context_lines(0).ignore_submodules(true);
 
-		if let Some(pathspecs) = &opts.pathspecs {
+		if let Some(paths) = literal_paths {
+			diff_opts.disable_pathspec_match(true);
+			for path in paths {
+				diff_opts.pathspec(path);
+			}
+		} else if let Some(pathspecs) = &opts.pathspecs {
 			for path in pathspecs {
 				diff_opts.pathspec(path);
 			}
@@ -228,9 +318,6 @@ impl<C: Creds> Repo<'_, C> {
 	}
 
 	fn collect_diff_deltas(&self, diff: git2::Diff<'_>, used_merge_base: Option<Oid>) -> Result<DiffTree2TreeInfo> {
-		let total_deletions = diff.stats()?.deletions();
-		let total_additions = diff.stats()?.insertions();
-
 		let files = RefCell::new(Vec::<DiffTree2TreeFile>::new());
 
 		let mut file_callback = |diff: DiffDelta<'_>, _: f32| -> bool {
@@ -244,13 +331,13 @@ impl<C: Creds> Repo<'_, C> {
 
 			let status = diff.status();
 
-			let blob = if status == Delta::Deleted {
-				self.0.find_blob(diff.old_file().id()).ok()
+			let blob_id = if status == Delta::Deleted {
+				diff.old_file().id()
 			} else {
-				self.0.find_blob(diff.new_file().id()).ok()
+				diff.new_file().id()
 			};
 
-			let maybe_lfs_pointer = blob.as_ref().and_then(|b| git2_lfs::Pointer::from_str_short(b.content()));
+			let maybe_lfs_pointer = blob::lfs_pointer(&self.0, blob_id).ok().flatten();
 
 			let file = DiffTree2TreeFile {
 				path,
@@ -285,11 +372,15 @@ impl<C: Creds> Repo<'_, C> {
 
 		diff.foreach(&mut file_callback, None, None, Some(&mut line_callback))?;
 
+		let files = files.take();
+		let total_additions = files.iter().map(|file| file.added).sum::<usize>();
+		let total_deletions = files.iter().map(|file| file.deleted).sum::<usize>();
+
 		Ok(DiffTree2TreeInfo {
 			has_changes: total_deletions + total_additions > 0,
 			added: total_additions,
 			deleted: total_deletions,
-			files: files.take(),
+			files,
 			merge_base: used_merge_base.as_ref().map(OidInfo::from),
 		})
 	}
@@ -389,9 +480,6 @@ impl DiffFile {
 /*
 impl<C: Creds> Repo<C> {
 	fn collect_diff_delta(&self, diff: git2::Diff<'_>) -> Result<DiffTree2TreeInfo> {
-		let total_deletions = diff.stats()?.deletions();
-		let total_additions = diff.stats()?.insertions();
-
 		let files = RefCell::new(Vec::<DiffTree2TreeFile>::new());
 		let latest_file_content_new = RefCell::new(None);
 		let latest_file_content_old = RefCell::new(None);

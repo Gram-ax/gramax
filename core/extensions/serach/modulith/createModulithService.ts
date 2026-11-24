@@ -20,10 +20,10 @@ export interface CreateModulithServiceArgs {
 	localClient: ModulithSearchClient;
 	remoteClient?: RemoteModulithSearchClient;
 	immediateIndexing?: boolean;
-	diagramRendererServerUrl?: string;
 	tablesManager: TableDB;
 	resourceSearchEnabled: boolean;
 	failOnRemoteError?: boolean;
+	pauseResourceParsingOnCommit?: boolean;
 }
 
 export async function createModulithService({
@@ -34,16 +34,15 @@ export async function createModulithService({
 	localClient,
 	remoteClient,
 	immediateIndexing,
-	diagramRendererServerUrl,
 	tablesManager,
 	resourceSearchEnabled,
 	failOnRemoteError,
+	pauseResourceParsingOnCommit,
 }: CreateModulithServiceArgs): Promise<ModulithService> {
 	const sap = new SearchArticleParser({
 		parser,
 		parserContextFactory,
 		resourceParseClient,
-		diagramRendererServerUrl,
 		remoteVersion: remoteClient?.version,
 		tablesManager,
 	});
@@ -55,6 +54,7 @@ export async function createModulithService({
 		immediateIndexing,
 		resourceSearchEnabled,
 		failOnRemoteError,
+		pauseResourceParsingOnCommit,
 	});
 
 	return service;

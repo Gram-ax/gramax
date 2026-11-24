@@ -23,6 +23,7 @@ const SidebarInsertionLineComponent = forwardRef<HTMLDivElement, SidebarInsertio
 		const [isHovered, setIsHovered] = useState(false);
 		const wasDndActiveRef = useRef(false);
 		const isDndActive = useNavigationTreeStore((state) => state.draggingId !== null);
+		const isGrouped = useNavigationTreeStore((state) => state.isGrouped);
 		const {
 			isPresent: areVisualsMounted,
 			isVisible: areVisualsVisible,
@@ -73,10 +74,12 @@ const SidebarInsertionLineComponent = forwardRef<HTMLDivElement, SidebarInsertio
 			if (!isHovered) handleMouseLeave();
 		}, [handleMouseLeave, isDndActive, isHovered]);
 
+		if (isGrouped) return null;
+
 		return (
 			<div
 				className={cn(
-					"group/insertion absolute inset-x-0 bottom-0 z-10 h-1",
+					"group/insertion absolute inset-x-0 bottom-0 z-10 h-1 before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']",
 					clickableDepth && "cursor-pointer",
 					className,
 				)}

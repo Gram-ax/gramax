@@ -13,6 +13,7 @@ import { drawioWordLayout } from "@ext/markdown/elements/drawio/word/drawio";
 import { emWordLayout } from "@ext/markdown/elements/em/word/em";
 import { fragmentWordLayout } from "@ext/markdown/elements/fragment/word/fragment";
 import { fragmentLinkWordLayout } from "@ext/markdown/elements/fragment-link/word/fragmentLink";
+import { galleryWordLayout } from "@ext/markdown/elements/gallery/word/gallery";
 import { headingWordLayout } from "@ext/markdown/elements/heading/word/heading";
 import { highlightWordLayout } from "@ext/markdown/elements/highlight/word/highlight";
 import { hrWordLayout } from "@ext/markdown/elements/hr/word/hr";
@@ -31,6 +32,10 @@ import { taskListWordLayout } from "@ext/markdown/elements/list/word/taskList";
 import { moduleWordLayout } from "@ext/markdown/elements/module/word/module";
 import { noteWordLayout } from "@ext/markdown/elements/note/word/note";
 import { paragraphWordLayout } from "@ext/markdown/elements/paragraph/word/paragraph";
+import {
+	sourceCommentWordBlockLayout,
+	sourceCommentWordInlineLayout,
+} from "@ext/markdown/elements/sourceComment/word/sourceComment";
 import { strikeWordLayout } from "@ext/markdown/elements/strikethrough/word/strike";
 import { strongWordLayout } from "@ext/markdown/elements/strong/word/strong";
 import { tableWordLayout } from "@ext/markdown/elements/table/word/table";
@@ -87,6 +92,7 @@ export const inlineLayouts = {
 	icon: iconWordLayout,
 	s: strikeWordLayout,
 	"inline-property": inlinePropertyWordLayout,
+	"inline-source-comment": sourceCommentWordInlineLayout,
 	inlineImage: renderInlineImageWordLayout,
 	comment: commentWordLayout,
 	Formula: formulaWordInlineLayout,
@@ -96,6 +102,7 @@ export const inlineLayouts = {
 
 export const blockLayouts = {
 	blockMd: mdBlockWordLayout,
+	"source-comment": sourceCommentWordBlockLayout,
 	p: paragraphWordLayout,
 	orderedList: orderListWordLayout,
 	bulletList: ulListWordLayout,
@@ -111,6 +118,7 @@ export const blockLayouts = {
 	drawio: drawioWordLayout,
 	hr: hrWordLayout,
 	tabs: tabsWordLayout,
+	gallery: galleryWordLayout,
 	fragment: fragmentWordLayout,
 	Video: videoWordLayout,
 	Image: renderImageWordLayout,

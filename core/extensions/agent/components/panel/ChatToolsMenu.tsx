@@ -1,6 +1,8 @@
 import InputFile from "@components/Atoms/InputFile";
 import { RequestStatus, useApi } from "@core-ui/hooks/useApi";
-import type { AgentSkill } from "@ext/agent/core/agentResourcesProvider";
+import { useAgentChatIsOpen } from "@ext/agent/components/store/AgentChatIsOpenStore";
+import { useOpenAgentSecretsSettings } from "@ext/agent/components/utils/openAgentSecretsSettings";
+import type { AgentSkill, UserAgentSkill } from "@ext/agent/core/agentResourcesProvider";
 import t from "@ext/localization/locale/translate";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { FloatingTriggerButton } from "@ui-kit/FloatingPanel";
@@ -9,7 +11,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type ChangeEventHandler, useState } from "react";
 import { ChatSkillsMenu } from "./ChatSkillsMenu";
 
-type SkillsListResponse = { skills: AgentSkill[] };
+type ListedSkill = AgentSkill | UserAgentSkill;
+
+type SkillsListResponse = { skills: ListedSkill[] };
 
 type Props = {
 	catalogName: string | null;
@@ -19,12 +23,15 @@ type Props = {
 };
 
 const ChatToolsMenu = ({ catalogName, selectedSkillName, onSkillChange, onFileChange }: Props) => {
+	const isPanelOpen = useAgentChatIsOpen();
+	const openSecretsSettings = useOpenAgentSecretsSettings();
 	const [open, setOpen] = useState(false);
+	if (open && !isPanelOpen) setOpen(false);
 	const {
 		data: skills,
 		status,
 		call: refetchSkills,
-	} = useApi<SkillsListResponse, AgentSkill[]>({
+	} = useApi<SkillsListResponse, ListedSkill[]>({
 		url: (api) => api.getAgentSkillsListUrl(catalogName),
 		map: (data) => data?.skills ?? [],
 		opts: { consumeError: true },
@@ -33,6 +40,11 @@ const ChatToolsMenu = ({ catalogName, selectedSkillName, onSkillChange, onFileCh
 	const skillList = skills ?? [];
 	const isLoading = status === RequestStatus.Init || status === RequestStatus.Loading;
 
+	const handleSkillDeleted = (skill: UserAgentSkill) => {
+		if (selectedSkillName === skill.name) onSkillChange(null);
+		void refetchSkills();
+	};
+
 	const handleFileChange: ChangeEventHandler<HTMLInputElement> = (e) => {
 		setOpen(false);
 		onFileChange(e);
@@ -40,6 +52,7 @@ const ChatToolsMenu = ({ catalogName, selectedSkillName, onSkillChange, onFileCh
 
 	return (
 		<DropdownMenu
+			modal={false}
 			onOpenChange={(next) => {
 				if (next) void refetchSkills();
 				setOpen(next);
@@ -50,7 +63,10 @@ const ChatToolsMenu = ({ catalogName, selectedSkillName, onSkillChange, onFileCh
 				<TooltipTrigger asChild>
 					<span className="inline-flex">
 						<DropdownMenuTrigger asChild>
-							<FloatingTriggerButton aria-label={t("agent.tooltips.add")} className="size-7">
+							<FloatingTriggerButton
+								aria-label={t("agent.tooltips.add")}
+								className="size-7 text-primary-fg lg:hover:text-primary-fg active:text-primary-fg data-[state=open]:text-primary-fg"
+							>
 								<Icon className="h-4 w-4" icon="plus" />
 							</FloatingTriggerButton>
 						</DropdownMenuTrigger>
@@ -59,7 +75,7 @@ const ChatToolsMenu = ({ catalogName, selectedSkillName, onSkillChange, onFileCh
 				<TooltipContent>{t("agent.tooltips.add")}</TooltipContent>
 			</Tooltip>
 			<DropdownMenuContent align="start" side="top">
-				<InputFile className="w-full" onChange={handleFileChange}>
+				<InputFile className="w-full" multiple onChange={handleFileChange}>
 					<DropdownMenuItem onSelect={(e) => e.preventDefault()}>
 						<Icon icon="paperclip" />
 						{t("agent.skills.attach-file")}
@@ -69,9 +85,14 @@ const ChatToolsMenu = ({ catalogName, selectedSkillName, onSkillChange, onFileCh
 					isLoading={isLoading}
 					onClose={() => setOpen(false)}
 					onSkillChange={onSkillChange}
+					onSkillDeleted={handleSkillDeleted}
 					selectedSkillName={selectedSkillName}
 					skills={skillList}
 				/>
+				<DropdownMenuItem onSelect={openSecretsSettings}>
+					<Icon icon="key-round" />
+					{t("editor.keys-and-passwords.name")}
+				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

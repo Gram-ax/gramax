@@ -3,40 +3,25 @@ import t from "@ext/localization/locale/translate";
 import AddFilter from "@ext/markdown/elements/view/edit/components/Helpers/AddFilter";
 import Menu from "@ext/markdown/elements/view/edit/components/Helpers/Orderby/Menu";
 import ViewButton from "@ext/markdown/elements/view/edit/components/Helpers/ViewButton";
+import type { ViewSettings } from "@ext/markdown/elements/view/models/ViewSettings";
 import { getInputComponent } from "@ext/properties/components/Helpers/CustomInputRenderer";
-import { isHasValue, type Property, PropertyTypes, type PropertyValue } from "@ext/properties/models";
+import { isHasValue } from "@ext/properties/models";
 import { Display } from "@ext/properties/models/display";
-import type { Node } from "@tiptap/pm/model";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@ui-kit/Dropdown";
 import { useCallback } from "react";
 
 interface ViewActionsProps {
-	node: Node;
+	settings: ViewSettings;
 	updateDisplay: (display: Display) => void;
-	updateAttributes: (attributes: Record<string, unknown>) => void;
+	updateAttributes: (attributes: Partial<ViewSettings>) => void;
 }
 
-const ViewActions = ({ node, updateDisplay, updateAttributes }: ViewActionsProps) => {
-	const displayType = node.attrs.display;
+const ViewActions = ({ settings, updateDisplay, updateAttributes }: ViewActionsProps) => {
+	const { defs, orderby, groupby, select, display } = settings;
 
-	const getDataFromAttribute = useCallback(
-		(attribute: string, propertyName: string) => {
-			return node.attrs[attribute]?.find(
-				(attr) => (typeof attr === "string" && attr === propertyName) || attr.id === propertyName,
-			);
-		},
-		[node.attrs],
-	);
-
-	const propertyGroupFilter = useCallback(
-		(property: Property) => {
-			if (displayType === Display.Kanban) {
-				return property.type === PropertyTypes.enum || property.type === PropertyTypes.many;
-			}
-
-			return true;
-		},
-		[displayType],
+	const getOrderbyValues = useCallback(
+		(propertyName: string) => orderby.find((attr) => attr.id === propertyName)?.value,
+		[orderby],
 	);
 
 	return (
@@ -46,7 +31,7 @@ const ViewActions = ({ node, updateDisplay, updateAttributes }: ViewActionsProps
 				closeOnSelection={false}
 				icon="filter"
 				ignoreEmpty
-				properties={node.attrs.defs as PropertyValue[]}
+				properties={defs}
 				tooltipText={t("properties.view.filter")}
 				updateAttributes={updateAttributes}
 			/>
@@ -59,10 +44,7 @@ const ViewActions = ({ node, updateDisplay, updateAttributes }: ViewActionsProps
 					if (isHasValue[property.type] && !getInputComponent(property.type))
 						return (
 							<Menu
-								data={
-									getDataFromAttribute("orderby", property.id)?.value?.filter((v) => v !== "none") ||
-									property.values
-								}
+								data={getOrderbyValues(property.id)?.filter((v) => v !== "none") || property.values}
 								defaultData={property.values}
 								name={property.id}
 								updateData={updateData}
@@ -71,7 +53,7 @@ const ViewActions = ({ node, updateDisplay, updateAttributes }: ViewActionsProps
 				}}
 				icon="arrow-down-a-z"
 				mode="multiple"
-				properties={node.attrs.orderby as PropertyValue[]}
+				properties={orderby}
 				tooltipText={t("properties.view.order-by")}
 				updateAttributes={updateAttributes}
 			/>
@@ -79,10 +61,9 @@ const ViewActions = ({ node, updateDisplay, updateAttributes }: ViewActionsProps
 				allowSystemProperties={false}
 				attributeName="groupby"
 				availableValues={false}
-				filter={propertyGroupFilter}
 				icon="list-tree"
-				mode={node.attrs.display === Display.Kanban ? "single" : "multiple"}
-				properties={node.attrs.groupby as PropertyValue[]}
+				mode={display === Display.Kanban ? "single" : "multiple"}
+				properties={groupby}
 				tooltipText={t("properties.view.group-by")}
 				updateAttributes={updateAttributes}
 			/>
@@ -91,12 +72,12 @@ const ViewActions = ({ node, updateDisplay, updateAttributes }: ViewActionsProps
 				attributeName="select"
 				availableValues={false}
 				icon="list-checks"
-				properties={node.attrs.select as PropertyValue[]}
+				properties={select}
 				tooltipText={t("properties.view.select")}
 				updateAttributes={updateAttributes}
 			/>
 			<ViewButton icon="eye" tooltipText={t("properties.view.displays.name")}>
-				<DropdownMenuRadioGroup indicatorIconPosition="end" onValueChange={updateDisplay} value={displayType}>
+				<DropdownMenuRadioGroup indicatorIconPosition="end" onValueChange={updateDisplay} value={display}>
 					<DropdownMenuRadioItem value={Display.List}>
 						<Icon code="list" />
 						{t("properties.view.displays.list")}

@@ -1,11 +1,14 @@
 import { expect, type Locator, type Page as PlaywrightPage } from "@playwright/test";
 import { evaluateOnApp } from "@utils/app";
 import { gotoWhenReady } from "@utils/navigation";
-import { sleep } from "@utils/utils";
 import type { FileTree } from "@web/utils";
 import { fileURLToPath } from "url";
 
 export type { PlaywrightPage };
+
+const DEFAULT_LOAD_TIMEOUT = 60_000;
+/** Клон test-catalog: ~20 c на пак в 51.7 МБ плюс ~22 c на checkout в WASM/OPFS. */
+export const CLONE_LOAD_TIMEOUT = 150_000;
 
 export default class BaseSharedPage {
 	constructor(
@@ -26,8 +29,9 @@ export default class BaseSharedPage {
 		return evaluateOnApp(this._page, fn, arg, options);
 	}
 
-	assertUrl(url: string) {
-		expect(this._page.url().replace(/^https?:\/\/[a-z0-9:.-]+/, "")).toStrictEqual(url);
+	/** Ждёт сам адрес — переход после клика происходит не мгновенно. Схема и хост в сравнение не входят. */
+	async assertUrl(url: string) {
+		await expect(this._page).toHaveURL((current) => current.pathname + current.search + current.hash === url);
 	}
 
 	get modal(): Locator {
@@ -42,28 +46,45 @@ export default class BaseSharedPage {
 		return this._page.url().replace(/^https?:\/\/[a-z0-9:.-]+/, "");
 	}
 
+	/**
+	 * Возвращается, когда приложение готово, а не когда пришёл документ. Раньше ожидание
+	 * добавлялось только для повторного перехода на тот же адрес, а при смене адреса — нет,
+	 * и каждая спека дописывала барьер руками. Теперь готовность обеспечивает сама навигация:
+	 * `gotoWhenReady` ретраит запрос к серверу, `waitForLoad` ждёт отрисовку и уход лоадеров.
+	 */
 	async goto(path: string) {
 		await this.page.evaluate(async () => await window.debug?.clearGxLock());
 		const url = this._baseUrl + path;
-		if (this.page.url() === url) return await this.waitForLoad();
-		await gotoWhenReady(this._page, url);
+		if (this.page.url() !== url) await gotoWhenReady(this._page, url);
+		await this.waitForLoad();
 		return this;
 	}
 
-	async waitForLoad(wait: number = 1000, waitAfter: number = 500) {
-		try {
-			await sleep(wait);
-			const loaders = this.page.locator(`[data-qa="loader"], [aria-label='app-loader'], [role="progressbar"]`);
+	/**
+	 * Загрузка приложения по тому, что видно на экране, а не по служебному атрибуту.
+	 *
+	 * Порядок здесь и есть весь смысл. Сначала приложение вообще что-то нарисовало в свой корень:
+	 * до монтирования лоадеров на странице тоже нет, поэтому проверка «их ноль» в одиночку
+	 * проходит мгновенно — ровно так барьер и возвращался сразу после goto, из-за чего вместо
+	 * него годами держали sleep. Потом — что ни одного лоадера не осталось; лоадер это то же
+	 * самое, что видит юзер, и ждать его исчезновения честнее, чем ждать флага занятости.
+	 *
+	 * Корень разный по платформам: web, cli и docportal монтируются в `#root`
+	 * (apps/docportal/server/ssr/ssr.tsx), apps/next — в `#__next`. У docportal разметка приходит
+	 * с сервера уже заполненной, и первая проверка там выполняется сразу — это верно по существу,
+	 * содержимое действительно на месте.
+	 *
+	 * `timeout` — бюджет на всю операцию, а не пауза. Поднимать его нужно там, где операция
+	 * заведомо длиннее минуты (клон каталога), иначе барьер истечёт раньше её конца.
+	 */
+	async waitForLoad(timeout = DEFAULT_LOAD_TIMEOUT) {
+		const deadline = Date.now() + timeout;
 
-			while ((await loaders.count()) > 0) {
-				const all = await loaders.all();
-				await all.forEachAsync((l) => l.waitFor({ timeout: 60_000, state: "detached" }));
-				await sleep(500);
-			}
-			await sleep(waitAfter);
-		} catch (e) {
-			console.error("wait for load: ", e);
-		}
+		const appRoot = this.page.locator("#root, #__next").first();
+		await expect(appRoot.locator("> *").first()).toBeAttached({ timeout });
+
+		const loaders = this.page.locator(`[data-qa="loader"], [aria-label='app-loader'], [role="progressbar"]`);
+		await expect(loaders).toHaveCount(0, { timeout: Math.max(0, deadline - Date.now()) });
 	}
 
 	async waitForUrl(url: string) {
@@ -72,10 +93,10 @@ export default class BaseSharedPage {
 
 	async navigate(path: string) {
 		await this._page.evaluate((p) => {
-			history.pushState({}, "", p);
-			dispatchEvent(new PopStateEvent("popstate"));
+			if (!window.navigateTo) throw new Error("Application navigation is not initialized");
+			window.navigateTo(p);
 		}, path);
-		await sleep(1500);
+		await this.waitForLoad();
 	}
 
 	async assertNoModal() {

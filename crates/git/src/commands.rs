@@ -105,7 +105,7 @@ impl From<crate::file_lock::FileLockError> for ErrorInfo {
 
 impl From<crate::error::GitError> for ErrorInfo {
 	fn from(value: crate::error::GitError) -> Self {
-		Error::Git(value).into()
+		Error::from(value).into()
 	}
 }
 
@@ -182,8 +182,13 @@ pub fn branch_info(repo: &Path, name: Option<&str>) -> Result<BranchInfo> {
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
 pub fn default_branch(repo: &Path, creds: AccessTokenCreds) -> Result<Option<BranchInfo>> {
+	// The remote names the branch without the lock; the local branch and its commit are read under it,
+	// so a recover deleting the refs and objects meanwhile is waited for, not read halfway.
+	let name = Repo::run_remote_read(repo, creds.clone(), |repo| Ok(repo.default_branch_name()?))?;
+	let Some(name) = name else { return Ok(None) };
+
 	Repo::run_read(repo, creds, |repo| {
-		Ok(repo.default_branch()?.as_ref().map(ShortInfo::short_info).transpose()?)
+		Ok(Some(repo.branch_by_name(&name, Some(BranchType::Local))?.short_info()?))
 	})
 }
 
@@ -212,13 +217,32 @@ pub fn branch_list(repo: &Path) -> Result<Vec<BranchInfo>> {
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
 pub fn fetch(repo: &Path, creds: AccessTokenCreds, opts: RemoteOptions, lock: bool) -> Result<()> {
+	let remote_lock = crate::cache::remote_lock(repo);
+	let _remote = remote_lock.lock().unwrap_or_else(|e| e.into_inner());
+
 	if lock {
 		Repo::run_write(repo, creds, "fetch", |repo| {
+			let opts = mirror_only_into_bare(&repo, opts);
 			Ok(repo.fetch(opts, Rc::new(|_| {})).healthcheck_if_odb_error(&repo)?)
 		})
 	} else {
-		Repo::run_read(repo, creds, |repo| Ok(repo.fetch(opts, Rc::new(|_| {})).healthcheck_if_odb_error(&repo)?))
+		Repo::run_remote_read(repo, creds, |repo| {
+			let opts = mirror_only_into_bare(&repo, opts);
+			Ok(repo.fetch(opts, Rc::new(|_| {})).healthcheck_if_odb_error(&repo)?)
+		})
 	}
+}
+
+/// A forced fetch mirrors `+refs/*:refs/*` with pruning. In a working copy that rewrites local branches
+/// to the remote's tips and deletes every branch the remote lacks — the checked-out one included, since
+/// libgit2's prune does not spare `HEAD`, which is then left unborn.
+fn mirror_only_into_bare<'c, C: Creds>(repo: &Repo<C>, opts: RemoteOptions<'c>) -> RemoteOptions<'c> {
+	if !opts.force || repo.repo().is_bare() {
+		return opts;
+	}
+
+	warn!(target: TAG, "forced fetch asked for a repository with a working tree; fetching without mirroring refs");
+	RemoteOptions { force: false, ..opts }
 }
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
@@ -237,7 +261,11 @@ pub fn new_branch(repo: &Path, name: &str) -> Result<()> {
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
 pub fn delete_branch(repo: &Path, name: &str, remote: bool, creds: Option<AccessTokenCreds>) -> Result<()> {
 	match creds {
-		Some(creds) if remote => Repo::run_write(repo, creds, "delete_branch_remote", |repo| Ok(repo.delete_branch_remote(name)?))?,
+		Some(creds) if remote => {
+			let remote_lock = crate::cache::remote_lock(repo);
+			let _remote = remote_lock.lock().unwrap_or_else(|e| e.into_inner());
+			Repo::run_write(repo, creds, "delete_branch_remote", |repo| Ok(repo.delete_branch_remote(name)?))?
+		}
 		_ => Repo::run_write(repo, DummyCreds, "delete_branch_local", |repo| Ok(repo.delete_branch_local(name)?))?,
 	};
 	Ok(())
@@ -269,6 +297,9 @@ pub fn status_file(repo: &Path, file_path: &Path) -> Result<StatusEntry> {
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
 pub fn push(repo: &Path, creds: AccessTokenCreds) -> Result<()> {
+	let remote_lock = crate::cache::remote_lock(repo);
+	let _remote = remote_lock.lock().unwrap_or_else(|e| e.into_inner());
+
 	Repo::run_write(repo, creds, "push", |repo| {
 		Ok(repo.push(RemoteOptions::default(), Rc::new(|_| {})).healthcheck_if_odb_error(&repo)?)
 	})
@@ -295,6 +326,9 @@ pub fn clone(creds: AccessTokenCreds, opts: CloneOptions, callback: RemoteProgre
 
 #[tracing::instrument(target = TAG, skip(callback), fields(repo = %repo.short()), err)]
 pub fn recover(repo: &Path, creds: AccessTokenCreds, cancel_token: CancelToken<'_>, callback: RemoteProgressCallback) -> Result<()> {
+	let remote_lock = crate::cache::remote_lock(repo);
+	let _remote = remote_lock.lock().unwrap_or_else(|e| e.into_inner());
+
 	let res = Repo::run_write_no_lock(repo, creds, |mut repo| Ok(repo.recover(cancel_token, callback)?));
 	crate::cache::reset_repo();
 	res
@@ -335,24 +369,9 @@ pub fn commit(repo: &Path, creds: AccessTokenCreds, opts: CommitOptions) -> Resu
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
 pub fn count_changed_files(repo: &Path, search_in: &Path) -> Result<UpstreamCountChangedFiles> {
-	let count = || {
-		Repo::run_read(repo, DummyCreds, |repo| {
-			Ok(repo.count_changed_files(search_in).healthcheck_if_odb_error(&repo)?)
-		})
-	};
-
-	match count() {
-		// This runs on a timer while the user works, and it reads the index without taking the write
-		// lock. Writing an index is a replace — write a temporary file, rename it into place — so a read
-		// that lands inside that moment finds nothing there and libgit2 says the index no longer exists.
-		// The count is worth one more try rather than an error dialog over a file that exists again by
-		// the time it is read.
-		Err(error) if error.message.contains("failed to read index") => {
-			warn!(target: TAG, "index was being replaced while counting changes; retrying once");
-			count()
-		}
-		result => result,
-	}
+	Repo::run_read(repo, DummyCreds, |repo| {
+		Ok(repo.count_changed_files(search_in).healthcheck_if_odb_error(&repo)?)
+	})
 }
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), ret)]
@@ -491,6 +510,10 @@ pub fn list_merge_requests(repo: &Path) -> Result<Vec<MergeRequest>> {
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
 pub fn create_or_update_merge_request(repo: &Path, merge_request: CreateMergeRequest, creds: AccessTokenCreds) -> Result<()> {
+	// A target branch the remote lacks is pushed first — the remote refs a fetch in flight is pruning.
+	let remote_lock = crate::cache::remote_lock(repo);
+	let _remote = remote_lock.lock().unwrap_or_else(|e| e.into_inner());
+
 	Repo::run_write(repo, creds, "create_or_update_merge_request", |repo| {
 		Ok(repo.create_or_update_merge_request(merge_request).healthcheck_if_odb_error(&repo)?)
 	})
@@ -522,14 +545,27 @@ pub fn pull_lfs_objects(
 	checkout: bool,
 	cancel_token: CancelToken<'_>,
 ) -> Result<()> {
-	Repo::run_read(repo, creds, |repo| {
-		if matches!(scope, TreeReadScope::Head) {
-			return Ok(repo.pull_lfs_objects_exact(&paths, PointerSource::Workdir { checkout }, None, cancel_token)?);
-		}
+	let from_workdir = matches!(scope, TreeReadScope::Head);
 
-		let scoped = scope.with(&repo)?;
-		Ok(repo.pull_lfs_objects_exact(&paths, PointerSource::Tree(scoped.tree()), None, cancel_token)?)
-	})
+	Repo::run_remote_read_after(
+		repo,
+		creds.clone(),
+		|repo| {
+			if from_workdir {
+				return Ok(repo.missing_lfs_pointers(&paths, PointerSource::Workdir));
+			}
+
+			let scoped = scope.with(repo)?;
+			Ok(repo.missing_lfs_pointers(&paths, PointerSource::Tree(scoped.tree())))
+		},
+		|repo, missing| Ok(repo.pull_lfs_objects(&missing, None, cancel_token)?),
+	)?;
+
+	if checkout && from_workdir {
+		Repo::run_write(repo, creds, "lfs_checkout", |repo| Ok(repo.checkout_lfs_paths(&paths)?))?;
+	}
+
+	Ok(())
 }
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), ret)]
@@ -537,7 +573,7 @@ pub fn healthcheck(repo: &Path) -> Result<()> {
 	use crate::ext::walk::Walk;
 
 	Repo::run_read(repo, DummyCreds, |repo| {
-		remove_index_lock(repo.repo().path());
+		remove_stale_locks(repo.repo().path());
 
 		let healthcheck = repo.healthcheck()?;
 
@@ -554,16 +590,42 @@ pub fn healthcheck(repo: &Path) -> Result<()> {
 	})
 }
 
-/// Removes libgit2's own `.git/index.lock` left by a crashed process: unlike `.gx-lock` it never
-/// expires, and every later write fails with `the index is locked; class=Index code=Locked`.
-/// Healthcheck is what the front-end calls on that error, so this is the one place that heals it.
-fn remove_index_lock(git_dir: &Path) {
-	let lock_path = git_dir.join("index.lock");
+/// libgit2's own lock files that a crashed process leaves behind: `.git/index.lock`, and `.git/refs/stash.lock` of a
+/// stash cut off halfway (a tab reloaded in the middle of a sync). Unlike `.gx-lock` they never expire, and every later
+/// write fails with `failed to lock file ... for writing` or `the index is locked; class=Index code=Locked`.
+const STALE_LOCKS: [&str; 2] = ["index.lock", "refs/stash.lock"];
 
-	match std::fs::remove_file(&lock_path) {
-		Ok(()) => warn!(path = %lock_path.display(), "removed .git/index.lock left by a crashed git process"),
-		Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-		Err(e) => warn!(err = %e, path = %lock_path.display(), "failed to remove .git/index.lock"),
+/// A live git process holds these locks for milliseconds, seconds at most. A younger lock is left alone: on desktop it
+/// is most likely another process in the same folder (git in a terminal, an IDE's `git status`), and deleting it lets
+/// both write the index at once. The next failure of the call removes it once it has aged.
+const STALE_LOCK_AGE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The age comes from the file's modification time. Where the file system does not report one (OPFS in the browser,
+/// where there are no other processes), the lock counts as old.
+fn is_stale_lock(lock_path: &Path) -> bool {
+	std::fs::metadata(lock_path)
+		.and_then(|meta| meta.modified())
+		.ok()
+		.and_then(|modified| modified.elapsed().ok())
+		.is_none_or(|age| age >= STALE_LOCK_AGE)
+}
+
+/// The front-end's `RepositoryHealthcheckHandler` calls healthcheck on that error, so this is the one place that heals
+/// it. Only the files above go, not every `*.lock`: a branch's lock is held by a live call as often as by a dead one.
+fn remove_stale_locks(git_dir: &Path) {
+	for name in STALE_LOCKS {
+		let lock_path = git_dir.join(name);
+
+		if lock_path.exists() && !is_stale_lock(&lock_path) {
+			warn!(path = %lock_path.display(), "left .git/{name} in place: it is too young to be a crashed process's");
+			continue;
+		}
+
+		match std::fs::remove_file(&lock_path) {
+			Ok(()) => warn!(path = %lock_path.display(), "removed .git/{name} left by a crashed git process"),
+			Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+			Err(e) => warn!(err = %e, path = %lock_path.display(), "failed to remove .git/{name}"),
+		}
 	}
 }
 

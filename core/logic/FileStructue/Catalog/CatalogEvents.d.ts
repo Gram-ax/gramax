@@ -7,6 +7,7 @@ import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import type { MakeResourceUpdater } from "@core/Resource/ResourceUpdaterFactory";
 import type { RepositoryEvents } from "@ext/git/core/Repository/Repository";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
+import type UserInfo from "@ext/security/logic/User/UserInfo";
 import type { ItemRefStatus, ItemStatus } from "@ext/Watchers/model/ItemStatus";
 
 export type CatalogItemsUpdated = {
@@ -20,6 +21,7 @@ export type CatalogFilesUpdated = {
 };
 
 type CatalogEvents = Event<"update", { catalog: Catalog }> &
+	Event<"catalog-read", { catalog: Catalog }> &
 	Event<"item-order-updated", { catalog: Catalog; item: Item }> &
 	Event<"resolve-category", { catalog: Catalog; mutableCategory: { category: Category } }> &
 	Event<"files-changed", CatalogFilesUpdated> &
@@ -37,7 +39,10 @@ type CatalogEvents = Event<"update", { catalog: Catalog }> &
 		}
 	> &
 	Event<"item-deleted", { catalog: Catalog; ref: ItemRef; parser?: ArticleParser }> &
-	Event<"item-created", { catalog: Catalog; makeResourceUpdater: MakeResourceUpdater; parentRef?: ItemRef }> &
+	Event<
+		"item-created",
+		{ catalog: Catalog; makeResourceUpdater: MakeResourceUpdater; parentRef?: ItemRef; fileName?: string }
+	> &
 	Event<
 		"item-props-updated",
 		{
@@ -49,6 +54,7 @@ type CatalogEvents = Event<"update", { catalog: Catalog }> &
 		}
 	> &
 	Event<"repository-set", { catalog: Catalog }> &
+	Event<"author-resolved", { catalog: Catalog; user: UserInfo }> &
 	Event<"merge", { catalog: Catalog } & EventArgs<RepositoryEvents, "merge">> &
 	Event<"sync", { catalog: Catalog } & EventArgs<RepositoryEvents, "sync">> &
 	Event<"checkout", { catalog: Catalog } & EventArgs<RepositoryEvents, "checkout">> &

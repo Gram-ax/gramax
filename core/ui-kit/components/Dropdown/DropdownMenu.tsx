@@ -1,6 +1,7 @@
 import { DropdownMenu as UiKitDropdownMenu } from "ics-ui-kit/components/dropdown";
 import { type FC, useCallback, useState } from "react";
 import type { ExtractComponentGeneric } from "../../lib/extractComponentGeneric";
+import { DropdownMenuAnchoredPopoverProvider } from "./DropdownMenuAnchoredPopover";
 import { DropdownMenuOpenContext } from "./DropdownMenuOpenContext";
 
 interface UiKitDropdownMenuProps extends ExtractComponentGeneric<typeof UiKitDropdownMenu> {}
@@ -19,14 +20,16 @@ export const DropdownMenu: FC<UiKitDropdownMenuProps> = (props) => {
 	);
 
 	return (
-		<DropdownMenuOpenContext.Provider value={isOpen}>
-			<UiKitDropdownMenu
-				{...otherProps}
-				data-dropdown-menu
-				data-testid="dropdown"
-				onOpenChange={handleOpenChange}
-				open={isOpen}
-			/>
-		</DropdownMenuOpenContext.Provider>
+		<DropdownMenuAnchoredPopoverProvider isMenuOpen={isOpen} onCloseMenu={() => handleOpenChange(false)}>
+			<DropdownMenuOpenContext.Provider value={isOpen}>
+				<UiKitDropdownMenu
+					{...otherProps}
+					data-dropdown-menu
+					data-testid="dropdown"
+					onOpenChange={handleOpenChange}
+					open={isOpen}
+				/>
+			</DropdownMenuOpenContext.Provider>
+		</DropdownMenuAnchoredPopoverProvider>
 	);
 };

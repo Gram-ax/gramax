@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { Dropdown } from "@shared-pom/dropdown";
 import { md } from "@utils/utils";
 import { resizerTest } from "@web/tests/editor/content-block/tables.spec/resizer.fixture";
 
@@ -8,37 +9,177 @@ import { resizerTest } from "@web/tests/editor/content-block/tables.spec/resizer
  * the exact numbers made these tests pass in exactly one environment.
  *
  * What the drag actually promises holds everywhere: the column left of the handle grows by the
- * distance dragged at its neighbour's expense, and columns that already carried a width keep it.
+ * distance dragged, a column the drag never moved gets no width of its own, and one that came in
+ * with a width keeps it.
  */
 const DRAG = 100;
 const TOLERANCE = 10;
-/** How far the dragged column ends up ahead of the flexible one that pays for it. */
-const SPREAD = 55;
 
 resizerTest.describe("Table resizing", () => {
-	resizerTest("resize simple table", async ({ editor, dragResizer, colWidths }) => {
-		await editor.setMarkdown(md`
+	resizerTest(
+		"a drag writes the column it moved, and leaves the rest without a width",
+		async ({ editor, dragResizer, colWidths, renderedWidths }) => {
+			await editor.setMarkdown(md`
 			||||
 			|-|-|-|
 			||||
 			||||
 		`);
 
-		await dragResizer(DRAG, { cellIndex: 1, rowIndex: 1 });
+			const before = await renderedWidths();
+			await dragResizer(DRAG, { cellIndex: 1, rowIndex: 1 });
+			const after = await renderedWidths();
 
-		const widths = await colWidths();
-		expect(widths).toHaveLength(3);
-		expect(widths.every((w) => typeof w === "number")).toBe(true);
+			// The column left of the handle grows by the distance dragged.
+			expect(after[1]! - before[1]!).toBeGreaterThanOrEqual(DRAG - TOLERANCE);
+			expect(after[1]! - before[1]!).toBeLessThanOrEqual(DRAG + TOLERANCE);
 
-		// The two columns the drag never touched stay equal to each other...
-		expect(widths[0]).toBe(widths[2]);
-		// ...and the dragged one ends up wider by the distance dragged.
-		expect(widths[1]! - widths[0]!).toBeGreaterThanOrEqual(DRAG - TOLERANCE);
-		expect(widths[1]! - widths[0]!).toBeLessThanOrEqual(DRAG + TOLERANCE);
+			// And nothing else on the row moves. A column with no width of its own is held by the
+			// share the table hands it, so dragging one border cannot re-fit the rest of the table.
+			expect([after[0], after[2]]).toEqual([before[0], before[2]]);
 
-		// The table survives the resize as a table.
-		await editor.assertMarkdownContains('<table header="row">');
-	});
+			// Only that column is written. The other two are laid out by the browser exactly as they
+			// were, so a width for them would be a number in the article no one asked for.
+			expect(await colWidths()).toEqual([null, after[1], null]);
+
+			// A width is something Markdown can state now, so the resize leaves the table where it was.
+			await editor.assertMarkdownContains("|---|---|---|");
+		},
+	);
+
+	resizerTest(
+		"the table is laid out after a reload exactly as the drag left it",
+		async ({ editor, dragResizer, renderedWidths, sharedPage, catalogPage }) => {
+			// Cells of unequal length: a column left to its content is the width of its text, and
+			// that is what makes a table that lost its shares look nothing like the one before it.
+			await editor.setMarkdown(md`
+			| Группа | Элемент | Пример |
+			|---|---|---|
+			| Inline | Объединённая ячейка на два столбца | Ещё текст |
+		`);
+
+			await dragResizer(DRAG, { cellIndex: 1, rowIndex: 1 });
+			// The editor holds the resize in memory until a save; a reload without one loses it.
+			await editor.forceSave();
+			const afterDrag = await renderedWidths();
+
+			await sharedPage.reload();
+			await catalogPage.waitForLoad();
+			// The article is rendered again from scratch here, which outlasts the action timeout.
+			await sharedPage.getByTestId("table").waitFor({ timeout: 30_000 });
+
+			// Every column comes back the width the drag left it -- the written one from the article,
+			// the rest from the share the table hands a column that has none.
+			expect(await renderedWidths()).toEqual(afterDrag);
+		},
+	);
+
+	resizerTest(
+		"no column stays marked for deletion once the menu is done",
+		async ({ editor, dragResizer, getCell, sharedPage }) => {
+			const markedForDeletion = () =>
+				sharedPage
+					.getByTestId("table")
+					.locator("td")
+					.evaluateAll(
+						(cells: HTMLElement[]) => cells.filter((cell) => cell.classList.contains("delete")).length,
+					);
+
+			await editor.setMarkdown(md`
+			||||
+			|-|-|-|
+			||||
+			||||
+		`);
+			// Two columns get a width, so the menu carries both reset items -- the one that empties
+			// the whole table is the one that collapses the menu under the pointer.
+			await dragResizer(DRAG, { cellIndex: 0, rowIndex: 1 });
+			await dragResizer(DRAG, { cellIndex: 1, rowIndex: 1 });
+
+			const columnMenu = new Dropdown(
+				sharedPage,
+				sharedPage.getByTestId("qa-column-menu-1"),
+				undefined,
+				undefined,
+				getCell({ rowIndex: 0, cellIndex: 1 }),
+			);
+			const openColumnMenu = () => columnMenu.open();
+
+			await resizerTest.step("hovering the delete item paints the column", async () => {
+				await openColumnMenu();
+				await sharedPage.getByRole("menuitem", { name: "Delete entire column" }).hover();
+				expect(await markedForDeletion()).toBeGreaterThan(0);
+
+				await sharedPage.keyboard.press("Escape");
+				expect(await markedForDeletion()).toBe(0);
+			});
+
+			await resizerTest.step("the menu collapsing under the pointer paints nothing", async () => {
+				await openColumnMenu();
+
+				// Resetting removes the items that offered it, so the menu shrinks and the delete item
+				// slides under a pointer that never moved. A real pointer re-hit-tests on that; the
+				// synthetic one needs the nudge below to do the same.
+				const item = sharedPage.getByRole("menuitem", { name: "Reset all column widths" });
+				const box = await item.boundingBox();
+				await sharedPage.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+				await sharedPage.mouse.down();
+				await sharedPage.mouse.up();
+				await sharedPage.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 1);
+
+				expect(await markedForDeletion()).toBe(0);
+			});
+		},
+	);
+
+	resizerTest(
+		"the column menu resets one width, and every width of the table at once",
+		async ({ editor, dragResizer, colWidths, getCell, sharedPage }) => {
+			await editor.setMarkdown(md`
+			||||
+			|-|-|-|
+			||||
+			||||
+		`);
+
+			// A drag writes only the column it moved, so two of them are needed for a table that has
+			// more than one width to drop.
+			await dragResizer(DRAG, { cellIndex: 0, rowIndex: 1 });
+			await dragResizer(DRAG, { cellIndex: 1, rowIndex: 1 });
+			expect((await colWidths()).filter((width) => width !== null)).toHaveLength(2);
+
+			// The controls of a column appear once the pointer enters one of its own cells.
+			const openColumnMenu = (index: number) =>
+				new Dropdown(
+					sharedPage,
+					sharedPage.getByTestId(`qa-column-menu-${index}`),
+					undefined,
+					undefined,
+					getCell({ rowIndex: 0, cellIndex: index }),
+				).open();
+
+			await resizerTest.step("one column", async () => {
+				await openColumnMenu(1);
+				// The item names the width it is about to drop -- the only place the table admits to one.
+				await sharedPage.getByRole("menuitem", { name: "Reset width" }).click();
+
+				const widths = await colWidths();
+				expect(widths[1]).toBeNull();
+				expect(widths.filter((width) => width !== null)).toHaveLength(1);
+			});
+
+			await resizerTest.step("the rest of the table", async () => {
+				// From a column with no width of its own: the table-wide reset is offered wherever
+				// there is a width left to drop, not only in the column that holds it.
+				await openColumnMenu(1);
+				await sharedPage.getByRole("menuitem", { name: "Reset all column widths" }).click();
+
+				expect((await colWidths()).filter((width) => width !== null)).toHaveLength(0);
+				// Nothing of them is left in the source either.
+				expect(await editor.markdown()).not.toContain("{width=");
+			});
+		},
+	);
 
 	resizerTest("resize table with empty and filled colWidth", async ({ editor, dragResizer, colWidths }) => {
 		await editor.setMarkdown(
@@ -49,16 +190,15 @@ resizerTest.describe("Table resizing", () => {
 
 		const widths = await colWidths();
 		expect(widths).toHaveLength(4);
-		expect(widths.every((w) => typeof w === "number")).toBe(true);
 
 		// Columns that came in with a width of their own are left alone.
 		expect(widths[0]).toBe(161);
 		expect(widths[2]).toBe(223);
 
-		// The drag widens the column it grabbed, and the only other flexible column pays for it.
-		expect(widths[1]!).toBeGreaterThan(widths[3]!);
-		expect(widths[1]! - widths[3]!).toBeGreaterThanOrEqual(SPREAD - TOLERANCE);
-		expect(widths[1]! - widths[3]!).toBeLessThanOrEqual(SPREAD + TOLERANCE);
+		// The drag writes the column it grabbed, and the flexible column that paid for it keeps no
+		// width: the browser lays it out the same either way.
+		expect(widths[1]).toBeGreaterThan(0);
+		expect(widths[3]).toBeNull();
 
 		// The cells keep their content through the resize.
 		await editor.assertMarkdownContains("Наименование");

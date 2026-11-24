@@ -24,7 +24,7 @@ const getMarkdocModel =
 			},
 			type: SchemaType.block,
 			transform: (node: Node): RenderableTreeNodes => {
-				context.getResourceManager().set(new Path(node.attributes.path));
+				if (node.attributes.path) context.getResourceManager().set(new Path(node.attributes.path));
 				return new Tag(name, getAttrs(node.attributes));
 			},
 		};

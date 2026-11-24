@@ -17,7 +17,7 @@ export async function runDeleteCatalogItem({ app, ctx, input }: ToolExecutionCon
 		const catalog = await app.wm.current().getCatalog(catalogName, ctx);
 		const normalized = CatalogItemLookup.normalizePath(itemPath);
 		const resolved = await CatalogItemLookup.resolve(catalog, catalogName, itemPath);
-		if (!resolved) return fail(`Item not found`);
+		if (!resolved) return fail(AgentResourcesProvider.notFoundMessage(catalogName, itemPath));
 		const { item, lookup } = resolved;
 		if (AgentResourcesProvider.isSkillItemPath(normalized)) {
 			await catalog.customProviders.agentResourcesProvider.remove(

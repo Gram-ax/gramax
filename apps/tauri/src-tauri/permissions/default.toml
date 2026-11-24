@@ -20,15 +20,20 @@ permissions = [
   "allow-set-menuitem-spellcheck-enabled",
   "allow-update-check",
   "allow-update-install",
+  "allow-update-is-ready",
   "allow-update-cache-clear",
   "allow-update-install-by-path",
   "allow-update-reset-bytes",
+  "allow-update-schedule-set",
   "allow-restart-app",
   "allow-history-back-forward-go",
   "allow-history-back-forward-can-go",
   "allow-set-language",
   "allow-set-session-data",
   "allow-show-print",
+  "allow-choose-pdf-destination",
+  "allow-save-pdf",
+  "allow-show-in-folder",
   "allow-set-badge",
   "allow-collect-logs",
   "allow-set-otel-level",
@@ -103,6 +108,10 @@ identifier = "allow-update-install"
 commands.allow = ["update_install"]
 
 [[permission]]
+identifier = "allow-update-is-ready"
+commands.allow = ["update_is_ready"]
+
+[[permission]]
 identifier = "allow-update-cache-clear"
 commands.allow = ["update_cache_clear"]
 
@@ -113,6 +122,10 @@ commands.allow = ["update_install_by_path"]
 [[permission]]
 identifier = "allow-update-reset-bytes"
 commands.allow = ["update_reset_bytes"]
+
+[[permission]]
+identifier = "allow-update-schedule-set"
+commands.allow = ["update_schedule_set"]
 
 [[permission]]
 identifier = "allow-restart-app"
@@ -137,6 +150,18 @@ commands.allow = ["set_session_data"]
 [[permission]]
 identifier = "allow-show-print"
 commands.allow = ["show_print"]
+
+[[permission]]
+identifier = "allow-choose-pdf-destination"
+commands.allow = ["choose_pdf_destination"]
+
+[[permission]]
+identifier = "allow-save-pdf"
+commands.allow = ["save_pdf"]
+
+[[permission]]
+identifier = "allow-show-in-folder"
+commands.allow = ["show_in_folder"]
 
 [[permission]]
 identifier = "allow-set-badge"

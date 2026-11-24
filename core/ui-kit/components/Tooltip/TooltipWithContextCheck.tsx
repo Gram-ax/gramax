@@ -1,4 +1,5 @@
 import { delayOf, type TooltipDelayTier, tooltipDelay } from "@core-ui/timings";
+import { lastInputWasKeyboard } from "@ui-kit/Tooltip/lastInput";
 import {
 	Tooltip as UiKitTooltip,
 	TooltipProvider as UiKitTooltipProvider,
@@ -7,6 +8,7 @@ import {
 import {
 	type ComponentPropsWithoutRef,
 	createContext,
+	type FocusEvent,
 	forwardRef,
 	type MouseEvent,
 	type PointerEvent,
@@ -37,7 +39,8 @@ export const TooltipProvider = ({
 /**
  * A raw `delayDuration` is deliberately not accepted: hover delays are a product-wide decision,
  * so a call site picks a named tier from `timings.ts` and gets nothing else. Omitting `delay`
- * means the standard one, taken from the provider.
+ * means the standard one, resolved here: the nearest provider may be a foreign one, like the
+ * no-delay provider ics-ui-kit's SidebarProvider mounts around the whole catalog page.
  *
  * `showOnTouch` keeps the tooltip on touch screens: a tap on the trigger opens it, a tap outside
  * closes it. Use it only where the tooltip is the sole way to read its text.
@@ -54,8 +57,9 @@ export const Tooltip = ({ delay, showOnTouch, ...props }: TooltipProps) => {
 	}
 	// After the spread, not before: a `delayDuration` smuggled in through a spread or an `as any`
 	// must not win over the named tier.
-	if (!showOnTouch) return <UiKitTooltip {...props} delayDuration={delay && delayOf(delay)} />;
-	return <TouchTooltip {...props} delayDuration={delay && delayOf(delay)} />;
+	const delayDuration = delayOf(delay ?? "standard");
+	if (!showOnTouch) return <UiKitTooltip {...props} delayDuration={delayDuration} />;
+	return <TouchTooltip {...props} delayDuration={delayDuration} />;
 };
 
 const TouchTooltip = ({ open, onOpenChange, ...props }: ComponentPropsWithoutRef<typeof UiKitTooltip>) => {
@@ -73,13 +77,33 @@ const TouchTooltip = ({ open, onOpenChange, ...props }: ComponentPropsWithoutRef
 	);
 };
 
+// Radix opens on every focus of the trigger, so a menu or a dialog that hands focus back after a mouse pick
+// showed the hint over a button nobody pointed at. `:focus-visible` cannot tell them apart: a menu opened by
+// the pointer focuses its content from script, and Chromium marks that focus and the one handed back as visible.
+const openOnKeyboardFocusOnly = (event: FocusEvent<HTMLButtonElement>) => {
+	if (!lastInputWasKeyboard()) event.preventDefault();
+};
+
 export const TooltipTrigger = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<typeof UiKitTooltipTrigger>>(
-	({ onPointerDown, onClick, ...props }, ref) => {
+	({ onPointerDown, onClick, onFocus, ...props }, ref) => {
 		const openByTouch = useContext(TouchTooltipContext);
 		const pointerTypeRef = useRef<string>();
 
+		const handleFocus = (event: FocusEvent<HTMLButtonElement>) => {
+			onFocus?.(event);
+			openOnKeyboardFocusOnly(event);
+		};
+
 		if (!openByTouch)
-			return <UiKitTooltipTrigger {...props} onClick={onClick} onPointerDown={onPointerDown} ref={ref} />;
+			return (
+				<UiKitTooltipTrigger
+					{...props}
+					onClick={onClick}
+					onFocus={handleFocus}
+					onPointerDown={onPointerDown}
+					ref={ref}
+				/>
+			);
 
 		const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
 			pointerTypeRef.current = event.pointerType;
@@ -94,7 +118,15 @@ export const TooltipTrigger = forwardRef<HTMLButtonElement, ComponentPropsWithou
 			openByTouch();
 		};
 
-		return <UiKitTooltipTrigger {...props} onClick={handleClick} onPointerDown={handlePointerDown} ref={ref} />;
+		return (
+			<UiKitTooltipTrigger
+				{...props}
+				onClick={handleClick}
+				onFocus={handleFocus}
+				onPointerDown={handlePointerDown}
+				ref={ref}
+			/>
+		);
 	},
 );
 

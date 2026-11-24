@@ -1,6 +1,8 @@
 import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
+import readResponseError from "@core-ui/ApiServices/readResponseError";
+import type FetchResponse from "@core-ui/ApiServices/Types/FetchResponse";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
@@ -38,20 +40,11 @@ const syncCatalog = (apiUrlCreator: ApiUrlCreator) =>
 			cleanup();
 			resolve(false);
 		});
-		SyncService.sync(apiUrlCreator);
+		void SyncService.sync(apiUrlCreator);
 	});
 
-const getPublishError = async (response: Response): Promise<DefaultError> => {
-	const responseWithError = response as Response & { error?: DefaultError; body?: DefaultError };
-	const error = responseWithError.error ?? responseWithError.body;
-	if (error) return error;
-
-	try {
-		return await response.json();
-	} catch (e) {
-		return new DefaultError(`${t("git.publish.error.unknown")} ${e instanceof Error ? e.message : String(e)}`);
-	}
-};
+const getPublishError = async (response: FetchResponse): Promise<DefaultError> =>
+	(await readResponseError(response)) ?? new DefaultError(t("git.publish.error.unknown"));
 
 export const PublishEmitter = {
 	async publish(apiUrlCreator: ApiUrlCreator, message: string, files: string[]): Promise<boolean> {

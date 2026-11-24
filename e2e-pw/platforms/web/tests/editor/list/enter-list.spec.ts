@@ -8,9 +8,8 @@ editorTest.describe("List Enter", () => {
 		await editor.type("Orange");
 		await editor.press("Enter");
 		await editor.assertMarkdown(md`
-			-  Orange
-
-			-${" ".repeat(3)}
+			- Orange
+			-${" "}
 		`);
 	});
 
@@ -22,11 +21,9 @@ editorTest.describe("List Enter", () => {
 		`);
 		await editor.press("Enter");
 		await editor.assertMarkdown(md`
-			-  Tangerine
-
-			-  Orange
-
-			-  Banana
+			- Tangerine
+			- Orange
+			- Banana
 		`);
 	});
 
@@ -40,11 +37,9 @@ editorTest.describe("List Enter", () => {
 		`);
 		await editor.press("Enter");
 		await editor.assertMarkdown(md`
-			-  Tangerine
-
-			   -  Orange
-
-			-${" ".repeat(3)}
+			- Tangerine
+			  - Orange
+			-${" "}
 		`);
 	});
 
@@ -58,9 +53,8 @@ editorTest.describe("List Enter", () => {
 		`);
 		await editor.press("Enter");
 		await editor.assertMarkdown(md`
-			-  Tangerine
-
-			-  Orange
+			- Tangerine
+			- Orange
 		`);
 	});
 });

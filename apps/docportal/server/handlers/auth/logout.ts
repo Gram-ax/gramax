@@ -1,6 +1,8 @@
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
+import { getBasePath } from "../../../client/logic/basePath";
+import { toSafeFrom } from "../../logic/safeFrom";
 import type ServerContext from "../../types/ServerContext";
 
 const logout = async (serverContext: ServerContext) => {
@@ -21,6 +23,8 @@ const logout = async (serverContext: ServerContext) => {
 	}
 
 	await app.amp.current().logout(ctx.cookie, req, res);
+	// `EnterpriseAuth` always sends the reader to "/", outside BASE_PATH and away from the page they were on.
+	if (gesUrl) res.redirect(toSafeFrom(req.query.from, getBasePath()));
 };
 
 export default logout;

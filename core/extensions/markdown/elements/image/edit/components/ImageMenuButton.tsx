@@ -20,7 +20,8 @@ const ImageMenuButton = ({ editor, fileName, onSave, onStart }: ImageMenuButtonP
 	const articleProps = ArticlePropsService.value;
 	const resourceService = ResourceService.value;
 
-	const { disabled, isActive } = ButtonStateService.useCurrentAction({ action: "image" });
+	const { disabled: actionDisabled, isActive } = ButtonStateService.useCurrentAction({ action: "image" });
+	const disabled = actionDisabled || !editor;
 
 	const onAbort = useCallback(() => {
 		onSave?.();
@@ -29,6 +30,7 @@ const ImageMenuButton = ({ editor, fileName, onSave, onStart }: ImageMenuButtonP
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const onChange = useCallback(
 		async (event: ChangeEvent<HTMLInputElement>) => {
+			if (!editor) return;
 			await createImages(
 				[...event.currentTarget.files],
 				editor.view,
@@ -38,7 +40,7 @@ const ImageMenuButton = ({ editor, fileName, onSave, onStart }: ImageMenuButtonP
 			event.target.value = "";
 			onSave?.();
 		},
-		[editor.view, fileName, articleProps?.fileName, resourceService, onSave],
+		[editor, fileName, articleProps?.fileName, resourceService, onSave],
 	);
 
 	if (disabled) {
@@ -66,7 +68,9 @@ const ImageMenuButton = ({ editor, fileName, onSave, onStart }: ImageMenuButtonP
 				value="image"
 			>
 				<InputFile
+					accept="image/*"
 					className="flex flex-row items-center w-full cursor-pointer"
+					multiple
 					onAbort={onAbort}
 					onChange={onChange}
 				>

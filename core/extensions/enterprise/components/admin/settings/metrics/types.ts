@@ -89,3 +89,15 @@ export interface MetricsCatalogsResponse {
 	hasMore: boolean;
 	nextCursor: number | null;
 }
+
+export interface SearchMetricsCatalogsResponse extends MetricsCatalogsResponse {
+	// Absent from a GES older than the client: the admin panel also opens from the desktop app.
+	titles?: Record<string, string>;
+}
+
+export type GetSearchMetricsCatalogs = (
+	search?: string,
+	limit?: number,
+	cursor?: number,
+	names?: string[],
+) => Promise<SearchMetricsCatalogsResponse | null>;

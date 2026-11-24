@@ -25,7 +25,13 @@ export default interface ParserContext {
 	getProp(propName: string): any;
 	getTablesManager(): TableDB;
 	getUserByMail(mail: string): Promise<UserInfo>;
-	createContext(article: Article): ParserContext;
+	createContext(article: Article, owner: ReadonlyCatalog): ParserContext;
+	/** Paths of the articles that embed this one, outermost first, ending with this article's own path. */
+	getEmbeddingChain(): string[];
+	/** The context of the outermost article, the page this one is parsed into; this one when it is that page. */
+	getEmbeddingRoot(): ParserContext;
+	/** Records this article, and every article whose parse embeds it, as taking content from the article scope `name`. */
+	dependOnScope(name: string): void;
 	getWorkspaceManager(): WorkspaceManager;
 	getRepositoryProvider(): RepositoryProvider;
 	fp: FileProvider;
@@ -47,6 +53,8 @@ export class ArticleParserContext implements ParserContext {
 		readonly fp: FileProvider,
 		readonly parser: MarkdownParser,
 		readonly formatter: MarkdownFormatter,
+		private _embeddedIn: string[] = [],
+		private _embedding?: WeakRef<ParserContext>,
 	) {}
 
 	getDiagramRendererServerUrl(): string {
@@ -101,10 +109,10 @@ export class ArticleParserContext implements ParserContext {
 		return this._rp;
 	}
 
-	createContext(article: Article) {
+	createContext(article: Article, owner: ReadonlyCatalog) {
 		return new ArticleParserContext(
 			article,
-			this._catalog,
+			owner,
 			this._basePath,
 			this._language,
 			this._diagramRendererServerUrl,
@@ -115,7 +123,22 @@ export class ArticleParserContext implements ParserContext {
 			this.fp,
 			this.parser,
 			this.formatter,
+			this.getEmbeddingChain(),
+			new WeakRef<ParserContext>(this),
 		);
+	}
+
+	getEmbeddingChain() {
+		return [...this._embeddedIn, this._article.ref.path.value];
+	}
+
+	getEmbeddingRoot(): ParserContext {
+		return this._embedding?.deref()?.getEmbeddingRoot() ?? this;
+	}
+
+	dependOnScope(name: string) {
+		this._catalog.articleScopes.addDependent(name, this._article);
+		this._embedding?.deref()?.dependOnScope(name);
 	}
 
 	getProp(propName: string): any {

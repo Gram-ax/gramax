@@ -19,8 +19,8 @@ export class WebWorkerResourceParseClient extends WorkerResourceParseClientBase 
 
 		worker.addEventListener("message", (event) => this._handleMessage(event.data));
 		return {
-			postMessage: (message) => {
-				worker.postMessage(message);
+			postMessage: (message, transfer) => {
+				worker.postMessage(message, transfer ?? []);
 			},
 			terminate: async () => {
 				worker.terminate();

@@ -1,6 +1,7 @@
 import { CATEGORY_ROOT_FILENAME, GRAMAX_DIRECTORY } from "@app/config/const";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import type { Workspace } from "@ext/workspace/Workspace";
 import type ReadOnlyFileProvider from "../../../../../../logic/FileProvider/model/ReadOnlyFileProvider";
 import Path from "../../../../../../logic/FileProvider/Path/Path";
 import type { Catalog } from "../../../../../../logic/FileStructue/Catalog/Catalog";
@@ -44,29 +45,42 @@ class LinkCreator {
 		);
 	}
 
-	getCatalogNameFromPath(path: string, articlePath: Path, docsPath: Path): string {
-		const rootPath = this._getArticleProviderRootPath(articlePath, docsPath);
+	/** Workspace-relative path `href` points at, written in `articlePath` of the catalog at `catalogPath`. */
+	getHrefPath(href: string, articlePath: Path, catalogPath: Path, docsPath: Path): Path {
+		const rootPath = this._getArticleProviderRootPath(articlePath, catalogPath, docsPath);
 		const currentArticleDir = rootPath.join(rootPath.subDirectory(articlePath.parentDirectoryPath));
-		const resolvedPath = currentArticleDir.join(new Path(path));
-		const catalogName = resolvedPath.rootDirectory.removeExtraSymbols.value;
+		return currentArticleDir.join(new Path(href));
+	}
 
-		return catalogName;
+	getLinkedCatalogName(
+		href: string,
+		articlePath: Path,
+		catalog: ReadonlyCatalog,
+		workspace: Workspace,
+	): string | undefined {
+		const target = this._getHrefTarget(href, articlePath, catalog);
+		if (catalog.toCatalogRelativePath(target)) return catalog.name;
+		return workspace.getBaseCatalogByPath(target)?.name;
 	}
 
 	private _getHash(href: string): RegExpMatchArray {
 		return href.match(/^(.+?)(#.+)?$/);
 	}
 
-	private _getArticleProviderRootPath(articlePath: Path, docsPath: Path) {
+	private _getArticleProviderRootPath(articlePath: Path, catalogPath: Path, docsPath: Path) {
 		const isInDocsPath = articlePath.startsWith(docsPath);
 		if (isInDocsPath) return docsPath;
 
-		const rootDirectory = docsPath.rootDirectory;
-		const gramaxPath = rootDirectory.join(new Path(GRAMAX_DIRECTORY));
+		const gramaxPath = catalogPath.join(new Path(GRAMAX_DIRECTORY));
 		const isInGramaxPath = articlePath.startsWith(gramaxPath);
 
 		if (!isInGramaxPath) return docsPath;
-		return rootDirectory;
+		return catalogPath;
+	}
+
+	private _getHrefTarget(href: string, articlePath: Path, catalog: Catalog | ReadonlyCatalog): Path {
+		const docsPath = catalog.getRootCategoryRef().path.parentDirectoryPath;
+		return this.getHrefPath(href, articlePath, catalog.basePath, docsPath);
 	}
 
 	private async _getLinkByPath(path: string, hash: string, context: ParserContext): Promise<LinkResult> {
@@ -104,7 +118,7 @@ class LinkCreator {
 		catalog: Catalog | ReadonlyCatalog,
 		fp: ReadOnlyFileProvider,
 	): Promise<{ hrefPath: Path; relativeHrefPath: Path; resourcePath: Path; isFile?: boolean }> {
-		const rootPath = this._getArticleProviderRootPath(articlePath, docsPath);
+		const rootPath = this._getArticleProviderRootPath(articlePath, catalog.basePath, docsPath);
 
 		const currentArticleDir = articlePath.parentDirectoryPath;
 		const absoluteHrefPath = currentArticleDir.join(new Path(path));
@@ -161,10 +175,9 @@ class LinkCreator {
 			return { hrefPath: absoluteHrefPath, relativeHrefPath, resourcePath, isFile: true };
 		}
 
-		if (
-			path.startsWith("./") &&
-			absoluteHrefPath.parentDirectoryPath.value === articlePath.parentDirectoryPath.value
-		) {
+		// Only `./#heading` names no file. A missing neighbour is a broken link, not this article:
+		// taking it for one rewrote the link on every save, and a reformat saves every article.
+		if (path === "./") {
 			return {
 				hrefPath: articlePath,
 				relativeHrefPath: new Path("./").join(new Path(articlePath.nameWithExtension)),
@@ -182,13 +195,10 @@ class LinkCreator {
 
 	private async _getCatalogFromPath(path: string, context: ParserContext): Promise<Catalog | ReadonlyCatalog> {
 		const currentCatalog = context.getCatalog();
-		const articlePath = context.getArticle().ref.path;
-		const docsPath = currentCatalog.getRootCategoryRef().path.parentDirectoryPath;
-		const catalogName = this.getCatalogNameFromPath(path, articlePath, docsPath);
-		if (catalogName === currentCatalog.name) return currentCatalog;
+		const target = this._getHrefTarget(path, context.getArticle().ref.path, currentCatalog);
+		if (currentCatalog.toCatalogRelativePath(target)) return currentCatalog;
 
-		const workspace = context.getWorkspaceManager().current();
-		const baseCatalog = await workspace.getBaseCatalog(catalogName);
+		const baseCatalog = context.getWorkspaceManager().current().getBaseCatalogByPath(target);
 
 		if (!baseCatalog) return null;
 		const catalog = await baseCatalog.upgrade("catalog", true);

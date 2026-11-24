@@ -1,7 +1,13 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { SettingsContext, type SettingsContextType } from "@ext/enterprise/components/admin/contexts/SettingsContext";
+import {
+	getBulkRepoUserRules as getSharedBulkRepoUserRules,
+	getUserRules as getSharedUserRules,
+	type RoleRules,
+} from "@ext/enterprise/components/admin/settings/members/model/roleRules";
 import type { ResourcesSettings } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import { type Settings, type TabKey, tabKeys } from "@ext/enterprise/types/EnterpriseAdmin";
+import type { LoadOptionsParams } from "@ui-kit/AsyncSearchSelect";
 import { type Dispatch, type ReactNode, type SetStateAction, useCallback, useEffect, useMemo, useState } from "react";
 import { type GesErrorCode, toGesErrorCode } from "../../../../enterprise/errors/GesError";
 import { GesCloudApi } from "../../../GesCloudApi";
@@ -13,6 +19,15 @@ const unsupported = async (): Promise<never> => {
 const unsupportedSso = async (): Promise<never> => {
 	throw new Error("SSO is not supported in enterprise-cloud");
 };
+
+// GES Cloud has no "reviewer" access role — only owner/editor/reader.
+const withoutReviewer = (rules: RoleRules): RoleRules => ({
+	...rules,
+	roles: rules.roles.filter((role) => role !== "reviewer"),
+});
+
+const getUserRules = (): RoleRules => withoutReviewer(getSharedUserRules());
+const getBulkRepoUserRules = (): RoleRules => withoutReviewer(getSharedBulkRepoUserRules());
 
 const accessTabs = ["resources", "groups", "editors", "workspace"] as const;
 
@@ -58,10 +73,28 @@ export const GesCloudWsSettingsProvider = ({ children }: GesCloudSettingsProvide
 	);
 
 	const searchBranches = useCallback(
-		async (resourceId: string) => {
-			const branches = await gesCloudApi.searchGitBranches(resourceId);
-			return branches;
-		},
+		(resourceId: string, { searchQuery, signal }: LoadOptionsParams) =>
+			gesCloudApi.searchGitBranches(resourceId, searchQuery, signal),
+		[gesCloudApi],
+	);
+
+	const searchUsers = useCallback(
+		(_query: string) =>
+			gesCloudApi
+				.getMembers()
+				.then((members) => members.map((member) => ({ email: member.email, name: member.email }))),
+		[gesCloudApi],
+	);
+
+	const searchUsersByEmails = useCallback(
+		(emails: string[]) =>
+			gesCloudApi
+				.getMembers()
+				.then((members) =>
+					members
+						.filter((member) => emails.includes(member.email))
+						.map((member) => ({ email: member.email, name: member.email })),
+				),
 		[gesCloudApi],
 	);
 
@@ -125,7 +158,8 @@ export const GesCloudWsSettingsProvider = ({ children }: GesCloudSettingsProvide
 			gesUrl,
 			globalError: null,
 			reloadGlobal: unsupported,
-			ssoUsersEnabled: false,
+			ssoUsersEnabled: true,
+			ssoUsersEagerList: true,
 			ssoGroupsEnabled: false,
 			update: unsupported,
 			addGroup: unsupported,
@@ -136,19 +170,24 @@ export const GesCloudWsSettingsProvider = ({ children }: GesCloudSettingsProvide
 			checkStyleGuide: unsupported,
 			healthcheckStyleGuide: unsupported,
 			healthcheckDataProvider: unsupported,
-			searchUsers: unsupportedSso,
-			searchUsersByEmails: unsupportedSso,
+			searchUsers,
+			searchUsersByEmails,
 			searchGroups: unsupportedSso,
 			searchGroupsByIds: unsupportedSso,
 			searchBranches,
+			getUserRules,
+			getBulkRepoUserRules,
 			getQuizUsersAnswers: unsupported,
 			getQuizDetailedUserAnswers: unsupported,
+			exportQuizResults: unsupported,
 			searchQuizTests: unsupported,
 			searchAnsweredUsers: unsupported,
 			getMetricsTableData: unsupported,
 			loadFilteredChartData: unsupported,
 			getMetricsUsers: unsupported,
 			getMetricsCatalogs: unsupported,
+			exportViewHistory: unsupported,
+			exportSearchStatistics: unsupported,
 			getSearchMetricsCatalogs: unsupported,
 			ensureLoaded,
 			getSearchTableData: unsupported,
@@ -168,6 +207,8 @@ export const GesCloudWsSettingsProvider = ({ children }: GesCloudSettingsProvide
 			isInitialLoading,
 			isRefreshing,
 			searchBranches,
+			searchUsers,
+			searchUsersByEmails,
 			settings,
 			allGitResources,
 		],

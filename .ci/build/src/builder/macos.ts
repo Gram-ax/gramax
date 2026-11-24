@@ -1,5 +1,6 @@
 import { $ } from "bun";
 import path from "path";
+import { createDmg } from "../dmg";
 import * as sign from "../sign";
 import { Builder } from "./builder";
 
@@ -8,21 +9,28 @@ abstract class DarwinBuilder extends Builder {
 		return true;
 	}
 
+	private get dmgFilename(): string {
+		const ext = this.platform === "darwin-aarch64" ? "aarch64" : "x64";
+		return `${this.opts.productName}_${this.opts.version}_${ext}.dmg`;
+	}
+
 	override async _build(): Promise<void> {
 		const target = this.target;
 		const config = this._createTauriConfig();
 		const profile = this.profile;
 
-		await $`cargo tauri build --ci --target ${target} -c ${config} -- --profile ${profile}`
+		// tauri bundles the app and its updater archive; the dmg is made by createDmg
+		await $`cargo tauri build --ci --bundles app --target ${target} -c ${config} -- --profile ${profile}`
 			.cwd("apps/tauri")
 			.throws(true);
+
+		const app = path.join(this.targetDir, "bundle/macos", `${this.opts.productName}.app`);
+		await createDmg(app, this.opts.productName, path.join(this.targetDir, "bundle/dmg", this.dmgFilename));
 	}
 
 	override async _package(): Promise<void> {
 		const bundlesrc = path.join(this.targetDir, "bundle/macos");
 		const dmgsrc = path.join(this.targetDir, "bundle/dmg");
-
-		const ext = this.platform === "darwin-aarch64" ? "aarch64" : "x64";
 
 		await this._artifact({
 			name: `gramax.${this.platform}.app.tar.gz`,
@@ -34,7 +42,7 @@ abstract class DarwinBuilder extends Builder {
 		await this._artifact({
 			name: `gramax.${this.platform}.dmg`,
 			srcdir: dmgsrc,
-			filename: `${this.opts.productName}_${this.opts.version}_${ext}.dmg`,
+			filename: this.dmgFilename,
 		});
 
 		await this._artifact({

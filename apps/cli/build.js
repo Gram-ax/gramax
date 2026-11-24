@@ -7,7 +7,7 @@ const Dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const dist = path.join(Dirname, "dist");
 
-fs.copyFile(path.join(Dirname, "Readme.md"), path.join(dist, "Readme.md"));
+fs.copyFile(path.join(Dirname, "README.md"), path.join(dist, "README.md"));
 
 fs.copyFile(path.join(dirname(dirname(Dirname)), "LICENSE"), path.join(dist, "LICENSE"));
 

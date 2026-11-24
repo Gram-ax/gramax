@@ -28,7 +28,7 @@ const Gramax = ({ data, viewKey, refresh, setData, platform }: GramaxProps) => {
 			platform={platform || getExecutingEnvironment()}
 			refreshPage={refresh}
 		>
-			<ErrorBoundary context={data.context}>
+			<ErrorBoundary context={data.context} resetKey={data.path}>
 				<WebPage data={data} viewKey={viewKey} />
 			</ErrorBoundary>
 		</ContextProviders>

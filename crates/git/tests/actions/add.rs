@@ -244,3 +244,94 @@ pub fn add_force_keeps_a_symlink_whose_target_is_missing(sandbox: TempDir, #[wit
 
 	Ok(())
 }
+
+/// Paths Gramax stages after it writes, moves or deletes a file go through `add_glob` one by one, not
+/// through `index.add_all`, so they used to bypass `.gitignore` and land in the publish list.
+#[rstest]
+pub fn add_respects_gitignore(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let root = sandbox.path();
+
+	fs::write(root.join(".gitignore"), "*.png\n")?;
+	fs::write(root.join("a.png"), "content")?;
+	fs::write(root.join("a.md"), "content")?;
+	fs::create_dir(root.join("dir"))?;
+	fs::write(root.join("dir/b.png"), "content")?;
+	fs::create_dir(root.join("img"))?;
+	fs::write(root.join("img/c.png"), "content")?;
+	fs::write(root.join("img/c.md"), "content")?;
+
+	repo.add_glob(vec!["a.png", "a.md", "dir/b.png", "img"])?;
+
+	let staged = index_snapshot(&repo)?;
+	assert!(staged.contains_key("a.md"));
+	assert!(staged.contains_key("img/c.md"));
+	assert!(!staged.contains_key("a.png"));
+	assert!(!staged.contains_key("dir/b.png"));
+	assert!(!staged.contains_key("img/c.png"));
+
+	Ok(())
+}
+
+fn stage_bypassing_gitignore(repo: &Repo<TestCreds>, path: &str) -> Result {
+	let mut index = repo.repo().index()?;
+	index.add_path(Path::new(path))?;
+	index.write()?;
+	Ok(())
+}
+
+/// An index that already holds ignored files the old `add_glob` staged sheds them on the next add,
+/// whichever way the path arrives; the files themselves stay on disk, and an ignored file that is
+/// committed keeps being staged.
+#[rstest]
+pub fn add_unstages_new_ignored_files(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let root = sandbox.path();
+
+	fs::write(root.join("tracked.png"), "first")?;
+	repo.add_glob(vec!["tracked.png"])?;
+	repo.commit_debug()?;
+
+	fs::write(root.join(".gitignore"), "*.png\n")?;
+	fs::write(root.join("tracked.png"), "second")?;
+	fs::create_dir(root.join("dir"))?;
+	for path in ["by-path.png", "dir/by-force.png", "by-dot.png"] {
+		fs::write(root.join(path), "content")?;
+		stage_bypassing_gitignore(&repo, path)?;
+	}
+
+	repo.add_glob(vec!["by-path.png", "tracked.png"])?;
+	repo.add_glob_force(vec!["dir"])?;
+
+	let staged = index_snapshot(&repo)?;
+	assert!(!staged.contains_key("by-path.png"));
+	assert!(!staged.contains_key("dir/by-force.png"));
+	assert!(staged.contains_key("by-dot.png"));
+	assert!(staged.contains_key("tracked.png"));
+
+	repo.add_glob(vec!["."])?;
+
+	let staged = index_snapshot(&repo)?;
+	assert!(!staged.contains_key("by-dot.png"));
+	assert!(staged.contains_key("tracked.png"));
+
+	fs::write(root.join("by-dot-force.png"), "content")?;
+	stage_bypassing_gitignore(&repo, "by-dot-force.png")?;
+
+	repo.add_glob_force(vec!["."])?;
+
+	let staged = index_snapshot(&repo)?;
+	assert!(!staged.contains_key("by-dot-force.png"));
+	assert!(staged.contains_key("tracked.png"));
+	assert!(staged.contains_key(".gitignore"));
+
+	for path in ["by-path.png", "dir/by-force.png", "by-dot.png", "by-dot-force.png"] {
+		assert!(root.join(path).exists(), "{path} must stay on disk");
+	}
+
+	let status = repo.status(true)?.short_info()?;
+	assert!(status
+		.entries()
+		.iter()
+		.all(|entry| entry.path.extension() != Some("png".as_ref()) || entry.path == Path::new("tracked.png")));
+
+	Ok(())
+}

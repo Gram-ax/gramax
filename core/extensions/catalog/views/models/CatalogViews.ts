@@ -1,4 +1,4 @@
-import type { PropertyValue } from "@ext/properties/models";
+import type { PropertyID, PropertyValue } from "@ext/properties/models";
 
 export interface CatalogViewOptions {
 	docportalVisible?: boolean;
@@ -10,6 +10,7 @@ export interface CatalogView {
 	name: string;
 	filters: PropertyValue[];
 	properties: PropertyValue[];
+	groupBy?: PropertyID[];
 	options?: CatalogViewOptions;
 }
 

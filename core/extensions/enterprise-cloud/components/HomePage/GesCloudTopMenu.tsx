@@ -6,6 +6,7 @@ import TopMenuWrapper, {
 	TopMenuLeftSideActions,
 	TopMenuRightSide,
 } from "@components/HomePage/TopMenu/Components/TopMenuWrapper";
+import { HomeStatusIndicator } from "@components/HomePage/TopMenu/HomeStatusIndicator";
 import type { Section } from "@core/SitePresenter/SitePresenter";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
@@ -39,6 +40,7 @@ export const GesCloudTopMenu = ({ section }: { section?: Section }) => {
 					{isLogged && enabled && <GesCloudSwitchOrganization />}
 					{isWorkWithCatalogAllowed && (
 						<AddCatalogMenu
+							canCloneCatalog={!enabled}
 							canCreateCatalog={canEditCatalogContent}
 							canImportCatalog={canEditCatalogContent}
 						/>
@@ -46,10 +48,11 @@ export const GesCloudTopMenu = ({ section }: { section?: Section }) => {
 				</TopMenuLeftSideActions>
 			</TopMenuLeftSide>
 			<TopMenuRightSide>
+				{isWorkWithCatalogAllowed && <HomeStatusIndicator />}
 				{isWorkWithCatalogAllowed && <TopMenuSearch section={section} />}
 				<TopMenuSwitchUiLanguageButton />
 				<TopMenuThemeToggle />
-				<GesCloudSignInOut />
+				<GesCloudSignInOut showHomeLayoutControls />
 			</TopMenuRightSide>
 		</TopMenuWrapper>
 	);

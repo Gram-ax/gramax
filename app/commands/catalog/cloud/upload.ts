@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
@@ -7,6 +8,7 @@ import t from "@ext/localization/locale/translate";
 import { CACHE_DIR, MODULITH_BASE } from "@ext/serach/modulith/consts";
 import CloudUploadStatus from "@ext/static/logic/CloudUploadStatus";
 import convertCatalogLink from "@ext/static/logic/convertCatalogLink";
+import { WorkspaceLfsPointerPuller } from "@ext/static/logic/LfsPointerPuller";
 import VersionedCloudApi from "@ext/static/logic/VersionedCloudApi";
 import ZipFileProvider from "@ext/static/logic/ZipFileProvider";
 import assert from "assert";
@@ -18,8 +20,11 @@ const uploadStatic: Command<{ ctx: Context; catalogName: string }, void> = Comma
 	path: "catalog/cloud/upload",
 	kind: ResponseKind.none,
 
+	middlewares: [new DesktopModeMiddleware()],
+
 	async do({ ctx, catalogName }) {
 		const baseCatalogName = BaseCatalog.parseName(catalogName).name;
+		const wasReadOnly = this._app.conf.isReadOnly;
 		try {
 			this._app.conf.isReadOnly = true;
 			const { wm, sitePresenterFactory } = this._app;
@@ -61,6 +66,7 @@ const uploadStatic: Command<{ ctx: Context; catalogName: string }, void> = Comma
 				app: this._app,
 				html: htmlTemplate,
 				getCache,
+				lfs: new WorkspaceLfsPointerPuller(workspace.getFileProvider(), catalog, ctx, this._app.rp),
 			});
 
 			const getCustomStyleCommand = this._commands.workspace.assets.getCustomStyle;
@@ -76,7 +82,7 @@ const uploadStatic: Command<{ ctx: Context; catalogName: string }, void> = Comma
 			await cloudApi.uploadCatalogLink(baseCatalogName, convertedCatalogLink);
 		} finally {
 			CloudUploadStatus.delete(baseCatalogName);
-			this._app.conf.isReadOnly = false;
+			this._app.conf.isReadOnly = wasReadOnly;
 		}
 	},
 

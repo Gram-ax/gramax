@@ -42,6 +42,7 @@ const buildToolLabels = (language: UiLanguage): Record<string, string> => ({
 	read_document: t("agent.tools.read_document", language),
 	save_chat_attachment: t("agent.tools.save_chat_attachment", language),
 	transcribe_audio: t("agent.tools.transcribe_audio", language),
+	recognize_image: t("agent.tools.recognize_image", language),
 	search_web: t("agent.tools.search_web", language),
 	http_request: t("agent.tools.http_request", language),
 	mail_request: t("agent.tools.mail_request", language),
@@ -76,6 +77,7 @@ const TOOL_ICONS: Record<string, IconCode> = {
 	read_document: "paperclip",
 	save_chat_attachment: "paperclip",
 	transcribe_audio: "audio-lines",
+	recognize_image: "image",
 	search_web: "globe",
 	http_request: "globe",
 	mail_request: "mail",
@@ -292,7 +294,7 @@ const ToolSegment = ({
 			<CollapsibleTrigger asChild className="w-full cursor-pointer">
 				<div className="flex w-full items-center gap-1 text-left text-muted-foreground">
 					<div className="text-sm">
-						{t("agent.tools.tools")} · {pairs.length}
+						{t("agent.tools.tools")} {pairs.length}
 					</div>
 					<Icon className={cn("shrink-0 transition-transform", !open && "-rotate-90")} icon="chevron-down" />
 				</div>

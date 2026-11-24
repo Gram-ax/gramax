@@ -18,7 +18,7 @@ export const NavigationSectionLabel = ({ data, icon = "layers-3" }: NavigationSe
 	const router = useRouter();
 
 	const handleClick = useCallback(() => {
-		if (data.pathname) router.pushPath(data.pathname);
+		if (data.pathname) void router.pushPath(data.pathname, undefined, { keepSticky: true });
 	}, [data?.pathname, router]);
 
 	return (

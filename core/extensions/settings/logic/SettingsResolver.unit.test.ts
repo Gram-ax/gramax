@@ -58,7 +58,6 @@ const appConfigWithEnv = {
 		auth: {},
 		diagramRenderer: {},
 	},
-	enterprise: { gesUrl: "https://env-ges.example.com" },
 } as unknown as AppConfig;
 
 describe("SettingsResolver", () => {
@@ -77,7 +76,6 @@ describe("SettingsResolver", () => {
 			const result = resolver.resolveApp();
 
 			expect(result.services["git-proxy"]?.endpoint).toEqual("https://env-proxy.example.com");
-			expect(result.enterprise.endpoint).toEqual("https://env-ges.example.com");
 		});
 
 		it("stored values take precedence over env", () => {
@@ -143,8 +141,8 @@ describe("SettingsResolver", () => {
 			const appStore = createMemoryStore();
 			const resolver = new SettingsResolver(emptyAppConfig, appStore);
 
-			// `enterprise.endpoint` is app-or-workspace (availableAt: APP_OR_WORKSPACE), not catalog
-			await expect(resolver.set(appStore, Level.catalog, "enterprise.endpoint", "x")).rejects.toThrow(
+			// `services.auth.endpoint` is app-or-workspace (availableAt: APP_OR_WORKSPACE), not catalog
+			await expect(resolver.set(appStore, Level.catalog, "services.auth.endpoint", "x")).rejects.toThrow(
 				/cannot be written at level/,
 			);
 		});

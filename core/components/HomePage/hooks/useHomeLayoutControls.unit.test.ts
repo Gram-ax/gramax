@@ -40,7 +40,6 @@ describe("useHomeLayoutControls", () => {
 		useHomepageLayoutStore.setState({
 			activeView: "global",
 			editScope: null,
-			duplicateCatalogByScope: { global: false, personal: false },
 			hasCatalogsByScope: { global: true, personal: true },
 		});
 	});
@@ -74,7 +73,7 @@ describe("useHomeLayoutControls", () => {
 
 	it("does not offer the edit entry point from a nested folder page", () => {
 		mockUseCheckAnyCatalogPermission.mockReturnValue(true);
-		useHomepageLayoutStore.setState({ isMainPage: false });
+		useHomepageLayoutStore.setState({ homeHref: "/home/docs/guides" });
 
 		const { result } = renderHook(() => useHomeLayoutControls());
 

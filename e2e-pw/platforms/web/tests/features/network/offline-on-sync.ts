@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { REMOTE_LIST } from "@utils/budgets";
 import { getSourceDataFromEnv, getTestRepoInfoFromEnv } from "@utils/source";
 import { homeTest as test } from "@web/fixtures/home.fixture";
 
@@ -7,7 +8,6 @@ const repo = getTestRepoInfoFromEnv();
 
 test.describe("Network", () => {
 	test("sync switches status bar to offline state after clone when network is unavailable", async ({
-		homePage,
 		sharedPage,
 	}) => {
 		await sharedPage.getByTestId("add-catalog").click();
@@ -27,22 +27,18 @@ test.describe("Network", () => {
 
 		await repositoryCombobox.click();
 		await sharedPage.getByPlaceholder("Find").fill(repo.testRepo);
-		await homePage.waitForLoad();
 
-		await sharedPage.getByRole("option", { name: `${repo.group}/${repo.testRepo}` }).click({ timeout: 15_000 });
+		await sharedPage
+			.getByRole("option", { name: `${repo.group}/${repo.testRepo}` })
+			.click({ timeout: REMOTE_LIST });
 
 		await sharedPage.getByRole("button", { name: "Load" }).click();
 
-		await homePage.waitForLoad(1000);
-
 		await sharedPage.getByRole("button", { name: "Автотест" }).click();
-
-		await homePage.waitForLoad();
 
 		const firstArticle = sharedPage.locator('[data-qa="catalog-navigation-article-link-level-1"]').first();
 		await expect(firstArticle).toBeVisible();
 		await firstArticle.click();
-		await homePage.waitForLoad();
 
 		const articleStatusBar = sharedPage
 			.locator('[data-qa="qa-status-bar"] .status-bar')

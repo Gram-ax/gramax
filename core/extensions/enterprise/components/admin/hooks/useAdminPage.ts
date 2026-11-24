@@ -17,17 +17,16 @@ export const useAdminPage = () => {
 	const tryNavigate = useCallback<AdminNavigateFunction>(
 		async (nextPage: Page, params?: { selectedPluginId: string }) => {
 			if (nextPage === page) return;
+			const go = () => {
+				void adminPageDescriptors[nextPage]?.loader({ ensureLoaded });
+				navigate(nextPage, params);
+			};
 			const currentGuard = getGuard(page);
 			if (currentGuard?.hasChanges()) {
-				showUnsavedChangesModal(
-					currentGuard,
-					() => navigate(nextPage, params),
-					() => navigate(nextPage, params),
-				);
+				showUnsavedChangesModal(currentGuard, go, "leave");
 				return;
 			}
-			void adminPageDescriptors[nextPage]?.loader({ ensureLoaded });
-			navigate(nextPage, params);
+			go();
 		},
 		[page, getGuard, navigate, showUnsavedChangesModal, ensureLoaded],
 	);

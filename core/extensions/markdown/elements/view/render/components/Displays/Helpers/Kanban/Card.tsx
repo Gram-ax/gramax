@@ -56,7 +56,7 @@ const Card = (props: CardProps) => {
 		(e: MouseEvent) => {
 			const target = e.target as HTMLElement;
 			if (target.closest(".chips")) return;
-			linkPath && router.pushPath(linkPath);
+			if (linkPath) void router.pushPath(linkPath, undefined, { keepSticky: true });
 		},
 		[linkPath, router],
 	);

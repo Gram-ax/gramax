@@ -5,7 +5,6 @@ import { useArticleWidthStyle } from "@components/Layouts/CatalogLayout/ArticleL
 import { useRouter } from "@core/Api/useRouter";
 import type { EditorContext } from "@core-ui/stores/EditorStore";
 import { DiffModeView } from "@ext/git/core/Diff/components/DiffModeView";
-import { setDisabledDoublePanel, setIsDoublePanel } from "@ext/git/core/Diff/components/store/DiffViewModeStore";
 import { useDiffMode } from "@ext/git/core/Diff/logic/hooks/useDiffMode";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -72,29 +71,20 @@ const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
 		return !!oldEditTree && !!newEditTree;
 	})();
 
-	const { isDoublePanel, isMarkdown, isWysiwyg } = useDiffMode();
+	const { isMarkdown, isWysiwyg } = useDiffMode();
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: router.pushQuery is stable
 	useLayoutEffect(() => {
+		// Keep the current query, or `diff`, `oldScope` and `scope` are lost with the view switch.
 		if (!hasEditTree && isWysiwyg) {
-			router.pushQuery({ mode: "markdown" });
+			router.pushQuery({ ...(router.query || {}), mode: "markdown" });
 		}
-
-		setDisabledDoublePanel(!hasEditTree || isDeleted || isAdded);
-
-		return () => {
-			setDisabledDoublePanel(false);
-		};
-	}, [hasEditTree, isDeleted, isAdded, isWysiwyg]);
+	}, [hasEditTree, isWysiwyg]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
 		onViewModeChange?.();
-	}, [isDoublePanel, isMarkdown]);
-
-	useEffect(() => {
-		if (isDeleted || isAdded) setIsDoublePanel(false);
-	}, [isDeleted, isAdded]);
+	}, [isMarkdown]);
 
 	useEffect(() => {
 		return () => {
@@ -159,7 +149,7 @@ const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
 								}}
 								options={{
 									readOnly: isDeleted || readOnly,
-									renderSideBySide: isDoublePanel,
+									renderSideBySide: false,
 									useInlineViewWhenSpaceIsLimited: false,
 									renderOverviewRuler: false,
 									glyphMargin: false,

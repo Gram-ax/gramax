@@ -2,6 +2,7 @@ import TestContext from "@app/test/TestContext";
 import type Application from "@app/types/Application";
 import getApp from "@app/web/app";
 import type Context from "@core/Context/Context";
+import { createEventEmitter } from "@core/Event/EventEmitter";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
@@ -671,6 +672,84 @@ describe("FsEventsHandler", () => {
 		await dfp.write(p("notes/keep.md"), article("Keep"));
 	});
 
+	test("modified resource of the CURRENT article keeps its parse for the requests already reading it", async () => {
+		await setupApp();
+
+		await dfp.write(p("notes/pic.png"), "pointer");
+		await dfp.write(p("notes/keep.md"), article("Keep", "![img](./pic.png)"));
+		PendingSelfWrites.clearAll();
+		await setupApp();
+
+		const workspace = app.wm.maybeCurrent();
+		const catalog = await workspace?.getContextlessCatalog("notes");
+		const item = catalog?.findItemByItemPath<Article>(p("notes/keep.md"));
+		const parse = () =>
+			parseContent(item, catalog as never, new TestContext(), app.parser, app.parserContextFactory);
+		const parsed = await parse();
+
+		await dfp.write(p("notes/pic.png"), "object");
+		PendingSelfWrites.clearAll();
+		const result = await handleFsEvents({
+			ctx: new TestContext(),
+			catalogName: "notes",
+			currentPath: "notes/keep.md",
+			events: [{ relPath: "notes/pic.png", kind: { type: "modified" } }],
+			workspace,
+			sitePresenterFactory: app.sitePresenterFactory,
+		});
+
+		expect(result.changedArticles).toContain("notes/keep.md");
+		expect(await item.parsedContent.read((content) => content)).toBe(parsed);
+		// a parse may embed what the file holds (an OpenAPI spec), so the next one reads it again
+		expect(await parse()).not.toBe(parsed);
+
+		await dfp.delete(p("notes/pic.png"));
+		await dfp.write(p("notes/keep.md"), article("Keep"));
+	});
+
+	test("resource rewritten before the reloaded CURRENT article is parsed again still refreshes it", async () => {
+		await setupApp();
+
+		await dfp.write(p("notes/lfs-a.png"), "pointer-a");
+		await dfp.write(p("notes/lfs-b.png"), "pointer-b");
+		await dfp.write(p("notes/keep.md"), article("Keep", "![a](./lfs-a.png)\n\n![b](./lfs-b.png)"));
+		PendingSelfWrites.clearAll();
+		await setupApp();
+
+		const workspace = app.wm.maybeCurrent();
+		const catalog = await workspace?.getContextlessCatalog("notes");
+		const item = catalog?.findItemByItemPath(p("notes/keep.md"));
+		await parseContent(item as never, catalog as never, new TestContext(), app.parser, app.parserContextFactory);
+
+		// LFS checkout deletes the pointer and writes the object back: `renamed` onto itself, then `modified`
+		const checkoutEvents = (relPath: string) => [
+			{ relPath, kind: { type: "renamed" as const, from: relPath } },
+			{ relPath, kind: { type: "modified" as const } },
+		];
+		const handle = (relPath: string) =>
+			handleFsEvents({
+				ctx: new TestContext(),
+				catalogName: "notes",
+				currentPath: "notes/keep.md",
+				events: checkoutEvents(relPath),
+				workspace,
+				sitePresenterFactory: app.sitePresenterFactory,
+			});
+
+		await dfp.write(p("notes/lfs-a.png"), "object-a");
+		PendingSelfWrites.clearAll();
+		expect((await handle("notes/lfs-a.png")).changedArticles).toContain("notes/keep.md");
+
+		// the client re-renders without waiting, so the next checkout lands before the article is parsed again
+		await dfp.write(p("notes/lfs-b.png"), "object-b");
+		PendingSelfWrites.clearAll();
+		expect((await handle("notes/lfs-b.png")).changedArticles).toContain("notes/keep.md");
+
+		await dfp.delete(p("notes/lfs-a.png"));
+		await dfp.delete(p("notes/lfs-b.png"));
+		await dfp.write(p("notes/keep.md"), article("Keep"));
+	});
+
 	test("modified resource with a DIFFERENT article open is ignored", async () => {
 		await setupApp();
 
@@ -755,6 +834,58 @@ describe("FsEventsHandler", () => {
 		await dfp.delete(p("notes/open-new.md"));
 	});
 
+	test("an open article dragged into a category redirects to its new place", async () => {
+		await setupApp();
+		await dfp.write(p("notes/dragged.md"), article("Dragged"));
+		await setupApp();
+
+		const ctx = new TestContext();
+		const catalog = await app.wm.current().getContextlessCatalog("notes");
+		const dragged = catalog.findItemByItemPath(p("notes/dragged.md"));
+		await catalog.moveItem(
+			dragged.ref,
+			{ path: p("notes/section/dragged.md"), storageId: dragged.ref.storageId },
+			app.resourceUpdaterFactory.withContext(ctx),
+		);
+
+		const result = await handleFsEvents({
+			ctx,
+			catalogName: "notes",
+			currentPath: "notes/dragged.md",
+			events: [{ relPath: "notes/dragged.md", kind: { type: "modified" } }],
+			workspace: app.wm.maybeCurrent(),
+			sitePresenterFactory: app.sitePresenterFactory,
+		});
+
+		expect(result.currentArticleRedirectTo).toContain("section/dragged");
+
+		await dfp.delete(p("notes/section/dragged.md"));
+	});
+
+	test("an open article that became a category keeps its page", async () => {
+		await setupApp();
+		await dfp.write(p("notes/host.md"), article("Host"));
+		await setupApp();
+
+		const ctx = new TestContext();
+		const catalog = await app.wm.current().getContextlessCatalog("notes");
+		const host = catalog.findItemByItemPath<Article>(p("notes/host.md"));
+		await catalog.createCategoryByArticle(app.resourceUpdaterFactory.withContext(ctx), host);
+
+		const result = await handleFsEvents({
+			ctx,
+			catalogName: "notes",
+			currentPath: "notes/host.md",
+			events: [{ relPath: "notes/host.md", kind: { type: "removed" } }],
+			workspace: app.wm.maybeCurrent(),
+			sitePresenterFactory: app.sitePresenterFactory,
+		});
+
+		expect(result.currentArticleRedirectTo).toMatch(/\/host$/);
+
+		await dfp.delete(p("notes/host"));
+	});
+
 	test("external rename of an ANCESTOR directory redirects to the nearest living parent", async () => {
 		await setupApp();
 
@@ -775,6 +906,119 @@ describe("FsEventsHandler", () => {
 		expect(result.currentArticleRedirectTo).not.toContain("section/inside");
 
 		await dfp.move(p("notes/chapter"), p("notes/section"));
+	});
+
+	test("an open article deleted from its section leads to that section, not to the catalog's first article", async () => {
+		await dfp.write(p("notes/section/gone.md"), article("Gone"));
+		await setupApp();
+
+		await dfp.delete(p("notes/section/gone.md"));
+		PendingSelfWrites.clearAll();
+
+		const result = await handleFsEvents({
+			ctx: new TestContext(),
+			catalogName: "notes",
+			currentPath: "notes/section/gone.md",
+			events: [{ relPath: "notes/section/gone.md", kind: { type: "removed" } }],
+			workspace: app.wm.maybeCurrent(),
+			sitePresenterFactory: app.sitePresenterFactory,
+		});
+
+		expect(result.currentArticleRedirectTo).toMatch(/\/section$/);
+	});
+
+	test("adding a child to the open article does not redirect away from it (#1009)", async () => {
+		await dfp.write(p("notes/parent.md"), article("Parent"));
+		await setupApp();
+
+		const workspace = app.wm.current();
+		const catalog = await workspace.getCatalog("notes", new TestContext());
+
+		// The same call `article/create` makes for "+" on an article: the article becomes a category
+		// (`parent.md` → `parent/_index.md`) and the new article lands inside it.
+		const fp = workspace.getFileProvider();
+		const created = await catalog.createArticle(
+			app.resourceUpdaterFactory,
+			"\n\n",
+			fp.getItemRef(p("notes/parent.md")),
+		);
+		expect(await dfp.exists(p("notes/parent.md"))).toBe(false);
+		expect(await dfp.exists(p("notes/parent/_index.md"))).toBe(true);
+
+		// The client flushes right after the command settles, before it has navigated to the new
+		// article: `currentPath` is still the parent's old file.
+		const events = [
+			[
+				{ relPath: "notes/parent.md", kind: { type: "removed" as const } },
+				{ relPath: "notes/parent/_index.md", kind: { type: "created" as const } },
+				{ relPath: created.ref.path.value, kind: { type: "created" as const } },
+			],
+			[
+				{
+					relPath: "notes/parent/_index.md",
+					kind: { type: "renamed" as const, from: "notes/parent.md" },
+				},
+				{ relPath: created.ref.path.value, kind: { type: "created" as const } },
+			],
+		];
+		for (const batch of events) {
+			const result = await handleFsEvents({
+				ctx: new TestContext(),
+				catalogName: "notes",
+				currentPath: "notes/parent.md",
+				events: batch,
+				workspace: app.wm.maybeCurrent(),
+				sitePresenterFactory: app.sitePresenterFactory,
+			});
+			expect(result.currentArticleRedirectTo).toBeNull();
+		}
+
+		await dfp.delete(p("notes/parent"));
+	});
+
+	test("echoes of an article becoming a category do not reload the catalog and lose its new child", async () => {
+		await dfp.write(p("notes/episodes.md"), article("Episodes"));
+		await setupApp();
+
+		const workspace = app.wm.current();
+		const catalog = await workspace.getCatalog("notes", new TestContext());
+		PendingSelfWrites.clearAll();
+		const created = await catalog.createArticle(
+			app.resourceUpdaterFactory,
+			"\n\n",
+			workspace.getFileProvider().getItemRef(p("notes/episodes.md")),
+		);
+
+		// The batches a desktop client sent for "+" on `episodes.md` (FSEvents pairs the vanished file
+		// with the new folder). A reload they start mid-create can swap in a tree without the child,
+		// and opening it shows "article not found".
+		const batches = [
+			{
+				currentPath: "notes/episodes.md",
+				events: [
+					{ relPath: "notes/episodes.md", kind: { type: "modified" as const } },
+					{ relPath: "notes/episodes", kind: { type: "renamed" as const, from: "notes/episodes.md" } },
+					{ relPath: "notes/episodes/_index.md", kind: { type: "created" as const } },
+				],
+			},
+			{
+				currentPath: created.ref.path.value,
+				events: [{ relPath: created.ref.path.value, kind: { type: "created" as const } }],
+			},
+		];
+		for (const { currentPath, events } of batches) {
+			const result = await handleFsEvents({
+				ctx: new TestContext(),
+				catalogName: "notes",
+				currentPath,
+				events,
+				workspace: app.wm.maybeCurrent(),
+				sitePresenterFactory: app.sitePresenterFactory,
+			});
+			expect(result.navChanged).toBe(false);
+		}
+
+		await dfp.delete(p("notes/episodes"));
 	});
 
 	test("rescan rebuilds nav: the changes it stands for were never delivered as events", async () => {
@@ -834,6 +1078,102 @@ describe("FsEventsHandler", () => {
 	});
 });
 
+// The UI only asks about the open catalog, yet every catalog loaded earlier keeps its item tree in memory.
+// An external change there must land even when nothing — or something else — is open.
+describe("FsEventsHandler background catalogs", () => {
+	beforeAll(async () => {
+		await dfp.delete(p("."));
+		await dfp.write(p("notes/.doc-root.yaml"), catalogRoot("notes"));
+		await dfp.write(p("notes/keep.md"), article("Keep"));
+		await dfp.write(p("other/.doc-root.yaml"), catalogRoot("other"));
+		await dfp.write(p("other/existing.md"), article("Existing"));
+	});
+
+	afterAll(async () => {
+		await dfp.delete(p("."));
+		delete global.app;
+		delete global.commands;
+		delete global.config;
+	});
+
+	beforeEach(() => {
+		PendingSelfWrites.clearAll();
+	});
+
+	const createExternally = async (relPath: string) => {
+		await dfp.write(p(relPath), article("Fresh"));
+		PendingSelfWrites.clearAll();
+	};
+
+	test.each([
+		["no catalog is open (home page)", ""],
+		["another catalog is open", "notes"],
+	])("created article reaches a loaded catalog when %s", async (_, openCatalog) => {
+		await setupApp();
+		const workspace = app.wm.maybeCurrent();
+		const other = await workspace.getContextlessCatalog("other");
+
+		await createExternally("other/fresh.md");
+		expect(other.findItemByItemPath(p("other/fresh.md"))).toBeFalsy();
+
+		const result = await handleFsEvents({
+			ctx: new TestContext(),
+			catalogName: openCatalog,
+			events: [{ relPath: "other/fresh.md", kind: { type: "created" } }],
+			workspace,
+			sitePresenterFactory: app.sitePresenterFactory,
+		});
+
+		expect(other.findItemByItemPath(p("other/fresh.md"))).toBeTruthy();
+		// The open view is not the one that changed: nothing to re-render there, only caches to drop.
+		expect(result.navChanged).toBe(false);
+		expect(result.itemLinks).toBeNull();
+		expect(result.otherCatalogsChanged).toBe(true);
+
+		await dfp.delete(p("other/fresh.md"));
+	});
+
+	test("rescan reloads loaded background catalogs too", async () => {
+		await setupApp();
+		const workspace = app.wm.maybeCurrent();
+		const other = await workspace.getContextlessCatalog("other");
+
+		await createExternally("other/unseen.md");
+
+		await handleFsEvents({
+			ctx: new TestContext(),
+			catalogName: "notes",
+			events: [{ relPath: "", kind: { type: "rescan" } }],
+			workspace,
+			sitePresenterFactory: app.sitePresenterFactory,
+		});
+
+		expect(other.findItemByItemPath(p("other/unseen.md"))).toBeTruthy();
+
+		await dfp.delete(p("other/unseen.md"));
+	});
+
+	test("a catalog that was never opened is not loaded by an event", async () => {
+		await setupApp();
+		const workspace = app.wm.maybeCurrent();
+		expect(workspace.getAllCatalogs().get("other")?.upgrade("catalog")).toBeNull();
+
+		await createExternally("other/fresh.md");
+
+		await handleFsEvents({
+			ctx: new TestContext(),
+			catalogName: "",
+			events: [{ relPath: "other/fresh.md", kind: { type: "created" } }],
+			workspace,
+			sitePresenterFactory: app.sitePresenterFactory,
+		});
+
+		expect(workspace.getAllCatalogs().get("other")?.upgrade("catalog")).toBeNull();
+
+		await dfp.delete(p("other/fresh.md"));
+	});
+});
+
 // Guard-level test with a mocked workspace: forcing a real repo into checkout/syncing is
 // impractical in the disk fixture above, so the bulk-command skip is verified here in isolation.
 describe("FsEventsHandler repository-state guard", () => {
@@ -841,12 +1181,13 @@ describe("FsEventsHandler repository-state guard", () => {
 		const workspace = {
 			getContextlessCatalog: jest.fn(async () => ({
 				repo: {
-					getState: jest.fn(async () => ({ inner: { value: state } })),
+					peekState: jest.fn(async () => ({ value: state })),
 				},
 			})),
 			getFileProvider: jest.fn(() => {
 				throw new Error("file provider should not be requested during checkout");
 			}),
+			getAllCatalogs: jest.fn(() => new Map()),
 		} as unknown as Workspace;
 
 		const result = await handleFsEvents({
@@ -860,5 +1201,35 @@ describe("FsEventsHandler repository-state guard", () => {
 		expect(result).toEqual(EMPTY_FS_HANDLE_RESULT);
 		expect(workspace.getContextlessCatalog).toHaveBeenCalledWith("notes");
 		expect(workspace.getFileProvider).not.toHaveBeenCalled();
+	});
+
+	test.each(["checkout", "syncing"])("skips a background catalog while its repository state is %s", async (state) => {
+		const background = {
+			name: "other",
+			basePath: new Path("other"),
+			repo: { peekState: jest.fn(async () => ({ value: state })), resetCachedStatus: jest.fn() },
+			toCatalogRelativePath: (path: Path) => path,
+			upgrade: () => background,
+		};
+		const workspace = {
+			getAllCatalogs: jest.fn(() => new Map([["other", background]])),
+			getFileProvider: jest.fn(() => {
+				throw new Error("file provider should not be requested during checkout");
+			}),
+			events: createEventEmitter(),
+		} as unknown as Workspace;
+
+		const result = await handleFsEvents({
+			ctx: {} as Context,
+			catalogName: "",
+			events: [{ relPath: "other/new-during-checkout.md", kind: { type: "created" } }],
+			workspace,
+			sitePresenterFactory: {} as never,
+		});
+
+		expect(result).toEqual(EMPTY_FS_HANDLE_RESULT);
+		expect(background.repo.peekState).toHaveBeenCalled();
+		expect(workspace.getFileProvider).not.toHaveBeenCalled();
+		expect(background.repo.resetCachedStatus).not.toHaveBeenCalled();
 	});
 });

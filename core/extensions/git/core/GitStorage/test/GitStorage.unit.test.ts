@@ -31,6 +31,31 @@ describe("GitStorage", () => {
 		gitCommandsFetchMock.mockClear();
 	});
 
+	describe("init on a plain Git source, which has no provider API", () => {
+		const repoName = "plain_git_init_for_test";
+
+		beforeEach(async () => {
+			await dfp.mkdir(new Path(repoName));
+			await new GitCommands(dfp, new Path(repoName)).init(mockUserData);
+		});
+		afterEach(async () => {
+			await dfp.delete(new Path(repoName));
+		});
+
+		test("links the catalog to the repository from the link and pushes it there", async () => {
+			const push = jest.spyOn(GitCommands.prototype, "push").mockResolvedValue(undefined);
+			const source: GitSourceData = { ...mockUserData, domain: "git.example.com", protocol: "https" };
+
+			await GitStorage.init(new Path(repoName), dfp, { source, group: "docs", name: "handbook" });
+
+			expect(await new GitCommands(dfp, new Path(repoName)).getRemoteUrl()).toBe(
+				"https://git.example.com/docs/handbook.git",
+			);
+			expect(push).toHaveBeenCalledTimes(1);
+			push.mockRestore();
+		});
+	});
+
 	describe("Репозиторий без сабмодулей", () => {
 		beforeEach(async () => {
 			await dfp.copy(new Path("remoteRep_local_no_submodules"), new Path(repNameWithoutSubmodules));

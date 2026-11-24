@@ -7,6 +7,7 @@ import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import { renderAppContent } from "../Components/renderAppContent";
 import { ArticleDataService, type Options } from "./ArticleDataService";
 import type { HtmlData, InitialArticleData } from "./ArticleTypes";
+import type { StaticSite } from "./StaticSiteBuilder";
 
 export const STATIC_WORKSPACE_PATH = "/";
 
@@ -20,16 +21,19 @@ class StaticRenderer {
 		this._articleDataService = new ArticleDataService(_app, options);
 	}
 
-	async render(catalogName: string): Promise<HtmlData[]> {
-		const languageGroupedArticles = await this._getData(catalogName);
-		const htmlData = this._getArticlesHtmlData(languageGroupedArticles);
+	async render(catalog: Catalog, site: StaticSite): Promise<HtmlData[]> {
+		const languageGroupedArticles = await this._getData(catalog);
+		const htmlData = this._getArticlesHtmlData(languageGroupedArticles, site);
 		return htmlData;
 	}
 
-	private _getArticlesHtmlData(languageGroupedArticles: InitialArticleData[]) {
+	private _getArticlesHtmlData(languageGroupedArticles: InitialArticleData[], site: StaticSite) {
 		const htmlData: HtmlData[] = [];
 
-		for (const { catalogProps, articlesPageData, articlePageDataContext } of languageGroupedArticles) {
+		for (const group of languageGroupedArticles) {
+			const { articlePageDataContext } = group;
+			const { catalogProps, articlesPageData } = group;
+
 			const renderedHtmls = articlesPageData.map((articlePageData) => {
 				const articleData = {
 					...articlePageData,
@@ -41,7 +45,7 @@ class StaticRenderer {
 				const logicPath = articleData.articleProps.logicPath;
 
 				try {
-					htmlContent = renderAppContent(articleData, articlePageDataContext);
+					htmlContent = renderAppContent(articleData, articlePageDataContext, site.prefix);
 				} catch (e) {
 					e.message = `Failed to render article "${logicPath}"\n${e.message}`;
 					throw e;
@@ -77,15 +81,11 @@ class StaticRenderer {
 		return pageDataContext;
 	}
 
-	private async _getData(catalogName: string): Promise<InitialArticleData[]> {
-		const language = RouterPathProvider.parsePath(catalogName).language;
+	private async _getData(catalog: Catalog): Promise<InitialArticleData[]> {
+		const language = RouterPathProvider.parsePath(catalog.name).language;
 		const ctx = await this._app.contextFactory.fromWeb({ language });
-		const contextualCatalog = await this._app.wm.current().getCatalog(catalogName, ctx);
-		const catalog = contextualCatalog.deref;
 
-		const groupedArticles = await this._getArticlesData(catalog, ctx);
-
-		return groupedArticles;
+		return await this._getArticlesData(catalog.ctx(ctx).deref, ctx);
 	}
 
 	private async _getArticlesData(catalog: Catalog, ctx: Context): Promise<InitialArticleData[]> {
@@ -93,7 +93,7 @@ class StaticRenderer {
 		const initialArticleData: InitialArticleData[] = [];
 
 		const getData = async (currentCatalog: Catalog) => {
-			const { article } = await sp.getArticleByPathOfCatalog([currentCatalog.name]);
+			const { article } = sp.getArticleOfCatalog(currentCatalog.ctx(ctx), [currentCatalog.name]);
 			initialArticleData.push(...(await this._getArticleDataItems(currentCatalog, ctx, article)));
 		};
 		await getData(catalog);

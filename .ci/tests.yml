@@ -31,12 +31,6 @@
     - job: tests-rust
       optional: true
   image: gitlab.ics-it.ru:4567/ics/doc-reader/playwright:$USE_IMAGE_TAG
-  rules:
-    - !reference [.rules, tests, base]
-    - !reference [.rules, build, merge_request]
-    - !reference [.rules, core]
-    - changes:
-        - e2e-pw/**/*
   variables:
     <<: *e2e-gitlab-env
     PRODUCTION: 'false'
@@ -70,7 +64,7 @@
   before_script:
     - !reference [.template.github-ssh-key, before_script]
     - |
-      HTTPS_PROXY=$RUNNER_HTTPS_PROXY ./install-deps.sh --ci
+      ./install-deps.sh --ci
       npm rebuild better-sqlite3 --build-from-source
       npm rebuild canvas --build-from-source
       node -e "require('canvas').createCanvas(1, 1).getContext('2d')"
@@ -79,28 +73,64 @@
 .template.enterprise:
   variables:
     NODE_TLS_REJECT_UNAUTHORIZED: 0
+    # AUTH_METHOD=test trips a guard in setupSsoMiddleware.ts unless the service knows it isn't
+    # production; .template.tests never sets this itself the way .template.e2e-pw does.
+    PRODUCTION: 'false'
     ENTERPRISE_STORAGE_TYPE: local
     GIT_SERVER_TOKEN: $ENTERPRISE_GIT_SERVER_TOKEN
     GIT_PROJECT_PATH: $ENTERPRISE_GIT_PROJECT_PATH
-    GES_URL: $ENTERPRISE_GES_URL
-    KEYCLOAK_CLIENT_SECRET: $E2E_KEYCLOAK_CLIENT_SECRET
+    GES_URL: http://127.0.0.1:6002
+    AUTH_METHOD: test
+    PORT: 6002
+    E2E_TEST_READER_USERNAME: reader
+    E2E_TEST_READER_PASSWORD: test-reader-password
+    E2E_TEST_REVIEWER_USERNAME: reviewer
+    E2E_TEST_REVIEWER_PASSWORD: test-reviewer-password
+    E2E_TEST_EDITOR_USERNAME: editor
+    E2E_TEST_EDITOR_PASSWORD: test-editor-password
+    E2E_TEST_CATALOG_OWNER_USERNAME: catalog-owner
+    E2E_TEST_CATALOG_OWNER_PASSWORD: test-catalog-owner-password
+    E2E_TEST_WORKSPACE_OWNER_USERNAME: workspace-owner
+    E2E_TEST_WORKSPACE_OWNER_PASSWORD: test-workspace-owner-password
   before_script:
     - |
+      set -a
       source ./scripts/enterprise/test-local/enterprise.env
-      export GES_URL
-      export ALLOWED_GRAMAX_URLS
-      export LICENSE_KEY
-      export AUTH_METHOD
-      export KEYCLOAK_SERVER_URL
-
-      export E2E_KEYCLOAK_READER_MAIL
-      export E2E_KEYCLOAK_REVIEWER_MAIL
-      export E2E_KEYCLOAK_EDITOR_MAIL
-      export E2E_KEYCLOAK_CATALOG_OWNER_MAIL
-      export E2E_KEYCLOAK_WORKSPACE_OWNER_MAIL
-
-    - echo '127.0.0.1 enterprise.gramax.local' >> /etc/hosts
-    - ./scripts/enterprise/test-local/start-enterprise.sh &
+      set +a
+      export AUTH_METHOD=test
+      export PRODUCTION=false
+      export PORT=6002
+      export GES_URL=http://127.0.0.1:6002
+      export GIT_PROXY_SERVICE_URL=$GES_URL
+      export AUTH_SERVICE_URL=$GES_URL/auth
+      export ALLOWED_GRAMAX_URLS=http://127.0.0.1:6001,http://localhost:6001
+      export ENTERPRISE_CONFIG_PATH=$CI_PROJECT_DIR/scripts/enterprise/test-local/data
+      export ENTERPRISE_STORAGE_TYPE=local
+      export GIT_SERVER_TOKEN=$ENTERPRISE_GIT_SERVER_TOKEN
+      export GIT_PROJECT_PATH=$ENTERPRISE_GIT_PROJECT_PATH
+      export TEST_AUTH_USERS="$(cat "$CI_PROJECT_DIR/scripts/enterprise/test-e2e/test-auth-users.json")"
+      export E2E_TEST_READER_USERNAME=reader
+      export E2E_TEST_READER_PASSWORD=test-reader-password
+      export E2E_TEST_REVIEWER_USERNAME=reviewer
+      export E2E_TEST_REVIEWER_PASSWORD=test-reviewer-password
+      export E2E_TEST_EDITOR_USERNAME=editor
+      export E2E_TEST_EDITOR_PASSWORD=test-editor-password
+      export E2E_TEST_CATALOG_OWNER_USERNAME=catalog-owner
+      export E2E_TEST_CATALOG_OWNER_PASSWORD=test-catalog-owner-password
+      export E2E_TEST_WORKSPACE_OWNER_USERNAME=workspace-owner
+      export E2E_TEST_WORKSPACE_OWNER_PASSWORD=test-workspace-owner-password
+      # A stand with a tools repository of its own (.template.e2e-pw-enterprise) takes it in place of the env file's.
+      # The roles stored for the tools repository are keyed by its path and move with it: GES still has them to ignore,
+      # and the old path does not stay behind as an ordinary catalog.
+      if [ -n "${GES_E2E_TOOLS_PROJECT_PATH:-}" ]; then
+        repositories="$ENTERPRISE_CONFIG_PATH/repositories"
+        mkdir -p "$(dirname "$repositories/$GES_E2E_TOOLS_PROJECT_PATH")"
+        mv "$repositories/$WORKSPACE_TOOLS_PROJECT_PATH.yaml" "$repositories/$GES_E2E_TOOLS_PROJECT_PATH.yaml"
+        export WORKSPACE_TOOLS_PROJECT_PATH="$GES_E2E_TOOLS_PROJECT_PATH"
+      fi
+    - ./scripts/enterprise/test-e2e/start-enterprise.sh &
+    - for i in $(seq 90); do curl -sf --max-time 2 -o /dev/null http://127.0.0.1:6002/sso/login && break; sleep 1; done
+    - curl -sf --max-time 5 -o /dev/null http://127.0.0.1:6002/sso/login || { cat e2e-pw/report/server-logs/enterprise.log; exit 1; }
 
 .template.tests:
   interruptible: true
@@ -122,7 +152,7 @@
   before_script:
     - !reference [.template.github-ssh-key, before_script]
     - |
-      HTTPS_PROXY=$RUNNER_HTTPS_PROXY ./install-deps.sh --ci --node
+      ./install-deps.sh --ci --node
       npm rebuild better-sqlite3 --build-from-source
       npm rebuild canvas --build-from-source
       node -e "require('canvas').createCanvas(1, 1).getContext('2d')"
@@ -139,10 +169,16 @@
     - !reference [.template.enterprise, before_script]
 
 .template.e2e-pw-enterprise:
-  extends: .template.e2e-pw
-  variables: !reference [.template.enterprise, variables]
+  # `extends` merges the two variable maps. A `!reference` in `variables` replaced the e2e ones instead, and the
+  # enterprise suite ran without the two-worker cap, the CPU request and limit, and the GX_E2E_* git variables.
+  extends: [.template.e2e-pw, .template.enterprise]
   before_script:
     - !reference [.template.e2e-pw, before_script]
+    # The specs publish to the workspace tools repository. Each run gets one of its own, so enterprise jobs of different
+    # pipelines run side by side; the Playwright teardown deletes it with the run's other temp repositories.
+    - GES_E2E_TOOLS_PROJECT_PATH="$(bun run --cwd e2e-pw scripts/enterprise-tools-repo.ts)"
+    - export GES_E2E_TOOLS_PROJECT_PATH
+    - echo "workspace tools repository of this run - $GES_E2E_TOOLS_PROJECT_PATH"
     - !reference [.template.enterprise, before_script]
 
 ################### JOBS ###################
@@ -164,7 +200,7 @@ plugins:
         - .ci/build.yml
   before_script:
     - !reference [.template.github-ssh-key, before_script]
-    - HTTPS_PROXY=$RUNNER_HTTPS_PROXY ./install-deps.sh --ci --node
+    - ./install-deps.sh --ci --node
   script:
     - bun run --cwd plugins/sdk build
     - bun run --cwd plugins/sdk test:types
@@ -182,6 +218,23 @@ tests-rust:
   rules:
     - !reference [.rules, tests, base]
     - !reference [.rules, tests, rust]
+  variables:
+    MINIO_TEST_IMAGE: gitlab.ics-it.ru:4567/devops/oci-images/minio:RELEASE.2025-01-18T00-31-37Z
+  before_script:
+    # quay.io/minio/minio answers 401, so the spa updater tests take minio from devops/oci-images
+    # (amd64 only, runs under Rosetta). The read-only deploy token goes into a throwaway
+    # DOCKER_CONFIG so it never replaces builder's shared login for gitlab.ics-it.ru:4567.
+    - |
+      . "$CI_PROJECT_DIR/.ci/scripts/retry.sh"
+      minio_docker_config="$(mktemp -d)"
+      pull_status=0
+      (
+        export DOCKER_CONFIG="$minio_docker_config"
+        echo "$OCI_IMAGES_READ_TOKEN" | docker login gitlab.ics-it.ru:4567 -u "$OCI_IMAGES_READ_USER" --password-stdin
+        retry 3 2 -- docker pull --platform linux/amd64 "$MINIO_TEST_IMAGE"
+      ) || pull_status=$?
+      rm -rf "$minio_docker_config"
+      [ "$pull_status" -eq 0 ]
   script:
     - ./gx make-icons
     # `default-members` — gramax-git, gramax-fs, gramax-core, test-utils — instead of a per-crate
@@ -253,79 +306,137 @@ tests:
   variables:
     KUBERNETES_CPU_REQUEST: '1'
     KUBERNETES_CPU_LIMIT: '5'
-    KUBERNETES_MEMORY_REQUEST: '4Gi'
+    KUBERNETES_MEMORY_REQUEST: '6Gi'
   script:
-    - bun run tsc --incremental false
-    - bun run test:unit
-    - bun run test:int
+    - NODE_OPTIONS='--max-old-space-size=4096' bun run tsc --incremental false
+    - NODE_OPTIONS='--max-old-space-size=4096' bun run test:unit
+    - NODE_OPTIONS='--max-old-space-size=4096' bun run test:int
     # - bun run test:db Commented because @testcontainers/postgresql lib to run test db need NodeJS >= 22.19.0. Now CI use NodeJS 20
     # - bun run test:ges
 
 web-e2e-pw:
   extends: .template.e2e-pw
+  rules: !reference [.rules, e2e-web]
   # Runs the stash suite alongside the rest: what it watches is a user's unpublished work, and those
   # failures are the ones nobody notices until the change is already gone. It drives a real
   # repository, hence the larger budget.
   variables:
-    CI_JOB_MAX_DURATION: '3600'
-    KUBERNETES_MEMORY_REQUEST: '4Gi'
+    # CI_JOB_MAX_DURATION: '3600'
+    KUBERNETES_MEMORY_REQUEST: '6Gi'
     # The template's 2/2 is what the "reds name a different test every time" comment above it warns
     # about: this suite builds the app, runs a real browser and drives a real GitLab repo, so it is
     # the one most exposed to a node it shares with another job. A third core buys it headroom the
     # rest of the suite doesn't need.
-    KUBERNETES_CPU_REQUEST: '3'
-    KUBERNETES_CPU_LIMIT: '3'
+    KUBERNETES_CPU_REQUEST: '2'
+    KUBERNETES_CPU_LIMIT: '2'
     # A test that only passed on its second try still means the runner starved it once — worth
     # knowing, not worth reddening 470 tests over. See playwright.config.ts's own comment on this flag.
     PLAYWRIGHT_ALLOW_FLAKY: 'true'
   script:
     - |
-      nice -n 15 ionice -c 3 bun run --cwd e2e-pw web:build
+      NODE_OPTIONS='--max-old-space-size=4096' nice -n 15 ionice -c 3 bun run --cwd e2e-pw web:build
       bun run --cwd e2e-pw web:start &
+    - $CI_PROJECT_DIR/.ci/metrics/push-ci-job-cpu-metrics.sh mark tests
     - nice -n -15 bun run --cwd e2e-pw web:ci
   # What the measured commands actually cost this time, in the log even when the suite went red — a
   # budget nobody can read the numbers behind is a number nobody can raise on purpose.
   after_script:
     - bun run --cwd e2e-pw timings || true
+    - !reference [.ci-job-duration-metrics, after_script]
+    - !reference [.ci-job-cpu-metrics, after_script]
 
-# web-e2e-pw-enterprise:
-#   extends: .template.e2e-pw-enterprise
+enterprise-e2e-pw:
+  extends: .template.e2e-pw-enterprise
+  rules: !reference [.rules, e2e-enterprise]
+  variables:
+    KUBERNETES_MEMORY_REQUEST: '6Gi'
+  artifacts:
+    when: on_failure
+    expire_in: '2 days'
+    paths:
+      - e2e-pw/report
+  script:
+    - |
+      NODE_OPTIONS='--max-old-space-size=4096' nice -n 15 ionice -c 3 bun run --cwd e2e-pw web:build
+      bun run --cwd e2e-pw web:start &
+    - for i in $(seq 90); do curl -sf --max-time 2 -o /dev/null http://127.0.0.1:6001/ && break; sleep 1; done
+    - curl -sf --max-time 5 -o /dev/null http://127.0.0.1:6001/
+    - $CI_PROJECT_DIR/.ci/metrics/push-ci-job-cpu-metrics.sh mark tests
+    - nice -n -15 bun run --cwd e2e-pw web:enterprise:ci
+
+# Secrets come from the project's CI/CD variables: GES_CLOUD_DB_PASSWORD, GES_CLOUD_GITLAB_ADMIN_TOKEN,
+# ENTERPRISE_CLOUD_COOKIE_SECRET, and VAULT_TOKEN_FILE_PATH as a File variable holding the Vault root token.
+# ges-cloud-e2e-pw:
+#   extends: .template.e2e-pw
+#   # Builds the web app itself and needs nothing from the pipeline, so it does not wait for the unit tests.
+#   needs: []
+#   # Manual until the runners are shown to reach the static stand.
+#   rules:
+#     - !reference [.rules, default-pipeline-guards]
+#     - when: manual
+#       allow_failure: true
 #   variables:
-#     KUBERNETES_MEMORY_REQUEST: "10Gi"
-#     NODE_OPTIONS: "--max-old-space-size=6144"
+#     KUBERNETES_MEMORY_REQUEST: '6Gi'
+#     PLAYWRIGHT_CI: 'true'
+#     # Inside the job's artifacts, kept with the report when the suite fails.
+#     GES_E2E_LOG: $CI_PROJECT_DIR/e2e-pw/report/server-logs/ges-cloud.log
+#     GES_CLOUD_DB_HOST: 10.20.42.61
+#     GES_CLOUD_DB_PORT: '10094'
+#     GES_CLOUD_DB_USER: ges_e2e
+#     VAULT_ENDPOINT: http://10.20.42.61:10095
+#     VAULT_API_VERSION: v1
+#     GES_CLOUD_VAULT_MOUNT_PATH: secret
+#     GES_E2E_MAILPIT_URL: http://10.20.42.61:10097
+#     GES_E2E_SMTP_PORT: '10096'
+#     GES_CLOUD_GITLAB_SERVER_URL: https://gitlab.ics-it.ru
+#     GES_CLOUD_GITLAB_ROOT_GROUP: ges-cloud-e2e
+#     GES_CLOUD_FREE_SEATS_LIMIT: '5'
 #   script:
-#     - |
-#       nice -n 15 ionice -c 3 bun run --cwd e2e-pw web:build
-#       bun run --cwd e2e-pw web:start &
-#     - bun run --cwd e2e-pw web:enterprise:ci
+#     - NODE_OPTIONS='--max-old-space-size=4096' nice -n 15 ionice -c 3 bun run --cwd e2e-pw web:cloud:build
+#     - $CI_PROJECT_DIR/.ci/metrics/push-ci-job-cpu-metrics.sh mark tests
+#     - nice -n -15 bun run --cwd e2e-pw web:cloud:local
 
 static-e2e-pw:
   extends: .template.e2e-pw
+  rules: !reference [.rules, e2e-static]
   variables:
     PORT: 6002
+    # CI_JOB_MAX_DURATION: '1800'
+    KUBERNETES_MEMORY_REQUEST: '6Gi'
   script:
     - rm -rf services && cd apps/cli
     - . "$CI_PROJECT_DIR/.ci/scripts/retry.sh" && retry 3 2 -- git clone https://git:$GX_E2E_GIT_TOKEN@$GX_E2E_GIT_HOST/$GX_E2E_GIT_GROUP/$GX_E2E_GIT_TEST_REPO.git
-    - nice -n 20 ionice -c 3 bun run build
+    - nice -n 20 ionice -c 3 bun run --cwd ../next/crates/next-gramax-core build
+    - NODE_OPTIONS='--max-old-space-size=4096' nice -n 20 ionice -c 3 bun run build
     - nice -n 20 ionice -c 3 bun run dist/index.js build -s "$GX_E2E_GIT_TEST_REPO" --skip-check
     - n use 20
-    - nice -n 20 ionice -c 2 -n 3 npx ./dist build -s "$GX_E2E_GIT_TEST_REPO" --skip-check
+    - nice -n 20 ionice -c 2 -n 3 npx ./dist build -s "$GX_E2E_GIT_TEST_REPO" --skip-check --versions
+    - cd "$CI_PROJECT_DIR"
+    - bun run --cwd e2e-pw static:start &
+    - for i in $(seq 60); do curl -sf --max-time 5 -o /dev/null http://127.0.0.1:6002/ && break; sleep 1; done
+    - curl -sf --max-time 5 -o /dev/null http://127.0.0.1:6002/ || { echo "static site server did not start"; exit 1; }
+    - $CI_PROJECT_DIR/.ci/metrics/push-ci-job-cpu-metrics.sh mark tests
+    - nice -n -15 ionice -c 2 bun run --cwd e2e-pw static:ci
 
 next-e2e-pw:
   extends: .template.e2e-pw
+  rules: !reference [.rules, e2e-next]
   variables:
     PORT: 6003
     ADMIN_PASSWORD: 1
     ADMIN_LOGIN: 1
+    KUBERNETES_MEMORY_REQUEST: '6Gi'
   script:
     - rm -rf services
     - nice -n 10 ionice -c 3 bun run --cwd e2e-pw next:build-git
-    - nice -n 10 ionice -c 3 bun run --cwd e2e-pw next:build
+    - NODE_OPTIONS='--max-old-space-size=4096' nice -n 10 ionice -c 3 bun run --cwd e2e-pw next:build
     - bun run --cwd e2e-pw next:start &
+    - $CI_PROJECT_DIR/.ci/metrics/push-ci-job-cpu-metrics.sh mark tests
     - nice -n -15 ionice -c 2 bun run --cwd e2e-pw next:ci
 
 docportal-e2e-pw:
   extends: .template.e2e-pw
+  rules: !reference [.rules, e2e-docportal]
   variables:
     PORT: 6004
     ADMIN_PASSWORD: 1
@@ -336,6 +447,7 @@ docportal-e2e-pw:
     - nice -n 10 ionice -c 3 bun run --cwd e2e-pw docportal:build
     - bun run --cwd e2e-pw docportal:start &
     - until curl -s --max-time 5 -o /dev/null http://127.0.0.1:6004/ 2>/dev/null; do sleep 1; done
+    - $CI_PROJECT_DIR/.ci/metrics/push-ci-job-cpu-metrics.sh mark tests
     - nice -n -15 ionice -c 2 bun run --cwd e2e-pw docportal:ci
 
 web-e2e-pw-timings:
@@ -351,8 +463,8 @@ web-e2e-pw-timings:
     - when: never
   variables:
     <<: *e2e-gitlab-env
-    CI_JOB_MAX_DURATION: '3600'
-    KUBERNETES_MEMORY_REQUEST: '4Gi'
+    # CI_JOB_MAX_DURATION: '3600'
+    KUBERNETES_MEMORY_REQUEST: '6Gi'
     # The catalog the measured commands run against: a snapshot of the real board, 3446 files, kept
     # read-only and forked per run. Same data every time, which is what makes a budget mean anything.
     # Set here and nowhere else: `command-measure` judges its budgets only against this fixture, and
@@ -367,24 +479,27 @@ web-e2e-pw-timings:
       - e2e-pw/timings
   script:
     - |
-      nice -n 15 ionice -c 3 bun run --cwd e2e-pw web:build
+      NODE_OPTIONS='--max-old-space-size=4096' nice -n 15 ionice -c 3 bun run --cwd e2e-pw web:build
       bun run --cwd e2e-pw web:start &
+    - $CI_PROJECT_DIR/.ci/metrics/push-ci-job-cpu-metrics.sh mark tests
     - nice -n -15 bun run --cwd e2e-pw web:timings:ci
   # In the log even when the suite went red: a case that failed still took the time it took, and
   # that number is half of why this job exists.
   after_script:
     - bun run --cwd e2e-pw timings || true
+    - !reference [.ci-job-duration-metrics, after_script]
+    - !reference [.ci-job-cpu-metrics, after_script]
 
 e2e-temp-cleanup:
   stage: test
-  # Not interruptible: a half-cancelled cleanup leaves the group in the state it was meant to fix.
+  # Keep the cleanup running when a newer release pipeline cancels its e2e jobs.
+  interruptible: false
   tags:
     - kubernetes01-gramax
   image: gitlab.ics-it.ru:4567/ics/doc-reader/base-image:$USE_IMAGE_TAG
-  # Scheduled runs only, and only the schedule that sets E2E_CLEANUP — without that variable every
-  # schedule would drag the whole pipeline along.
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" && $E2E_CLEANUP == "true"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "release/2026.10"
   variables:
     <<: *e2e-gitlab-env
     GIT_DEPTH: 1

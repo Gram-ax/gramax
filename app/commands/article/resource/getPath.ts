@@ -1,10 +1,12 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import ArticleProvider, { type ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 import type { Article } from "../../../../core/logic/FileStructue/Article/Article";
 
 const getPath: Command<
@@ -21,11 +23,13 @@ const getPath: Command<
 
 	kind: ResponseKind.plain,
 
+	middlewares: [new AuthorizeMiddleware()],
+
 	async do({ path, catalogName, articlePath, ctx, providerType }) {
 		const { parser, parserContextFactory, wm } = this._app;
 		const workspace = wm.current();
 		const catalog = await workspace.getCatalog(catalogName, ctx);
-		if (!catalog) {
+		if (!catalog || !SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)) {
 			addEvent("no-catalog", Level.Internal, { catalogName });
 			return;
 		}

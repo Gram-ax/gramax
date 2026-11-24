@@ -6,7 +6,7 @@ import { useEffect } from "react";
 
 export const useSyncViewQueryParam = () => {
 	const router = useRouter();
-	const applyView = useApplyView();
+	const applyView = useApplyView({ background: true });
 	const pageDataContext = PageDataContext.value;
 	const { isArticle } = pageDataContext;
 	const { resolvedViewId, catalogName } = useCatalogPropsStore((state) => ({
@@ -20,7 +20,7 @@ export const useSyncViewQueryParam = () => {
 		const viewId = router.query?.view as string;
 
 		if (viewId && viewId !== resolvedViewId) {
-			applyView(viewId);
+			void applyView(viewId);
 			return;
 		}
 

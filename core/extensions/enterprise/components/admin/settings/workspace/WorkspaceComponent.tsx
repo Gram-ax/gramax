@@ -13,26 +13,25 @@ import { WorkspaceStyling } from "./components/WorkspaceStyling";
 
 const useWorkspaceComponentCommon = () => {
 	const { settings, ensureLoaded, getTabError, isInitialLoading, isRefreshing } = useSettings();
-	const workspaceSettings = settings?.workspace;
 
-	const { localSettings, setLocalSettings, isSaving, handleInputChange, handleSave, saveError } =
+	const { savedSettings, localSettings, setLocalSettings, isSaving, handleInputChange, handleSave, saveError } =
 		useWorkspaceSettings();
 
-	const isEqual = useCheck(workspaceSettings, localSettings);
+	const isEqual = useCheck(savedSettings, localSettings);
 
 	const isWorkspaceInitialLoading = isInitialLoading("workspace");
 
 	useTabGuard({
 		page: Page.WORKSPACE,
 		hasChanges: () => {
-			if (isWorkspaceInitialLoading || !workspaceSettings) {
+			if (isWorkspaceInitialLoading || !savedSettings) {
 				return false;
 			}
 			return !isEqual;
 		},
 		onSave: handleSave,
 		onDiscard: () => {
-			if (workspaceSettings) setLocalSettings(workspaceSettings);
+			if (savedSettings) setLocalSettings(savedSettings);
 		},
 	});
 

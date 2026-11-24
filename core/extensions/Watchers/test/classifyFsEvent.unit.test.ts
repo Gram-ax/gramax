@@ -97,15 +97,12 @@ describe("classifyFsEvent", () => {
 		expect(result.catalogRel.value).toBe("a.md");
 	});
 
-	test("modified non-md resource of the current article patches the current article", async () => {
+	test("modified non-md resource of the current article is a resource of that article", async () => {
 		const result = await classifyFsEvent(
 			ev("notes/pic.png", { type: "modified" }),
 			deps({ currentArticlePath: "notes/keep.md", isCurrentArticleResource: async () => true }),
 		);
-		expect(result.type).toBe("patch");
-		if (result.type !== "patch") return;
-		expect(result.articleRelPath).toBe("notes/keep.md");
-		expect(result.catalogRel.value).toBe("keep.md");
+		expect(result).toEqual({ type: "resource", articleRelPath: "notes/keep.md" });
 	});
 
 	test("modified non-md that is not a resource of the current article is ignored", async () => {

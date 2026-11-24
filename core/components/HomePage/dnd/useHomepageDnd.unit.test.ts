@@ -51,6 +51,7 @@ const emptyRight = (): HomeSections => [
 const seed = (sections: HomeSections) =>
 	useHomepageLayoutStore.setState({
 		activeView: "global",
+		editScope: "global",
 		views: { global: { sections }, personal: { sections: [] } },
 		history: [],
 		future: [],

@@ -1,0 +1,22 @@
+or { JsStaticMemberExpression(), JsComputedMemberExpression() } as $formatter where {
+    $formatter <: or {
+        `Intl.DateTimeFormat`,
+        `Intl["DateTimeFormat"]`,
+        `globalThis.Intl.DateTimeFormat`,
+        `globalThis.Intl["DateTimeFormat"]`,
+        `window.Intl.DateTimeFormat`,
+        `window.Intl["DateTimeFormat"]`,
+        `$_.toLocaleDateString`,
+        `$_?.toLocaleDateString`,
+        `$_["toLocaleDateString"]`,
+        `$_.toLocaleTimeString`,
+        `$_?.toLocaleTimeString`,
+        `$_["toLocaleTimeString"]`,
+        `new Date($...).toLocaleString`,
+        `new Date($...)["toLocaleString"]`
+    },
+    register_diagnostic(
+        span = $formatter,
+        message = "Use DateUtils.formatDate() or DateUtils.getDateFormatter() from @core-ui/utils/dateUtils instead of formatting a date directly."
+    )
+}

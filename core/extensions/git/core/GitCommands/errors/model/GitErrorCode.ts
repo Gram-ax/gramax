@@ -1,10 +1,12 @@
 enum GitErrorCode {
 	HealthcheckFailed = "HealthcheckFailed",
 	RemoteRepositoryNotFoundError = "RemoteRepositoryNotFoundError",
+	LocalRepositoryNotFoundError = "LocalRepositoryNotFoundError",
 	ContentTooLargeError = "ContentTooLargeError",
 	NotAuthorizedError = "NotAuthorizedError",
 	CurrentBranchNotFoundError = "CurrentBranchNotFoundError",
 	NetworkConntectionError = "NetworkConntectionError",
+	NetworkTimeoutError = "NetworkTimeoutError",
 	MergeNotSupportedError = "MergeNotSupportedError",
 	CantGetConflictedFiles = "CantGetConflictedFiles",
 	CheckoutConflictError = "CheckoutConflictError",
@@ -13,6 +15,7 @@ enum GitErrorCode {
 	AlreadyExistsError = "AlreadyExistsError",
 	WorkingDirNotEmpty = "WorkingDirNotEmpty",
 	PushRejectedError = "PushRejectedError",
+	PushDeclinedByRemoteError = "PushDeclinedByRemoteError",
 	NotFoundError = "NotFoundError",
 	GitPushError = "GitPushError",
 	CloneError = "CloneError",
@@ -21,6 +24,7 @@ enum GitErrorCode {
 	FileNotFoundError = "FileNotFoundError",
 	CancelledOperation = "CancelledOperation",
 	NotEnoughDiskSpace = "NotEnoughDiskSpace",
+	BranchCheckedOutElsewhere = "BranchCheckedOutElsewhere",
 	InvalidPathError = "InvalidPathError",
 }
 

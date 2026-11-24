@@ -1,11 +1,13 @@
 import getGlobalFormatters from "@ext/markdown/core/edit/logic/Formatter/Formatters/getGlobalFormatters";
 import trimEndEmptyParagraphs from "@ext/markdown/core/edit/logic/Formatter/Utils/trimEndEmptyParagraphs";
+import trimLineEnds from "@ext/markdown/core/edit/logic/Formatter/Utils/trimLineEnds";
 import MdParser from "@ext/markdown/core/Parser/MdParser/MdParser";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import { createPrivateParserContext } from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import getTagElementRenderModels from "@ext/markdown/core/render/logic/getRenderElements/getTagElementRenderModels";
 import type { Schema } from "@ext/markdown/core/render/logic/Markdoc";
 import commentModifyFormatters from "@ext/markdown/elements/comment/edit/logic/commentModifyFormatters";
+import inlineCommentFormatterTransformer from "@ext/markdown/elements/comment/edit/logic/inlineCommentFormatterTransformer";
 import filesFormatterTransformer from "@ext/markdown/elements/file/edit/logic/filesFormatterTransformer";
 import type { JSONContent } from "@tiptap/core";
 import { Node } from "prosemirror-model";
@@ -21,7 +23,10 @@ class MarkdownFormatter {
 		if (content?.length === 1 && content?.[0]?.type === "paragraph" && !content?.[0]?.content) return "";
 		trimEndEmptyParagraphs(content);
 
-		const transformEditTree = JSONTransformer.transform(editTree, [filesFormatterTransformer]);
+		const transformEditTree = JSONTransformer.transform(editTree, [
+			filesFormatterTransformer,
+			inlineCommentFormatterTransformer,
+		]);
 		const markdownSerializer = new ProsemirrorMarkdownSerializer(
 			getNodeFormatters(context, [commentModifyFormatters]),
 			getMarkFormatters(context),
@@ -31,8 +36,7 @@ class MarkdownFormatter {
 		const privateContext = context ? createPrivateParserContext(context) : undefined;
 		const tags: Record<string, Schema> = getTagElementRenderModels(privateContext);
 		const mdParser = new MdParser({ tags });
-		const result = mdParser.backParse(markdown);
-		return result;
+		return trimLineEnds(mdParser.backParse(markdown));
 	}
 }
 

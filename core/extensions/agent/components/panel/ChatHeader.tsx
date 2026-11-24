@@ -41,7 +41,13 @@ export const ChatHeader = memo(() => {
 					<TooltipContent>{t("agent.browser.tooltip")}</TooltipContent>
 				</Tooltip>
 			)}
-			<Button className="text-muted" onClick={onNewSession} size="xs" startIcon="square-pen" variant="ghost">
+			<Button
+				className="text-muted font-normal"
+				onClick={onNewSession}
+				size="xs"
+				startIcon="square-pen"
+				variant="ghost"
+			>
 				{t("agent.tooltips.new-chat")}
 			</Button>
 			<ChatDropdown

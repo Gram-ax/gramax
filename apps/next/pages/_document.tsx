@@ -1,6 +1,9 @@
+import type { PageProps } from "@components/Pages/models/Pages";
 import type { OpenGraphData } from "@core/SitePresenter/SitePresenter";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import { ARTICLE_WIDTH_BOOTSTRAP_SCRIPT } from "@core-ui/ContextServices/ArticleWidth/ArticleWidthStore";
 import { LEFT_SIDEBAR_BOOTSTRAP_SCRIPT } from "@core-ui/ContextServices/Sidebars/leftSidebarBootstrap";
+import getPageLanguage, { resolveHtmlLang } from "@core-ui/getPageLanguage";
 import { SETTINGS_STORAGE_KEY } from "@ext/settings/logic/cachedSettingsStore";
 import { parseSettingsCookie } from "@ext/settings/logic/cookieStorage";
 import { validateTheme } from "@ext/Theme/utils";
@@ -10,6 +13,7 @@ import path from "path";
 
 interface MyDocumentProps extends DocumentInitialProps {
 	cssContent: string;
+	lang: string;
 	theme?: string;
 	openGraphData?: OpenGraphData;
 	domain?: string;
@@ -54,7 +58,7 @@ class MyDocument extends Document<MyDocumentProps> {
 			});
 
 		const initialProps = await Document.getInitialProps(ctx);
-		const props: MyDocumentProps = { ...initialProps, cssContent: "" };
+		const props: MyDocumentProps = { ...initialProps, cssContent: "", lang: resolveHtmlLang() };
 
 		props.cssContent = firstLoadStyles;
 		// Cookie wins for body data-theme — pageProps.context.settings carries
@@ -67,6 +71,7 @@ class MyDocument extends Document<MyDocumentProps> {
 			props.domain = pageProps.context?.domain;
 			props.basePath = pageProps.context?.conf?.basePath || "";
 			props.pageUrl = pageProps.pageUrl;
+			props.lang = getPageLanguage(pageProps as PageProps);
 		}
 
 		return props;
@@ -79,10 +84,12 @@ class MyDocument extends Document<MyDocumentProps> {
 		const customStyleAssetLink = apiUrlCreator.getCustomStyleAsset().toString();
 
 		return (
-			<Html className={this.props.theme} data-left-sidebar-pinned="true">
+			<Html className={this.props.theme} data-left-sidebar-pinned="true" lang={this.props.lang}>
 				<Head>
 					{/** biome-ignore lint/style/useNamingConvention: expected */}
 					<script dangerouslySetInnerHTML={{ __html: LEFT_SIDEBAR_BOOTSTRAP_SCRIPT }} />
+					{/** biome-ignore lint/style/useNamingConvention: expected */}
+					<script dangerouslySetInnerHTML={{ __html: ARTICLE_WIDTH_BOOTSTRAP_SCRIPT }} />
 					{openGraphData && (
 						<>
 							<meta content={openGraphData.title || ""} property="og:title" />

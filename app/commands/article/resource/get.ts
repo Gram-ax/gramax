@@ -1,13 +1,13 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
-import Path from "@core/FileProvider/Path/Path";
-import parseContent from "@core/FileStructue/Article/parseContent";
+import type Path from "@core/FileProvider/Path/Path";
 import HashResourceManager from "@core/Hash/HashItems/HashResourceManager";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ArticleProvider, { type ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import findResourceArticle, { type ResourceHost } from "@ext/articleProvider/logic/findResourceArticle";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
-import type { Article } from "../../../../core/logic/FileStructue/Article/Article";
+import { readResourceRequest, servesReadableArticleResource } from "./readableArticleResource";
 
 const get: Command<
 	{
@@ -18,16 +18,19 @@ const get: Command<
 		mimeType: MimeTypes;
 		ifNotExistsErrorText: { title: string; message: string };
 		providerType: ArticleProviderType;
+		scope?: string;
+		host?: ResourceHost;
 	},
-	{ mime: MimeTypes; hashItem: HashResourceManager }
+	{ mime: MimeTypes; hashItem: HashResourceManager } | undefined
 > = Command.create({
 	path: "article/resource/get",
 
 	kind: ResponseKind.blob,
 
-	async do({ src, mimeType, catalogName, articlePath, ifNotExistsErrorText, ctx, providerType }) {
-		const { parser, parserContextFactory, wm } = this._app;
-		const workspace = wm.current();
+	catalogReadAlternative: servesReadableArticleResource(readResourceRequest),
+
+	async do({ src, mimeType, catalogName, articlePath, ifNotExistsErrorText, ctx, providerType, scope, host }) {
+		const workspace = this._app.wm.current();
 		const mime = mimeType ?? MimeTypes?.[src.extension] ?? `application/${src.extension}`;
 		const catalog = await workspace.getCatalog(catalogName, ctx);
 		if (!catalog) {
@@ -35,38 +38,27 @@ const get: Command<
 			return;
 		}
 
-		const article = providerType
-			? ArticleProvider.getProvider(catalog, providerType).getArticle(articlePath.value)
-			: catalog.findItemByItemPath<Article>(articlePath);
-
-		if (!article) {
-			addEvent("no-article", Level.Internal, { articlePath: articlePath?.value });
+		const request = { articlePath, providerType, scope, host, src };
+		const found = await findResourceArticle(this._app, ctx, catalog, request);
+		if ("refused" in found) {
+			addEvent(found.refused, Level.Internal, found.attrs);
 			return;
 		}
 
-		await parseContent(article, catalog, ctx, parser, parserContextFactory);
+		const { resourceManager } = found;
+		if (ifNotExistsErrorText) await resourceManager.assertExists(src, ifNotExistsErrorText);
 
-		ifNotExistsErrorText &&
-			(await article.parsedContent.read((p) =>
-				p?.parsedContext?.getResourceManager()?.assertExists(src, ifNotExistsErrorText),
-			));
-
-		const hashItem = await article.parsedContent.read((p) => {
-			const rm = p.parsedContext?.getResourceManager();
-			if (!rm) return null;
-			return new HashResourceManager(src, rm, ctx);
-		});
-
-		return { hashItem, mime };
+		return { hashItem: new HashResourceManager(src, resourceManager, ctx), mime };
 	},
 
 	params(ctx, q, body) {
-		const src = new Path(q.src);
-		const mimeType = q.mimeType as MimeTypes;
-		const catalogName = q.catalogName;
-		const articlePath = new Path(q.articlePath);
-		const providerType = q.providerType as ArticleProviderType;
-		return { ctx, src, mimeType, catalogName, articlePath, ifNotExistsErrorText: body, providerType };
+		return {
+			...readResourceRequest(q),
+			ctx,
+			mimeType: q.mimeType as MimeTypes,
+			catalogName: q.catalogName,
+			ifNotExistsErrorText: body,
+		};
 	},
 });
 

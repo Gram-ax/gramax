@@ -1,10 +1,15 @@
+import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import assert from "assert";
 import { Command } from "../../types/Command";
 import { ResponseKind } from "../../types/ResponseKind";
 
 const lfsPrune: Command<{ catalogName: string }, void> = Command.create({
 	path: "storage/lfsPrune",
+
+	middlewares: [new AuthorizeMiddleware(), new WorkspacePermissionMiddleware(configureCatalogPermission)],
 
 	kind: ResponseKind.json,
 

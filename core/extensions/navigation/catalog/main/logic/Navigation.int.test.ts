@@ -9,6 +9,7 @@ import { ContentLanguage } from "../../../../localization/core/model/Language";
 import SecurityRules from "../../../../security/logic/SecurityRules";
 import getItemRef from "../../../../workspace/test/getItemRef";
 import Navigation from "./Navigation";
+import sortCatalogLinks from "./sortCatalogLinks";
 
 const getNavigationData = async () => {
 	const app = await getApplication();
@@ -61,13 +62,15 @@ describe("Navigation правильно", () => {
 	test("добавляет ошибку index article в options категории", async () => {
 		const { nav, navIndexArticleTestCatalog, navIndexArticleItemRef } = await getNavigationData();
 		const category = navIndexArticleTestCatalog.findItemByItemRef<Category>(navIndexArticleItemRef);
-		category.errorCode = 500;
+		const error = jest
+			.spyOn(category, "error", "get")
+			.mockReturnValue({ type: "frontmatter", message: "frontmatter is not a mapping" });
 
 		try {
 			const navItemLinks = await nav.getCatalogNav(navIndexArticleTestCatalog, navIndexArticleItemRef.path.value);
 			expect(navItemLinks[0].options).toEqual({ isHasErrorCode: true });
 		} finally {
-			category.errorCode = null;
+			error.mockRestore();
 		}
 	});
 
@@ -84,7 +87,7 @@ describe("Navigation правильно", () => {
 	test("возвращает каталоги в правильном порядке", async () => {
 		const { nav, navCatalogEntries } = await getNavigationData();
 
-		const catalogLinks = await nav.getCatalogsLink(Array.from(navCatalogEntries.values()));
+		const catalogLinks = sortCatalogLinks(await nav.getCatalogsLink(Array.from(navCatalogEntries.values())));
 
 		expect(catalogLinks.map((cl) => cl.title)).toEqual([
 			"Многоуровневый каталог",

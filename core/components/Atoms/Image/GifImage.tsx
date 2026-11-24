@@ -2,11 +2,11 @@ import Caption from "@components/Atoms/Caption";
 import type MediaPreview from "@components/Atoms/Image/modalImage/MediaPreview";
 import PlayButton from "@components/Atoms/Image/PlayButton";
 import ImageSkeleton from "@components/Atoms/ImageSkeleton";
-import HoverableActions from "@components/controls/HoverController/HoverableActions";
 import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
+import useObjectUrl from "@core-ui/hooks/useObjectUrl";
 import { cn } from "@core-ui/utils/cn";
 import getAdjustedSize from "@core-ui/utils/getAdjustedSize";
 import {
@@ -14,8 +14,6 @@ import {
 	type MouseEvent,
 	memo,
 	type ReactEventHandler,
-	type ReactNode,
-	type RefObject,
 	useCallback,
 	useLayoutEffect,
 	useRef,
@@ -30,10 +28,7 @@ interface GifImageProps {
 	noplay?: boolean;
 	onError?: ReactEventHandler<HTMLImageElement>;
 	onLoad?: () => void;
-	hoverElementRef?: RefObject<HTMLDivElement>;
-	setIsHovered?: (isHovered: boolean) => void;
-	isHovered?: boolean;
-	rightActions?: ReactNode;
+
 	width?: string;
 	height?: string;
 	realSrc?: string;
@@ -48,10 +43,7 @@ const GifImage = (props: GifImageProps) => {
 		noplay,
 		onError,
 		onLoad,
-		hoverElementRef,
-		setIsHovered,
-		isHovered,
-		rightActions,
+
 		width,
 		height,
 		realSrc,
@@ -64,10 +56,8 @@ const GifImage = (props: GifImageProps) => {
 	const { id: resourceId, provider: resourceProvider } = ResourceService.value;
 
 	const [isPlaying, setIsplaying] = useState(!noplay);
-	const [thumbnail, setThumbnail] = useState<string>(null);
+	const { url: thumbnail, setBlob: setThumbnailBlob } = useObjectUrl();
 	const [size, setSize] = useState(null);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected, because is ref
 	useLayoutEffect(() => {
 		if (!width?.endsWith("px")) return;
 		const parentWidth =
@@ -123,12 +113,12 @@ const GifImage = (props: GifImageProps) => {
 			canvas.getContext("2d").drawImage(gif, 0, 0, canvas.width, canvas.height);
 
 			canvas.toBlob((blob) => {
-				setThumbnail(URL.createObjectURL(blob));
+				if (blob) setThumbnailBlob(blob);
 			});
 		}
 
 		onLoad?.();
-	}, [onLoad, thumbnail]);
+	}, [onLoad, thumbnail, setThumbnailBlob]);
 
 	return (
 		<div className={cn("flex justify-center my-[0.5em] mx-auto", className)}>
@@ -140,12 +130,7 @@ const GifImage = (props: GifImageProps) => {
 					})}
 					onDoubleClick={onDoubleClick}
 				>
-					<HoverableActions
-						hoverElementRef={hoverElementRef}
-						isHovered={isHovered}
-						rightActions={rightActions}
-						setIsHovered={setIsHovered}
-					>
+					<div className="relative">
 						<ImageSkeleton height={size?.height} isLoaded={!!thumbnail} width={size?.width}>
 							<PlayButton
 								className={cn("ff-button absolute inset-0", { hidden: isPlaying })}
@@ -176,7 +161,7 @@ const GifImage = (props: GifImageProps) => {
 								/>
 							</div>
 						</ImageSkeleton>
-					</HoverableActions>
+					</div>
 				</div>
 				{title && <Caption className="!mt-[0.5em]">{title}</Caption>}
 			</div>

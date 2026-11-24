@@ -1,7 +1,8 @@
 /** biome-ignore-all lint/complexity/noStaticOnlyClass: it's ok */
 import { isNetworkErrorPayload } from "@ext/errorHandlers/network/NetworkErrorPayload";
+import t from "@ext/localization/locale/translate";
 import { type Dispatch, type ReactElement, type SetStateAction, useState } from "react";
-import type DefaultError from "../logic/DefaultError";
+import DefaultError from "../logic/DefaultError";
 import ErrorModal from "./components/ErrorModal";
 
 let SetError: Dispatch<SetStateAction<DefaultError>>;
@@ -60,7 +61,24 @@ abstract class ErrorConfirmService {
 		if (!this._isWork) return;
 		if (this._errorFilter(error)) return;
 		if (!SetError) throw new Error("ErrorConfirmService error: no '_setError'");
-		SetError(error);
+		SetError(this._hasNothingToShow(error) ? this._withCommandFailedText(error) : error);
+	}
+
+	private static _hasNothingToShow(error: DefaultError): boolean {
+		if (!error || error.message?.trim()) return false;
+		const errorCode = error.props?.errorCode;
+		return !errorCode || errorCode === "default";
+	}
+
+	private static _withCommandFailedText(error: DefaultError): DefaultError {
+		const props = { ...error.props, html: true };
+		return new DefaultError(
+			t("app.error.command-failed.body"),
+			error.cause,
+			props,
+			false,
+			t("app.error.command-failed.title"),
+		);
 	}
 
 	private static _errorFilter(error: DefaultError): boolean {

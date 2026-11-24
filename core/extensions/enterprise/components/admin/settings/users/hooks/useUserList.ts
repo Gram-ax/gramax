@@ -5,6 +5,7 @@ import {
 } from "@ext/enterprise/components/admin/settings/members/hooks/useQuerySearch";
 import {
 	emailKey,
+	guestToUserMember,
 	type MemberAggregate,
 	mapSsoToUserMember,
 	type UserMember,
@@ -12,29 +13,40 @@ import {
 import type { searchUserInfo } from "@ext/enterprise/EnterpriseService";
 import { useCallback, useMemo, useState } from "react";
 
-export type FilterTypeOption = "editor" | "owner";
+export type FilterTypeOption = "editor" | "owner" | "guest";
 
 interface UseUsersListArgs {
 	aggregate: MemberAggregate;
 	enabled: boolean;
+	guestsEnabled?: boolean;
 	onUsersLoad?: (users: UserMember[]) => void;
 }
 
 export const useUserList = (args: UseUsersListArgs) => {
-	const { aggregate, enabled, onUsersLoad } = args;
-	const { ssoUsersEnabled: ssoEnabled, searchUsers } = useSettings();
+	const { aggregate, enabled, guestsEnabled, onUsersLoad } = args;
+	const { ssoUsersEnabled: ssoEnabled, ssoUsersEagerList, searchUsers } = useSettings();
 
 	const [query, setQuery] = useState("");
 
-	const [typeFilter, setTypeFilter] = useState<FilterTypeOption | null>(null);
+	const [selectedTypeFilter, setTypeFilter] = useState<FilterTypeOption | null>(null);
+	// The guest filter has no meaning once one-time password sign-in is switched off
+	const typeFilter = selectedTypeFilter === "guest" && !guestsEnabled ? null : selectedTypeFilter;
 
 	const isTypeFilter = typeFilter != null;
 
+	// External readers are listed locally, even when the sso directory knows their email
+	const guestUsers = useMemo<UserMember[]>(() => {
+		if (!guestsEnabled) return [];
+		return aggregate.guests.filter((x) => !aggregate.usersByValue.has(emailKey(x.value))).map(guestToUserMember);
+	}, [guestsEnabled, aggregate.guests, aggregate.usersByValue]);
+
+	const guestsByEmail = useMemo(() => new Map(guestUsers.map((x) => [emailKey(x.value), x])), [guestUsers]);
+
 	const mapSso = useCallback(
 		(sso: searchUserInfo) => {
-			return mapSsoToUserMember(sso, aggregate.usersByValue);
+			return guestsByEmail.get(emailKey(sso.email)) ?? mapSsoToUserMember(sso, aggregate.usersByValue);
 		},
-		[aggregate.usersByValue],
+		[aggregate.usersByValue, guestsByEmail],
 	);
 
 	const fetchUsers: QuerySearchFn<UserMember> = useCallback(
@@ -45,8 +57,8 @@ export const useUserList = (args: UseUsersListArgs) => {
 		[searchUsers, mapSso],
 	);
 
-	// Has sso, No type filter, has query - sso search
-	const isSsoSearch = enabled && ssoEnabled && !isTypeFilter && Boolean(query);
+	// Has sso, no type filter, and either eager list is on or there's a query - sso search
+	const isSsoSearch = enabled && ssoEnabled && !isTypeFilter && (ssoUsersEagerList || Boolean(query));
 
 	const { data: searchedUsers, isLoading: searchLoading } = useQuerySearch({
 		enabled: isSsoSearch,
@@ -61,8 +73,9 @@ export const useUserList = (args: UseUsersListArgs) => {
 			return (
 				(!query || x.value.toLowerCase().includes(q) || x.name?.toLowerCase().includes(q)) &&
 				(typeFilter == null ||
-					(typeFilter === "editor" && x.isEditor) ||
-					(typeFilter === "owner" && x.isWorkspaceOwner))
+					(typeFilter === "editor" && x.isEditor && !x.isGuest) ||
+					(typeFilter === "owner" && x.isWorkspaceOwner && !x.isGuest) ||
+					(typeFilter === "guest" && x.isGuest))
 			);
 		},
 		[typeFilter, query],
@@ -71,10 +84,10 @@ export const useUserList = (args: UseUsersListArgs) => {
 	// No sso - all local users, has sso - only local users known to sso
 	const filteredLocalUsers = useMemo(() => {
 		if (!enabled) return [];
-		const res = aggregate.users.filter(filterPredicate);
+		const res = [...aggregate.users, ...guestUsers].filter(filterPredicate);
 		onUsersLoad?.(res);
 		return res;
-	}, [aggregate.users, filterPredicate, onUsersLoad, enabled]);
+	}, [aggregate.users, guestUsers, filterPredicate, onUsersLoad, enabled]);
 
 	const users = useMemo(() => {
 		if (!isSsoSearch) return filteredLocalUsers;

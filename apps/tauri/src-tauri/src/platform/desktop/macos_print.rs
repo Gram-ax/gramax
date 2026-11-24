@@ -1,10 +1,13 @@
 use std::cell::OnceCell;
 use std::ffi::c_void;
+use std::path::Path;
 
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, NSObject};
 use objc2::{define_class, msg_send, sel, AnyThread};
-use objc2_app_kit::{NSPrintCancelJob, NSPrintOperation, NSWindow};
+use objc2_app_kit::{NSPrintCancelJob, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSWindow};
+use objc2_foundation::{NSCopying, NSSize, NSString, NSURL};
+use objc2_web_kit::WKWebView;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrintOutcome {
@@ -34,6 +37,31 @@ pub fn run_print_operation(operation: &NSPrintOperation, window: &NSWindow, done
 		);
 	}
 }
+
+/// Writes the print rendition of `webview` to the PDF file at `path` — A4, no margins, no print panel — and calls
+/// `done` once the file is written.
+pub fn save_pdf(webview: &WKWebView, window: &NSWindow, path: &Path, done: impl FnOnce(PrintOutcome) + Send + 'static) {
+	let print_info = NSPrintInfo::sharedPrintInfo().copy();
+	print_info.setPaperSize(A4);
+	print_info.setTopMargin(0.0);
+	print_info.setRightMargin(0.0);
+	print_info.setBottomMargin(0.0);
+	print_info.setLeftMargin(0.0);
+	unsafe {
+		print_info.setJobDisposition(NSPrintSaveJob);
+		print_info
+			.dictionary()
+			.insert(NSPrintJobSavingURL, &NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy())));
+	}
+
+	let operation = unsafe { webview.printOperationWithPrintInfo(&print_info) };
+	operation.setShowsPrintPanel(false);
+	operation.setShowsProgressPanel(false);
+	run_print_operation(&operation, window, done);
+}
+
+/// 210 × 297 mm in PostScript points.
+const A4: NSSize = NSSize::new(595.28, 841.89);
 
 define_class!(
 	#[unsafe(super(NSObject))]

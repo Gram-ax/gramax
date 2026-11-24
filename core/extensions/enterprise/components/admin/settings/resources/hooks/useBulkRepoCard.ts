@@ -28,8 +28,8 @@ import {
 import {
 	getGroupRules,
 	isMixedRole,
+	limitRepositoryEditorRoles,
 	MIXED_ROLE,
-	useBulkRepoUserRoleRules,
 	useGroupRoleRules,
 	useGuestRoleRules,
 } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
@@ -52,7 +52,7 @@ const getBulkRepoGroupRules = (row: BulkAccessRow<GroupMember, GesRepo>) => getG
 export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 	const { repos, aggregate, onApply, onClose } = args;
 
-	const { settings, ssoUsersEnabled } = useSettings();
+	const { getBulkRepoUserRules, settings, ssoUsersEnabled } = useSettings();
 
 	const groupPickerState = useOpenState({ keyBase: "group" });
 	const userPickerState = useOpenState({ keyBase: "user" });
@@ -151,7 +151,11 @@ export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 		[addGroupAccesses],
 	);
 
-	const { roleRules: userRoleRules } = useBulkRepoUserRoleRules();
+	const userRoleRules = useMemo(() => getBulkRepoUserRules(), [getBulkRepoUserRules]);
+	const getUserRoleRules = useCallback(
+		(row: BulkAccessRow<UserMember, GesRepo>) => limitRepositoryEditorRoles(userRoleRules, row.ent.isEditor),
+		[userRoleRules],
+	);
 
 	const userBulkAccessRows = useMemo(() => {
 		const res = new Map<string, BulkAccessRow<UserMember, GesRepo>>();
@@ -201,6 +205,7 @@ export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 		getEntId: getUserRowId,
 		getContId: getRepoRowId,
 		roleRules: userRoleRules,
+		getRoleRules: getUserRoleRules,
 	});
 
 	const userColumns = useMemo(
@@ -235,9 +240,9 @@ export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 		() =>
 			selectedUsers.some((row) => {
 				const role = isMixedRole(row.role) ? "reader" : row.role;
-				return Boolean(userRoleRules.disabledReason(role));
+				return Boolean(getUserRoleRules(row).disabledReason(role));
 			}),
-		[selectedUsers, userRoleRules],
+		[selectedUsers, getUserRoleRules],
 	);
 
 	const addPickedUsers = useCallback(

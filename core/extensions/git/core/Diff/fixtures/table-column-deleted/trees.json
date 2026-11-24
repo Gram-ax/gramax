@@ -1,0 +1,554 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "table",
+				"attrs": {
+					"header": "row",
+					"sortingOrder": null
+				},
+				"content": [
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Раздел"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Переменных"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Состояние"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Боковые панели"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "5"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "2 мертвы — фон левой и правой панели"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Примечания"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "3"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Мертвы все три"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Шрифт"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "1"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Жива"
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "table",
+				"attrs": {
+					"header": "row",
+					"sortingOrder": null
+				},
+				"content": [
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Раздел"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Переменных"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Боковые панели"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "5"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Примечания"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "3"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Шрифт"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "1"
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

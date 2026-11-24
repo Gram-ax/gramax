@@ -1,7 +1,6 @@
 import { agentConfig } from "../../core/agentConfig";
 import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
 import { FileConverter, MarkdownDocumentParser } from "../parser";
-import { LinkAdapter } from "../parser/adapters/linkAdapter";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { Attachment } from "../utils/attachment";
 import { LineRange, type LineRangeInput } from "../utils/lines";
@@ -19,9 +18,9 @@ export async function runReadDocument(context: ToolExecutionContext): Promise<To
 
 		const parsed = Attachment.parsePath(attachmentItemPath);
 		const { filename, bytes } = await Attachment.load(parsed, context);
+		if (FileConverter.isImage(filename)) return fail(MCP_PROMPT_MAP.readDocument.image);
 		const raw = await FileConverter.toAgentText(filename, bytes);
-		const resolvedItemPath =
-			parsed.kind === "attachment" ? LinkAdapter.toAgentAttachmentItemPath(filename) : attachmentItemPath.trim();
+		const resolvedItemPath = attachmentItemPath.trim();
 
 		if (LineRange.has(range)) {
 			const slice = LineRange.apply(raw, range);

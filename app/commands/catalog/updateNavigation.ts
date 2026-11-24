@@ -3,6 +3,7 @@ import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import type Context from "@core/Context/Context";
+import { assertCanMoveItem } from "@core/FileStructue/Catalog/CatalogBehavior";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { resolveRootCategory } from "@ext/localization/core/catalogExt";
 import DragTree from "@ext/navigation/catalog/drag/logic/DragTree";
@@ -39,6 +40,8 @@ const updateNavigation: Command<
 		const dragTree = new DragTree(fp, resourceUpdaterFactory.withContext(ctx), rootCategoryRef);
 		const ancestors = await dragTree.findOrderingAncestors(newLevNav, draggedItemPath, catalog);
 		if (!ancestors) return;
+		const newParent = ancestors.dragged.parent === ancestors.parent ? undefined : ancestors.parent;
+		assertCanMoveItem({ source: catalog, item: ancestors.dragged, parent: newParent });
 
 		let newLogicPath: string;
 		if (ancestors.parent.type !== ItemType.article) {

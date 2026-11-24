@@ -28,8 +28,8 @@ export const SearchContentResults = (props: SearchContentResultsProps) => {
 			pointerMovedRef.current = true;
 		};
 
-		document.addEventListener("mousemove", onPointerMove, false);
-		return () => document.removeEventListener("mousemove", onPointerMove, false);
+		document.addEventListener("mousemove", onPointerMove, true);
+		return () => document.removeEventListener("mousemove", onPointerMove, true);
 	}, []);
 
 	useEffect(() => {
@@ -47,7 +47,7 @@ export const SearchContentResults = (props: SearchContentResultsProps) => {
 		},
 		onLinkOpen,
 		onLinkOver: (id: string) => {
-			if (pointerMovedRef.current) focus.set(id);
+			if (pointerMovedRef.current && (id !== focus.current?.id || focus.keyboardRequest)) focus.set(id);
 		},
 	};
 

@@ -3,6 +3,7 @@ import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import { SilentMiddleware } from "@core/Api/middleware/SilentMiddleware";
 import { getAutoPullSourceData } from "@core/AutoPull/AutoPull";
+import { releasePull, tryAcquirePull } from "@core/AutoPull/PullDebounce";
 import type Context from "@core/Context/Context";
 import { Command } from "../../types/Command";
 
@@ -21,17 +22,25 @@ const fetchCmd: Command<{ ctx: Context; catalogName: string }, void> = Command.c
 
 		const storage = catalog?.repo.storage;
 		if (!storage) return;
+		// A pull or a reload holds the catalog's folder: a fetch now would write into what it deletes and clones.
+		if (!tryAcquirePull(catalog.name)) return;
 
-		const sourceName = await storage.getSourceName();
-		const data =
-			rp.getSourceData(ctx, sourceName) ??
-			(getExecutingEnvironment() === "next" ? getAutoPullSourceData(sourceName, await storage.getType()) : null);
-		if (!data) return;
+		try {
+			const sourceName = await storage.getSourceName();
+			const data =
+				rp.getSourceData(ctx, sourceName) ??
+				(getExecutingEnvironment() === "next"
+					? getAutoPullSourceData(sourceName, await storage.getType())
+					: null);
+			if (!data) return;
 
-		await storage.fetch(data, catalog.repo.isBare, false);
+			await storage.fetch(data, catalog.repo.isBare, false);
 
-		if (catalog.repo.isBare) {
-			catalog.repo.gvc.update();
+			if (catalog.repo.isBare) {
+				catalog.repo.gvc.update();
+			}
+		} finally {
+			releasePull(catalog.name);
 		}
 	},
 

@@ -4,12 +4,19 @@ import type ApiRequest from "../ApiRequest";
 import type ApiResponse from "../ApiResponse";
 
 export default abstract class Middleware {
-	protected _app: Application = {} as any;
-	protected _commands: CommandTree = {} as any;
+	protected _app = {} as Application;
+	protected _commands = {} as CommandTree;
 	protected _next: Middleware = null;
+	/** Absent on a middleware that serves a page route rather than a command. */
+	protected _commandPath?: string;
 
 	SetNext(next: Middleware): Middleware {
 		this._next = next;
+		return this;
+	}
+
+	forCommand(path: string) {
+		this._commandPath = path;
 		return this;
 	}
 

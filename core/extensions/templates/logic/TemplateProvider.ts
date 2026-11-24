@@ -4,6 +4,7 @@ import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import { assertItemChangeable } from "@core/FileStructue/Catalog/CatalogBehavior";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import type ResourceUpdaterFactory from "@core/Resource/ResourceUpdaterFactory";
 import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
@@ -12,7 +13,6 @@ import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import type MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
-import type { Property } from "@ext/properties/models";
 import type { JSONContent } from "@tiptap/core";
 import assert from "assert";
 
@@ -24,11 +24,8 @@ declare module "@ext/articleProvider/logic/ArticleProvider" {
 
 export default class TemplateProvider extends ArticleProvider {
 	constructor(fp: FileProvider, fs: FileStructure, catalog: Catalog) {
-		super(fp, fs, catalog, new Path(TEMPLATES_DIRECTORY));
-
-		fs.events.on("catalog-read", async () => {
-			await this.readArticles();
-		});
+		super("template", fp, fs, catalog, new Path(TEMPLATES_DIRECTORY));
+		this._readOnCatalogRead();
 	}
 
 	public async setArticleAsTemplate(
@@ -71,11 +68,6 @@ export default class TemplateProvider extends ArticleProvider {
 		await article.parsedContent.write(() => parser.parse(markdown, context));
 	}
 
-	public getProperties(id: ItemID): Property[] {
-		const article = this._findTemplate(id);
-		return article.props.customProperties || [];
-	}
-
 	public async updateTemplateArticleField(
 		articlePath: string,
 		field: string,
@@ -88,6 +80,7 @@ export default class TemplateProvider extends ArticleProvider {
 	) {
 		const article = this._catalog.findItemByItemPath<Article>(new Path(articlePath));
 		assert(article, `article ${articlePath} (field: ${field}) not found`);
+		assertItemChangeable(this._catalog, article);
 
 		const context = await parserContextFactory.fromArticle(
 			article,
@@ -99,12 +92,12 @@ export default class TemplateProvider extends ArticleProvider {
 
 		const props = { ...article.props };
 
-		const fields = props.fields || [];
+		const fields = [...(props.fields || [])];
 		const existField = fields.findIndex((f) => f.name === field);
 		if (existField === -1) {
 			fields.push({ name: field, value: markdown });
 		} else {
-			fields[existField].value = markdown;
+			fields[existField] = { ...fields[existField], value: markdown };
 		}
 
 		props.fields = fields;
@@ -121,6 +114,7 @@ export default class TemplateProvider extends ArticleProvider {
 	) {
 		const article = this._catalog.findItemByItemPath<Article>(new Path(articlePath));
 		assert(article, `article ${articlePath} (field: ${field}) not found`);
+		assertItemChangeable(this._catalog, article);
 
 		const props = { ...article.props };
 		if (!props.fields) return;
@@ -129,7 +123,7 @@ export default class TemplateProvider extends ArticleProvider {
 
 		if (existField === -1) return;
 
-		props.fields.splice(existField, 1);
+		props.fields = props.fields.filter((_, i) => i !== existField);
 		await this._catalog.updateItemProps(article, props, resourceUpdaterFactory.withContext(ctx));
 	}
 

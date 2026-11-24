@@ -3,6 +3,7 @@ import { Article } from "@core/FileStructue/Article/Article";
 import { Category } from "@core/FileStructue/Category/Category";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import type { Item } from "@core/FileStructue/Item/Item";
+import setItemProp from "@core/FileStructue/Item/ItemPropsUtils";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 
 export const addExternalItems = async (
@@ -76,7 +77,7 @@ const addExternalItemsInternal = async (
 			continue;
 		}
 
-		item.props.order = ownerItem.props.order;
+		setItemProp(item.props, "order", ownerItem.props.order);
 		item.props.private = ownerItem.props.private;
 	}
 

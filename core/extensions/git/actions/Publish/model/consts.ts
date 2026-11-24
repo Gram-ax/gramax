@@ -1,10 +1,4 @@
-import DiagramType from "@core/components/Diagram/DiagramType";
-
 export const IMG_FILE_TYPES = ["png", "jpg", "jpeg", "bmp", "svg", "gif", "webp", "avif", "tiff", "heif", "ico"];
-export const DIAGRAM_FILE_TYPES = {
-	mermaid: DiagramType.mermaid,
-	puml: DiagramType["plant-uml"],
-};
 
 export const DOCUMENT_SIZE_LIMIT_BYTES = 1024 * 1024; // 1MB
 

@@ -1,3 +1,4 @@
+import { getFence } from "@ext/markdown/logic/fence";
 import type { NodeSerializerSpec } from "../../../../core/edit/logic/Prosemirror/to_markdown";
 
 const codeBlockFormatter: NodeSerializerSpec = (state, node) => {
@@ -9,10 +10,11 @@ const codeBlockFormatter: NodeSerializerSpec = (state, node) => {
 		return;
 	}
 
-	state.write(`\`\`\`${node.attrs.language || ""}\n`);
+	const fence = getFence(node.textContent);
+	state.write(`${fence}${node.attrs.language || ""}\n`);
 	state.text(node.textContent, false);
 	state.ensureNewLine();
-	state.write("```");
+	state.write(fence);
 	state.closeBlock(node);
 };
 

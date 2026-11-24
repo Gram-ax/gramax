@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import { EnterpriseErrorCode } from "@ext/enterprise/errors/getEnterpriseErrors";
@@ -8,11 +9,15 @@ import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import User from "@ext/security/logic/User/User";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
+import { YamlSettingsStore } from "@ext/settings/logic/SettingsStore";
+import { Level } from "@ext/settings/logic/settings";
 import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { Command } from "../../types/Command";
 
 const addWorkspace: Command<{ ctx: Context }, UserSettings> = Command.create({
 	path: "enterpriseCloud/addWorkspace",
+
+	middlewares: [new DesktopModeMiddleware()],
 
 	kind: ResponseKind.json,
 
@@ -49,6 +54,7 @@ const addWorkspace: Command<{ ctx: Context }, UserSettings> = Command.create({
 			layout: enterpriseWorkspace.layout,
 			sections: enterpriseWorkspace.sections,
 			services: enterpriseWorkspace.services,
+			toolsRepository: userSettings.toolsRepository,
 			enterpriseCloud: {
 				url: gesCloudUrl,
 			},
@@ -62,6 +68,13 @@ const addWorkspace: Command<{ ctx: Context }, UserSettings> = Command.create({
 			await this._commands.workspace.edit.do({ data: { ...workspaceConfig } });
 			await wm.setWorkspace(path);
 		}
+
+		await this._app.settings.set(
+			new YamlSettingsStore(wm.getWorkspaceConfig(path).config),
+			Level.workspace,
+			"services.web-editor.endpoint",
+			enterpriseWorkspace.webEditorUrl ?? null,
+		);
 
 		await this._commands.storage.sourceData.setSourceData.do({ ctx, ...userSettings.source });
 

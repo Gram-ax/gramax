@@ -15,13 +15,6 @@ jest.mock("@ext/localization/locale/translate", () => ({
 	default: (key: string) => key,
 }));
 
-// Keep the style enum tiny so the zod schema has a non-empty value list.
-jest.mock("@components/HomePage/Cards/model/Style", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { solid: "solid" },
-}));
-
 // Heavy children that live inside FormFields we stub away — never reached here.
 jest.mock("@components/UnsavedChangesModal", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker

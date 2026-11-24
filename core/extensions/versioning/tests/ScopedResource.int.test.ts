@@ -1,3 +1,4 @@
+import ApplicationCache from "@app/cache/ApplicationCache";
 import type { AppConfig } from "@app/config/AppConfig";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
@@ -21,13 +22,13 @@ const readResource = async (catalogName: string, resource: string) => {
 
 describe("ресурсы статьи", () => {
 	beforeAll(async () => {
-		rp = new RepositoryProvider();
+		rp = new RepositoryProvider(null, new ApplicationCache());
 		wm = new WorkspaceManager(
 			(path) => MountFileProvider.fromDefault(new Path(path)),
 			(fs) => new FileStructureEventHandlers(fs).mount(),
 			() => undefined as never,
 			rp,
-			{} as AppConfig,
+			{ versioning: { enabled: true } } as AppConfig,
 			YamlFileConfig.dummy(),
 		);
 

@@ -49,10 +49,17 @@ test.describe("Notification Settings", () => {
 
 	notificationsTest(
 		"saves selected groups and users",
-		async ({ notificationDialog, getArticleNotifications, selectGroup, selectUser }) => {
+		async ({ enterprisePage, openNotificationDialog, getArticleNotifications }) => {
+			await enterprisePage.route("**/sso/connectors/enabled", (route) => route.fulfill({ status: 200 }));
+			const notificationDialog = await openNotificationDialog();
 			await notificationDialog.getByRole("radio", { name: "Notify on creation or change" }).click();
-			await selectGroup("Editors");
-			await selectUser("alice@test.com");
+			await notificationDialog.getByRole("combobox").filter({ hasText: "Select groups..." }).click();
+			await enterprisePage.getByRole("option", { name: "Editors", exact: true }).click();
+			await enterprisePage.keyboard.press("Escape");
+			await notificationDialog.getByRole("combobox").filter({ hasText: "Search users..." }).click();
+			await enterprisePage.getByPlaceholder("Find", { exact: true }).fill("alice");
+			await enterprisePage.getByRole("option", { name: "alice@test.com (Alice Smith)", exact: true }).click();
+			await enterprisePage.keyboard.press("Escape");
 
 			await notificationDialog.getByRole("button", { name: "Save" }).click();
 			await expect(notificationDialog).toBeHidden();
@@ -63,6 +70,29 @@ test.describe("Notification Settings", () => {
 				groups: ["group-editors"],
 				users: ["alice@test.com"],
 			});
+			await enterprisePage.unroute("**/sso/connectors/enabled");
+		},
+	);
+
+	notificationsTest(
+		"saves a manually entered user without an SSO connector",
+		async ({ enterprisePage, openNotificationDialog, getArticleNotifications }) => {
+			await enterprisePage.route("**/sso/connectors/enabled", (route) => route.fulfill({ status: 404 }));
+			const notificationDialog = await openNotificationDialog();
+			const emailInput = notificationDialog.getByRole("textbox", { name: "Enter an email and press Enter" });
+			await emailInput.fill("alice@test.com");
+			await emailInput.press("Enter");
+			await expect(notificationDialog.getByText("alice@test.com", { exact: true })).toBeVisible();
+			await notificationDialog.getByRole("button", { name: "Save" }).click();
+			await expect(notificationDialog).toBeHidden();
+
+			const notifications = await getArticleNotifications();
+			expect(notifications).toMatchObject({
+				state: "on-create",
+				groups: [],
+				users: ["alice@test.com"],
+			});
+			await enterprisePage.unroute("**/sso/connectors/enabled");
 		},
 	);
 

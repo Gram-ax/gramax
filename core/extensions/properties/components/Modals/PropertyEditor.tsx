@@ -1,4 +1,3 @@
-import Style from "@components/HomePage/Cards/model/Style";
 import UnsavedChangesModal from "@components/UnsavedChangesModal";
 import generateUniqueID from "@core/utils/generateUniqueID";
 import { cn } from "@core-ui/utils/cn";
@@ -9,6 +8,7 @@ import ActionWarning from "@ext/properties/components/Modals/ActionWarning";
 import PropertyService from "@ext/properties/components/PropertyService";
 import { PropertyStylePicker } from "@ext/properties/components/PropertyStylePicker";
 import { isPropertySuitableForArticle, type Property, PropertyTypes, type PropertyValue } from "@ext/properties/models";
+import PropertyColor from "@ext/properties/models/PropertyColor";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, IconButton, InlineTriggerButton } from "@ui-kit/Button";
 import { CheckboxField } from "@ui-kit/Checkbox";
@@ -26,7 +26,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 export interface PropertyEditorProps<T = Property> {
-	data: Property;
+	data?: Property;
 	properties: PropertyValue[];
 	onlyArticlePropertyTypes?: boolean;
 	onDelete?: (archive?: boolean) => Promise<void> | void;
@@ -116,7 +116,7 @@ const PropertyEditor = ({
 		// (`Property.style`/`icon` are not nullable, and `JSON.stringify` drops
 		// `undefined`, which is what actually erases the value in catalog props).
 		style: z
-			.enum(Object.values(Style) as [string, ...string[]])
+			.enum(Object.values(PropertyColor) as [string, ...string[]])
 			.nullish()
 			.transform((val) => val ?? undefined),
 		icon: z
@@ -297,7 +297,7 @@ const PropertyEditor = ({
 													<Icon icon="palette" />
 													{t(
 														field.value
-															? (`catalog.style.${field.value}` as keyof typeof t)
+															? (`properties.colors.${field.value}` as keyof typeof t)
 															: "forms.catalog-edit-props.props.style.placeholder",
 													)}
 													<div className="flex items-center ml-auto">
@@ -316,10 +316,13 @@ const PropertyEditor = ({
 																		className="shrink-0"
 																		icon="dices"
 																		onClick={() => {
-																			const randomStyle = Object.values(Style).at(
+																			const randomStyle = Object.values(
+																				PropertyColor,
+																			).at(
 																				Math.floor(
 																					Math.random() *
-																						Object.values(Style).length,
+																						Object.values(PropertyColor)
+																							.length,
 																				),
 																			);
 																			field.onChange(randomStyle);

@@ -5,7 +5,7 @@ import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
 
 const viewFile: NodeConverter = async (viewFileNode, ctx) => {
 	const fileName = viewFileNode?.attrs?.parameters?.macroParams?.name?.value;
-	const api = makeSourceApi(ctx.data) as ConfluenceAPI;
+	const api = makeSourceApi(ctx.data, ctx.authServiceUrl) as ConfluenceAPI;
 
 	const attachment = await api.getAttachmentData(fileName);
 	if (!attachment) return convertUnsupportedNode(viewFileNode, ctx.confluencePageUrl);
@@ -31,7 +31,7 @@ const viewFile: NodeConverter = async (viewFileNode, ctx) => {
 						},
 					},
 				],
-				text: resourceName.title + " ",
+				text: `${resourceName.title} `,
 			},
 		],
 	};

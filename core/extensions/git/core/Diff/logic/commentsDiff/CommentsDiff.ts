@@ -1,6 +1,8 @@
 /** biome-ignore-all lint/complexity/noStaticOnlyClass: expected */
-import type { AstComment } from "@ext/git/core/Diff/logic/astTransformer/AstDiffTransofrmer";
 import type { Pos } from "@ext/git/core/Diff/logic/model/DiffLine";
+
+export type AstComment = Record<string, Pos>;
+
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 
 export type AddedAstComment = { type: FileStatus.new; id: string; pos: Pos };

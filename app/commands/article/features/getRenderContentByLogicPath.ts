@@ -2,13 +2,17 @@ import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
 import parseContent from "@core/FileStructue/Article/parseContent";
+import getArticleBreadcrumbs, { type ArticleBreadcrumbItem } from "@ext/article/utils/getArticleBreadcrumbs";
 import Localizer from "@ext/localization/core/Localizer";
 import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 
 export interface RenderContent {
 	title: string;
 	content: RenderableTreeNodes;
 	articlePath: string;
+	catalogName: string;
+	breadcrumbs: ArticleBreadcrumbItem[];
 }
 
 const getRenderContentByLogicPath: Command<{ ctx: Context; catalogName: string; logicPath: string }, RenderContent> =
@@ -25,7 +29,7 @@ const getRenderContentByLogicPath: Command<{ ctx: Context; catalogName: string; 
 
 			const logic = Localizer.trim(logicPath, catalog.props.supportedLanguages);
 			const article = catalog.findArticle(logic, []);
-			if (!article) return null;
+			if (!article || !new SecurityRules(ctx.user).getItemFilter()(article, catalog)) return null;
 
 			await parseContent(article, catalog, ctx, parser, parserContextFactory);
 
@@ -33,6 +37,8 @@ const getRenderContentByLogicPath: Command<{ ctx: Context; catalogName: string; 
 				title: article.getTitle(),
 				content: await article.parsedContent.read((p) => p.renderTree),
 				articlePath: article.ref.path.value,
+				catalogName: catalog.name,
+				breadcrumbs: await getArticleBreadcrumbs(catalog, article),
 			};
 		},
 

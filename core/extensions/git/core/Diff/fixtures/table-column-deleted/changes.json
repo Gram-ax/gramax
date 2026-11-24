@@ -1,0 +1,9 @@
+{
+	"note": "Удален последний столбец таблицы. Каждая строка — изменение; удаленная ячейка рисуется отдельной ячейкой строки, а не внутри соседней.",
+	"expected": [
+		{ "type": "modified", "node": "tableRow", "text": "РазделПеременных" },
+		{ "type": "modified", "node": "tableRow", "text": "Боковые панели5" },
+		{ "type": "modified", "node": "tableRow", "text": "Примечания3" },
+		{ "type": "modified", "node": "tableRow", "text": "Шрифт1" }
+	]
+}

@@ -9,7 +9,10 @@ import {
 	buildMemberAggregate,
 	emptyAggregate,
 } from "@ext/enterprise/components/admin/settings/members/model/buildMemberAggregate";
-import { flushAccessDraft } from "@ext/enterprise/components/admin/settings/members/model/flushAccessDraft";
+import {
+	collectChangedResources,
+	flushAccessDraft,
+} from "@ext/enterprise/components/admin/settings/members/model/flushAccessDraft";
 import { emailKey, type MemberAggregate } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import type { searchGroupInfo, searchUserInfo } from "@ext/enterprise/EnterpriseService";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -97,6 +100,11 @@ export const useAccessSnapshot = (args: UseAccessSnapshotArgs) => {
 		[base, settingsCtx],
 	);
 
+	const getChangedResources = useCallback(
+		(c: AccessChange[]) => collectChangedResources(base, [...pendingChanges, ...c]),
+		[base, pendingChanges],
+	);
+
 	const handleSave = useCallback(async () => {
 		await flush(pendingChanges);
 	}, [flush, pendingChanges]);
@@ -122,6 +130,7 @@ export const useAccessSnapshot = (args: UseAccessSnapshotArgs) => {
 		isSaveDisabled: !isDirty || isSaving,
 		applyChanges,
 		applyAndSave,
+		getChangedResources,
 		onSave: handleSave,
 		onDiscard: handleDiscard,
 	};

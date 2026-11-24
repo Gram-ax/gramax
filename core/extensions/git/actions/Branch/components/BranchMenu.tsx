@@ -18,7 +18,7 @@ import DeleteItem from "@ext/item/actions/DeleteItem";
 import t from "@ext/localization/locale/translate";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { DisabledReason } from "@ui-kit/Tooltip";
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
 
 interface BranchMenuProps {
@@ -100,9 +100,12 @@ const BranchMenu = (props: BranchMenuProps) => {
 		if (isLoading) return;
 
 		try {
-			refreshList?.();
 			setIsLoading(true);
 			await FetchService.fetch(apiUrlCreator.getVersionControlDeleteBranchUrl(branchName));
+			// After the answer, not before it: the list is fetched anew, and a refresh started
+			// ahead of the delete reads the branch that is about to go and leaves it on screen —
+			// nothing refreshes the panel again. `instantMerge` above refreshes in this order.
+			refreshList?.();
 		} finally {
 			setIsLoading(false);
 		}
@@ -113,53 +116,39 @@ const BranchMenu = (props: BranchMenuProps) => {
 			<DropdownMenu modal={false}>
 				<DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
 				<DropdownMenuContent align="start">
-					{hasMergeRequest ? (
-						<>
-							<Tooltip>
-								<TooltipContent>{t("git.merge.error.merge-request-instant-merge")}</TooltipContent>
-								<TooltipTrigger className="cursor-default block w-full">
-									<DropdownMenuItem disabled={hasMergeRequest} onSelect={instantMerge}>
-										<Icon code="merge" />
-										{t("git.merge.instant-merge")}
-									</DropdownMenuItem>
-								</TooltipTrigger>
-							</Tooltip>
-							<Tooltip>
-								<TooltipContent>{t("git.merge.error.merge-request-exists")}</TooltipContent>
-								<TooltipTrigger className="cursor-default block w-full">
-									<DropdownMenuItem disabled={hasMergeRequest} onSelect={setCreateMergeRequestModal}>
-										<Icon code="git-pull-request-arrow" />
-										{t("git.merge-requests.create")}
-									</DropdownMenuItem>
-								</TooltipTrigger>
-							</Tooltip>
-						</>
-					) : (
-						<>
-							<DropdownMenuItem disabled={hasMergeRequest} onSelect={instantMerge}>
-								<Icon code="merge" />
-								{t("git.merge.instant-merge")}
-							</DropdownMenuItem>
-							<DropdownMenuItem disabled={hasMergeRequest} onSelect={setCreateMergeRequestModal}>
-								<Icon code="git-pull-request-arrow" />
-								{t("git.merge-requests.create")}
-							</DropdownMenuItem>
-						</>
-					)}
+					<DisabledReason
+						disabled={hasMergeRequest}
+						reason={t("git.merge.error.merge-request-instant-merge")}
+					>
+						<DropdownMenuItem onSelect={instantMerge}>
+							<Icon code="merge" />
+							{t("git.merge.instant-merge")}
+						</DropdownMenuItem>
+					</DisabledReason>
+					<DisabledReason disabled={hasMergeRequest} reason={t("git.merge.error.merge-request-exists")}>
+						<DropdownMenuItem onSelect={setCreateMergeRequestModal}>
+							<Icon code="git-pull-request-arrow" />
+							{t("git.merge-requests.create")}
+						</DropdownMenuItem>
+					</DisabledReason>
 					<DeleteItem
-						confirmBody={
-							<span
-								className="article"
-								dangerouslySetInnerHTML={{
-									// biome-ignore lint/style/useNamingConvention: intended
-									__html: t("git.branch.delete.confirm.description").replace(
-										"{{branch}}",
-										branchName,
-									),
-								}}
-							/>
-						}
-						confirmTitle={t("git.branch.delete.confirm.title")}
+						confirm={{
+							title: t("git.branch.delete.confirm.title"),
+							description: (
+								<span
+									className="article"
+									dangerouslySetInnerHTML={{
+										// biome-ignore lint/style/useNamingConvention: intended
+										__html: t("git.branch.delete.confirm.description").replace(
+											"{{branch}}",
+											branchName,
+										),
+									}}
+								/>
+							),
+							icon: "alert-circle",
+							status: "warning",
+						}}
 						isLoading={isLoading}
 						onConfirm={deleteBranch}
 					/>

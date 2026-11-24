@@ -9,6 +9,7 @@ import { seedAutoLfsProps } from "@core/GitLfs/logic/workspaceManagedLfs";
 import { uniqueName } from "@core/utils/uniqueName";
 import { resolveArticleUniqueNamePair } from "@ext/article/utils/resolveArticleUniqueNamePair";
 import { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/model/Syntax";
+import { assertTemplatesMovable } from "@ext/templates/logic/templatesOnMove";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import assert from "assert";
 import { Command } from "../../types/Command";
@@ -55,6 +56,11 @@ const getNameAfterMove: Command<GetNameAfterMoveProps, GetNameAfterMoveResult> =
 		const sourceCatalog = await current.getContextlessCatalog(sourceCatalogName);
 		assert(sourceCatalog, `catalog not found: ${sourceCatalogName}`);
 
+		const sourceItem = sourceCatalog.findItemByItemPath(articlePath);
+		assert(sourceItem, `source article of catalog ${sourceCatalog.name} not found: ${articlePath.value}`);
+		// Before a new catalog is created for it: a refusal must not leave an empty catalog behind.
+		await assertTemplatesMovable(sourceCatalog, sourceItem);
+
 		let targetCatalog: Catalog;
 
 		if (createNewCatalog) {
@@ -70,9 +76,7 @@ const getNameAfterMove: Command<GetNameAfterMoveProps, GetNameAfterMoveResult> =
 		}
 
 		assert(targetCatalog, `catalog not found: ${targetCatalogName}`);
-
-		const sourceItem = sourceCatalog.findItemByItemPath(articlePath);
-		assert(sourceItem, `source article of catalog ${sourceCatalog.name} not found: ${articlePath.value}`);
+		await assertTemplatesMovable(sourceCatalog, sourceItem, targetCatalog);
 
 		const originalName = sourceItem.getFileName();
 		const originalTitle = sourceItem.getTitle();

@@ -4,6 +4,7 @@ import {
 	isReadOnlyBranchByPermissions,
 	isReadOnlyCatalogByPermissions,
 } from "../../../enterpriseCommon/logic/Catalog/IsCatalogReadonly";
+import { addEvent, Level } from "../../../loggers/opentelemetry";
 import type { GesCloudUser } from "../User/GesCloudUser";
 
 const isReadOnlyCatalogGesCloud = (user: User, catalog: ReadonlyCatalog) => {
@@ -17,7 +18,10 @@ const isReadOnlyBranchGesCloud = (user: User, catalog: ReadonlyCatalog) => {
 };
 
 export const isReadOnlyGesCloud = async (user: User, catalog: ReadonlyCatalog) => {
-	if (user.type !== "ges-cloud") throw new Error("User should be from GES Cloud to check edit permissions");
+	if (user.type !== "ges-cloud") {
+		addEvent("ges-cloud-catalog-invalid-user-type", Level.Important, { userType: user.type });
+		return true;
+	}
 
 	const [readOnly, readOnlyBranch] = await Promise.all([
 		isReadOnlyCatalogGesCloud(user, catalog),

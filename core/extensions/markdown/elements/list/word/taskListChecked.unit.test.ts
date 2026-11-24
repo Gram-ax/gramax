@@ -1,6 +1,7 @@
 import { listItemWordLayout } from "@ext/markdown/elements/list/word/listItem";
 import {
 	NUMBERING_TEMPLATE_STYLE_LINKS,
+	parseNumberingReference,
 	TASK_LIST_CHECKED_REFERENCE,
 	TASK_LIST_REFERENCE,
 } from "@ext/wordExport/lists/numberingReferences";
@@ -54,7 +55,10 @@ describe("taskList DOCX checkbox state (gh#919)", () => {
 	// ...and the template export resolves placeholders through this map, so a reference missing
 	// from it would produce a docx with a non-numeric w:numId that Word refuses to open.
 	it("maps every declared reference to a template numbering style", async () => {
-		const references = (await getWordDocumentStyles()).numbering.config.map((config) => config.reference);
-		for (const reference of references) expect(NUMBERING_TEMPLATE_STYLE_LINKS[reference]).toBeTruthy();
+		const references = (await getWordDocumentStyles([{ start: 7, level: 0 }])).numbering.config.map(
+			(config) => config.reference,
+		);
+		for (const reference of references)
+			expect(NUMBERING_TEMPLATE_STYLE_LINKS[parseNumberingReference(reference).base]).toBeTruthy();
 	});
 });

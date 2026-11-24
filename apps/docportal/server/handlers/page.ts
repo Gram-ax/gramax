@@ -1,6 +1,7 @@
 import type { PageProps } from "@components/Pages/models/Pages";
 import Path from "@core/FileProvider/Path/Path";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
+import lucideIcons from "@dynamicImports/lucide-icons";
 import { getAliasRedirect } from "../../../next/logic/aliasRedirect";
 import { getNodeQuery } from "../../../next/logic/pageQueryUtils";
 import { prependBasePath } from "../../client/logic/basePath";
@@ -43,7 +44,7 @@ const page = async (serverContext: ServerContext) => {
 	try {
 		const { fullPath } = await getDataFromPath(path.pathname);
 		if (!fullPath && path.pathname !== "/") return;
-		const isAdmin = path.pathname.startsWith("/admin");
+		const isAdmin = path.pathname === "/admin" || path.pathname === "/admin/";
 
 		const nodeQuery = getNodeQuery(Object.fromEntries(path.searchParams), path.pathname);
 		const ctx = await app.contextFactory.fromNode({ req, res, query: nodeQuery });
@@ -64,8 +65,11 @@ const page = async (serverContext: ServerContext) => {
 				}),
 			);
 
-		const html = renderHtml(isAdmin, data);
-		return res.mergeInto(new Response(html, { headers: { "Content-Type": "text/html" } }));
+		await lucideIcons();
+		const html = renderHtml(isAdmin, data, req.headers.cookie);
+		// The admin page is drawn over the page data of `/admin`, which finds no catalog of that name.
+		const status = isAdmin ? 200 : articleProps?.errorCode || 200;
+		return res.mergeInto(new Response(html, { status, headers: { "Content-Type": "text/html" } }));
 	} catch (error) {
 		console.error("Page render error:", error);
 		return res.mergeInto(

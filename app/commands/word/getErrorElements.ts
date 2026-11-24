@@ -11,6 +11,7 @@ import { tString } from "@ext/localization/locale/translate";
 import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { getPdfExportedKeys } from "@ext/pdfExport/layouts";
 import RuleProvider from "@ext/rules/RuleProvider";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 import { ExportFormat } from "@ext/wordExport/components/ItemExport";
 import { getExportedKeys } from "@ext/wordExport/layouts";
 import MarkdownElementsFilter from "@ext/wordExport/MarkdownElementsFilter";
@@ -56,7 +57,7 @@ const getErrorElements: Command<
 							count,
 						})),
 					});
-			} catch (error) {
+			} catch {
 				unsupportedElements.push({
 					article,
 					elements: [
@@ -77,12 +78,10 @@ const getErrorElements: Command<
 				const rootCategory = resolveRootCategory(catalog, catalog.props, ctx.contentLanguage);
 				return rootCategory instanceof Category ? rootCategory.getFilteredItems(itemFilters, catalog) : [];
 			}
-			if (isCategory) {
-				const finishedItem = catalog.findItemByItemPath<Category>(itemPath);
-				return finishedItem ? [finishedItem] : [];
-			}
-			const finishedItem = catalog.findItemByItemPath<Article>(itemPath);
-			return finishedItem ? [finishedItem] : [];
+			const finishedItem = catalog.findItemByItemPath(itemPath);
+			return finishedItem && new SecurityRules(ctx.user).getItemFilter()(finishedItem, catalog)
+				? [finishedItem]
+				: [];
 		};
 
 		const itemsToProcess = getItemsToProcess();

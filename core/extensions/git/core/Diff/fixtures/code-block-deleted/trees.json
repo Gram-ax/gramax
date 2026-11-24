@@ -1,0 +1,64 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Таблица. Маркеры встают между строками:"
+					}
+				]
+			},
+			{
+				"type": "code_block",
+				"attrs": {
+					"language": "",
+					"gitConflict": false,
+					"comment": {
+						"id": null
+					}
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "| a | b |\n|---|---|\n| 1 | 2 |"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Диаграмма. Содержимое блока не markdown."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Таблица. Маркеры встают между строками:"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Диаграмма. Содержимое блока не markdown."
+					}
+				]
+			}
+		]
+	}
+}

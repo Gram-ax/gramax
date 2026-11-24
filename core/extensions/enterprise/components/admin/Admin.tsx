@@ -1,7 +1,7 @@
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import { AdminModalContent } from "@ext/enterprise/components/admin/modal/AdminModalContent";
 import EnterpriseService from "@ext/enterprise/EnterpriseService";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import { Dialog } from "@ui-kit/Dialog";
 import { useCallback, useMemo, useRef, useState } from "react";
 

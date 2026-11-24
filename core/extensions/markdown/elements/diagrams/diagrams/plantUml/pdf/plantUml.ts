@@ -21,6 +21,7 @@ export async function plantUmlHandler(
 		DiagramType["plant-uml"],
 		context.resourceManager,
 		originalWidth,
+		context.parserContext.getDiagramRendererServerUrl(),
 	);
 
 	return {

@@ -1,31 +1,22 @@
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import { useApi, useDeferApi } from "@core-ui/hooks/useApi";
+import type { StoredAttachment } from "@ext/agent/core/attachmentStore";
 import type { AgentQuote } from "@ext/agent/core/events";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setQuote, useChatQuote } from "../store/ChatStore";
-import type { AgentDraftAttachment, AgentDraftSnapshot, AgentDraftType } from "../types/chat";
+import type { AgentDraftSnapshot, AgentDraftType } from "../types/chat";
 
 const LOAD_DRAFT_OPTS = { method: Method.GET, mime: MimeTypes.json, consumeError: true } as const;
 const SAVE_DRAFT_OPTS = { method: Method.POST, mime: MimeTypes.json, consumeError: true } as const;
 
-const areDraftAttachmentsEqual = (a: AgentDraftAttachment[], b: AgentDraftAttachment[]): boolean => {
-	if (a.length !== b.length) return false;
-	return a.every((left, index) => {
-		const right = b[index];
-		return (
-			left.name === right?.name &&
-			left.mime === right.mime &&
-			left.size === right.size &&
-			left.content === right.content
-		);
-	});
-};
+const areDraftAttachmentsEqual = (a: StoredAttachment[], b: StoredAttachment[]): boolean =>
+	a.length === b.length && a.every((left, index) => left.storagePath === b[index].storagePath);
 
 export const useDraftPersistence = (sessionId: string | null, sendingRef: { current: boolean }) => {
 	const [draft, setDraft] = useState("");
 	const [selectedSkillName, setSelectedSkillName] = useState<string | null>(null);
-	const [draftAttachments, setDraftAttachments] = useState<AgentDraftAttachment[]>([]);
+	const [draftAttachments, setDraftAttachments] = useState<StoredAttachment[]>([]);
 	const [hydrating, setHydrating] = useState(false);
 	const quote = useChatQuote();
 
@@ -61,7 +52,7 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 			sid: string,
 			text: string,
 			skill: string | null,
-			attachments: AgentDraftAttachment[] = [],
+			attachments: StoredAttachment[] = [],
 			quote: AgentQuote | null = null,
 		) => {
 			const snapshot: AgentDraftSnapshot = {
@@ -117,7 +108,7 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 	);
 
 	const restoreBaseline = useCallback(
-		(text: string, skill: string | null, attachments: AgentDraftAttachment[], quote: AgentQuote | null) => {
+		(text: string, skill: string | null, attachments: StoredAttachment[], quote: AgentQuote | null) => {
 			hydratedBaseline.current = { text, skill, attachments, quote };
 		},
 		[],

@@ -1,5 +1,5 @@
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
-import { createItemLinksStore, shouldReplaceItemLinks } from "./ItemLinksStore";
+import { createItemLinksStore } from "./ItemLinksStore";
 
 const mkRef = (path: string, storageId = "storage-1") => ({ path, storageId });
 
@@ -66,111 +66,95 @@ describe("ItemLinksStore", () => {
 	});
 });
 
-describe("shouldReplaceItemLinks", () => {
-	const a = [mkLink("a.md", "A")];
+describe("renameLink", () => {
+	const section = (path: string, pathname: string, title: string, items: ItemLink[]): ItemLink =>
+		({ ref: mkRef(path), pathname, title, items }) as unknown as ItemLink;
+	const leaf = (path: string, pathname: string, title: string): ItemLink =>
+		({ ref: mkRef(path), pathname, title }) as unknown as ItemLink;
+	const move = { ref: mkRef("cat/alpha/_index.md"), pathname: "/cat/alpha", title: "Alpha" };
 
-	test("empty incoming never wipes a populated tree", () => {
-		expect(shouldReplaceItemLinks([], a)).toBe(false);
-	});
-
-	test("non-empty incoming replaces", () => {
-		expect(shouldReplaceItemLinks(a, [])).toBe(true);
-		expect(shouldReplaceItemLinks(a, [mkLink("b.md", "B")])).toBe(true);
-	});
-
-	test("empty incoming allowed only when store already empty", () => {
-		expect(shouldReplaceItemLinks([], [])).toBe(true);
-	});
-	describe("renameLink", () => {
-		const section = (path: string, pathname: string, title: string, items: ItemLink[]): ItemLink =>
-			({ ref: mkRef(path), pathname, title, items }) as unknown as ItemLink;
-		const leaf = (path: string, pathname: string, title: string): ItemLink =>
-			({ ref: mkRef(path), pathname, title }) as unknown as ItemLink;
-		const move = { ref: mkRef("cat/alpha/_index.md"), pathname: "/cat/alpha", title: "Alpha" };
-
-		test("moves the section and every descendant under its new folder", () => {
-			const store = createItemLinksStore({
-				itemLinks: [
-					section("cat/untitled/_index.md", "/cat/untitled", "Untitled", [
-						leaf("cat/untitled/child.md", "/cat/untitled/child", "Child"),
-						section("cat/untitled/deep/_index.md", "/cat/untitled/deep", "Deep", [
-							leaf("cat/untitled/deep/leaf.md", "/cat/untitled/deep/leaf", "Leaf"),
-						]),
+	test("moves the section and every descendant under its new folder", () => {
+		const store = createItemLinksStore({
+			itemLinks: [
+				section("cat/untitled/_index.md", "/cat/untitled", "Untitled", [
+					leaf("cat/untitled/child.md", "/cat/untitled/child", "Child"),
+					section("cat/untitled/deep/_index.md", "/cat/untitled/deep", "Deep", [
+						leaf("cat/untitled/deep/leaf.md", "/cat/untitled/deep/leaf", "Leaf"),
 					]),
-				],
-			});
-
-			store.getState().renameLink(mkRef("cat/untitled/_index.md"), move);
-
-			const [renamed] = store.getState().itemLinks as unknown as (ItemLink & { items: ItemLink[] })[];
-			expect(renamed.title).toBe("Alpha");
-			expect(renamed.ref.path).toBe("cat/alpha/_index.md");
-			expect(renamed.pathname).toBe("/cat/alpha");
-			expect(renamed.items[0].ref.path).toBe("cat/alpha/child.md");
-			expect(renamed.items[0].pathname).toBe("/cat/alpha/child");
-			const deep = renamed.items[1] as ItemLink & { items: ItemLink[] };
-			expect(deep.ref.path).toBe("cat/alpha/deep/_index.md");
-			expect(deep.items[0].ref.path).toBe("cat/alpha/deep/leaf.md");
-			expect(deep.items[0].pathname).toBe("/cat/alpha/deep/leaf");
+				]),
+			],
 		});
 
-		test("renames an article without touching its siblings", () => {
-			const sibling = leaf("cat/b.md", "/cat/b", "B");
-			const store = createItemLinksStore({
-				itemLinks: [leaf("cat/untitled.md", "/cat/untitled", "Untitled"), sibling],
-			});
+		store.getState().renameLink(mkRef("cat/untitled/_index.md"), move);
 
-			store.getState().renameLink(mkRef("cat/untitled.md"), {
-				ref: mkRef("cat/alpha.md"),
-				pathname: "/cat/alpha",
-				title: "Alpha",
-			});
+		const [renamed] = store.getState().itemLinks as unknown as (ItemLink & { items: ItemLink[] })[];
+		expect(renamed.title).toBe("Alpha");
+		expect(renamed.ref.path).toBe("cat/alpha/_index.md");
+		expect(renamed.pathname).toBe("/cat/alpha");
+		expect(renamed.items[0].ref.path).toBe("cat/alpha/child.md");
+		expect(renamed.items[0].pathname).toBe("/cat/alpha/child");
+		const deep = renamed.items[1] as ItemLink & { items: ItemLink[] };
+		expect(deep.ref.path).toBe("cat/alpha/deep/_index.md");
+		expect(deep.items[0].ref.path).toBe("cat/alpha/deep/leaf.md");
+		expect(deep.items[0].pathname).toBe("/cat/alpha/deep/leaf");
+	});
 
-			const links = store.getState().itemLinks;
-			expect(links[0].ref.path).toBe("cat/alpha.md");
-			expect(links[0].title).toBe("Alpha");
-			expect(links[1]).toBe(sibling);
+	test("renames an article without touching its siblings", () => {
+		const sibling = leaf("cat/b.md", "/cat/b", "B");
+		const store = createItemLinksStore({
+			itemLinks: [leaf("cat/untitled.md", "/cat/untitled", "Untitled"), sibling],
 		});
 
-		test("leaves a tree that already holds the new ref alone: the path was reused by a newer article", () => {
-			const initial = [
-				leaf("cat/alpha.md", "/cat/alpha", "Alpha"),
-				leaf("cat/untitled.md", "/cat/untitled", "Untitled"),
-			];
-			const store = createItemLinksStore({ itemLinks: initial });
-
-			store.getState().renameLink(mkRef("cat/untitled.md"), {
-				ref: mkRef("cat/alpha.md"),
-				pathname: "/cat/alpha",
-				title: "Alpha",
-			});
-
-			expect(store.getState().itemLinks).toBe(initial);
+		store.getState().renameLink(mkRef("cat/untitled.md"), {
+			ref: mkRef("cat/alpha.md"),
+			pathname: "/cat/alpha",
+			title: "Alpha",
 		});
 
-		test("a title-only rename still retitles the link: the file did not move", () => {
-			const store = createItemLinksStore({ itemLinks: [leaf("cat/untitled.md", "/cat/untitled", "Untitled")] });
+		const links = store.getState().itemLinks;
+		expect(links[0].ref.path).toBe("cat/alpha.md");
+		expect(links[0].title).toBe("Alpha");
+		expect(links[1]).toBe(sibling);
+	});
 
-			store.getState().renameLink(mkRef("cat/untitled.md"), {
-				ref: mkRef("cat/untitled.md"),
-				pathname: "/cat/untitled",
-				title: "UNTITLED",
-			});
+	test("leaves a tree that already holds the new ref alone: the path was reused by a newer article", () => {
+		const initial = [
+			leaf("cat/alpha.md", "/cat/alpha", "Alpha"),
+			leaf("cat/untitled.md", "/cat/untitled", "Untitled"),
+		];
+		const store = createItemLinksStore({ itemLinks: initial });
 
-			expect(store.getState().itemLinks[0].title).toBe("UNTITLED");
+		store.getState().renameLink(mkRef("cat/untitled.md"), {
+			ref: mkRef("cat/alpha.md"),
+			pathname: "/cat/alpha",
+			title: "Alpha",
 		});
 
-		test("returns the same tree when nothing matches", () => {
-			const initial = [leaf("cat/a.md", "/cat/a", "A")];
-			const store = createItemLinksStore({ itemLinks: initial });
+		expect(store.getState().itemLinks).toBe(initial);
+	});
 
-			store.getState().renameLink(mkRef("cat/gone.md"), {
-				ref: mkRef("cat/alpha.md"),
-				pathname: "/cat/alpha",
-				title: "Alpha",
-			});
+	test("a title-only rename still retitles the link: the file did not move", () => {
+		const store = createItemLinksStore({ itemLinks: [leaf("cat/untitled.md", "/cat/untitled", "Untitled")] });
 
-			expect(store.getState().itemLinks).toBe(initial);
+		store.getState().renameLink(mkRef("cat/untitled.md"), {
+			ref: mkRef("cat/untitled.md"),
+			pathname: "/cat/untitled",
+			title: "UNTITLED",
 		});
+
+		expect(store.getState().itemLinks[0].title).toBe("UNTITLED");
+	});
+
+	test("returns the same tree when nothing matches", () => {
+		const initial = [leaf("cat/a.md", "/cat/a", "A")];
+		const store = createItemLinksStore({ itemLinks: initial });
+
+		store.getState().renameLink(mkRef("cat/gone.md"), {
+			ref: mkRef("cat/alpha.md"),
+			pathname: "/cat/alpha",
+			title: "Alpha",
+		});
+
+		expect(store.getState().itemLinks).toBe(initial);
 	});
 });

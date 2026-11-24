@@ -6,9 +6,11 @@ const beforeArticleTitle: KeyboardRule = ({ editor }) => {
 
 	if (from !== to) return false;
 
+	// A one-node document has no `child(1)`: the shape check goes before the read.
+	if (state.doc.childCount !== 2) return false;
+
 	const anchorParent = $anchor.parent;
-	if (anchorParent !== state.doc.content.child(1)) return false;
-	if (state.doc.childCount !== 2 || !anchorParent.isTextblock) return false;
+	if (anchorParent !== state.doc.content.child(1) || !anchorParent.isTextblock) return false;
 
 	const offset = $anchor.parentOffset;
 

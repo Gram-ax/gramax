@@ -1,10 +1,13 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type { ModuleOptions } from "@ext/enterprise/types/UserSettings";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 
 const setModules: Command<{ workspacePath: WorkspacePath; modules: ModuleOptions }, void> = Command.create({
 	path: "enterprise/modules/set",
+
+	middlewares: [new DesktopModeMiddleware()],
 
 	kind: ResponseKind.none,
 
@@ -23,7 +26,7 @@ const setModules: Command<{ workspacePath: WorkspacePath; modules: ModuleOptions
 		});
 	},
 
-	params(ctx, q, body) {
+	params(_ctx, q, body) {
 		return { workspacePath: q.path, modules: body };
 	},
 });

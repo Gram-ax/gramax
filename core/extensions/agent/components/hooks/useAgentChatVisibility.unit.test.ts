@@ -1,4 +1,8 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import {
+	type AgentChatHealthcheckStatus,
+	setAgentChatHealthcheck,
+} from "@ext/agent/components/store/AgentChatHealthcheckStore";
+import { act, renderHook } from "@testing-library/react";
 import { useAgentChatVisibility } from "./useAgentChatVisibility";
 
 type Conf = {
@@ -8,9 +12,11 @@ type Conf = {
 
 let mockPlatform = { isWeb: true, isTauri: false };
 let mockConf: Conf = {};
-let mockAiData: { aiApiUrl?: string; aiToken?: string } | undefined;
-let mockWorkspacePath = "workspace";
-let mockCanEditCatalog = true;
+
+jest.mock("@app/resolveModule/env", () => ({
+	...jest.requireActual("@app/resolveModule/env"),
+	getExecutingEnvironment: () => "web",
+}));
 
 jest.mock("@core-ui/hooks/usePlatform", () => ({
 	usePlatform: () => mockPlatform,
@@ -26,104 +32,73 @@ jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	},
 }));
 
-jest.mock("@core-ui/ContextServices/Workspace", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: {
-		current: () => ({
-			get path() {
-				return mockWorkspacePath;
-			},
-		}),
-	},
-}));
+const gesAgent = (status: AgentChatHealthcheckStatus) => setAgentChatHealthcheck({ status, target: "enterprise" });
 
-jest.mock("@ext/workspace/components/useWorkspaceAi", () => ({
-	useWorkspaceAi: () => ({ getData: async () => mockAiData }),
-}));
-
-jest.mock("@ext/security/logic/Permission/components/PermissionService", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { useCheckPermission: () => mockCanEditCatalog },
-}));
-
-const renderShowToggle = async (expected: boolean) => {
-	const { result } = renderHook(() => useAgentChatVisibility());
-	await act(async () => {
-		await Promise.resolve();
-	});
-	if (expected) await waitFor(() => expect(result.current.showToggle).toBe(true));
-	else expect(result.current.showToggle).toBe(false);
-	return result;
-};
+const showToggle = () => renderHook(() => useAgentChatVisibility()).result.current.showToggle;
 
 describe("useAgentChatVisibility", () => {
 	beforeEach(() => {
 		mockPlatform = { isWeb: true, isTauri: false };
 		mockConf = {};
-		mockAiData = undefined;
-		mockWorkspacePath = `workspace-${Math.random()}`;
-		mockCanEditCatalog = true;
+		setAgentChatHealthcheck({ status: "idle" });
 		window.localStorage.clear();
 	});
 
-	test("shows the toggle in GES Cloud", async () => {
+	test("shows the toggle in GES Cloud", () => {
 		mockConf = { enterpriseCloud: { url: "https://cloud", enabled: true } };
 
-		await renderShowToggle(true);
+		expect(showToggle()).toBe(true);
 	});
 
-	test("hides the toggle when the cloud session is disabled", async () => {
+	test("hides the toggle when the cloud session is disabled", () => {
 		mockConf = { enterpriseCloud: { url: "https://cloud", enabled: false } };
 
-		await renderShowToggle(false);
+		expect(showToggle()).toBe(false);
 	});
 
-	test("hides the toggle when the cloud url is missing", async () => {
+	test("hides the toggle when the cloud url is missing", () => {
 		mockConf = { enterpriseCloud: { enabled: true } };
 
-		await renderShowToggle(false);
+		expect(showToggle()).toBe(false);
 	});
 
-	test("hides the toggle in GES until the AI server credentials arrive", async () => {
+	test.each<AgentChatHealthcheckStatus>(["idle", "checking", "unavailable"])(
+		"hides the toggle in GES while its agent healthcheck is %s",
+		(status) => {
+			mockConf = { enterprise: { gesUrl: "https://ges" } };
+			gesAgent(status);
+
+			expect(showToggle()).toBe(false);
+		},
+	);
+
+	test("shows the toggle in GES once its agent healthcheck passes", () => {
 		mockConf = { enterprise: { gesUrl: "https://ges" } };
+		gesAgent("available");
 
-		await renderShowToggle(false);
+		expect(showToggle()).toBe(true);
 	});
 
-	test("shows the toggle in GES once the AI server credentials arrive", async () => {
+	test("hides the toggle in GES once the agent is turned off there", () => {
 		mockConf = { enterprise: { gesUrl: "https://ges" } };
-		mockAiData = { aiApiUrl: "https://ai", aiToken: "token" };
+		gesAgent("available");
+		const { result } = renderHook(() => useAgentChatVisibility());
 
-		await renderShowToggle(true);
+		act(() => gesAgent("unavailable"));
+
+		expect(result.current.showToggle).toBe(false);
 	});
 
-	test("hides the toggle in GES without the editor role", async () => {
-		mockConf = { enterprise: { gesUrl: "https://ges" } };
-		mockAiData = { aiApiUrl: "https://ai", aiToken: "token" };
-		mockCanEditCatalog = false;
+	test("hides the toggle outside GES and the cloud", () => {
+		gesAgent("available");
 
-		await renderShowToggle(false);
+		expect(showToggle()).toBe(false);
 	});
 
-	test("shows the toggle in GES Cloud without the editor role", async () => {
-		mockConf = { enterpriseCloud: { url: "https://cloud", enabled: true } };
-		mockCanEditCatalog = false;
-
-		await renderShowToggle(true);
-	});
-
-	test("hides the toggle outside GES and the cloud", async () => {
-		mockAiData = { aiApiUrl: "https://ai", aiToken: "token" };
-
-		await renderShowToggle(false);
-	});
-
-	test("hides the toggle where there is no editor", async () => {
+	test("hides the toggle where there is no editor", () => {
 		mockPlatform = { isWeb: false, isTauri: false };
 		mockConf = { enterpriseCloud: { url: "https://cloud", enabled: true } };
 
-		await renderShowToggle(false);
+		expect(showToggle()).toBe(false);
 	});
 });

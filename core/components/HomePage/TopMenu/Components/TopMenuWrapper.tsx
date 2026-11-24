@@ -4,7 +4,7 @@ import type React from "react";
 const TopMenuWrapper = ({ children, className }: { children: React.ReactNode; className?: string }) => {
 	return (
 		<div
-			className={cn("w-full bg-alpha-40 top-0", className)}
+			className={cn("w-full bg-alpha-40 top-0 pt-[var(--home-titlebar-offset,0rem)]", className)}
 			data-qa="top-menu"
 			data-testid="top-menu"
 			role="menubar"

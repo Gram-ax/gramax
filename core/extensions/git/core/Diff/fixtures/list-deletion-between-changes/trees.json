@@ -1,0 +1,174 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Шаги проверки:"
+					}
+				]
+			},
+			{
+				"type": "bulletList",
+				"attrs": {
+					"tight": true,
+					"containTaskList": false
+				},
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Имя и почта автора изменения."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Дата изменения."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Сами изменения в тексте."
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Конец."
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Шаги проверки:"
+					}
+				]
+			},
+			{
+				"type": "bulletList",
+				"attrs": {
+					"tight": true,
+					"containTaskList": false
+				},
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Имя и почта автора изменения, дата изменения."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Тип вопроса задает форму ответа и способ проверки."
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Сами изменения в тексте."
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Конец."
+					}
+				]
+			}
+		]
+	}
+}

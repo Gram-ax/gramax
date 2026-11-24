@@ -5,11 +5,13 @@ import type Application from "@app/types/Application";
 import type DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import { resolveHtmlLang } from "@core-ui/getPageLanguage";
 import { joinTitles } from "@core-ui/getPageTitle";
-import { ContentLanguage } from "@ext/localization/core/model/Language";
 import { createModulithFileProviders, createModulithService } from "@ext/serach/modulith/createModulithService";
 import { RemoteModulithSearchClient } from "@ext/serach/modulith/search/RemoteModulithSearchClient";
+import type { LfsPointerPuller } from "@ext/static/logic/LfsPointerPuller";
 import { getRawEnabledFeatures } from "@ext/toggleFeatures/features";
+import { encodeUrlPath } from "@ext/versioning/encodeUrlPath";
 import assert from "assert";
 import crypto from "crypto-js";
 import { dirname } from "path";
@@ -39,20 +41,22 @@ const htmlTags = {
 	styles: "<!--app-styles-->",
 };
 
-// Kept in sync with the `lang` written into apps/cli/index.html before the
-// placeholder was introduced: a catalog that declares no language builds
-// exactly as it did before.
-const DEFAULT_HTML_LANG = ContentLanguage.ru;
-
-// `language` comes from user-authored .doc-root.yaml and is typed, not validated,
-// so anything unknown falls back instead of landing inside the lang attribute.
-const resolveHtmlLang = (language?: string) =>
-	language && (Object.values(ContentLanguage) as string[]).includes(language) ? language : DEFAULT_HTML_LANG;
-
 const CUSTOM_STYLE_FILENAME = "styles.css";
 const CUSTOM_STYLE_LINK_ID = "custom-style-link";
 
 const isWeb = getExecutingEnvironment() === "web";
+
+/**
+ * Where a site sits in the build and what it calls its catalog. The catalog the builder gets may be
+ * a version (`docs~release-1.0`, see CatalogVersionResolver): that scoped name is a handle for the
+ * workspace only. The site is written as `<prefix>/<name>` and knows the catalog by `name` alone --
+ * every path in its page data and its directory tree starts with it, as in the unversioned site.
+ */
+export interface StaticSite {
+	name: string;
+	/** Relative to the root of the build: empty for the unversioned site, `versions/<ref>` for a version. */
+	prefix: Path;
+}
 
 interface StaticSiteGenerationOptions {
 	baseUrl?: string;
@@ -62,6 +66,10 @@ interface StaticSiteGenerationOptions {
 		copyWordTemplatesFunction?: CopyTemplatesFunction;
 		copyPdfTemplatesFunction?: CopyTemplatesFunction;
 	};
+	/** Defaults to the catalog's own name at the root of the build. */
+	site?: StaticSite;
+	/** The version switch leads to sites written next to this one, so only a build that writes them offers it. */
+	advertiseVersions?: boolean;
 }
 
 interface StaticSiteBuilderParams {
@@ -72,23 +80,29 @@ interface StaticSiteBuilderParams {
 		fp?: () => { cacheFileProvider: DiskFileProvider; articleStorageFileProvider: DiskFileProvider };
 		tree: () => DirectoryInfoBasic | Promise<DirectoryInfoBasic>;
 	};
+	/** Without it an LFS file whose object is not on the machine is copied as its pointer. */
+	lfs?: LfsPointerPuller;
 }
 
 class StaticSiteBuilder {
 	constructor(private _params: StaticSiteBuilderParams) {}
 	static readonly readonlyDir = "../bundle";
+	/** Directory under the root of the build that holds the version sites of a `--versions` build. */
+	static readonly versionsDir = "versions";
 
 	private _generateHash(content: string): string {
 		return crypto.MD5(content).toString().substring(0, 8);
 	}
 
 	async generate(catalog: Catalog, targetDir: Path, options: StaticSiteGenerationOptions) {
-		const { copyTemplate, customStyles, baseUrl, aiPublicToken } = options;
-		const catalogName = catalog.name;
+		const { copyTemplate, customStyles, baseUrl, aiPublicToken, advertiseVersions } = options;
+		const site = options.site ?? { name: catalog.name, prefix: Path.empty };
+		const siteRoot = targetDir.join(site.prefix);
+		const sitePath = site.prefix.join(new Path(site.name));
 
-		const directoryCopier = new StaticContentCopier(this._params.fp, this._params.app);
+		const directoryCopier = new StaticContentCopier(this._params.fp, this._params.app, this._params.lfs);
 		const { zipFilename } = await logStepWithErrorSuppression("Copying directory", () =>
-			directoryCopier.copyCatalog(catalog, targetDir),
+			directoryCopier.copyCatalog(catalog, siteRoot, site.name),
 		);
 		const { directoryTree, wordTemplates, pdfTemplates } = await directoryCopier.copyWordTemplates(copyTemplate);
 
@@ -99,20 +113,24 @@ class StaticSiteBuilder {
 				wordTemplates,
 				pdfTemplates,
 				aiEnabled: aiConfig.enabled,
-			}).render(catalogName),
+				advertiseVersions,
+			}).render(catalog, site),
 		);
 
 		const searchDirectoryTree = await logStepWithProgress("Building search index", (onProgress) =>
-			this._createSearchIndexes(catalog, targetDir, aiConfig.enabled, onProgress),
+			this._createSearchIndexes(catalog, targetDir.join(sitePath), aiConfig.enabled, onProgress),
 		);
-		const catalogDirectory = directoryTree.children.find((v) => v.name === catalogName) as DirectoryInfoBasic;
+		const catalogDirectory = directoryTree.children.find((v) => v.name === site.name) as DirectoryInfoBasic;
 		assert(catalogDirectory, "not found catalog directory in directory tree");
 
 		catalogDirectory.children.push(searchDirectoryTree);
 
 		if (customStyles) {
-			await this._params.fp.write(targetDir.join(new Path([catalogName, CUSTOM_STYLE_FILENAME])), customStyles);
-			const customStyleLinkTag = this._createCustomStyleLinkTag(catalogName);
+			await this._params.fp.write(targetDir.join(sitePath, new Path(CUSTOM_STYLE_FILENAME)), customStyles);
+			// The tag holds a URL, so the version prefix goes in encoded -- the same form
+			// `_writingRenderedHtmlFiles` writes; the directory on disk keeps the raw ref name.
+			const siteUrlPath = new Path(encodeUrlPath(site.prefix.value)).join(new Path(site.name));
+			const customStyleLinkTag = this._createCustomStyleLinkTag(siteUrlPath);
 			this._params.html = this._params.html.replace(htmlTags.styles, `${customStyleLinkTag}\n${htmlTags.styles}`);
 		}
 
@@ -121,24 +139,26 @@ class StaticSiteBuilder {
 		const dataJsHash = this._generateHash(dataJsContent);
 		const dataJsFilename = `data.${dataJsHash}.js`;
 
-		await this._params.fp.write(targetDir.join(new Path([catalogName, dataJsFilename])), dataJsContent);
+		await this._params.fp.write(targetDir.join(sitePath, new Path(dataJsFilename)), dataJsContent);
 
 		await logStep("Writing rendered HTML files", () =>
-			this._writingRenderedHtmlFiles(rendered, targetDir, catalogName, dataJsFilename, zipFilename, aiConfig),
+			this._writingRenderedHtmlFiles(rendered, targetDir, site, dataJsFilename, zipFilename, aiConfig),
 		);
 
-		if (baseUrl)
+		// The files land at the root of the build and describe the unversioned site: every version
+		// used to write them there too, only for the unversioned site, built last, to overwrite them.
+		if (baseUrl && !site.prefix.value)
 			await logStep("Creating sitemap.xml & robots.txt", () => this._writeSEOFiles(baseUrl, catalog, targetDir));
 	}
 
 	private _createSearchIndexes = async (
 		catalog: Catalog,
-		targetDir: Path,
+		siteDir: Path,
 		aiEnabled: boolean,
 		onProgress?: (progress: number) => void,
 	) => {
 		const { cacheFileProvider, articleStorageFileProvider } =
-			this._params.getCache.fp?.() ?? createModulithFileProviders(targetDir.join(new Path(catalog.name)));
+			this._params.getCache.fp?.() ?? createModulithFileProviders(siteDir);
 		const client = await resolveBackendModule("getModulithSearchClient")({
 			cacheFileProvider,
 			articleStorageFileProvider,
@@ -181,17 +201,25 @@ class StaticSiteBuilder {
 	private _writingRenderedHtmlFiles = async (
 		htmlDatas: HtmlData[],
 		targetDir: Path,
-		catalogName: string,
+		site: StaticSite,
 		dataJsFilename: string,
 		zipFilename: string,
 		aiConfig?: AppConfig["portalAi"],
 	) => {
+		const urlPrefix = encodeUrlPath(site.prefix.value);
+		const siteUrlPath = new Path(urlPrefix).join(new Path(site.name));
+		// Absent from the unversioned site rather than empty, so a build without `--versions` writes
+		// what it always wrote; the runtime reads a missing key as no prefix.
+		const versionPrefixTag = site.prefix.value
+			? `\n<script>window.${InitialDataKeys.VERSION_PREFIX} = ${this._stringifyDataSafely(urlPrefix)};</script>`
+			: "";
 		const config = getConfig();
 		config.isProduction = true;
 		config.isReadOnly = true;
 
 		const staticConfig: StaticConfig = {
 			...config,
+			versioning: { enabled: false },
 			features: getRawEnabledFeatures(),
 			portalAi: aiConfig,
 		};
@@ -203,8 +231,9 @@ class StaticSiteBuilder {
 			)
 			.replace(
 				htmlTags.fs,
-				`<script src="${catalogName}/${dataJsFilename}"></script>\n` +
-					`<script>window.${InitialDataKeys.ZIP_FILENAME} = "${zipFilename}";</script>`,
+				`<script src="${siteUrlPath.value}/${dataJsFilename}"></script>\n` +
+					`<script>window.${InitialDataKeys.ZIP_FILENAME} = "${zipFilename}";</script>` +
+					versionPrefixTag,
 			);
 
 		const generateHtmlFile = async (htmlData: HtmlData) => {
@@ -215,14 +244,15 @@ class StaticSiteBuilder {
 			const getLogicPath = () => {
 				const get404Path = () => {
 					if (isWeb) return [htmlData.logicPath, "404.html"];
-					return [htmlData.logicPath.substring(catalogName.length), "404.html"];
+					return [htmlData.logicPath.substring(site.name.length), "404.html"];
 				};
 
 				if (is404Html) return new Path(get404Path());
 				return new Path(htmlData.logicPath).join(new Path("index.html"));
 			};
 
-			const logicPath = getLogicPath();
+			// From the root of the build, so `<base>` below reaches the assets every site shares.
+			const logicPath = site.prefix.join(getLogicPath());
 
 			const calculatedBasePath = is404Html ? "/" : logicPath.getRelativePath(new Path("."));
 			const title = joinTitles(
@@ -249,8 +279,9 @@ class StaticSiteBuilder {
 			await this._params.fp.write(filePath, html);
 		};
 
-		if (!isWeb)
-			await this._params.fp.write(targetDir.join(new Path("index.html")), this._getRedirectHTML(catalogName));
+		// The root of the build opens the unversioned site.
+		if (!isWeb && !site.prefix.value)
+			await this._params.fp.write(targetDir.join(new Path("index.html")), this._getRedirectHTML(site.name));
 
 		for (const htmlData of htmlDatas) await generateHtmlFile(htmlData);
 	};
@@ -318,8 +349,8 @@ class StaticSiteBuilder {
 	</html>`;
 	}
 
-	private _createCustomStyleLinkTag(catalogName: string) {
-		return `<link id="${CUSTOM_STYLE_LINK_ID}" rel="stylesheet" crossorigin href="${catalogName}/${CUSTOM_STYLE_FILENAME}">`;
+	private _createCustomStyleLinkTag(siteUrlPath: Path) {
+		return `<link id="${CUSTOM_STYLE_LINK_ID}" rel="stylesheet" crossorigin href="${siteUrlPath.value}/${CUSTOM_STYLE_FILENAME}">`;
 	}
 
 	static buildDirectoryTreeFromPaths(filePaths: string[]): DirectoryInfoBasic {

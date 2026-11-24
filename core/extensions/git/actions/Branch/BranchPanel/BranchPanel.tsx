@@ -6,11 +6,15 @@ import useIsOffline from "@ext/errorHandlers/hooks/useIsOffline";
 import t from "@ext/localization/locale/translate";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import { editCatalogContentPermission, editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
-import { FloatingPanel } from "@ui-kit/FloatingPanel";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { FloatingPanel, FloatingTriggerButton } from "@ui-kit/FloatingPanel";
 import { FloatingIconButton } from "@ui-kit/FloatingPanel/components/FloatingIconButton";
+import { Icon } from "@ui-kit/Icon";
+import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useState } from "react";
 import { BranchPanelContent } from "./BranchPanelContent";
+import { BranchCheckoutModeToggle } from "./components/BranchCheckoutModeToggle";
 import { BRANCH_PANEL_ID } from "./constants";
 
 export const BranchPanel = () => {
@@ -32,20 +36,40 @@ export const BranchPanel = () => {
 	return (
 		<FloatingPanel
 			headerActions={
-				allowCreate && (
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<FloatingIconButton
-								aria-label={t("add-new-branch")}
-								data-testid="create-branch"
-								icon="plus"
-								onClick={() => setIsCreating(!isCreating)}
-								size="md"
-							/>
-						</TooltipTrigger>
-						<TooltipContent>{t("add-new-branch")}</TooltipContent>
-					</Tooltip>
-				)
+				<>
+					{allowCreate && (
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<FloatingIconButton
+									aria-label={t("add-new-branch")}
+									data-testid="create-branch"
+									icon="plus"
+									onClick={() => setIsCreating(!isCreating)}
+									size="md"
+								/>
+							</TooltipTrigger>
+							<TooltipContent>{t("add-new-branch")}</TooltipContent>
+						</Tooltip>
+					)}
+					{!isNext && (
+						<ComponentVariantProvider variant="glass">
+							<DropdownMenu>
+								<DropdownMenuTrigger asChild>
+									<FloatingTriggerButton
+										aria-label={t("actions")}
+										data-testid="branch-checkout-settings"
+										size="xs"
+									>
+										<Icon className="h-3.5 w-3.5" icon="ellipsis" />
+									</FloatingTriggerButton>
+								</DropdownMenuTrigger>
+								<DropdownMenuContent>
+									<BranchCheckoutModeToggle />
+								</DropdownMenuContent>
+							</DropdownMenu>
+						</ComponentVariantProvider>
+					)}
+				</>
 			}
 			icon="git-branch"
 			id={BRANCH_PANEL_ID}
@@ -55,7 +79,6 @@ export const BranchPanel = () => {
 			<BranchPanelContent
 				allowActions={allowActions}
 				allowCreate={allowCreate}
-				catalogName={catalogName}
 				isCreating={isCreating}
 				setIsCreating={setIsCreating}
 			/>

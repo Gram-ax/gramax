@@ -1,4 +1,5 @@
 import { cn } from "@core-ui/utils/cn";
+import { useFocusKeepingPress } from "@ui-kit/hooks/useFocusKeepingPress";
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@ui-kit/Tooltip";
 import { GlassToolbarToggleItem as UiKitToolbarToggleItem } from "ics-ui-kit/components/glass-toolbar";
 import { forwardRef, useCallback } from "react";
@@ -14,10 +15,9 @@ export interface GlassToolbarToggleItemProps extends UiKitToolbarToggleItemProps
 }
 
 export const GlassToolbarToggleItem = forwardRef<HTMLButtonElement, GlassToolbarToggleItemProps>((props, ref) => {
-	const { tooltipText, hotKey, active, focusable, onClick, onTouchStart, className, ...otherProps } = props;
+	const { tooltipText, hotKey, active, focusable, onClick, onMouseDown, className, ...otherProps } = props;
 	const state = active ? "on" : "off";
 
-	// For don't lose focus in editor when clicking on toolbar toggle button
 	const handleClick = useCallback(
 		(e: React.MouseEvent<HTMLButtonElement>) => {
 			if (!focusable) e.preventDefault();
@@ -26,14 +26,7 @@ export const GlassToolbarToggleItem = forwardRef<HTMLButtonElement, GlassToolbar
 		[onClick, focusable],
 	);
 
-	// For don't lose focus in editor when clicking on toolbar toggle button
-	const handleTouchStart = useCallback(
-		(e: React.TouchEvent<HTMLButtonElement>) => {
-			if (!focusable) e.preventDefault();
-			onTouchStart?.(e);
-		},
-		[onTouchStart, focusable],
-	);
+	const handleMouseDown = useFocusKeepingPress(focusable, onMouseDown);
 
 	const item = (
 		<UiKitToolbarToggleItem
@@ -45,7 +38,7 @@ export const GlassToolbarToggleItem = forwardRef<HTMLButtonElement, GlassToolbar
 			)}
 			data-state={state}
 			onClick={handleClick}
-			onTouchStart={handleTouchStart}
+			onMouseDown={handleMouseDown}
 		/>
 	);
 

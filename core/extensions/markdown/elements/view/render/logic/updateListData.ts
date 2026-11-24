@@ -15,7 +15,12 @@ const getCurrentGroup = (data: ViewRenderGroup[], groups: string[]): ViewRenderG
 	return currentGroup;
 };
 
-const getTargetGroup = (data: ViewRenderGroup[], value: string, article: ViewRenderData): ViewRenderGroup => {
+const getTargetGroup = (
+	data: ViewRenderGroup[],
+	value: string,
+	groupBy: string,
+	article: ViewRenderData,
+): ViewRenderGroup => {
 	let targetGroup = data.find((group) => group.group?.[0] === value);
 	if (targetGroup) {
 		const targetSubGroup = targetGroup.subgroups[0];
@@ -23,7 +28,7 @@ const getTargetGroup = (data: ViewRenderGroup[], value: string, article: ViewRen
 		return;
 	}
 
-	targetGroup = { group: [value], subgroups: [{ group: [], articles: [] }], articles: [] };
+	targetGroup = { group: [value], groupBy, subgroups: [{ group: [], articles: [] }], articles: [] };
 	const targetSubGroup = targetGroup.subgroups[0];
 	targetSubGroup.articles.push(article);
 
@@ -54,7 +59,7 @@ const updateListData = (
 	article.otherProps = newProps as Property[];
 
 	if (groupby.includes(propertyName) && !isDelete) {
-		const targetGroup = getTargetGroup(newData, value, article);
+		const targetGroup = getTargetGroup(newData, value, propertyName, article);
 		if (targetGroup) newData.push(targetGroup);
 	} else currentGroup[0].articles.splice(articleIndex, 0, article);
 

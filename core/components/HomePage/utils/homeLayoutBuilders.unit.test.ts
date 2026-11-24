@@ -4,7 +4,7 @@
 import type { Section } from "@core/SitePresenter/SitePresenter";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import Style from "../Cards/model/Style";
-import { buildLinkIndex, catalogItem, sectionToFolder } from "./homeLayoutBuilders";
+import { buildLinkIndex, catalogItem, dropDuplicateCatalogs, sectionToFolder } from "./homeLayoutBuilders";
 
 const catalogLink = (name: string): CatalogLink => ({
 	name,
@@ -15,6 +15,7 @@ const catalogLink = (name: string): CatalogLink => ({
 	group: "",
 	order: 0,
 	description: "",
+	status: "ready",
 });
 
 describe("sectionToFolder", () => {
@@ -96,5 +97,19 @@ describe("buildLinkIndex", () => {
 describe("catalogItem", () => {
 	test("wraps a catalog name into a layout item", () => {
 		expect(catalogItem("a")).toEqual({ type: "catalog", name: "a" });
+	});
+});
+
+describe("dropDuplicateCatalogs", () => {
+	test("keeps the first place of a catalog, in sections and in folders", () => {
+		const sections = dropDuplicateCatalogs([
+			{ id: "a", items: [catalogItem("x"), { type: "folder", id: "f", title: "F", items: ["y", "x"] }] },
+			{ id: "b", items: [catalogItem("y"), catalogItem("x"), catalogItem("z")] },
+		]);
+
+		expect(sections).toEqual([
+			{ id: "a", items: [catalogItem("x"), { type: "folder", id: "f", title: "F", items: ["y"] }] },
+			{ id: "b", items: [catalogItem("z")] },
+		]);
 	});
 });

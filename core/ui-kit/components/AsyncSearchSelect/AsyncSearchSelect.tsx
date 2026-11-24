@@ -18,5 +18,11 @@ export type AsyncSearchSelectOption<T extends SearchSelectOption = SearchSelectO
 interface AsyncSearchSelectProps extends UiKitAsyncSearchSelectProps {}
 
 export const AsyncSearchSelect: FC<AsyncSearchSelectProps> = (props) => {
-	return <UiKitAsyncSearchSelect searchPlaceholder={t("find2")} {...props} />;
+	return (
+		<UiKitAsyncSearchSelect
+			searchPlaceholder={t("find2")}
+			{...props}
+			onClear={props.disabled ? undefined : props.onClear}
+		/>
+	);
 };

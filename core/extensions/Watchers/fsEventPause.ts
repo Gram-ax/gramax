@@ -1,4 +1,5 @@
 const FS_EVENT_PAUSE_COMMANDS = new Set([
+	"item/remove",
 	"storage/sync",
 	"versionControl/branch/checkout",
 	"versionControl/branch/mergeInto",
@@ -8,7 +9,7 @@ const FS_EVENT_PAUSE_COMMANDS = new Set([
 	"versionControl/mergeConflict/resolve",
 ]);
 
-const FS_EVENT_SKIP_REPOSITORY_STATES = new Set(["checkout", "syncing"]);
+const FS_EVENT_SKIP_REPOSITORY_STATES = new Set(["checkout", "syncing", "unreadable"]);
 
 export const shouldPauseFsEventsForCommand = (command: string): boolean => FS_EVENT_PAUSE_COMMANDS.has(command);
 

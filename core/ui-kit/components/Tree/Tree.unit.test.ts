@@ -71,9 +71,15 @@ describe("Tree composition", () => {
 		const onClick = jest.fn();
 		const onSelect = jest.fn();
 
-		render(createElement(TreeRow, { depth: 0, item: items[0], onClick, onSelect }, createElement(TreeCheckbox)));
+		render(
+			createElement(
+				TreeRow,
+				{ depth: 0, item: items[0], onClick, onSelect },
+				createElement(TreeCheckbox, { label: items[0].title }),
+			),
+		);
 
-		fireEvent.click(screen.getByRole("checkbox"));
+		fireEvent.click(screen.getByRole("checkbox", { name: items[0].title }));
 
 		expect(onSelect).toHaveBeenCalledWith(true);
 		expect(onClick).not.toHaveBeenCalled();

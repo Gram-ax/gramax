@@ -11,6 +11,7 @@ const GitHubFormatter: FormatterType = {
 	openTag: XmlFormatter.openTag,
 	closeTag: XmlFormatter.closeTag,
 	type: Syntax.github,
+	indentsContainers: true,
 	supportedElements: [],
 };
 

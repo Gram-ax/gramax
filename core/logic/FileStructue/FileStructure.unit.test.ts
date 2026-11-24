@@ -1,5 +1,7 @@
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import FrontmatterError from "@core/FileStructue/Article/FrontmatterError";
+import type { CatalogTreeDto } from "@core/FileStructue/backend/FileStructureBackend";
 import { BACKENDS, type BackendKind, makeBackend } from "@core/FileStructue/backend/testBackends";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import FileStructure, { type CollisionMovement } from "@core/FileStructue/FileStructure";
@@ -359,6 +361,8 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			await fpOrder.write(path("c/a.md"), `---\ntitle: My Title\ndescription: Desc\n---\nbody`);
 			// `order` deliberately above `title` — the pair that swapped in the issue
 			await fpOrder.write(path("c/b.md"), `---\norder: 2\ntitle: B\ndescription: Desc\n---\nbody`);
+			// keys the author put in their own order — a save must leave them alone
+			await fpOrder.write(path("c/authored.md"), `---\ntags:\n  - x\ntitle: T\nslug: s\n---\nbody`);
 		});
 
 		afterAll(async () => {
@@ -379,6 +383,26 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			expect(frontmatterKeys(raw)).toEqual(["order", "tags", "title", "description"]);
 		});
 
+		test("saving an untouched article moves nothing", async () => {
+			const catalog = await fsOrder.getCatalogByPath(path("c"));
+			const article = catalog.findArticle("c/authored", []);
+			await article.save();
+			const raw = (await fpOrder.read(article.ref.path)).toString();
+			expect(frontmatterKeys(raw)).toEqual(["tags", "title", "slug"]);
+		});
+
+		test("serialize() keeps a falsy order and a falsy orderAsc", () => {
+			// `order: 0` is the first position in the list and `orderAsc: false` is a reversed one.
+			// Dropping them as empty moved the article to the end and turned the section around.
+			const raw = fsOrder.serialize({
+				props: { title: "T", order: 0, orderAsc: false } as never,
+				content: "body",
+			});
+			expect(frontmatterKeys(raw)).toEqual(["title", "order", "orderAsc"]);
+			expect(raw).toContain("order: 0");
+			expect(raw).toContain("orderAsc: false");
+		});
+
 		test("rewriting an article leaves order above title where the file put it", async () => {
 			const catalog = await fsOrder.getCatalogByPath(path("c"));
 			const article = catalog.findArticle("c/b", []);
@@ -388,13 +412,22 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			expect(frontmatterKeys(raw)).toEqual(["order", "title", "description"]);
 		});
 
-		test("a brand-new order key is appended last", async () => {
+		test("setOrder seats a brand-new order after title and description", async () => {
 			const catalog = await fsOrder.getCatalogByPath(path("c"));
 			const article = catalog.findArticle("c/a", []);
+			// `order` is brand new here, and JS would append it under the author's own keys.
 			await article.setOrder(5);
 			const raw = (await fpOrder.read(article.ref.path)).toString();
 			expect(article.props.order).toBe(5);
 			expect(frontmatterKeys(raw)).toEqual(["title", "description", "order"]);
+		});
+
+		test("setOrder seats order above the keys the author wrote", async () => {
+			const catalog = await fsOrder.getCatalogByPath(path("c"));
+			const article = catalog.findArticle("c/authored", []);
+			await article.setOrder(7);
+			const raw = (await fpOrder.read(article.ref.path)).toString();
+			expect(frontmatterKeys(raw)).toEqual(["tags", "title", "order", "slug"]);
 		});
 
 		test("serialize() preserves an explicit order: 0 (top position)", () => {
@@ -433,6 +466,107 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 		});
 	});
 
+	describe("an article's body keeps its place in the file across a save", () => {
+		const fpBody = mount(kind, "catalogs-bodyline");
+		const fsBody = structure(kind, fpBody);
+
+		beforeAll(async () => {
+			await fpBody.write(path("c/doc-root.yaml"), "");
+			// No frontmatter: the first save writes properties above the body and nothing re-reads the file.
+			await fpBody.write(path("c/a.md"), "тело\n");
+		});
+
+		afterAll(async () => {
+			await fpBody.delete(Path.empty);
+		});
+
+		test("an article built from a file already read keeps that file's offset", async () => {
+			// A move builds the article with content in hand, so the lazy read never runs.
+			const catalog = await fsBody.getCatalogByPath(path("c"));
+			await fpBody.write(path("c/moved.md"), "---\ntitle: T\norder: 1\n---\n\nтело\n");
+
+			const article = await fsBody.createArticle(path("c/moved.md"), catalog.getRootCategory(), null, catalog);
+
+			expect(article.bodyStartLine).toBe(6);
+		});
+
+		test("a save that writes properties moves where the body begins", async () => {
+			const catalog = await fsBody.getCatalogByPath(path("c"));
+			const article = catalog.findArticle("c/a", []);
+			await article.getContent();
+			expect(article.bodyStartLine).toBe(1);
+
+			await article.save();
+
+			const raw = (await fpBody.read(article.ref.path)).toString();
+			// Whatever the properties serialized to, the answer has to be the line the body is on now.
+			expect(article.bodyStartLine).toBe(raw.split("\n").indexOf("тело") + 1);
+			expect(article.bodyStartLine).toBeGreaterThan(1);
+		});
+	});
+
+	describe("writes a prop whose value is false or zero", () => {
+		const fpFalsy = mount(kind, "catalogs-falsy");
+		const fsFalsy = structure(kind, fpFalsy);
+
+		beforeAll(async () => {
+			await fpFalsy.write(path("c/doc-root.yaml"), "");
+		});
+
+		afterAll(async () => {
+			await fpFalsy.delete(Path.empty);
+		});
+
+		test("serialize keeps false and zero", () => {
+			const raw = fsFalsy.serialize({ props: { title: "T", expanded: false, order: 0 } as never, content: "b" });
+			expect(raw).toContain("expanded: false");
+			expect(raw).toContain("order: 0");
+		});
+
+		test("serialize drops undefined, null and the empty string", () => {
+			const props = { title: "T", description: "", order: undefined, tags: null } as never;
+			const raw = fsFalsy.serialize({ props, content: "b" });
+			expect(raw).not.toContain("description");
+			expect(raw).not.toContain("order");
+			expect(raw).not.toContain("tags");
+		});
+
+		test("saveArticle writes expanded: false into the frontmatter", async () => {
+			await fsFalsy.saveArticle(path("c/a.md"), "body", { title: "A", expanded: false } as never);
+			expect((await fpFalsy.read(path("c/a.md"))).toString()).toContain("expanded: false");
+		});
+
+		test("saveCatalog writes orderAsc: false into doc-root", async () => {
+			const catalog = await fsFalsy.getCatalogByPath(path("c"));
+			Object.assign(catalog.props, { orderAsc: false });
+			await fsFalsy.saveCatalog(catalog);
+			expect((await fpFalsy.read(path("c/doc-root.yaml"))).toString()).toContain("orderAsc: false");
+		});
+	});
+
+	describe("ends a saved article with exactly one line break", () => {
+		const fpEnd = mount(kind, "catalogs-final-line-break");
+		const fsEnd = structure(kind, fpEnd);
+
+		beforeAll(async () => {
+			await fpEnd.write(path("c/doc-root.yaml"), "");
+		});
+
+		afterAll(async () => {
+			await fpEnd.delete(Path.empty);
+		});
+
+		test("the body is followed by one line break", async () => {
+			await fsEnd.saveArticle(path("c/a.md"), "Текст", { title: "A" } as never);
+			expect((await fpEnd.read(path("c/a.md"))).toString()).toBe("---\ntitle: A\n---\n\nТекст\n");
+		});
+
+		test("an article without a body ends right after its frontmatter", async () => {
+			await fsEnd.saveArticle(path("c/b.md"), "", { title: "B" } as never);
+			expect((await fpEnd.read(path("c/b.md"))).toString()).toBe("---\ntitle: B\n---\n");
+		});
+	});
+
 	describe("heals article/category name collisions", () => {
 		const fpc = mount(kind, "catalogs-collision");
 		const fsc = structure(kind, fpc);
@@ -448,6 +582,12 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			);
 			await fpc.write(path("hc1/foo/_index.md"), "---\ntitle: Foo Category\norder: 1\n---\n\n   \n");
 			await fpc.write(path("hc1/foo/child.md"), "child body");
+
+			// Properties that never parsed, colliding with an empty section index.
+			await fpc.write(path("hc5/doc-root.yaml"), "");
+			await fpc.write(path("hc5/foo.md"), "---\ntitle: Foo: broken\norder: 3\n---\n\narticle body");
+			await fpc.write(path("hc5/foo/_index.md"), "---\ntitle: Foo Category\n---\n");
+			await fpc.write(path("hc5/foo/child.md"), "child body");
 
 			// rename case: both sides have real content
 			await fpc.write(path("hc2/doc-root.yaml"), "");
@@ -467,6 +607,18 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 
 		afterAll(async () => {
 			await fpc.delete(Path.empty);
+		});
+
+		test("does not fold an article whose properties could not be read", async () => {
+			await fsc.getCatalogByPath(path("hc5"));
+
+			// Renaming resolved the collision, so the file kept everything it had.
+			expect(await fpc.exists(path("hc5/foo.md"))).toBe(false);
+			const renamed = await fpc.read(path("hc5/foo-2.md"));
+			expect(renamed).toContain("title: Foo: broken");
+			expect(renamed).toContain("order: 3");
+			expect(renamed).toContain("article body");
+			expect(await fpc.read(path("hc5/foo/_index.md"))).not.toContain("article body");
 		});
 
 		test("folds article into category when index has no own content", async () => {
@@ -571,6 +723,213 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			const names = entries.map((e) => e.name);
 			expect(names).not.toContain("projects");
 			expect(names).toContain("catalog-ok");
+		});
+	});
+
+	describe("reads a file whose frontmatter is not valid YAML", () => {
+		const fpBad = mount(kind, "catalogs-bad-frontmatter");
+		const fsBad = structure(kind, fpBad);
+		// an unquoted `: ` inside the title: js-yaml reads it as a nested mapping and gives up
+		const raw = "---\ntitle: Расширение комментариев: области и формат\norder: 37\n---\n\narticle body\n";
+		const whole = '---\ntitle: "Целая статья"\norder: 1\n---\n\narticle body\n';
+
+		beforeAll(async () => {
+			await fpBad.write(path("c/doc-root.yaml"), "");
+			await fpBad.write(path("c/broken.md"), raw);
+			await fpBad.write(path("c/native.md"), raw);
+			await fpBad.write(path("c/repair.md"), raw);
+			// Readable properties: this one is about the body being unreadable, nothing else.
+			await fpBad.write(path("c/unreadable.md"), whole);
+			// a section, not an article: the same unquoted colon in its own `_index.md`
+			await fpBad.write(path("c/section/_index.md"), "---\ntitle: Раздел: и двоеточие\n---\n\nsection body\n");
+			await fpBad.write(path("c/section/child.md"), "child body\n");
+		});
+
+		afterAll(async () => {
+			await fpBad.delete(Path.empty);
+		});
+
+		test("the body outlives the frontmatter it could not read", () => {
+			expect(fsBad.parseMarkdown(raw).content).toBe("article body");
+		});
+
+		test("the failure reaches the caller instead of passing for empty props", () => {
+			const parsed = fsBad.parseMarkdown(raw);
+			expect(parsed.error).toBeDefined();
+			expect(parsed.props).toEqual({});
+		});
+
+		test("quoting the value makes the same frontmatter readable", () => {
+			const quoted = '---\ntitle: "Расширение комментариев: области и формат"\norder: 37\n---\n\narticle body\n';
+			const parsed = fsBad.parseMarkdown(quoted);
+			expect(parsed.error).toBeUndefined();
+			expect(parsed.props.title).toBe("Расширение комментариев: области и формат");
+			expect(parsed.props.order).toBe(37);
+			expect(parsed.content).toBe("article body");
+		});
+
+		test("the article is marked broken, which turns its page read-only", async () => {
+			const catalog = await fsBad.getCatalogByPath(path("c"));
+			expect(catalog.findArticle("c/broken", []).error?.type).toBe("frontmatter");
+		});
+
+		test("a parse error from the native scan marks the article the same way", async () => {
+			const entry = await fsBad.getCatalogEntryByPath(path("c"));
+			const tree: CatalogTreeDto = {
+				docrootRel: "doc-root.yaml",
+				catalogProps: {},
+				children: [
+					{
+						kind: "article",
+						relPath: "native.md",
+						frontMatter: {},
+						parseError: "mapping values are not allowed in this context",
+					},
+				],
+			};
+
+			// biome-ignore lint/complexity/useLiteralKeys: bracket access bypasses TS private visibility on purpose
+			const catalog: Catalog = await fsBad["_hydrateCatalogFromTree"](entry, tree);
+			expect(catalog.findArticle("c/native", []).error?.type).toBe("frontmatter");
+		});
+
+		test("saving the article leaves the file exactly as it was", async () => {
+			const catalog = await fsBad.getCatalogByPath(path("c"));
+			const article = catalog.findArticle("c/broken", []);
+			await article.save();
+			expect(await fpBad.read(path("c/broken.md"))).toBe(raw);
+		});
+
+		test("an edit of its own body is refused aloud, and the file stays as it was", async () => {
+			const catalog = await fsBad.getCatalogByPath(path("c"));
+			const article = catalog.findArticle("c/broken", []);
+
+			await expect(article.editContent("edited body")).rejects.toBeInstanceOf(FrontmatterError);
+			expect(await fpBad.read(path("c/broken.md"))).toBe(raw);
+		});
+
+		test("a raw edit that leaves the frontmatter unreadable is refused aloud, with the line", async () => {
+			const catalog = await fsBad.getCatalogByPath(path("c"));
+			const article = catalog.findArticle("c/broken", []);
+
+			const refusal = article.rawUpdateContent(`${raw}\nmore body\n`);
+			await expect(refusal).rejects.toBeInstanceOf(FrontmatterError);
+			await expect(refusal).rejects.toMatchObject({ props: { position: { line: 2 } } });
+			expect(await fpBad.read(path("c/broken.md"))).toBe(raw);
+		});
+
+		test("a section whose own properties are unreadable is marked like an article", async () => {
+			const catalog = await fsBad.getCatalogByPath(path("c"));
+			const section = catalog.getCategories().find((c) => c.logicPath === "c/section");
+
+			expect(section).toBeDefined();
+			expect(section.error).toMatchObject({ type: "frontmatter", message: expect.stringContaining("mapping") });
+		});
+
+		test("a catalog whose own file cannot be read keeps its settings", async () => {
+			const broken = "language: ru\ntitle: [unclosed\n";
+			await fpBad.write(path("cbroken/.doc-root.yaml"), broken);
+			await fpBad.write(path("cbroken/a.md"), "---\ntitle: A\n---\n\nbody\n");
+
+			const fresh = structure(kind, fpBad);
+			const catalog = await fresh.getCatalogByPath(path("cbroken"));
+
+			// Saving the catalog writes its props into that same file.
+			await fresh.saveCatalog(catalog);
+
+			expect(await fpBad.read(path("cbroken/.doc-root.yaml"))).toBe(broken);
+		});
+
+		test("a frontmatter language Gramax has no reader for is reported, not thrown", () => {
+			const parsed = fsBad.parseMarkdown("---toml\ntitle = 1\n---\n\nbody\n");
+			expect(parsed.error?.message).toContain("toml");
+			expect(parsed.props).toEqual({});
+		});
+
+		test("an article in a frontmatter language Gramax cannot read does not stop the catalog", async () => {
+			await fpBad.write(path("ctoml/doc-root.yaml"), "");
+			await fpBad.write(path("ctoml/fine.md"), "---\ntitle: Fine\n---\n\nbody\n");
+			await fpBad.write(path("ctoml/toml.md"), "---toml\ntitle = 1\n---\n\nbody\n");
+			// Same name as a section: healing the collision reads the article before anything else does.
+			await fpBad.write(path("ctoml/toml/_index.md"), "");
+
+			const catalog = await structure(kind, fpBad).getCatalogByPath(path("ctoml"));
+
+			expect(catalog.findArticle("ctoml/fine", [])).toBeDefined();
+		});
+
+		test("a settings save over a catalog file that cannot be read is refused aloud", async () => {
+			const broken = "language: ru\ntitle: [unclosed\n";
+			await fpBad.write(path("crefuse/.doc-root.yaml"), broken);
+			await fpBad.write(path("crefuse/a.md"), "---\ntitle: A\n---\n\nbody\n");
+			const catalog = await structure(kind, fpBad).getCatalogByPath(path("crefuse"));
+			const titleBefore = catalog.props.title;
+
+			const error = await catalog.updateProps({ ...catalog.props, title: "Renamed" }, undefined).catch((e) => e);
+
+			expect(error?.props?.errorCode).toBe("catalog-props-unreadable");
+			// Refused before anything changed: what the page shows is still what the file holds.
+			expect(catalog.props.title).toBe(titleBefore);
+			expect(await fpBad.read(path("crefuse/.doc-root.yaml"))).toBe(broken);
+		});
+
+		test("a catalog file holding a list is not written over either", async () => {
+			const list = "- ru\n- en\n";
+			await fpBad.write(path("clist/.doc-root.yaml"), list);
+			await fpBad.write(path("clist/a.md"), "---\ntitle: A\n---\n\nbody\n");
+
+			const fresh = structure(kind, fpBad);
+			const catalog = await fresh.getCatalogByPath(path("clist"));
+			await fresh.saveCatalog(catalog);
+
+			expect(await fpBad.read(path("clist/.doc-root.yaml"))).toBe(list);
+		});
+
+		test("a file that cannot be read is not written over", async () => {
+			// A freshly scanned article holds no body yet — the state a save over a neighbour finds it in.
+			const fresh = structure(kind, fpBad);
+			const article = (await fresh.getCatalogByPath(path("c"))).findArticle("c/unreadable", []);
+
+			const read = jest.spyOn(fpBad, "read").mockRejectedValue(new Error("EACCES"));
+			try {
+				await article.save();
+			} finally {
+				read.mockRestore();
+			}
+
+			expect(await fpBad.read(path("c/unreadable.md"))).toBe(whole);
+		});
+
+		test("a file broken after the scan is not written over", async () => {
+			// The scan read this file when it was still valid, so nothing marks it; the break arrives
+			// later — a pull, an editor outside Gramax — and the save comes from a neighbour.
+			await fpBad.write(path("c/broke-later.md"), whole);
+			const fresh = structure(kind, fpBad);
+			const article = (await fresh.getCatalogByPath(path("c"))).findArticle("c/broke-later", []);
+			expect(article.error).toBeUndefined();
+
+			await fpBad.write(path("c/broke-later.md"), raw);
+			await article.save();
+
+			expect(await fpBad.read(path("c/broke-later.md"))).toBe(raw);
+			expect(article.error?.type).toBe("frontmatter");
+		});
+
+		test("a raw edit that makes the frontmatter readable reaches the file", async () => {
+			const catalog = await fsBad.getCatalogByPath(path("c"));
+			const article = catalog.findArticle("c/repair", []);
+			expect(article.error?.type).toBe("frontmatter");
+
+			await article.rawUpdateContent(
+				'---\ntitle: "Расширение комментариев: области и формат"\norder: 37\n---\n\narticle body\n',
+			);
+
+			expect(article.error).toBeUndefined();
+			const onDisk = fsBad.parseMarkdown(await fpBad.read(path("c/repair.md")));
+			expect(onDisk.error).toBeUndefined();
+			expect(onDisk.props.title).toBe("Расширение комментариев: области и формат");
+			expect(onDisk.props.order).toBe(37);
+			expect(onDisk.content).toBe("article body");
 		});
 	});
 });

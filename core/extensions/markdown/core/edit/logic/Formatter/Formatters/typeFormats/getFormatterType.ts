@@ -5,15 +5,17 @@ import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserCo
 import LegacyFormatter from "./LegacyFormatter";
 import XmlFormatter from "./XmlFormatter";
 
-type NodeFormatterKeys = "note" | "table" | "tableRow" | "tableCell";
+type NodeFormatterKeys = "alert" | "note" | "table" | "tableRow" | "tableCell";
 type SupportedElement =
 	| "fragment"
 	| "tabs"
+	| "gallery"
 	| "HTML"
 	| "view"
 	| "drawio"
 	| "mermaid"
 	| "plant-uml"
+	| "bpmn"
 	| "openApi"
 	| "video"
 	| "icon"
@@ -25,6 +27,8 @@ export interface FormatterType {
 	closeTag(tagName: string): string;
 	type?: Syntax;
 	supportedElements: SupportedElement[];
+	/** Whether the body of a container is indented: the reader takes indentation off angle tags only. */
+	indentsContainers: boolean;
 }
 
 const formatters: Record<Syntax, FormatterType> = {

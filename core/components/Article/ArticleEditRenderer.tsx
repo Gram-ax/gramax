@@ -7,12 +7,13 @@ import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { useArticleViewKey } from "@core-ui/ContextServices/views/articleView/ArticleViewKey";
 import Workspace from "@core-ui/ContextServices/Workspace";
-import { useDebounce } from "@core-ui/hooks/useDebounce";
 import useRenameAwareWrites from "@core-ui/hooks/useRenameAwareWrites";
 import useWatch from "@core-ui/hooks/useWatch";
 import { transliterate } from "@core-ui/languageConverter/transliterate";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import type { BaseEditorContext } from "@core-ui/stores/EditorStore";
+import { timing } from "@core-ui/timings";
 import {
 	createHandlePasteCallback,
 	createOnUpdateCallback,
@@ -26,11 +27,12 @@ import {
 import getTocItems, { getLevelTocItemsByJSONContent } from "@ext/navigation/article/logic/createTocItems";
 import PropertyService from "@ext/properties/components/PropertyService";
 import type { Editor } from "@tiptap/core";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import ContentEditor from "../../extensions/markdown/core/edit/components/ContentEditor";
 import getExtensions from "../../extensions/markdown/core/edit/logic/getExtensions";
-import { useArticleTitleUpdateQueue } from "./ArticleTitleUpdateQueue";
 import ArticleUpdater from "./ArticleUpdater/ArticleUpdater";
+import { useForceSaveHandle } from "./useForceSaveHandle";
+import { useSaveArticle } from "./useSaveArticle";
 
 export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps<"edit">) => {
 	const { articleProps, updateArticleProps } = useArticlePropsStore((state) => ({
@@ -52,7 +54,7 @@ export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps
 	const propertyService = PropertyService.value;
 
 	const view = useArticleViewKey();
-	const { articlePropsRef, apiUrlCreatorRef, sendContext, trackRename, ownPathRef } = useRenameAwareWrites({
+	const { articlePropsRef, apiUrlCreatorRef, sendContext, trackRename } = useRenameAwareWrites({
 		articleProps,
 		updateArticleProps,
 		apiUrlCreator,
@@ -64,77 +66,58 @@ export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps
 	const updateTitle = useMemo(() => createUpdateTitleFunction(), []);
 	const editorHandlePaste = createHandlePasteCallback(resourceService, PageDataContextService.value);
 
+	const lastUpdateRef = useRef<{ filename?: string }>({});
+
 	// Title the article had when it was opened. A placeholder file (untitled/new_article_*)
 	// is renamed to the title slug only after the user actually edits the title — cloned
 	// catalogs may legitimately contain such files, and renaming them on mere focus loss
 	// leaves the rest of the UI holding a stale article path.
-	// Which article this editor was opened for. Taken once: `ref.path` is an address, and a rename
-	// moves it under the same open article — read live, it would tell the document sync that another
-	// article arrived, and the sync replaces the whole editor state. Another article remounts this.
-	const articleId = useRef(articleProps.ref.path).current;
-
 	const loadedTitleRef = useRef(articleProps.title);
+	const keepsFileName = useCatalogPropsStore(
+		(state) => !!state.data?.behavior.lockedArticleUrl || !!state.data?.behavior.namedNewArticles,
+	);
+	const keepsFileNameRef = useRef(keepsFileName);
+	keepsFileNameRef.current = keepsFileName;
 	useWatch(() => {
 		loadedTitleRef.current = articleProps.title;
 	}, [articleProps.ref.path]);
 
-	const updateContent = useCallback(
-		async (editor: Editor) => {
-			const { apiUrlCreator, articleProps } = await sendContext();
-			await editorUpdateContent({ editor, apiUrlCreator, articleProps });
-		},
-		[editorUpdateContent, sendContext],
-	);
-
-	const { start: debouncedUpdateContent, cancel: cancelDebouncedUpdateContent } = useDebounce(updateContent, 500);
-	const enqueueTitleUpdate = useArticleTitleUpdateQueue(async (newTitle, fileName) => {
-		// Taken only after earlier title updates finish, so a rename always uses the latest path.
-		const context = await sendContext();
-		const update = updateTitle(context, router, newTitle, fileName);
-		await (fileName ? trackRename(update) : update);
+	// Renaming keeps this renderer mounted; opening another article gives it a new lifetime.
+	const articleKey = useRef({ id: articleProps.ref.path }).current;
+	const saves = useSaveArticle({
+		articleKey,
+		catalogName: apiUrlCreator.catalogName!,
+		articlePath: articleProps.ref.path,
+		delayMs: timing("saveDebounceMs"),
 	});
 
-	const { start: debouncedUpdateTitle, cancel: cancelDebouncedUpdateTitle } = useDebounce(
-		async (newTitle: string, fileName?: string) => {
-			await enqueueTitleUpdate(newTitle, fileName);
-		},
-		500,
-	);
-
-	useWatch(() => {
-		if (articleProps.ref.path === ownPathRef.current) return;
-		ownPathRef.current = articleProps.ref.path;
-		cancelDebouncedUpdateTitle();
-		enqueueTitleUpdate.drop();
-	}, [articleProps.ref.path]);
-
-	// Pending saves are cancelled when the article closes, and only then. The file path as a dependency
-	// would mean "another article", but it also changes under the same one — on rename — and the
-	// cleanup would then cancel the save of the text just typed. Another article remounts this anyway.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
-	useEffect(() => {
-		return () => {
-			if (window.debug) window.debug.forceSave = null;
-			cancelDebouncedUpdateContent();
-			cancelDebouncedUpdateTitle();
-		};
-	}, []);
+	useForceSaveHandle(saves.flush);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: refs are read here, not depended on
 	const onTitleNeedsUpdate = useCallback(
 		({ newTitle }: { newTitle: string } & BaseEditorContext) => {
-			cancelDebouncedUpdateTitle();
 			const maybeKebabName =
 				newTitle &&
+				!keepsFileNameRef.current &&
 				newTitle !== loadedTitleRef.current &&
 				NEW_ARTICLE_REGEX.test(articlePropsRef.current?.fileName)
 					? transliterate(newTitle, { kebab: true, maxLength: 50 })
 					: undefined;
 
-			if (maybeKebabName || newTitle !== articlePropsRef.current?.title)
-				void enqueueTitleUpdate(newTitle, maybeKebabName);
+			if (!maybeKebabName && newTitle === articlePropsRef.current?.title) return;
+
+			saves.queueTitleRename(async () => {
+				if (lastUpdateRef.current.filename === maybeKebabName) return;
+
+				lastUpdateRef.current = { filename: maybeKebabName };
+				// Taken before this rename is announced as in flight, or it would wait for itself.
+				const context = await sendContext();
+				const update = updateTitle(context, router, newTitle, maybeKebabName);
+				// Only a rename makes the address unknown; a plain title edit holds nothing up.
+				await (maybeKebabName ? trackRename(update) : update);
+			});
 		},
-		[cancelDebouncedUpdateTitle, enqueueTitleUpdate],
+		[updateTitle, router, sendContext, trackRename, saves],
 	);
 
 	const onContentUpdate = ({ editor }: { editor: Editor }) => {
@@ -143,11 +126,15 @@ export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps
 		);
 		if (tocItems) updateArticleProps({ tocItems: [...tocItems] });
 
-		if (typeof window !== "undefined" && window.debug) window.debug.forceSave = () => updateContent(editor);
+		saves.onContentChanged(async () => {
+			await editorUpdateContent({ editor, ...(await sendContext()) });
+		});
 
-		debouncedUpdateContent(editor);
-		if (articleProps.title !== editor.state.doc.firstChild.textContent) {
-			debouncedUpdateTitle(editor.state.doc.firstChild.textContent);
+		const title = editor.state.doc.firstChild.textContent;
+		if (articleProps.title !== title) {
+			saves.onTitleChanged(async () => {
+				await updateTitle(await sendContext(), router, title);
+			});
 		}
 	};
 
@@ -169,10 +156,11 @@ export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps
 			<ArticleParent>
 				<ContentEditor
 					apiUrlCreatorRef={apiUrlCreatorRef}
-					articleId={articleId}
+					articleId={articleKey.id}
 					articlePropsRef={articlePropsRef}
 					content={content}
 					extensions={extensions}
+					flushUpdate={saves.flush}
 					handlePaste={editorHandlePaste}
 					onTitleLoseFocus={onTitleNeedsUpdate}
 					onUpdate={onContentUpdate}

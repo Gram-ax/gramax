@@ -1,0 +1,500 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "table",
+				"attrs": {
+					"header": "row",
+					"sortingOrder": null
+				},
+				"content": [
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Величина"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Было"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Стало"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Развёрнутых пикселей"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "293 МБ"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "33 МБ"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Память процессов"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "1579→2082 МБ, растёт от открытия к открытию"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "688–700 МБ, не растёт"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Главный поток занят"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "375–458 мс"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "337–377 мс"
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "table",
+				"attrs": {
+					"header": "row",
+					"sortingOrder": null
+				},
+				"content": [
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Величина"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Было"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Развёрнутых пикселей"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "293 МБ"
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "tableRow",
+						"attrs": {
+							"initialOrder": null
+						},
+						"content": [
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "Главный поток занят"
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "tableCell",
+								"attrs": {
+									"aggregation": null,
+									"colspan": 1,
+									"rowspan": 1,
+									"colwidth": null,
+									"align": null,
+									"filter": null,
+									"sort": null
+								},
+								"content": [
+									{
+										"type": "paragraph",
+										"content": [
+											{
+												"type": "text",
+												"text": "375–458 мс"
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

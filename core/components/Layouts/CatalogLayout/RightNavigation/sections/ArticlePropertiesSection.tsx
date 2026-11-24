@@ -1,11 +1,9 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
-import { useItemLinks } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import { cn } from "@core-ui/utils/cn";
-import getArticleItemLink from "@ext/article/LinkCreator/logic/getArticleItemLink";
 import t from "@ext/localization/locale/translate";
 import { GroupHeader } from "@ext/navigation/article/render/GroupHeader";
-import { PropertyList, PropertyMenu } from "@ext/properties/components/Helpers/Properties";
+import { ArticlePropertiesPopover } from "@ext/properties/components/ArticlePropertiesPopover/ArticlePropertiesPopover";
+import { PropertyList } from "@ext/properties/components/Helpers/Properties";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
 import combineProperties from "@ext/properties/logic/combineProperties";
 import { useUpdateArticleProperty } from "@ext/properties/logic/hooks/useUpdateArticleProperty";
@@ -20,7 +18,7 @@ interface ArticlePropertiesSectionContentProps {
 	properties: Property[];
 	catalogProperties: Map<string, Property>;
 	isReadOnly: boolean;
-	onSubmit: (id: string, value: string) => void;
+	onSubmit: (id: string, value?: string) => void;
 	onDelete: (id: string) => void;
 	className?: string;
 }
@@ -33,11 +31,11 @@ export const ArticlePropertiesSectionContent = ({
 	onDelete,
 	className,
 }: ArticlePropertiesSectionContentProps) => (
-	<section className={cn("relative px-3", className)}>
+	<section className={cn("relative px-3", className)} data-testid="article-properties-section">
 		<GroupHeader className="flex items-center gap-2 px-0">
 			<Icon className="size-4 opacity-70 shrink-0" icon="rectangle-ellipsis" />
 			<span className="opacity-70 uppercase">{t("properties.name")}</span>
-			<PropertyMenu
+			<ArticlePropertiesPopover
 				catalogProperties={catalogProperties}
 				isReadOnly={isReadOnly}
 				onDelete={onDelete}
@@ -69,22 +67,18 @@ interface ArticlePropertiesSectionData {
 	properties: Property[];
 	catalogProperties: Map<string, Property>;
 	isReadOnly: boolean;
-	onSubmit: (id: string, value: string) => void;
+	onSubmit: (id: string, value?: string) => void;
 	onDelete: (id: string) => void;
 	hasContent: boolean;
 }
 
 export const useArticlePropertiesSectionData = (): ArticlePropertiesSectionData => {
 	const { articleProperties, setArticleProperties, properties } = PropertyServiceProvider.value;
-	const itemLinks = useItemLinks();
-	const articlePath = useArticlePropsStore((state) => state.data?.ref?.path);
 	const isCatalogReadOnly = PageDataContextService.value?.conf.isReadOnly;
-	const itemLink = articlePath ? getArticleItemLink(itemLinks, articlePath) : null;
 	const { onSubmit, onDelete } = useUpdateArticleProperty({
-		properties: articleProperties,
 		setProperties: setArticleProperties,
 	});
-	const isReadOnly = isCatalogReadOnly || !itemLink;
+	const isReadOnly = isCatalogReadOnly;
 
 	const filteredProperties = useMemo(() => {
 		return combineProperties(articleProperties, properties).filter((property) =>

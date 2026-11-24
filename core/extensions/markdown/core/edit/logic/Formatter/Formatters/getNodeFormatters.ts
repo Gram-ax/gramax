@@ -9,6 +9,7 @@ import inlineCutFormatter from "@ext/markdown/elements/cut/edit/logic/inlineCutF
 import DiagramsFormatter from "@ext/markdown/elements/diagrams/edit/logic/diagramsFormatter";
 import drawioFormatter from "@ext/markdown/elements/drawio/edit/logic/drawioFormatter";
 import FragmentFormatter from "@ext/markdown/elements/fragment/edit/logic/FragmentFormatter";
+import galleryFormatter from "@ext/markdown/elements/gallery/edit/logic/galleryFormatter";
 import headingFormatter from "@ext/markdown/elements/heading/edit/logic/headingFormatter";
 import hrFormatter from "@ext/markdown/elements/hr/edit/logic/hrFormatter";
 import htmlNodeFormatter from "@ext/markdown/elements/html/edit/logic/htmlNodeFormatter";
@@ -28,6 +29,10 @@ import OpenApiFormatter from "@ext/markdown/elements/openApi/edit/logic/OpenApiF
 import paragraphFormatter from "@ext/markdown/elements/paragraph/edit/logic/paragraphFormatter";
 import { questionFormatter } from "@ext/markdown/elements/question/edit/logic/questionFormatter";
 import secretFormatter from "@ext/markdown/elements/secret/edit/logic/secretFormatter";
+import {
+	inlineSourceCommentFormatter,
+	sourceCommentFormatter,
+} from "@ext/markdown/elements/sourceComment/edit/logic/sourceCommentFormatter";
 import tableBodyRowSimple from "@ext/markdown/elements/table/edit/logic/formatters/tableBodyRowSimpleFormatter";
 import tableCellSimple from "@ext/markdown/elements/table/edit/logic/formatters/tableCellSimpleFormatter";
 import tableFormatter from "@ext/markdown/elements/table/edit/logic/formatters/tableFormatter";
@@ -41,7 +46,7 @@ import videoFormatter from "@ext/markdown/elements/video/edit/logic/videoFormatt
 import viewNodeFormatter from "@ext/markdown/elements/view/edit/logic/viewNodeFormatter";
 import type { NodeSerializerSpec } from "../../Prosemirror/to_markdown";
 
-type NodeFormatterModifier = (formatters: { [node: string]: NodeSerializerSpec }) => void;
+type NodeFormatterModifier = (formatters: { [node: string]: NodeSerializerSpec }, context?: ParserContext) => void;
 
 const getNodeFormatters = (
 	context?: ParserContext,
@@ -56,6 +61,8 @@ const getNodeFormatters = (
 		icon: IconFormatter(formatter),
 		tabs: TabsFormatter(formatter),
 		tab: TabFormatter(formatter),
+		alert: formatter.nodeFormatters.alert,
+		gallery: galleryFormatter(formatter),
 		note: formatter.nodeFormatters.note,
 		html: htmlNodeFormatter(formatter),
 		view: viewNodeFormatter(formatter),
@@ -67,6 +74,8 @@ const getNodeFormatters = (
 		bulletList: bulletList,
 		listItem: listItemFormatter,
 		"inline-property": inlinePropertyFormatter(formatter),
+		"source-comment": sourceCommentFormatter,
+		"inline-source-comment": inlineSourceCommentFormatter,
 		secret: secretFormatter,
 		"block-field": blockFieldFormatter(formatter),
 		"block-property": blockPropertyFormatter(formatter),
@@ -104,7 +113,7 @@ const getNodeFormatters = (
 	};
 
 	if (modifiers) {
-		modifiers.forEach((modifier) => modifier(formatters));
+		modifiers.forEach((modifier) => modifier(formatters, context));
 	}
 
 	return formatters;

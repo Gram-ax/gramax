@@ -1,33 +1,25 @@
 import Icon from "@components/Atoms/Icon";
-import {
-	type UsePropsEditorActionsParams,
-	usePropsEditorActions,
-} from "@ext/item/actions/propsEditor/logic/usePropsEditorAcitions";
+import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
+import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
+import type PropsEditor from "@ext/item/actions/propsEditor/components/PropsEditor";
+import type { PropsEditorTarget } from "@ext/item/actions/propsEditor/logic/usePropsEditorSubmit";
 import t from "@ext/localization/locale/translate";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
-import { type FC, useCallback } from "react";
+import type { ComponentProps, FC } from "react";
 
-interface PropsEditorTriggerProps extends Omit<UsePropsEditorActionsParams, "onExternalClose"> {
+interface PropsEditorTriggerProps extends PropsEditorTarget {
 	onOpenChange?: (open: boolean) => void;
-	setItemPropsData: (path: string) => void;
 }
 
-const PropsEditorTrigger: FC<PropsEditorTriggerProps> = (props) => {
-	const { onOpenChange, setItemPropsData, itemLink, ...hookParams } = props;
-
-	const onUpdate = useCallback(() => {
-		setItemPropsData(itemLink.ref.path);
-	}, [itemLink.ref.path, setItemPropsData]);
-
-	const { openModal } = usePropsEditorActions({
-		...hookParams,
-		itemLink,
-		onExternalClose: () => onOpenChange?.(false),
-		onUpdate,
-	});
-
+const PropsEditorTrigger: FC<PropsEditorTriggerProps> = ({ onOpenChange, ...target }) => {
 	const onClick = () => {
-		openModal();
+		ModalToOpenService.setValue<ComponentProps<typeof PropsEditor>>(ModalToOpen.ItemPropsEditor, {
+			...target,
+			onClose: () => {
+				ModalToOpenService.resetValue();
+				onOpenChange?.(false);
+			},
+		});
 		onOpenChange?.(true);
 	};
 

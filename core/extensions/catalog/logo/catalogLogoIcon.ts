@@ -1,4 +1,5 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
+import type { CatalogLogo } from "@core-ui/ContextServices/CatalogLogoService/catalogLogoHooks";
 import type { HIGHLIGHT_COLOR_NAMES } from "@ext/markdown/elements/highlight/edit/model/consts";
 
 const ICON_PREFIX = "icon:";
@@ -25,3 +26,10 @@ export const parseLogoIcon = (logo: string): { code: IconCode; color?: HIGHLIGHT
 export const getLogoIconCode = (logo: string): string => parseLogoIcon(logo).code;
 
 export const getLogoIconColor = (logo: string): string => parseLogoIcon(logo).color;
+
+export const resolveRawLogo = (logo?: string): CatalogLogo | null => {
+	if (!logo) return null;
+	if (isLogoIcon(logo)) return { iconCode: getLogoIconCode(logo), iconColor: getLogoIconColor(logo) };
+	if (isLogoEmoji(logo)) return { emoji: getLogoEmoji(logo) };
+	return null;
+};

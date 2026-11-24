@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-duplicate-enum-values */
+/** biome-ignore-all lint/suspicious/noDuplicateEnumValues: File extensions can share a MIME type. */
 enum MimeTypes {
 	html = "text/html",
 	text = "text/plain",
@@ -16,6 +16,7 @@ enum MimeTypes {
 	pdf = "application/pdf",
 	xls = "application/vnd.ms-excel",
 	xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	csv = "text/csv",
 	docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 	zip = "application/zip",
 }

@@ -13,10 +13,12 @@ import type {
 	MetricsConfigSettings,
 	MetricsUsersResponse,
 	SearchChartDataPoint,
+	SearchMetricsCatalogsResponse,
 	SearchQueryDetailsResponse,
 	TableDataResponse,
 } from "@ext/enterprise/components/admin/settings/metrics/types";
 import type { QuizTableFilters } from "@ext/enterprise/components/admin/settings/quiz/components/QuizTableControls";
+import { normalizeQuizTestData } from "@ext/enterprise/components/admin/settings/quiz/logic/normalizeQuizTestData";
 import type { QuizSettings } from "@ext/enterprise/components/admin/settings/quiz/QuizComponent";
 import type {
 	QuizTest,
@@ -81,6 +83,31 @@ export interface LicenseInfo {
 	expirationDate?: string;
 	unlimitedEditors?: boolean;
 	occupiedEditors: number;
+}
+
+export interface ViewHistoryExportParams {
+	format: "csv" | "xlsx";
+	startDate: string;
+	endDate: string;
+	userEmails: string[];
+	catalogs: string[];
+	anonymousFilter: AnonymousFilter;
+	locale: "en" | "ru";
+}
+
+export interface SearchStatisticsExportParams {
+	format: "csv" | "xlsx";
+	startDate: string;
+	endDate: string;
+	catalogs: string[];
+	userEmails?: string[];
+	locale: "en" | "ru";
+}
+
+export interface QuizResultsExportParams {
+	format: "csv" | "xlsx";
+	filters: QuizTableFilters;
+	locale: "en" | "ru";
 }
 
 type ConfigTabMap = Omit<Settings, "searchMetrics">;
@@ -205,33 +232,6 @@ class EnterpriseService {
 		}
 	}
 
-	// `token` is a bare parameter — the encoder sees a positional array and has no key name to mask by
-	@trace({ level: Level.Internal, omitArgs: true })
-	async getResourceConfig(token: string, resourceId: string): Promise<ResourcesSettings | null> {
-		if (!this._url || !token) return null;
-		try {
-			const url = `${this._url}/enterprise/config/resources/getOne?resourceId=${encodeURIComponent(resourceId)}`;
-			const res = await fetch(url, {
-				headers: {
-					Authorization: `Bearer ${token}`,
-				},
-				credentials: "include",
-			});
-
-			this._checkUnauthorized(res);
-
-			if (!res.ok) {
-				addEvent("error", Level.Commands, { error: `Failed to get resource config: ${res.status}` });
-				return null;
-			}
-
-			return await res.json();
-		} catch (error) {
-			addEvent("error", Level.Commands, { error: String(error) });
-			return null;
-		}
-	}
-
 	async getMetricsChartData(
 		token: string,
 		startDate: string,
@@ -258,6 +258,7 @@ class EnterpriseService {
 		sortOrder?: string,
 		limit?: number,
 		catalogFilter?: string[],
+		userEmails?: string[],
 	): Promise<SearchTableDataResponse> {
 		const params = new URLSearchParams({ startDate, endDate });
 		if (cursor) params.append("cursor", cursor);
@@ -265,6 +266,7 @@ class EnterpriseService {
 		if (sortOrder) params.append("sortOrder", sortOrder);
 		if (limit) params.append("limit", limit.toString());
 		if (catalogFilter?.length) params.append("catalogFilter", catalogFilter.join(","));
+		if (userEmails?.length) params.append("userFilter", userEmails.join(","));
 		return this._fetchGet<SearchTableDataResponse>(
 			`/enterprise/modules/metrics/getSearchTableData?${params.toString()}`,
 			token,
@@ -280,12 +282,14 @@ class EnterpriseService {
 		sortBy?: string,
 		sortOrder?: string,
 		limit?: number,
+		userEmails?: string[],
 	): Promise<SearchQueryDetailsResponse> {
 		const params = new URLSearchParams({ query, startDate, endDate });
 		if (cursor) params.append("cursor", String(cursor));
 		if (sortBy) params.append("sortBy", sortBy);
 		if (sortOrder) params.append("sortOrder", sortOrder);
 		if (limit) params.append("limit", limit.toString());
+		if (userEmails?.length) params.append("userFilter", userEmails.join(","));
 		return this._fetchGet<SearchQueryDetailsResponse>(
 			`/enterprise/modules/metrics/getSearchQueryDetails?${params.toString()}`,
 			token,
@@ -301,6 +305,7 @@ class EnterpriseService {
 		sortOrder?: string,
 		limit?: number,
 		catalogFilter?: string[],
+		userEmails?: string[],
 	): Promise<ArticleRatingsResponse> {
 		const params = new URLSearchParams({ startDate, endDate });
 		if (cursor) params.append("cursor", cursor);
@@ -308,6 +313,7 @@ class EnterpriseService {
 		if (sortOrder) params.append("sortOrder", sortOrder);
 		if (limit) params.append("limit", limit.toString());
 		if (catalogFilter?.length) params.append("catalogFilter", catalogFilter.join(","));
+		if (userEmails?.length) params.append("userFilter", userEmails.join(","));
 		return this._fetchGet<ArticleRatingsResponse>(
 			`/enterprise/modules/metrics/getArticleRatings?${params.toString()}`,
 			token,
@@ -319,9 +325,11 @@ class EnterpriseService {
 		startDate: string,
 		endDate: string,
 		catalogFilter?: string[],
+		userEmails?: string[],
 	): Promise<SearchChartDataPoint[]> {
 		const params = new URLSearchParams({ startDate, endDate });
 		if (catalogFilter?.length) params.append("catalogFilter", catalogFilter.join(","));
+		if (userEmails?.length) params.append("userFilter", userEmails.join(","));
 		return this._fetchGet<SearchChartDataPoint[]>(
 			`/enterprise/modules/metrics/getSearchChartData?${params.toString()}`,
 			token,
@@ -351,6 +359,73 @@ class EnterpriseService {
 			`/enterprise/modules/metrics/getTableData?${params.toString()}`,
 			token,
 		);
+	}
+
+	exportViewHistory(token: string, params: ViewHistoryExportParams, signal?: AbortSignal): Promise<Blob> {
+		return this._exportFile(
+			"metrics/exportViewHistory",
+			token,
+			{
+				format: params.format,
+				startDate: params.startDate,
+				endDate: params.endDate,
+				userEmail: params.userEmails,
+				catalog: params.catalogs,
+				anonymousFilter: params.anonymousFilter,
+				locale: params.locale,
+			},
+			signal,
+		);
+	}
+
+	exportSearchStatistics(token: string, params: SearchStatisticsExportParams, signal?: AbortSignal): Promise<Blob> {
+		return this._exportFile(
+			"metrics/exportSearchStatistics",
+			token,
+			{
+				format: params.format,
+				startDate: params.startDate,
+				endDate: params.endDate,
+				catalog: params.catalogs,
+				userEmail: params.userEmails,
+				locale: params.locale,
+			},
+			signal,
+		);
+	}
+
+	exportQuizResults(token: string, params: QuizResultsExportParams, signal?: AbortSignal): Promise<Blob> {
+		return this._exportFile(
+			"quiz/answer/export",
+			token,
+			{
+				format: params.format,
+				users: params.filters.users,
+				tests: params.filters.tests,
+				result: params.filters.result,
+				locale: params.locale,
+			},
+			signal,
+		);
+	}
+
+	private async _exportFile(
+		endpoint: "metrics/exportViewHistory" | "metrics/exportSearchStatistics" | "quiz/answer/export",
+		token: string,
+		body: Record<string, unknown>,
+		signal?: AbortSignal,
+	): Promise<Blob> {
+		if (!this._url) throw new GesError("not-configured");
+		const response = await this._request(`${this._url}/enterprise/modules/${endpoint}`, {
+			signal,
+			method: "POST",
+			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(body),
+		});
+		this._checkUnauthorized(response);
+		if (!response.ok) throw new GesError(gesErrorCodeByStatus(response.status));
+		return response.blob();
 	}
 
 	async getMetricsUsers(
@@ -390,12 +465,14 @@ class EnterpriseService {
 		search?: string,
 		limit?: number,
 		cursor?: number,
-	): Promise<MetricsCatalogsResponse> {
+		names?: string[],
+	): Promise<SearchMetricsCatalogsResponse> {
 		const params = new URLSearchParams();
 		if (search) params.append("search", search);
 		if (limit !== undefined) params.append("limit", limit.toString());
 		if (cursor !== undefined) params.append("cursor", cursor.toString());
-		return this._fetchGet<MetricsCatalogsResponse>(
+		if (names?.length) params.append("names", names.join(","));
+		return this._fetchGet<SearchMetricsCatalogsResponse>(
 			`/enterprise/modules/metrics/getSearchMetricsCatalogs?${params.toString()}`,
 			token,
 		);
@@ -405,8 +482,9 @@ class EnterpriseService {
 		return this._fetchGet<{ repos: string[]; total: number }>(`/enterprise/git/get-repos?page=${page}`, token);
 	}
 
-	getBranches(token: string, repoName: string): Promise<string[]> {
-		return this._fetchGet<string[]>(`/enterprise/git/get-branches?repoName=${encodeURIComponent(repoName)}`, token);
+	getBranches(token: string, repoName: string, search: string, signal?: AbortSignal): Promise<string[]> {
+		const params = new URLSearchParams({ repoName, search });
+		return this._fetchGet<string[]>(`/enterprise/git/get-branches?${params}`, token, signal);
 	}
 
 	setWorkspace(token: string, workspace: WorkspaceSettings) {
@@ -429,8 +507,8 @@ class EnterpriseService {
 		return this._postConfig("editors/set", token, editors);
 	}
 
-	addResource(token: string, resource: ResourcesSettings) {
-		return this._postConfig("resources/add", token, resource);
+	addResource(token: string, { id, mainBranch, mainBranchProtected, access }: ResourcesSettings) {
+		return this._postConfig("resources/add", token, { id, mainBranch, mainBranchProtected, access });
 	}
 
 	deleteResources(token: string, resourceIds: string[]) {
@@ -615,10 +693,10 @@ class EnterpriseService {
 
 			const json = await res.json();
 
-			return {
+			return normalizeQuizTestData({
 				answers: json.data?.[0].answers,
 				questions: json.data?.[0].questions,
-			};
+			});
 		} catch (error) {
 			console.error(error);
 			return { answers: null, questions: null };
@@ -699,11 +777,12 @@ class EnterpriseService {
 		return await this._getConfig<ConfigTabMap[T]>(specialConfigNameMap[tab] ?? tab, token, etag);
 	}
 
-	private async _fetchGet<T>(path: string, token: string): Promise<T> {
+	private async _fetchGet<T>(path: string, token: string, signal?: AbortSignal): Promise<T> {
 		if (!this._url) throw new GesError("not-configured");
 		const response = await this._request(`${this._url}${path}`, {
 			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
 			credentials: "include",
+			signal,
 		});
 		this._checkUnauthorized(response);
 		if (!response.ok) throw new GesError(gesErrorCodeByStatus(response.status));
@@ -751,11 +830,13 @@ class EnterpriseService {
 
 		const response = await withRetries<Response>(
 			async () => {
+				init.signal?.throwIfAborted();
 				try {
 					const res = await fetch(url, init);
 					if (!isRetryableStatus(res.status)) return { type: "success", value: res };
 					lastResponse = res;
 				} catch (error) {
+					init.signal?.throwIfAborted();
 					lastError = error;
 				}
 				return { type: "continue" };

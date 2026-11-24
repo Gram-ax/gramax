@@ -24,8 +24,10 @@ import type { TableDB } from "@ext/tableDB/table";
 import type { PdfTemplateManager } from "@ext/wordExport/PdfTemplateManager";
 import type { WordTemplateManager } from "@ext/wordExport/WordTemplateManager";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
+import type ApplicationCache from "../cache/ApplicationCache";
 
 interface Application {
+	cache: ApplicationCache;
 	wm: WorkspaceManager;
 	em: EnterpriseManager;
 	hashes: Hash;

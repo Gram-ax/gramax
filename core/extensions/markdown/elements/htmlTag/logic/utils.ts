@@ -19,6 +19,7 @@ const inlineElements = [
 	"rp",
 	"s",
 	"strike",
+	"u",
 	"abbr",
 	"bdo",
 	"cite",
@@ -157,20 +158,14 @@ const isAllowedElement = (name: string) =>
 	allowedElements.blockWithInline.includes(name.toLowerCase()) ||
 	allowedElements.selfClosing.includes(name.toLowerCase());
 
-const isAllowedAttribute = (name: string, attr: string) => {
-	if (globalAttributes.includes(attr)) {
-		return true;
-	}
+const isAllowedAttribute = (name: string, attr: string) =>
+	globalAttributes.includes(attr) || (specificElementAttributes[name.toLowerCase()]?.includes(attr) ?? false);
 
-	const elementSpecificAttrs = specificElementAttributes[name.toLowerCase()];
-	if (elementSpecificAttrs && elementSpecificAttrs.includes(attr)) {
-		return true;
-	}
-	return false;
-};
+/** What an HTML attribute carries by the time it reaches the renderer. */
+type HtmlAttributeValue = string | number | boolean;
 
-const filterHtmlAttributes = (tagName: string, htmlAttrs: Record<string, any>) => {
-	const filteredAttrs: Record<string, any> = {};
+const filterHtmlAttributes = (tagName: string, htmlAttrs: Record<string, HtmlAttributeValue>) => {
+	const filteredAttrs: Record<string, HtmlAttributeValue> = {};
 
 	Object.keys(htmlAttrs).forEach((attr) => {
 		if (isAllowedAttribute(tagName, attr)) {

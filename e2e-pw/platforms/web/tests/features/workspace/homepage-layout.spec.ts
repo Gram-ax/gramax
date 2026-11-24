@@ -48,8 +48,8 @@ homeTest(
 
 			await dragBefore(
 				sharedPage,
-				sharedPage.getByRole("button", { name: "Alpha Alpha documentation", exact: true }).first(),
-				sharedPage.getByRole("button", { name: "Beta Beta documentation", exact: true }).first(),
+				sharedPage.getByRole("button", { name: "Alpha Alpha documentation" }).first(),
+				sharedPage.getByRole("button", { name: "Beta Beta documentation" }).first(),
 			);
 			await expect(visibleCatalogTitles(sharedPage)).toHaveText(["Alpha", "Beta"]);
 			await sharedPage.getByRole("button", { name: "Save", exact: true }).click();

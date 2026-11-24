@@ -3,11 +3,17 @@ import { useConfigLoaders } from "@ext/enterprise/components/admin/hooks/useConf
 import { type UpdatePayloads, useConfigUpdaters } from "@ext/enterprise/components/admin/hooks/useConfigUpdaters";
 import { useSearchMetrics } from "@ext/enterprise/components/admin/hooks/useSearchMetrics";
 import type { GroupValue } from "@ext/enterprise/components/admin/settings/components/roles/Access";
+import {
+	getBulkRepoUserRules,
+	getUserRules,
+	type RoleRules,
+} from "@ext/enterprise/components/admin/settings/members/model/roleRules";
 import type { AnonymousFilter } from "@ext/enterprise/components/admin/settings/metrics/filters";
 import type { ArticleRatingsResponse } from "@ext/enterprise/components/admin/settings/metrics/search/ratings/ArticleRatingsTableConfig";
 import type { SearchTableDataResponse } from "@ext/enterprise/components/admin/settings/metrics/search/table/SearchMetricsTableConfig";
 import type {
 	ChartDataPoint,
+	GetSearchMetricsCatalogs,
 	MetricsCatalogsResponse,
 	MetricsUsersResponse,
 	SearchQueryDetailsResponse,
@@ -27,14 +33,22 @@ import type {
 	RequestData,
 } from "@ext/enterprise/components/admin/ui-kit/table/LazyInfinityTable/LazyInfinityTable";
 import type EnterpriseService from "@ext/enterprise/EnterpriseService";
-import type { LicenseInfo, searchGroupInfo, searchUserInfo } from "@ext/enterprise/EnterpriseService";
+import type {
+	LicenseInfo,
+	QuizResultsExportParams,
+	SearchStatisticsExportParams,
+	searchGroupInfo,
+	searchUserInfo,
+	ViewHistoryExportParams,
+} from "@ext/enterprise/EnterpriseService";
 import { type GesErrorCode, toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { type LoadableTab, type Settings, type TabKey, tabKeys } from "@ext/enterprise/types/EnterpriseAdmin";
 import type { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import type { CheckChunk, CheckOverrideSettings, CheckSuggestion } from "@ics/gx-vector-search";
 import type { PluginConfig } from "@plugins/types";
+import type { LoadOptionsParams } from "@ui-kit/AsyncSearchSelect";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 type SettingsState = Partial<Settings>;
@@ -69,9 +83,10 @@ const GIT_RESOURCES_PAGE_SIZE = 100;
 const loadAllGitResources = async (enterpriseService: EnterpriseService, token: string): Promise<string[]> => {
 	const acc: string[] = [];
 	for (let pageNum = 1; ; pageNum++) {
-		const { repos } = await enterpriseService.getResources(token, pageNum);
+		const { repos, total } = await enterpriseService.getResources(token, pageNum);
 		acc.push(...(repos ?? []));
-		if (!repos || repos.length < GIT_RESOURCES_PAGE_SIZE) return acc;
+		// `total` counts the whole page: GES leaves the workspace tools out of `repos`.
+		if (!repos || total < GIT_RESOURCES_PAGE_SIZE) return acc;
 	}
 };
 
@@ -82,6 +97,7 @@ export type SettingsContextType = {
 	globalError: GesErrorCode | null;
 	reloadGlobal: () => Promise<void>;
 	ssoUsersEnabled: boolean;
+	ssoUsersEagerList: boolean;
 	ssoGroupsEnabled: boolean;
 	update: <K extends keyof UpdatePayloads>(tab: K, value: UpdatePayloads[K]) => Promise<void>;
 	addGroup: (group: { groupId: string; groupValue: GroupValue[]; groupName?: string }) => Promise<void>;
@@ -102,13 +118,16 @@ export type SettingsContextType = {
 	searchUsersByEmails: (emails: string[]) => Promise<searchUserInfo[]>;
 	searchGroups: (query: string) => Promise<searchGroupInfo[]>;
 	searchGroupsByIds: (ids: string[]) => Promise<searchGroupInfo[]>;
-	searchBranches: (repoName: string) => Promise<string[]>;
+	searchBranches: (repoName: string, params: LoadOptionsParams) => Promise<string[]>;
+	getUserRules: () => RoleRules;
+	getBulkRepoUserRules: () => RoleRules;
 	getQuizUsersAnswers: (
 		cursor: RequestCursor,
 		limit: number,
 		filters: QuizTableFilters,
 	) => Promise<RequestData<QuizTest>>;
 	getQuizDetailedUserAnswers: (testId: number) => Promise<QuizTestData>;
+	exportQuizResults: (params: QuizResultsExportParams, signal?: AbortSignal) => Promise<Blob>;
 	searchQuizTests: (query: string) => Promise<SearchedQuizTest[]>;
 	searchAnsweredUsers: (query: string) => Promise<SearchedAnsweredUsers[]>;
 	getMetricsTableData: (
@@ -131,11 +150,9 @@ export type SettingsContextType = {
 	) => Promise<ChartDataPoint[] | null>;
 	getMetricsUsers: (search?: string, limit?: number, cursor?: number) => Promise<MetricsUsersResponse | null>;
 	getMetricsCatalogs: (search?: string, limit?: number, cursor?: number) => Promise<MetricsCatalogsResponse | null>;
-	getSearchMetricsCatalogs: (
-		search?: string,
-		limit?: number,
-		cursor?: number,
-	) => Promise<MetricsCatalogsResponse | null>;
+	exportViewHistory: (params: ViewHistoryExportParams, signal?: AbortSignal) => Promise<Blob>;
+	exportSearchStatistics: (params: SearchStatisticsExportParams, signal?: AbortSignal) => Promise<Blob>;
+	getSearchMetricsCatalogs: GetSearchMetricsCatalogs;
 	ensureLoaded: (tab: LoadableTab, force?: boolean) => Promise<void>;
 	getSearchTableData: (
 		cursor?: string,
@@ -151,6 +168,7 @@ export type SettingsContextType = {
 		sortBy?: string,
 		sortOrder?: string,
 		limit?: number,
+		userEmails?: string[],
 	) => Promise<SearchQueryDetailsResponse | null>;
 	getArticleRatings: (
 		startDate: string,
@@ -160,6 +178,7 @@ export type SettingsContextType = {
 		sortOrder?: string,
 		limit?: number,
 		catalogFilter?: string[],
+		userEmails?: string[],
 	) => Promise<ArticleRatingsResponse | null>;
 	getLicenseInfo: () => Promise<LicenseInfo>;
 	isInitialLoading: (tab: TabKey) => boolean;
@@ -326,9 +345,9 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 	);
 
 	const searchBranches = useCallback(
-		async (repoName: string): Promise<string[]> => {
+		async (repoName: string, { searchQuery, signal }: LoadOptionsParams): Promise<string[]> => {
 			try {
-				return await enterpriseService.getBranches(token, repoName);
+				return await enterpriseService.getBranches(token, repoName, searchQuery, signal);
 			} catch {
 				return [];
 			}
@@ -337,6 +356,21 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 	);
 
 	const getLicenseInfo = useCallback(() => enterpriseService.getLicenseInfo(token), [enterpriseService, token]);
+	const exportViewHistory = useCallback(
+		(params: ViewHistoryExportParams, signal?: AbortSignal) =>
+			enterpriseService.exportViewHistory(token, params, signal),
+		[enterpriseService, token],
+	);
+	const exportSearchStatistics = useCallback(
+		(params: SearchStatisticsExportParams, signal?: AbortSignal) =>
+			enterpriseService.exportSearchStatistics(token, params, signal),
+		[enterpriseService, token],
+	);
+	const exportQuizResults = useCallback(
+		(params: QuizResultsExportParams, signal?: AbortSignal) =>
+			enterpriseService.exportQuizResults(token, params, signal),
+		[enterpriseService, token],
+	);
 
 	const settingsWithBuiltInModules = useMemo((): SettingsState => {
 		const modulePlugins: PluginConfig[] = BUILT_IN_PLUGIN_DEFINITIONS.map((def) => {
@@ -377,6 +411,7 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 				globalError,
 				reloadGlobal: loadGlobal,
 				ssoUsersEnabled: hasUsers,
+				ssoUsersEagerList: false,
 				ssoGroupsEnabled: hasGroups,
 				update,
 				checkStyleGuide,
@@ -390,12 +425,15 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 				searchGroups,
 				searchGroupsByIds,
 				searchBranches,
+				getUserRules,
+				getBulkRepoUserRules,
 				ensureLoaded,
 				healthcheckStyleGuide,
 				healthcheckDataProvider,
 				searchAnsweredUsers,
 				getQuizUsersAnswers,
 				getQuizDetailedUserAnswers,
+				exportQuizResults,
 				getMetricsTableData,
 				loadFilteredChartData,
 				getSearchTableData,
@@ -404,6 +442,8 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 				getLicenseInfo,
 				getMetricsUsers,
 				getMetricsCatalogs,
+				exportViewHistory,
+				exportSearchStatistics,
 				getSearchMetricsCatalogs,
 				searchQuizTests,
 				isInitialLoading,

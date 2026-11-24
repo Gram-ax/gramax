@@ -16,6 +16,7 @@ const LinkMenuButton = ({ editor, onClick }: { editor: Editor; onClick: () => vo
 			active={isActive}
 			data-qa="link-button"
 			disabled={disabled}
+			disabledReason={t("disabled-reason.editor-not-applicable")}
 			hotKey={"Mod-K"}
 			onClick={() => onClickHandler()}
 			tooltipText={t("link")}

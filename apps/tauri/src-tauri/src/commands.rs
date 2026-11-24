@@ -35,6 +35,8 @@ pub fn generate_handler<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 		#[cfg(desktop)]
 		crate::updater::update_install,
 		#[cfg(desktop)]
+		crate::updater::update_is_ready,
+		#[cfg(desktop)]
 		crate::updater::update_cache_clear,
 		#[cfg(desktop)]
 		crate::updater::update_install_by_path,
@@ -42,6 +44,8 @@ pub fn generate_handler<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 		crate::updater::update_reset_bytes,
 		#[cfg(desktop)]
 		crate::updater::restart_app,
+		#[cfg(desktop)]
+		crate::updater::schedule::update_schedule_set,
 		#[cfg(target_os = "macos")]
 		history_back_forward_go,
 		#[cfg(target_os = "macos")]
@@ -50,6 +54,12 @@ pub fn generate_handler<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 		set_session_data,
 		#[cfg(target_os = "macos")]
 		show_print,
+		#[cfg(any(target_os = "macos", target_os = "windows"))]
+		crate::platform::print::choose_pdf_destination,
+		#[cfg(any(target_os = "macos", target_os = "windows"))]
+		crate::platform::print::save_pdf,
+		#[cfg(any(target_os = "macos", target_os = "windows"))]
+		crate::platform::print::show_in_folder,
 		set_badge,
 		set_otel_level
 	])

@@ -12,6 +12,7 @@ members = [
   "apps/tauri/plugins/plugin-mail",
   "apps/tauri/plugins/tauri-otel-context",
   "apps/tauri/src-tauri",
+  "apps/tauri/crates/windows-print",
   "crates/bugsnag",
   "crates/core",
   "crates/opentelemetry",

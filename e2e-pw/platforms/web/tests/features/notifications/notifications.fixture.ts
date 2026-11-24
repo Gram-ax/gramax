@@ -1,6 +1,7 @@
 import type { WorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { articleActionsButton, navItem } from "@utils/catalogTree";
+import { Dropdown } from "@shared-pom/atoms/dropdown";
+import { navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 
 const MOCK_GROUPS = {
@@ -29,6 +30,24 @@ export interface EnterpriseFixture {
 	selectGroup: (name: string) => Promise<void>;
 	selectUser: (email: string) => Promise<void>;
 }
+
+/**
+ * Кнопка «…» у статьи живёт только под курсором: её проявляет наведение на сам пункт дерева, и
+ * любая перерисовка reveal снимает. Прежний «навёл и кликнул» падал на `hover` по actionTimeout,
+ * потому что пункт к этому моменту ещё не отрисован, а ждать его никто не просил.
+ *
+ * Берём общий `Dropdown` с `revealedBy`: он ждёт пункт, ретраит пару «проявить и кликнуть» и
+ * выходит по открытому меню, а не по состоявшемуся клику.
+ */
+const openArticleActions = async (page: Page): Promise<Locator> => {
+	const articleItem = page.locator('[data-qa="catalog-navigation-article-link-level-1"]').first();
+	await expect(articleItem).toBeVisible();
+
+	const dropdown = new Dropdown(page, articleItem.getByTestId("article-actions"), undefined, undefined, articleItem);
+	await dropdown.open();
+
+	return page.getByTestId("dropdown-content");
+};
 
 export const notificationsTest = catalogTest.extend<EnterpriseFixture>({
 	enterprisePage: async ({ sharedPage, catalogPage }, use) => {
@@ -111,11 +130,7 @@ export const notificationsTest = catalogTest.extend<EnterpriseFixture>({
 	},
 
 	editMenu: async ({ enterprisePage }, use) => {
-		const articleItem = navItem(enterprisePage, "Test Article");
-		await articleItem.hover();
-		await articleActionsButton(enterprisePage, "Test Article").click();
-		const dropdownContent = enterprisePage.getByTestId("dropdown-content");
-		await expect(dropdownContent).toBeVisible();
+		const dropdownContent = await openArticleActions(enterprisePage);
 
 		await use(dropdownContent);
 	},
@@ -130,11 +145,7 @@ export const notificationsTest = catalogTest.extend<EnterpriseFixture>({
 
 	openNotificationDialog: async ({ enterprisePage }, use) => {
 		await use(async () => {
-			const articleItem = navItem(enterprisePage, "Test Article");
-			await articleItem.hover();
-			await articleActionsButton(enterprisePage, "Test Article").click();
-			const dropdownContent = enterprisePage.getByTestId("dropdown-content");
-			await expect(dropdownContent).toBeVisible();
+			const dropdownContent = await openArticleActions(enterprisePage);
 			await dropdownContent.getByRole("menuitem", { name: "Edit notifications" }).click();
 			const dialog = enterprisePage.getByRole("dialog");
 			await expect(dialog).toBeVisible();
@@ -186,11 +197,10 @@ export const notificationsTest = catalogTest.extend<EnterpriseFixture>({
 				.getByRole("combobox", { name: /search users/i })
 				.or(notificationDialog.getByRole("combobox").nth(1));
 			await usersCombobox.click();
-			await enterprisePage.waitForTimeout(300);
 			const searchInput = enterprisePage.locator("[cmdk-input]");
-			await expect(searchInput).toBeVisible({ timeout: 3000 });
+			await expect(searchInput).toBeVisible();
 			await searchInput.pressSequentially(email.split("@")[0]!, { delay: 100 });
-			await expect(enterprisePage.getByText(email, { exact: false }).first()).toBeVisible({ timeout: 5000 });
+			await expect(enterprisePage.getByText(email, { exact: false }).first()).toBeVisible();
 			await enterprisePage.getByText(email, { exact: false }).first().click();
 			await enterprisePage.keyboard.press("Escape");
 		});

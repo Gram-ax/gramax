@@ -1,6 +1,12 @@
 import { SelectDisableItem } from "@ext/enterprise/components/admin/settings/components/SelectDisableItem";
+import {
+	getCatalogLabel,
+	matchesCatalogSearch,
+	toCatalogRow,
+} from "@ext/enterprise/components/admin/settings/resources/model/CatalogRow";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
 import { ModalComponent } from "@ext/enterprise/components/admin/ui-kit/ModalComponent";
+import type { AvailableCatalog } from "@ext/enterprise/types/AvailableCatalog";
 import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { RenderOptionProps } from "@ui-kit/AsyncSearchSelect";
@@ -20,6 +26,7 @@ const createFormSchema = () =>
 type FormData = z.infer<ReturnType<typeof createFormSchema>>;
 
 interface RepositoryToolbarAddBtnProps {
+	catalogs: Map<string, AvailableCatalog>;
 	disable: boolean;
 	onAdd: (repositories: string[]) => void;
 	repositories: string[];
@@ -27,6 +34,7 @@ interface RepositoryToolbarAddBtnProps {
 }
 
 export const RepositoryToolbarAddBtn = ({
+	catalogs,
 	disable,
 	onAdd,
 	repositories,
@@ -42,21 +50,23 @@ export const RepositoryToolbarAddBtn = ({
 		},
 	});
 
+	const getLabel = useCallback((repo: string) => getCatalogLabel(repo, catalogs.get(repo)), [catalogs]);
+
 	const loadOptions = useCallback(
 		async ({ searchQuery }: { searchQuery: string }) => {
 			const filteredRepositories = repositories.filter((repo) =>
-				repo.toLowerCase().includes(searchQuery.toLowerCase()),
+				matchesCatalogSearch(toCatalogRow(repo, catalogs.get(repo)), searchQuery),
 			);
 
 			return {
 				options: filteredRepositories.map((repo) => ({
 					value: repo,
-					label: repo,
+					label: getLabel(repo),
 					disabled: existingRepositories.includes(repo),
 				})),
 			};
 		},
-		[repositories, existingRepositories],
+		[repositories, existingRepositories, getLabel, catalogs],
 	);
 
 	const handleRepositoriesChange = (options: SearchSelectOption[]) => {
@@ -124,7 +134,7 @@ export const RepositoryToolbarAddBtn = ({
 											);
 										}}
 										searchPlaceholder={t("enterprise.admin.search")}
-										value={field.value?.map((value) => ({ value, label: value })) || []}
+										value={field.value?.map((value) => ({ value, label: getLabel(value) })) || []}
 									/>
 								)}
 								description={t("enterprise.admin.workspace.repositories.add.description")}

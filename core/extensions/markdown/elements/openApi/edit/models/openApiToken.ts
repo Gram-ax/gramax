@@ -6,11 +6,18 @@ import { registerOpenApiRefResources } from "@ext/markdown/elements/openApi/edit
 import OPEN_API_NAME from "@ext/markdown/elements/openApi/name";
 import * as yaml from "js-yaml";
 
+/**
+ * Whether the block shows the "Schemas" section. It says nothing unless it shows them, so a spec
+ * that never mentions it shows none. `flag` is what the attribute was called before it said what it
+ * does, and is still read so articles written earlier keep their setting.
+ */
+const readShowSchemas = (tok) => (tok?.attrs.showSchemas ?? tok?.attrs.flag) === "true";
+
 const openApiToken = (context?: PrivateParserContext) => ({
 	node: OPEN_API_NAME,
 	getAttrs: async (tok) => {
 		const showInfo = tok?.attrs.showInfo !== false && tok?.attrs.showInfo !== "false";
-		if (!context) return { ...tok?.attrs, flag: tok?.attrs.flag === "true", showInfo };
+		if (!context) return { ...tok?.attrs, showSchemas: readShowSchemas(tok), showInfo };
 		const rm = context.getResourceManager();
 
 		const path = new Path(tok.attrs.src);
@@ -34,7 +41,7 @@ const openApiToken = (context?: PrivateParserContext) => ({
 			currentSpan?.recordException(e as Error);
 		}
 
-		return { ...tok?.attrs, flag: tok?.attrs.flag === "true", showInfo, navigation };
+		return { ...tok?.attrs, showSchemas: readShowSchemas(tok), showInfo, navigation };
 	},
 });
 

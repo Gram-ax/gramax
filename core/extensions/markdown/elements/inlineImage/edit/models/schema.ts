@@ -7,6 +7,7 @@ export default {
 	attrs: {
 		src: { default: null },
 		alt: { default: null },
+		title: { default: null },
 		width: { default: null },
 		height: { default: null },
 		renderSrc: { default: null },

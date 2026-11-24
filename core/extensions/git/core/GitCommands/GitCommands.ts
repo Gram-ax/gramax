@@ -3,6 +3,7 @@ import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
 import fixConflictLibgit2 from "@ext/git/actions/MergeConflictHandler/logic/FixConflictLibgit2";
 import { GitAutoMerger } from "@ext/git/core/GitAutoMerger/GitAutoMerger";
 import getGitError from "@ext/git/core/GitCommands/errors/logic/getGitError";
+import getGitErrorText, { getGitErrorCode } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
 import type { Caller } from "@ext/git/core/GitCommands/errors/model/Caller";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import LibGit2Commands from "@ext/git/core/GitCommands/LibGit2Commands";
@@ -17,12 +18,15 @@ import type {
 import getUrlFromGitStorageData from "@ext/git/core/GitStorage/utils/getUrlFromGitStorageData";
 import type GitVersionData from "@ext/git/core/model/GitVersionData";
 import t from "@ext/localization/locale/translate";
-import { Level, trace } from "@ext/loggers/opentelemetry";
+import { addEvent, Level, span, trace } from "@ext/loggers/opentelemetry";
 import type { VersionControlInfo } from "@ext/VersionControl/model/VersionControlInfo";
+import { splitScopedFolderPath } from "@ext/versioning/addScopeToPath";
 import assert from "assert";
+import MountFileProvider from "../../../../logic/FileProvider/MountFileProvider/MountFileProvider";
 import type FileProvider from "../../../../logic/FileProvider/model/FileProvider";
 import Path from "../../../../logic/FileProvider/Path/Path";
 import type SourceData from "../../../storage/logic/SourceDataProvider/model/SourceData";
+import type { FetchResult } from "../../../storage/logic/Storage";
 import type { GitBranch } from "../GitBranch/GitBranch";
 import type { GitStatus } from "../GitWatcher/model/GitStatus";
 import type GitSourceData from "../model/GitSourceData.schema";
@@ -30,6 +34,7 @@ import GitStash from "../model/GitStash";
 import type GitStorageData from "../model/GitStorageData";
 import { GitVersion } from "../model/GitVersion";
 import GitError from "./errors/GitError";
+import { LibGit2Error } from "./errors/LibGit2Error";
 import type GitCommandsModel from "./model/GitCommandsModel";
 import type {
 	CancelToken,
@@ -48,7 +53,7 @@ import type {
 	TreeReadScope,
 } from "./model/GitCommandsModel";
 
-export type GitCommandsEvents = Event<"fetch", { commands: GitCommands; force: boolean }>;
+export type GitCommandsEvents = Event<"fetch", { commands: GitCommands; force: boolean } & FetchResult>;
 
 export type CloneOptions = {
 	branch?: string;
@@ -59,10 +64,14 @@ export type CloneOptions = {
 	skipLfsPull?: boolean;
 };
 
+const isMoved = (before: string | null, after: string | null): boolean => !!before && !!after && before !== after;
+
 export class GitCommands {
 	private _impl: GitCommandsModel;
 	private _events = createEventEmitter<GitCommandsEvents>();
 	private _autoMerger: GitAutoMerger;
+	private _defaultBranchName: string | undefined;
+	private _defaultBranchLookupFailed = false;
 
 	constructor(
 		private _fp: FileProvider,
@@ -480,13 +489,26 @@ export class GitCommands {
 
 	@trace({ level: Level.Internal })
 	async fetch(data: GitSourceData, force = false, lock = true): Promise<void> {
+		const knownHead = await this._getRecordedRemoteHeadRef(force);
+		const knownHeadBefore = await this._getOid(knownHead);
+		const heads = knownHead || !this._mayAskRemoteForDefaultBranch() ? null : await this._snapshotHeads(force);
 		try {
 			await this._impl.fetch(data, force, lock);
-			await this._events.emit("fetch", { commands: this, force });
 		} catch (e) {
 			const origin = await this.getRemoteUrl();
-			throw getGitError(e, { repositoryPath: this._repoPath.value, remoteUrl: origin }, "fetch");
+			const error = getGitError(e, { repositoryPath: this._repoPath.value, remoteUrl: origin }, "fetch");
+			const text = getGitErrorText(error, t("git.error.http.message"));
+			// The refs may have moved before the failure (LFS objects are pulled after them).
+			const remoteHeadChanged = isMoved(knownHeadBefore, await this._getOid(knownHead));
+			await this._emitFetch({ force, error: text, code: getGitErrorCode(error), remoteHeadChanged });
+			throw error;
 		}
+		const remoteHead = knownHead ?? (await this._askRemoteForHeadRef(data, force));
+		const remoteHeadBefore = knownHead ? knownHeadBefore : (heads?.get(remoteHead) ?? null);
+		const remoteHeadAfter = await this._getOid(remoteHead);
+		// The remote renamed its default branch and the fetch pruned the old one: resolve it anew next time.
+		if (remoteHead && !remoteHeadAfter) this._defaultBranchName = undefined;
+		await this._emitFetch({ force, remoteHeadChanged: isMoved(remoteHeadBefore, remoteHeadAfter) });
 	}
 
 	@trace({ level: Level.Internal })
@@ -586,10 +608,10 @@ export class GitCommands {
 	}
 
 	@trace({ level: Level.Full })
-	async getParentCommit(commitOid: GitVersion): Promise<GitVersion> {
+	async getParentCommit(commitOid: GitVersion): Promise<GitVersion | null> {
 		try {
 			const oid = await this._impl.getParentCommit(commitOid.toString());
-			return new GitVersion(oid);
+			return GitVersion.from(oid);
 		} catch (e) {
 			throw getGitError(e, { repositoryPath: this._repoPath.value });
 		}
@@ -747,19 +769,91 @@ export class GitCommands {
 		return await this._impl.setConfigVal(name, val);
 	}
 
-	// todo: optimize
+	// A listener must not turn a fetch into a failure or replace the git error the caller inspects.
+	private async _emitFetch(result: { force: boolean } & FetchResult): Promise<void> {
+		try {
+			await this._events.emit("fetch", { commands: this, ...result });
+		} catch (e) {
+			span()?.recordException(e);
+		}
+	}
+
+	// A force fetch (`+refs/*:refs/*`) moves the local branches; a regular one moves `refs/remotes/origin/*`.
+	private _headRef(name: string | undefined, force: boolean): string | null {
+		if (!name) return null;
+		return force ? name : `origin/${name}`;
+	}
+
+	private async _getOid(ref: string | null): Promise<string | null> {
+		if (!ref) return null;
+		try {
+			return (await this._impl.getCommitHash(ref)).toString();
+		} catch {
+			return null;
+		}
+	}
+
+	// Clone records the default branch in a symref; a catalog published from here has none, and a renamed
+	// default leaves it dangling.
+	private async _getRecordedRemoteHeadRef(force: boolean): Promise<string | null> {
+		if (!this._defaultBranchName) {
+			const recorded = await this._readRemoteHeadSymref();
+			if (recorded && (await this._getOid(`origin/${recorded}`))) this._defaultBranchName = recorded;
+		}
+		return this._headRef(this._defaultBranchName, force);
+	}
+
+	// In the web build the query never returns and keeps the repository's read lock, so every write stalls.
+	private _mayAskRemoteForDefaultBranch(): boolean {
+		return !this._defaultBranchLookupFailed && getExecutingEnvironment() !== "web";
+	}
+
+	// The default branch is learnt from the remote only after a fetch, so every head it may move is noted first.
+	private async _snapshotHeads(force: boolean): Promise<Map<string, string>> {
+		const heads = new Map<string, string>();
+		const refs = await this._impl
+			.getReferencesByGlob([force ? "refs/heads/*" : "refs/remotes/origin/*"])
+			.catch((): RefInfo[] => []);
+		for (const { kind, name } of refs) {
+			const ref = kind === "branch" ? this._headRef(name, force) : null;
+			const oid = await this._getOid(ref);
+			if (oid) heads.set(ref, oid);
+		}
+		return heads;
+	}
+
+	// Asked right after a successful fetch, when the remote is known to answer. No answer (offline, a rejected
+	// token) is asked again after the next one; an error is not, it would recur on every fetch.
+	private async _askRemoteForHeadRef(data: GitSourceData, force: boolean): Promise<string | null> {
+		if (!this._mayAskRemoteForDefaultBranch()) return null;
+		try {
+			const name = (await this._impl.getDefaultBranch(data))?.toString();
+			if (name) this._defaultBranchName = name;
+		} catch (e) {
+			this._defaultBranchLookupFailed = true;
+			addEvent("default-branch-unresolved", Level.Internal, {
+				error: e instanceof LibGit2Error ? e.reason : String(e),
+			});
+		}
+		return this._headRef(this._defaultBranchName, force);
+	}
+
+	private async _readRemoteHeadSymref(): Promise<string | null> {
+		try {
+			// A bare catalog's path is mounted with its git tree, which has no `.git`; bare repositories are
+			// cloned into `.git` too (crates/git/src/actions/clone.rs).
+			const disk = this._fp instanceof MountFileProvider ? this._fp.default() : this._fp;
+			const symref = await disk.read(this._repoPath.join(new Path(".git/refs/remotes/origin/HEAD")));
+			return /^ref: refs\/remotes\/origin\/(.+)$/m.exec(symref)?.[1] ?? null;
+		} catch {
+			return null;
+		}
+	}
+
 	private _truncatePath(path: Path): Path {
-		let newPath = path;
-		const name = this.repoPath.nameWithExtension;
-		const root = newPath.rootDirectory?.value || "";
-		if (!(root.startsWith(name) && (!root[name.length] || root[name.length] === ":")))
-			return newPath.value[0] === "/" ? new Path(newPath.value.substring(1)) : newPath;
-
-		const parts = newPath.value.split("/").filter(Boolean);
-		if (parts.length > 0) parts.shift();
-		newPath = new Path(parts.join("/"));
-
-		return newPath;
+		const inRepo = splitScopedFolderPath(this._repoPath, path);
+		if (inRepo) return inRepo.relative;
+		return path.value[0] === "/" ? new Path(path.value.substring(1)) : path;
 	}
 }
 

@@ -7,6 +7,10 @@ import { RequestStatus, useApi } from "@core-ui/hooks/useApi";
 import useMediaQuery from "@core-ui/hooks/useMediaQuery";
 import { cssMedia } from "@core-ui/utils/cssUtils";
 import BaseRightExtensions from "@ext/articleProvider/components/BaseRightExtensions";
+import {
+	ProviderPickerItem,
+	ProviderPickerLoading,
+} from "@ext/articleProvider/components/ProviderPicker/ProviderPickerItem";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import t from "@ext/localization/locale/translate";
 import type { FragmentAlreadyUseWarnProps } from "@ext/markdown/elements/fragment/edit/components/FragmentAlreadyUseWarn";
@@ -14,7 +18,10 @@ import { FRAGMENTS_PANEL_ID } from "@ext/markdown/elements/fragment/edit/compone
 import FragmentUpdateService from "@ext/markdown/elements/fragment/edit/components/FragmentUpdateService";
 import FragmentService from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentService";
 import FragmentUsages from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentUsages";
-import type { FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
+import type { FragmentReference, FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
+import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
+import { WorkspaceToolsManage, WorkspaceToolsPicker } from "@ext/workspaceTools/components"; // workspace-tools seam
 import type { Editor } from "@tiptap/core";
 import {
 	DropdownEmpty,
@@ -28,8 +35,6 @@ import {
 } from "@ui-kit/Dropdown";
 import { usePanelToggle } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
-import { Loader } from "@ui-kit/Loader";
-import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 interface FragmentsButtonProps {
@@ -61,18 +66,25 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 	});
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
-	const onItemSelect = useCallback(
-		async (fragment: ProviderItemProps) => {
-			const res = await FetchService.fetch<FragmentRenderData>(apiUrlCreator.getFragmentRenderData(fragment.id));
-			if (!res.ok) return;
+	const insertFragment = useCallback(
+		async (ref: FragmentReference) => {
+			const res = await FetchService.fetch<FragmentRenderData>(
+				apiUrlCreator.getFragmentRenderData(ref.id, getFragmentScope(ref.type)),
+			);
+			if (!res.ok || !editor || editor.isDestroyed) return;
 
 			const data = await res.json();
-			editor.chain().setFragment(data).focus(editor.state.selection.anchor).run();
+			editor
+				.chain()
+				.setFragment({ ...data, ...ref })
+				.focus(editor.state.selection.anchor)
+				.run();
 		},
 		[editor, apiUrlCreator],
 	);
 
-	const { disabled } = ButtonStateService.useCurrentAction({ action: "fragment" });
+	const { disabled: actionDisabled } = ButtonStateService.useCurrentAction({ action: "fragment" });
+	const disabled = actionDisabled || !!getEditorContext(editor).noWrite;
 
 	const onEditClick = useCallback((fragment: ProviderItemProps) => {
 		FragmentService.openItem(fragment);
@@ -102,7 +114,7 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 				reopenFragmentIdRef.current = id;
 				FragmentService.closeItem();
 			}
-			getFragments();
+			void getFragments();
 		},
 		[selectedID, getFragments],
 	);
@@ -122,13 +134,21 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 			});
 		});
 	}, []);
-	const { search, setSearch, contentRef, inputRef, handleContentKeyDown, handleInputKeyDown, filterItems } =
-		useSearchableMenu();
+	const {
+		search,
+		setSearch,
+		contentRef,
+		inputRef,
+		handleContentKeyDown,
+		handleInputKeyDown,
+		handleFocusOutside,
+		filterItems,
+	} = useSearchableMenu();
 
 	const onOpenChange = useCallback(
 		(open: boolean) => {
 			if (!open) return setSearch("");
-			if (status !== RequestStatus.Loading) getFragments();
+			if (status !== RequestStatus.Loading) void getFragments();
 		},
 		[getFragments, status, setSearch],
 	);
@@ -151,7 +171,8 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 			</DropdownMenuSubTrigger>
 			<DropdownMenuSubContent
 				alignOffset={!isMobile ? -18 : 0}
-				className="max-w-[min(20rem,var(--radix-dropdown-menu-content-available-width,100%))]"
+				className="flex max-w-[min(20rem,var(--radix-dropdown-menu-content-available-width,100%))] flex-col"
+				onFocusOutside={handleFocusOutside}
 				onKeyDown={handleContentKeyDown}
 				ref={contentRef}
 				sideOffset={!isMobile ? 2 : 6}
@@ -165,61 +186,77 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 					value={search}
 				/>
 				<DropdownMenuSeparator />
-				<div className="flex-1 max-h-44 overflow-y-auto">
-					{!isReady ? (
-						<DropdownMenuItem disabled>
-							<div className="flex items-center gap-2">
-								<Loader size="sm" />
-								{t("loading")}
-							</div>
-						</DropdownMenuItem>
-					) : (
-						hasFragments &&
-						(filteredFragments.length === 0 ? (
-							<DropdownEmpty>{t("list.no-results-found")}</DropdownEmpty>
+				{/* workspace-tools seam */}
+				<WorkspaceToolsPicker
+					catalogEmpty={isReady && !hasFragments}
+					catalogItems={
+						!isReady ? (
+							<ProviderPickerLoading />
 						) : (
-							filteredFragments.map((fragment) => (
-								<DropdownMenuItem
-									key={fragment.id}
-									onSelect={() => void onItemSelect(fragment)}
-									textValue={fragment.title}
-								>
-									<TextOverflowTooltip className="block w-full min-w-0 flex-1">
-										{fragment.title}
-									</TextOverflowTooltip>
-									<BaseRightExtensions
-										id={fragment.id}
-										items={(id) => (
-											<FragmentUsages
-												fragmentId={id}
-												isSubmenu
-												trigger={
-													<>
-														<Icon icon="file-symlink" />
-														{t("view-usage")}
-													</>
-												}
-											/>
-										)}
-										onDelete={onDelete}
-										onEdit={() => onEditClick(fragment)}
-										onMarkdownChange={onMarkdownChange}
-										preDelete={preDelete}
-										providerType="fragment"
-									/>
-								</DropdownMenuItem>
+							hasFragments &&
+							(filteredFragments.length === 0 ? (
+								<DropdownEmpty>{t("list.no-results-found")}</DropdownEmpty>
+							) : (
+								filteredFragments.map((fragment) => (
+									<ProviderPickerItem
+										key={fragment.id}
+										onSelect={() => void insertFragment({ id: fragment.id })}
+										title={fragment.title}
+									>
+										<BaseRightExtensions
+											id={fragment.id}
+											items={(id) => (
+												<FragmentUsages
+													fragmentId={id}
+													isSubmenu
+													trigger={
+														<>
+															<Icon icon="file-symlink" />
+															{t("view-usage")}
+														</>
+													}
+												/>
+											)}
+											onDelete={onDelete}
+											onEdit={() => onEditClick(fragment)}
+											onMarkdownChange={onMarkdownChange}
+											preDelete={preDelete}
+											providerType="fragment"
+										/>
+									</ProviderPickerItem>
+								))
 							))
-						))
-					)}
-				</div>
+						)
+					}
+					catalogNotFound={isReady && hasFragments && filteredFragments.length === 0}
+					onSelect={(ref) => void insertFragment(ref)}
+					query={search}
+					type="fragment"
+				/>
 				<div className="mt-auto">
-					{hasFragments && <DropdownMenuSeparator />}
-					<DropdownMenuItem onSelect={toggleFragmentsPanel} textValue="manage-fragments">
-						<div className="flex items-center gap-2" data-testid="manage-fragments" ref={panelTriggerRef}>
-							<Icon icon="settings" />
-							{t("fragments-panel-manage")}
-						</div>
-					</DropdownMenuItem>
+					{/* workspace-tools seam */}
+					<WorkspaceToolsManage
+						catalogItem={(tools) => (
+							<>
+								{(hasFragments || tools) && <DropdownMenuSeparator />}
+								<DropdownMenuItem
+									aria-describedby={tools?.describedBy}
+									onSelect={toggleFragmentsPanel}
+									textValue="manage-fragments"
+								>
+									<div
+										className="flex w-full min-w-0 items-center gap-2"
+										data-testid="manage-fragments"
+										ref={panelTriggerRef}
+									>
+										<Icon icon="settings" />
+										{t("fragments-panel-manage")}
+										{tools?.indicator}
+									</div>
+								</DropdownMenuItem>
+							</>
+						)}
+					/>
 				</div>
 			</DropdownMenuSubContent>
 		</DropdownMenuSub>

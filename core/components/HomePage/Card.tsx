@@ -1,14 +1,16 @@
 import { useCardError } from "@components/HomePage/CardParts/CardError";
-import { clearCardLoading, setCardLoading, useCardLoading } from "@components/HomePage/CardParts/CardStore";
+import CardStateFooter from "@components/HomePage/CardParts/CardStateFooter";
+import useAvailableCatalogClone from "@components/HomePage/CardParts/useAvailableCatalogClone";
+import useAvailableCatalogLogo from "@components/HomePage/CardParts/useAvailableCatalogLogo";
+import { useCanCloneAvailable, useCanManageClone } from "@components/HomePage/CardParts/useCanManageClone";
+import useCardState from "@components/HomePage/CardParts/useCardState";
+import useLoadedCatalogLogo from "@components/HomePage/CardParts/useLoadedCatalogLogo";
 import Url from "@core-ui/ApiServices/Types/Url";
-import { useGetCatalogLogoSrc } from "@core-ui/ContextServices/CatalogLogoService/catalogLogoHooks";
-import Workspace from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
-import useRemoteProgress from "@ext/git/actions/Clone/logic/useRemoteProgress";
 import t from "@ext/localization/locale/translate";
-import type { CatalogLink } from "@ext/navigation/NavigationLinks";
+import { type CatalogLink, isCloningStatus, isNotLoadedStatus } from "@ext/navigation/NavigationLinks";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import Link from "../Atoms/Link";
 import CardView from "./CardView";
 
@@ -20,60 +22,50 @@ interface CardProps {
 }
 
 const GxCard = ({ link, className, onClick, name }: CardProps) => {
-	const [isCancel, setIsCancel] = useState(false);
-	const isLoading = useCardLoading(link.name);
-
-	const workspace = Workspace.current()?.path;
 	const { isStatic } = usePlatform();
-
-	const { isCloning, progress, error, start } = useRemoteProgress(
-		link.name,
-		link.redirectOnClone,
-		link.cloneCancelDisabled,
-		setIsCancel,
-	);
-	const { logo } = useGetCatalogLogoSrc(link.name, [workspace, isCloning, error]);
-	const brokenCloneFailed = link.broken === "clone-failed";
+	const { state, isCloning, progress, error, isCancel, setIsCancel, markOpening } = useCardState(link);
+	const canFetchLogo = !isNotLoadedStatus(link.status) && !isCloningStatus(link.status) && !isCloning && !error;
+	const loadedLogo = useLoadedCatalogLogo(canFetchLogo ? link.name : undefined);
+	const availableLogo = useAvailableCatalogLogo(link);
+	const logo = isNotLoadedStatus(link.status) ? availableLogo : loadedLogo;
 	const { onClick: onClickError } = useCardError(link, error);
-
-	useEffect(() => {
-		if (link.isCloning && !isCloning && !(progress?.type === "finish" || progress?.type === "error")) start();
-	}, [link, start, progress, isCloning]);
-
-	useEffect(() => {
-		return () => {
-			clearCardLoading(link.name);
-		};
-	}, [link.name]);
+	const canManageClone = useCanManageClone(link.name);
+	const canCloneAvailable = useCanCloneAvailable(link.name);
+	const { start: startAvailableClone, fallback: availableCloneFallback } = useAvailableCatalogClone(link);
 
 	if (isCancel && !isCloning && !error) return null;
 
-	const isError = !!error || !!brokenCloneFailed;
 	const pathname = link.lastVisited || link.pathname;
 
 	const card = (
 		<CardView
-			brokenCloneFailed={brokenCloneFailed}
 			className={className}
-			error={error}
-			isCancel={isCancel}
-			isCloning={isCloning}
-			isError={isError}
-			isLoading={isLoading}
+			footer={
+				<CardStateFooter
+					canManageClone={canManageClone}
+					isCancel={isCancel}
+					link={link}
+					onCloneClick={canCloneAvailable ? startAvailableClone : undefined}
+					onErrorClick={onClickError}
+					progress={progress}
+					setIsCancel={setIsCancel}
+					state={state}
+				/>
+			}
 			link={link}
 			logo={logo}
-			name={name}
 			onCardClick={() => {
 				onClick();
-				setCardLoading(link.name, true);
+				markOpening();
 			}}
-			onErrorClick={onClickError}
-			progress={progress}
-			setIsCancel={setIsCancel}
+			onErrorClick={canManageClone ? onClickError : undefined}
+			state={state}
 		/>
 	);
 
-	if (error)
+	if (state === "clone-error") {
+		// Only a user who may manage the clone gets the details dialog; the others just see the card.
+		if (!canManageClone) return card;
 		return (
 			<Tooltip>
 				<TooltipTrigger asChild>{card}</TooltipTrigger>
@@ -82,8 +74,17 @@ const GxCard = ({ link, className, onClick, name }: CardProps) => {
 				</TooltipContent>
 			</Tooltip>
 		);
+	}
 
-	if (isCloning) return card;
+	if (isCloningStatus(state)) return card;
+
+	if (state === "not-loaded")
+		return (
+			<div data-catalog-card={name} data-qa="not-loaded-card">
+				{card}
+				{availableCloneFallback}
+			</div>
+		);
 
 	if (isStatic)
 		return (

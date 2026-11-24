@@ -35,7 +35,7 @@ const RightNavigation = (): JSX.Element => {
 
 	return (
 		<div
-			className="article-right-sidebar ml-auto flex h-full min-h-0 flex-1 flex-col bg-[var(--color-article-bg)]"
+			className="article-right-sidebar pointer-events-auto ml-auto flex h-full min-h-0 flex-1 flex-col bg-[var(--color-article-bg)]"
 			ref={ref}
 			style={{
 				paddingTop: RIGHT_NAVIGATION_PANEL_INSET,
@@ -58,6 +58,7 @@ const RightNavigation = (): JSX.Element => {
 							className={gramaxLinkTextStyles()}
 							href={"https://gram.ax/"}
 							isExternal
+							rel="nofollow noreferrer"
 							text={t("created-in-gramax")}
 						/>
 					</Button>

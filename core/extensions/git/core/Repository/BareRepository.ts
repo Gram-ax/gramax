@@ -1,3 +1,4 @@
+import type ApplicationCache from "@app/cache/ApplicationCache";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type Path from "@core/FileProvider/Path/Path";
 import type { GitMergeResultContent } from "@ext/git/actions/MergeConflictHandler/model/GitMergeResultContent";
@@ -22,9 +23,10 @@ export default class BareRepository extends Repository {
 		fp: FileProvider,
 		gvc: GitVersionControl,
 		storage: Storage,
+		cache: ApplicationCache,
 		disableMergeRequests: boolean = true,
 	) {
-		super(repoPath, fp, gvc, storage, disableMergeRequests);
+		super(repoPath, fp, gvc, storage, cache, disableMergeRequests);
 		this._state = new RepositoryStateProvider(this, this._repoPath, this._fp);
 	}
 

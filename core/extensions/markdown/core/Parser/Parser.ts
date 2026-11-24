@@ -5,6 +5,7 @@ import type NodeTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror/
 import type TokenTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror/TokenTransformerFunc";
 import editTreeToRenderTree from "@ext/markdown/core/Parser/EditTreeToRenderTree";
 import ParseError from "@ext/markdown/core/Parser/Error/ParseError";
+import { asNested, positionOf } from "@ext/markdown/core/Parser/Error/ParsePosition";
 import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import { createPrivateParserContext } from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import type ParserEvents from "@ext/markdown/core/Parser/ParserEvents";
@@ -15,6 +16,7 @@ import cutTokenTransformer from "@ext/markdown/elements/cut/logic/cutTokenTransf
 import inlineCutNodeTransformer from "@ext/markdown/elements/cut/logic/inlineCutNodeTransformer";
 import diagramsNodeTransformer from "@ext/markdown/elements/diagrams/logic/transformer/diagramsNodeTransformer";
 import fileMarkTransformer from "@ext/markdown/elements/file/logic/fileMarkTransformer";
+import galleryFenceTokenTransformer from "@ext/markdown/elements/gallery/edit/logic/galleryFenceTokenTransformer";
 import htmlTokenTransformer from "@ext/markdown/elements/html/logic/htmlTokenTransformer";
 import htmlTagNodeTransformer from "@ext/markdown/elements/htmlTag/logic/htmlTagNodeTransformer";
 import htmlTagTokenTransformer from "@ext/markdown/elements/htmlTag/logic/htmlTagTokenTransformer";
@@ -26,6 +28,7 @@ import taskListNodeTransformer from "@ext/markdown/elements/list/edit/models/tas
 import blockMdNodeTransformer from "@ext/markdown/elements/md/logic/blockMdNodeTransformer";
 import noteNodeTransformer from "@ext/markdown/elements/note/logic/noteNodeTransformer";
 import paragraphNodeTransformer from "@ext/markdown/elements/paragraph/logic/paragraphNodeTransformer";
+import sourceCommentTokenTransformer from "@ext/markdown/elements/sourceComment/edit/logic/sourceCommentTokenTransformer";
 import tableNodeTransform from "@ext/markdown/elements/table/logic/tableNodeTransform";
 import tableTokenTransformer from "@ext/markdown/elements/table/logic/tableTokenTransformer";
 import unsupportedNodeTransformer from "@ext/markdown/elements/unsupported/logic/unsupportedNodeTransformer";
@@ -64,6 +67,16 @@ const katexPluginReady = katexPlugin.then((m) => {
 
 export type EditRenderableTreeNode = RenderableTreeNode | Node;
 
+/**
+ * The failure the article's reader is shown. A `ParseError` from a nested parse is rebuilt rather
+ * than wrapped or passed on: wrapping buries the parser's words, passing on would offer another
+ * text's line as this article's.
+ */
+export const asParseError = (e: unknown, content: string, trustworthy: boolean) =>
+	e instanceof ParseError
+		? new ParseError((e.cause as Error) ?? e, content, asNested(e.props?.position))
+		: new ParseError(e as Error, content, positionOf(e, trustworthy));
+
 export default class MarkdownParser {
 	private _events = createEventEmitter<ParserEvents>();
 	private _schema: ProsemirrorSchema;
@@ -78,6 +91,7 @@ export default class MarkdownParser {
 
 	public async parse(content: string, context?: ParserContext, requestUrl?: string): Promise<Content> {
 		const scheduler = this._parseScheduler.start();
+		let trustworthy = false;
 		try {
 			const privateContext: PrivateParserContext = context ? createPrivateParserContext(context) : undefined;
 			const schema = this._getSchema();
@@ -85,7 +99,8 @@ export default class MarkdownParser {
 			await this._events.emit("before-parse", { mutable: { content }, context: privateContext, requestUrl });
 
 			const schemes = this._getSchemes(privateContext);
-			const tokens = await this._getTokens(content, scheduler, schemes, privateContext);
+			const { tokens, linesPreserved } = await this._getTokens(content, scheduler, schemes, privateContext);
+			trustworthy = linesPreserved;
 			const editTree = await this._editParser(tokens, schemes, privateContext, schema, scheduler);
 			const renderTree = editTreeToRenderTree(editTree, schema);
 			const renderTreeYield = scheduler();
@@ -107,7 +122,7 @@ export default class MarkdownParser {
 
 			return newContent;
 		} catch (e) {
-			throw new ParseError(e, content);
+			throw asParseError(e, content, trustworthy);
 		} finally {
 			this._parseScheduler.finish();
 		}
@@ -115,12 +130,14 @@ export default class MarkdownParser {
 
 	public async editParse(content: string, context?: PrivateParserContext): Promise<JSONContent> {
 		const scheduler = this._parseScheduler.start();
+		let trustworthy = false;
 		try {
 			const schemes = this._getSchemes(context);
-			const tokens = await this._getTokens(content, scheduler, schemes, context);
+			const { tokens, linesPreserved } = await this._getTokens(content, scheduler, schemes, context);
+			trustworthy = linesPreserved;
 			return await this._editParser(tokens, schemes, context, this._getSchema(), scheduler);
 		} catch (e) {
-			throw new ParseError(e, content);
+			throw asParseError(e, content, trustworthy);
 		} finally {
 			this._parseScheduler.finish();
 		}
@@ -145,13 +162,15 @@ export default class MarkdownParser {
 		context?: PrivateParserContext,
 		parserOptions?: ParserOptions,
 	): Promise<RenderableTreeNodes> {
+		let trustworthy = false;
 		try {
 			const schemes = this._getSchemes(context);
-			const tokens = await this._getTokens(content, scheduler, schemes, context);
+			const { tokens, linesPreserved } = await this._getTokens(content, scheduler, schemes, context);
+			trustworthy = linesPreserved;
 			const renderTreeNode = await this._getRenderableTreeNode(tokens, schemes, context);
 			return parserOptions ? this._oneElementTransformer(renderTreeNode, parserOptions) : renderTreeNode;
 		} catch (e) {
-			throw new ParseError(e, content);
+			throw asParseError(e, content, trustworthy);
 		}
 	}
 
@@ -201,20 +220,22 @@ export default class MarkdownParser {
 		return { tags, nodes };
 	}
 
+	/** Tokens, plus whether the line numbering they carry still matches `content` after `preParse`. */
 	private async _getTokens(
 		content: string,
 		scheduler: ParseSchedule,
 		schemes?: Schemes,
 		context?: PrivateParserContext,
-	): Promise<Token[]> {
+	): Promise<{ tokens: Token[]; linesPreserved: boolean }> {
 		const mdParser = new MdParser({ tags: schemes.tags });
 		const parseDoc = mdParser.preParse(content);
+		const linesPreserved = mdParser.linesPreserved;
 		const preParseYield = scheduler();
 		if (preParseYield) await preParseYield;
 		const tokens = this._getTokenizer(schemes.tags).tokenize(parseDoc);
 		const tokenizeYield = scheduler();
 		if (tokenizeYield) await tokenizeYield;
-		return await preTransformTokens({ tokens, context, parser: this, scheduler });
+		return { tokens: await preTransformTokens({ tokens, context, parser: this, scheduler }), linesPreserved };
 	}
 
 	private _getTokenizer(tags?: Schemes["tags"]) {
@@ -277,10 +298,12 @@ export default class MarkdownParser {
 			tableTokenTransformer,
 			cutTokenTransformer,
 			imageTokenTransformer,
+			galleryFenceTokenTransformer,
 			commentTokenTransformer,
 			iconTokenTransformer,
 			htmlTagTokenTransformer,
 			quizTokensTransformer,
+			sourceCommentTokenTransformer,
 		];
 
 		await this._events.emit("get-edit-transformers", {
@@ -308,8 +331,17 @@ export default class MarkdownParser {
 		const treeTransformYield = scheduler();
 		if (treeTransformYield) await treeTransformYield;
 
-		const finalEditTree = await transformer.transformMdComponents(transformEditTree, (content, context, options) =>
-			this._parseRenderableTreeNode(content, scheduler, context, options),
+		// An embedded block counts lines from its own first line, so the position is marked `nested`.
+		const finalEditTree = await transformer.transformMdComponents(
+			transformEditTree,
+			async (content, context, options) => {
+				try {
+					return await this._parseRenderableTreeNode(content, scheduler, context, options);
+				} catch (e) {
+					if (!(e instanceof ParseError)) throw e;
+					throw new ParseError(e.cause as Error, content, asNested(e.props?.position));
+				}
+			},
 		);
 
 		return finalEditTree;

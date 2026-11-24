@@ -52,22 +52,33 @@ describe("asyncUtils", () => {
 	});
 
 	describe("forEachConcurrent", () => {
-		it("executes callbacks concurrently with limit", async () => {
-			const startTimes: number[] = [];
-			const startTime = Date.now();
+		// Asserts the subject — how many tasks run at once and when the next one starts — not wall
+		// clock. The previous version required `startTimes[0] < 10ms`; a loaded runner gave 74ms and
+		// the test went red while `forEachConcurrent` had behaved correctly.
+		it("runs no more than the limit at once and starts the next only when a slot frees", async () => {
+			let concurrent = 0;
+			let maxConcurrent = 0;
+			const finished: number[] = [];
+			const finishedBeforeStart: number[][] = [];
 
 			await asyncUtils.forEachConcurrent(
 				[100, 50, 200, 30],
 				async (delay, index) => {
-					startTimes[index] = Date.now() - startTime;
+					finishedBeforeStart[index] = [...finished];
+					concurrent++;
+					maxConcurrent = Math.max(maxConcurrent, concurrent);
 					await new Promise((resolve) => setTimeout(resolve, delay));
+					concurrent--;
+					finished.push(index);
 				},
 				2,
 			);
 
-			expect(startTimes[0]).toBeLessThan(10);
-			expect(startTimes[1]).toBeLessThan(10);
-			expect(startTimes[2]).toBeGreaterThan(40);
+			expect(maxConcurrent).toBe(2);
+			expect(finishedBeforeStart[0]).toEqual([]);
+			expect(finishedBeforeStart[1]).toEqual([]);
+			expect(finishedBeforeStart[2]).toHaveLength(1);
+			expect(finished).toHaveLength(4);
 		});
 
 		it("uses sequential execution when concurrencyLimit = 1", async () => {

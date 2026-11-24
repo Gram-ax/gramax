@@ -5,8 +5,7 @@ const diagramsToken = (context?: PrivateParserContext) => ({
 	node: "diagrams",
 	getAttrs: (tok) => {
 		if (!context) return tok?.attrs;
-		const rm = context.getResourceManager();
-		rm.set(new Path(tok.attrs.path));
+		if (tok.attrs.path) context.getResourceManager().set(new Path(tok.attrs.path));
 		return tok?.attrs;
 	},
 });

@@ -22,6 +22,7 @@
     mc alias set s3 "$S3_HOST" "$S3_STANDS_ACCESS_KEY" "$S3_STANDS_SECRET_KEY"
 
 deploy-web-stand-mr:
+  extends: .template.node-heap-8gb
   stage: build
   interruptible: true
   # Стадия build идёт после test, а e2e тут занимают десятки минут.
@@ -41,21 +42,36 @@ deploy-web-stand-mr:
       when: manual
       allow_failure: true
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
+      changes:
+        - apps/web/**/*
+        - app/**/*
+        - core/**/*
+        - crates/**/*
+        - package.json
+        - bun.lock
+        - vite.config.ts
+        - .ci/stands.yml
+        - .ci/.templates.yml
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
+      when: manual
+      allow_failure: true
   variables:
     STAND_NAME: mr-$CI_MERGE_REQUEST_IID
     PRODUCTION: 'false'
-    KUBERNETES_MEMORY_REQUEST: '4Gi'
+    KUBERNETES_MEMORY_REQUEST: '8Gi'
     KUBERNETES_CPU_REQUEST: '1'
     KUBERNETES_CPU_LIMIT: '2'
+    NODE_OPTIONS: '--max-old-space-size=6144'
   environment:
     name: review/mr-$CI_MERGE_REQUEST_IID
     url: https://mr-$CI_MERGE_REQUEST_IID-app.gram.ax
-    on_stop: stop-web-stand-mr
-    auto_stop_in: 30 days
   before_script:
     - !reference [.template.github-ssh-key, before_script]
-    - HTTPS_PROXY=$RUNNER_HTTPS_PROXY ./install-deps.sh --ci
+    - ./install-deps.sh --ci
   script:
+    - |
+      for name in $(env | grep -oE '^(GX|TAURI)_[A-Za-z0-9_]*'); do unset "$name"; done
+      unset SHARE_ACCESS_TOKEN COOKIE_SECRET GES_URL
     - bun run --cwd apps/web build
 
     # index.html жёстко тянет /env.js, который в проде генерит рантайм-сервер
@@ -66,7 +82,8 @@ deploy-web-stand-mr:
     # окружение CI-джобы, где переменная проекта есть, — и токен уезжает в
     # файл, который лежит в публичном бакете и отдаётся без авторизации.
     # Проверено на живом стенде mr-3805: токен был виден снаружи.
-    - env -u SHARE_ACCESS_TOKEN bun crates/spa/static_env_gen.js 2> apps/web/dist/env.js
+    - bun crates/spa/static_env_gen.js 2> apps/web/dist/env.js
+    - GES_URL=https://demo-dev-app.gram.ax bun crates/spa/static_env_gen.js 2> apps/web/dist/env.enterprise.js
     #
     # Ревьюеру: GIT_PROXY_SERVICE_URL и DIAGRAM_RENDERER_SERVICE_URL на
     # стенде получаются null, в проде заданы (приезжают из манифеста k8s,
@@ -78,25 +95,3 @@ deploy-web-stand-mr:
     # --remove, чтобы удалённые в MR файлы не оставались от прошлой сборки.
     - mc mirror --overwrite --remove apps/web/dist "s3/public/gramax-stands/$STAND_NAME/"
     - echo "стенд https://$STAND_NAME-app.gram.ax/"
-
-stop-web-stand-mr:
-  stage: build
-  needs: []
-  image: gitlab.ics-it.ru:4567/ics/doc-reader/playwright:$USE_IMAGE_TAG
-  tags:
-    # Не -5ghz: те ноды держат e2e, очередь длинная — джоба простояла
-    # 10 минут и не получила раннер. Здесь обычная сборка фронтенда.
-    - kubernetes01-gramax
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
-      when: manual
-      allow_failure: true
-  variables:
-    STAND_NAME: mr-$CI_MERGE_REQUEST_IID
-    GIT_STRATEGY: none
-  environment:
-    name: review/mr-$CI_MERGE_REQUEST_IID
-    action: stop
-  script:
-    - *gramax-stand-s3
-    - mc rm --recursive --force "s3/public/gramax-stands/$STAND_NAME/"

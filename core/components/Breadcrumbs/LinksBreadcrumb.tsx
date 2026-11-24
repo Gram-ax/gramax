@@ -1,5 +1,6 @@
+// biome-ignore lint/style/noRestrictedImports: expected
 import styled from "@emotion/styled";
-import type { ArticleLink, BaseLink, CategoryLink, ItemLink } from "@ext/navigation/NavigationLinks";
+import type { BaseLink } from "@ext/navigation/NavigationLinks";
 import { forwardRef, type MutableRefObject, type ReactNode } from "react";
 import Breadcrumb from "./Breadcrumb";
 
@@ -10,7 +11,6 @@ export interface LinksBreadcrumbReadyData<TItem = string> {
 }
 
 export interface LinksBreadcrumbProps<TItem = unknown> {
-	itemLinks?: ItemLink[];
 	readyData?: LinksBreadcrumbReadyData<TItem>;
 	renderTitle?: (args: { item: TItem }) => ReactNode;
 	renderHidden?: (args: { items: TItem[]; hiderElement: ReactNode }) => ReactNode;
@@ -18,41 +18,10 @@ export interface LinksBreadcrumbProps<TItem = unknown> {
 }
 
 const LinksBreadcrumb = forwardRef((props: LinksBreadcrumbProps, ref: MutableRefObject<HTMLDivElement>) => {
-	const { itemLinks, readyData, renderTitle, renderHidden, className } = props;
+	const { readyData, renderTitle, renderHidden, className } = props;
 
-	let titles: unknown[] = [];
-	let lastIsIndexArticle = false;
-	let categoryLinks: BaseLink[] = [];
-
-	const setTitlesAndLinks = (newCategoryLinks: CategoryLink[]) => {
-		titles = newCategoryLinks.map((l) => l.title);
-		categoryLinks = newCategoryLinks;
-	};
-
-	const search = (itemLinks: ItemLink[], catLinks: CategoryLink[]) => {
-		itemLinks.forEach((x) => {
-			if (!(x as CategoryLink).items) {
-				if ((x as ArticleLink).isCurrentLink) {
-					setTitlesAndLinks(catLinks);
-					lastIsIndexArticle = false;
-				}
-			} else {
-				const categoryLink = x as CategoryLink;
-				const newCategoryLinks = [...catLinks, categoryLink];
-				if (categoryLink.isCurrentLink) {
-					setTitlesAndLinks(newCategoryLinks);
-					lastIsIndexArticle = true;
-				} else search(categoryLink.items, newCategoryLinks);
-			}
-		});
-	};
-
-	if (itemLinks) search(itemLinks, []);
-	if (lastIsIndexArticle) titles.pop();
-	if (readyData) {
-		titles = readyData.titles;
-		categoryLinks = readyData.links;
-	}
+	const titles: unknown[] = readyData?.titles ?? [];
+	const categoryLinks: BaseLink[] = readyData?.links ?? [];
 
 	if (!titles.length) return <div />;
 

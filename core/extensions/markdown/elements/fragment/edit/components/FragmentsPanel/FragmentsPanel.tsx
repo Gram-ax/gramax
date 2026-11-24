@@ -1,29 +1,28 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: apiUrlCreator changes on workspace switch */
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import {
+	ProviderPanelBody,
+	providerPanelStatus,
+} from "@ext/articleProvider/components/ProviderPanel/ProviderPanelBody";
+import { ProviderPanelSearch } from "@ext/articleProvider/components/ProviderPanel/ProviderPanelSearch";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import t from "@ext/localization/locale/translate";
 import FragmentService from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentService";
 import { mergeFragmentItems } from "@ext/markdown/elements/fragment/edit/logic/updateFragmentItem";
 import type { FragmentItemProps, FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
-import { EmptyState } from "@ui-kit/EmptyState";
+import { usePanelScope } from "@ext/workspaceTools/components"; // workspace-tools seam
 import {
+	FloatingIconButton,
 	FloatingPanel,
-	PanelEmptyState,
-	PanelEmptyStateDescription,
-	PanelEmptyStateIcon,
-	PanelEmptyStateTitle,
+	PanelList,
+	PanelListItem,
 	useFloatingPanelStore,
 } from "@ui-kit/FloatingPanel";
-import { FloatingIconButton } from "@ui-kit/FloatingPanel/components/FloatingIconButton";
-import { Icon } from "@ui-kit/Icon";
-import { PopoverInput } from "@ui-kit/Input";
-import { Loader } from "@ui-kit/Loader";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
-import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FragmentsListItem } from "./FragmentsListItem";
+import { FragmentsActions } from "./FragmentsActions";
 import { FRAGMENTS_PANEL_ID } from "./types/constants";
 import { filterFragments, getFragmentDescription } from "./utils/fragmentsListUtils";
 
@@ -37,6 +36,7 @@ export const FragmentsPanel = () => {
 	const [query, setQuery] = useState("");
 	const [isLoading, setIsLoading] = useState(true);
 	const isOpen = useFloatingPanelStore((state) => state.panels[FRAGMENTS_PANEL_ID]?.isOpen ?? false);
+	const scope = usePanelScope("fragment", () => setQuery("")); // workspace-tools seam
 
 	const refresh = useCallback(async () => {
 		setIsLoading(true);
@@ -94,17 +94,19 @@ export const FragmentsPanel = () => {
 	return (
 		<FloatingPanel
 			headerActions={
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<FloatingIconButton
-							data-testid="create-fragment"
-							icon="plus"
-							onClick={() => void createFragment()}
-							size="md"
-						/>
-					</TooltipTrigger>
-					<TooltipContent>{t("fragments-panel-create")}</TooltipContent>
-				</Tooltip>
+				scope.value === "catalog" && (
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<FloatingIconButton
+								data-testid="create-fragment"
+								icon="plus"
+								onClick={() => void createFragment()}
+								size="md"
+							/>
+						</TooltipTrigger>
+						<TooltipContent>{t("fragments-panel-create")}</TooltipContent>
+					</Tooltip>
+				)
 			}
 			icon="square-dashed-bottom"
 			id={FRAGMENTS_PANEL_ID}
@@ -112,38 +114,45 @@ export const FragmentsPanel = () => {
 		>
 			<ComponentVariantProvider variant="glass">
 				<div className="flex min-h-0 flex-1 flex-col px-2 pb-2">
-					<PopoverInput
-						onChange={(value) => setQuery(value ?? "")}
-						placeholder={t("fragments-panel-search")}
-						startIcon={<Icon className="h-4 w-4 text-muted" icon="search" />}
-						value={query}
-					/>
-					{isLoading ? (
-						<Loader aria-label={t("fragments-panel-loading")} className="py-6" size="3xl" />
-					) : fragments.size === 0 ? (
-						<PanelEmptyState data-testid="fragments-empty-state">
-							<PanelEmptyStateIcon icon="puzzle" />
-							<PanelEmptyStateTitle>{t("fragments-panel-empty-state.title")}</PanelEmptyStateTitle>
-							<PanelEmptyStateDescription className="max-w-64">
-								{t("fragments-panel-empty-state.description")}
-							</PanelEmptyStateDescription>
-						</PanelEmptyState>
-					) : filteredFragments.length ? (
-						<ScrollShadowContainer className="mt-2 flex min-h-0 flex-1 flex-col overflow-x-hidden">
-							{filteredFragments.map((fragment) => (
-								<FragmentsListItem
-									fragment={fragment}
-									isSelected={fragment.id === selectedID}
-									key={fragment.id}
-									onOpen={() =>
-										FragmentService.openItem({ id: fragment.id, title: fragment.title ?? "" })
-									}
-									onRefresh={refresh}
-								/>
-							))}
-						</ScrollShadowContainer>
-					) : (
-						<EmptyState data-testid="fragments-empty-state">{t("fragments-panel-empty")}</EmptyState>
+					{scope.switcher}
+					{scope.content ?? (
+						<>
+							<ProviderPanelSearch
+								onQueryChange={setQuery}
+								placeholder={t("fragments-panel-search")}
+								query={query}
+							/>
+							<ProviderPanelBody
+								data-testid="fragments-empty-state"
+								empty={{
+									icon: "puzzle",
+									title: t("fragments-panel-empty-state.title"),
+									description: t("fragments-panel-empty-state.description"),
+								}}
+								loadingLabel={t("fragments-panel-loading")}
+								notFound={t("fragments-panel-empty")}
+								status={providerPanelStatus(isLoading, fragments.size, filteredFragments.length)}
+							>
+								<PanelList>
+									{filteredFragments.map((fragment) => (
+										<PanelListItem
+											actions={<FragmentsActions fragment={fragment} onRefresh={refresh} />}
+											data-testid="fragment-row"
+											description={fragment.description || t("fragments-panel-no-content")}
+											key={fragment.id}
+											onOpen={() =>
+												FragmentService.openItem({
+													id: fragment.id,
+													title: fragment.title ?? "",
+												})
+											}
+											selected={fragment.id === selectedID}
+											title={fragment.title || t("fragments-panel-untitled")}
+										/>
+									))}
+								</PanelList>
+							</ProviderPanelBody>
+						</>
 					)}
 				</div>
 			</ComponentVariantProvider>

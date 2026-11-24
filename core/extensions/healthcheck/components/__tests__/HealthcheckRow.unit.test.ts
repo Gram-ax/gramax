@@ -103,6 +103,7 @@ const runHealthcheck = async (): Promise<CatalogErrors> => {
 				relativeLogicPath: (logicPath: string) => logicPath.replace(/^cat\//, ""),
 			},
 		} as unknown as ContextualCatalog,
+		"https://app.gram.ax",
 	);
 
 	return healthcheck.checkCatalog();

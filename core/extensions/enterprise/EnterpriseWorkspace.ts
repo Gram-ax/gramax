@@ -5,11 +5,13 @@ import { svgToBase64 } from "@core/utils/CustomLogoDriver";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import type { EnterpriseWorkspaceConfig } from "@ext/enterprise/types/UserSettings";
 import { calcTemplatesHash } from "@ext/enterprise/utils/calcTemplatesHash";
+import { Level, traced } from "@ext/loggers/opentelemetry";
 import Theme from "@ext/Theme/Theme";
 import type { TemplateAsset } from "@ext/workspace/assets/TemplateAsset";
 import { calcPluginsHash } from "@plugins/core/calcPluginsHash";
 import { Workspace } from "../workspace/Workspace";
 import applyWorkspaceGit from "./utils/applyWorkspaceGit";
+import applyWorkspaceServiceSettings from "./utils/applyWorkspaceServiceSettings";
 
 export class EnterpriseWorkspace extends Workspace {
 	private _updateInterval: number = 1000 * 60 * 5; // 5 minutes
@@ -82,6 +84,7 @@ export class EnterpriseWorkspace extends Workspace {
 			},
 			modules: this._config.get("enterprise")?.modules,
 			lfs: this._config.get("git")?.lfs ?? this._config.get("enterprise")?.lfs,
+			toolsRepository: this._config.get("toolsRepository"),
 		});
 		baseHasher.hash(calcTemplatesHash(wordTemplates));
 		baseHasher.hash(calcTemplatesHash(pdfTemplates));
@@ -120,8 +123,17 @@ export class EnterpriseWorkspace extends Workspace {
 			modules: config.modules,
 		});
 		this._config.set("git", applyWorkspaceGit(this._config.get("git"), config));
+		const previousServices = {
+			services: this._config.get("services"),
+			webEditorUrl: this._config.get("webEditorUrl"),
+		};
 		if (config.services) this._config.set("services", config.services);
 		this._config.set("webEditorUrl", config.webEditorUrl);
+		this._config.set(
+			"settings",
+			applyWorkspaceServiceSettings(this._config.get("settings"), previousServices, config),
+		);
+		this._config.set("toolsRepository", config.toolsRepository);
 
 		config.style?.css ? await this._assets.style.setContent(config.style.css) : await this._assets.style.delete();
 		config.style?.logo
@@ -135,7 +147,10 @@ export class EnterpriseWorkspace extends Workspace {
 		if (config?.plugins && Array.isArray(config.plugins)) {
 			await this._assets.plugins.sync(config.plugins);
 		}
-		await this._updateTemplates(config);
+		// A template that cannot be written must not fail every page load: the rest of the config still applies.
+		await traced("enterprise-templates-sync", { level: Level.Important }, () =>
+			this._updateTemplates(config),
+		).catch(() => undefined);
 		await this._config.save();
 
 		await this.events.emit("config-updated", {});
@@ -163,7 +178,7 @@ export class EnterpriseWorkspace extends Workspace {
 		//   so Array.prototype.forEachAsync doesn't work
 		// Probably related to Node vm contexts, like fetch().json() runs in its own context
 		//   while we modify Array.prototype in our test script context (created by Jest)
-		asyncUtils.forEachConcurrent(newTemplates, async (template) => {
+		await asyncUtils.forEachConcurrent(newTemplates, async (template) => {
 			const existingContent = await templateAsset.getContent(template.title);
 
 			if (!existingContent) {

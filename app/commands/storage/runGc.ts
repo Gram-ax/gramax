@@ -1,11 +1,16 @@
+import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type { GcOptions } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import assert from "assert";
 import { Command } from "../../types/Command";
 import { ResponseKind } from "../../types/ResponseKind";
 
 const runGc: Command<{ catalogName: string } & GcOptions, void> = Command.create({
 	path: "storage/runGc",
+
+	middlewares: [new AuthorizeMiddleware(), new WorkspacePermissionMiddleware(configureCatalogPermission)],
 
 	kind: ResponseKind.json,
 

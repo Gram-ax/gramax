@@ -186,7 +186,7 @@ export function useBulkAccessDraft<TEnt, TCont>(args: UseBulkAccessDraftArgs<TEn
 				getValue: (row) => row.branches,
 				showPicker: (row) => (row.role === "reviewer" ? (!repoId ? "disabled" : true) : false),
 				onChange: (row, branches) => setBranches(getEntId(row.ent), branches, row.role),
-				loadBranches: async () => (repoId ? await searchBranches(repoId) : []),
+				loadBranches: async (_row, params) => (repoId ? await searchBranches(repoId, params) : []),
 				getError: (row) => branchErrors.get(getEntId(row.ent)),
 			}),
 			coverageColumn<BulkAccessRow<TEnt, TCont>>({

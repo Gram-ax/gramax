@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { setSpanLevel } from "@utils/spans";
 import { attachTimings, measure } from "@utils/timings";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import type CatalogPage from "@web/pom/catalog.page";
@@ -51,6 +52,9 @@ const onFreshBranch = async (
 ) => {
 	await catalogPage.goto(remoteCatalogUrl(catalogName));
 	await catalogPage.waitForLoad();
+	// A write that never reaches the index is answered by the spans `waitForIndexed` attaches; the
+	// git calls are recorded only from this level up, and a page load resets it.
+	await setSpanLevel(catalogPage.raw, "files");
 
 	const git = catalogPage.git();
 	await git.createBranch(branch);
@@ -85,7 +89,7 @@ test.describe("checkout carries local changes across", () => {
 			"co-02",
 			async () => {
 				await writeWorkdirFile(sharedPage, path("test.md"), edited);
-				await waitForIndexed(sharedPage, catalogName, ["test.md"]);
+				await waitForIndexed(sharedPage, path("test.md"));
 			},
 			async () => await measure(testInfo, "checkout-dirty-1-ui", () => catalogPage.git().switchBranch("co-02")),
 		);
@@ -116,10 +120,11 @@ test.describe("checkout carries local changes across", () => {
 			catalogPage,
 			"co-03",
 			async () => {
-				for (const [index, file] of bulkFiles.entries())
-					await writeWorkdirFile(sharedPage, path(file), `${marker} ${index + 1}`);
+				for (let i = 1; i <= BULK_COUNT; i++)
+					await writeWorkdirFile(sharedPage, path(`${bulkArticle(i)}.md`), `${marker} ${i}`);
 
-				await waitForIndexed(sharedPage, catalogName, bulkFiles);
+				const written = Array.from({ length: BULK_COUNT }, (_, i) => path(`${bulkArticle(i + 1)}.md`));
+				await waitForIndexed(sharedPage, ...written);
 			},
 			async () => await measure(testInfo, "checkout-dirty-10-ui", () => catalogPage.git().switchBranch("co-03")),
 		);
@@ -148,7 +153,7 @@ test.describe("checkout carries local changes across", () => {
 			"co-04",
 			async () => {
 				await writeWorkdirFile(sharedPage, path("fresh.md"), created);
-				await waitForIndexed(sharedPage, catalogName, ["fresh.md"]);
+				await waitForIndexed(sharedPage, path("fresh.md"));
 			},
 			async () => await catalogPage.git().switchBranch("co-04"),
 		);
@@ -165,7 +170,7 @@ test.describe("checkout carries local changes across", () => {
 			"co-06",
 			async () => {
 				await deleteWorkdirFile(sharedPage, path(`${OTHER_ARTICLE}.md`));
-				await waitForIndexed(sharedPage, catalogName, [`${OTHER_ARTICLE}.md`]);
+				await waitForIndexed(sharedPage, path(`${OTHER_ARTICLE}.md`));
 			},
 			async () => await catalogPage.git().switchBranch("co-06"),
 		);
@@ -184,7 +189,7 @@ test.describe("checkout carries local changes across", () => {
 			"co-07",
 			async () => {
 				await moveWorkdirFile(sharedPage, path(`${OTHER_ARTICLE}.md`), path("renamed.md"));
-				await waitForIndexed(sharedPage, catalogName, ["renamed.md"]);
+				await waitForIndexed(sharedPage, path(`${OTHER_ARTICLE}.md`), path("renamed.md"));
 			},
 			async () => await catalogPage.git().switchBranch("co-07"),
 		);
@@ -206,7 +211,7 @@ test.describe("checkout carries local changes across", () => {
 				await writeWorkdirFile(sharedPage, path("test.md"), edited);
 				await writeWorkdirFile(sharedPage, path("mixed.md"), created);
 				await deleteWorkdirFile(sharedPage, path(`${bulkArticle(1)}.md`));
-				await waitForIndexed(sharedPage, catalogName, ["test.md", "mixed.md", `${bulkArticle(1)}.md`]);
+				await waitForIndexed(sharedPage, path("test.md"), path("mixed.md"), path(`${bulkArticle(1)}.md`));
 			},
 			async () => await catalogPage.git().switchBranch("co-08"),
 		);
@@ -228,7 +233,7 @@ test.describe("checkout carries local changes across", () => {
 			"co-09",
 			async () => {
 				await writeWorkdirBytes(sharedPage, path(RESOURCE_FILE), changed);
-				await waitForIndexed(sharedPage, catalogName, [RESOURCE_FILE]);
+				await waitForIndexed(sharedPage, path(RESOURCE_FILE));
 			},
 			async () => await catalogPage.git().switchBranch("co-09"),
 		);
@@ -249,9 +254,7 @@ test.describe("checkout carries local changes across", () => {
 			async () => {
 				await writeWorkdirFile(sharedPage, path(IGNORED_FILE), IGNORED_CONTENT);
 				await writeWorkdirFile(sharedPage, path("test.md"), edited);
-				// The ignored file never lands in the index (see the comment at the end of this test), so
-				// only the tracked edit is worth waiting for here.
-				await waitForIndexed(sharedPage, catalogName, ["test.md"]);
+				await waitForIndexed(sharedPage, path("test.md"));
 			},
 			async () => await catalogPage.git().switchBranch("co-05"),
 		);

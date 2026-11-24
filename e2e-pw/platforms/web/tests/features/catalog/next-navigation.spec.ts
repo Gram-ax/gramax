@@ -22,7 +22,6 @@ catalogTest.use({
 });
 
 catalogTest("the next button walks the catalog to its last article", async ({ catalogPage, sharedPage }) => {
-	await catalogPage.waitForLoad();
 	await expect(sharedPage).toHaveURL(/\/next-catalog\/first$/);
 
 	for (const path of order.slice(1)) {

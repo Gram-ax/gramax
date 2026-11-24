@@ -1,5 +1,6 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
@@ -11,6 +12,8 @@ const getEditorContent: Command<{ ctx: Context; articlePath: Path; catalogName: 
 		path: "article/features/getEditorContent",
 		kind: ResponseKind.json,
 
+		middlewares: [new DesktopModeMiddleware()],
+
 		async do({ ctx, catalogName, articlePath }) {
 			const { parser, parserContextFactory, wm } = this._app;
 			const workspace = wm.current();
@@ -21,11 +24,7 @@ const getEditorContent: Command<{ ctx: Context; articlePath: Path; catalogName: 
 			const article: Article = catalog.findItemByItemPath(articlePath);
 			if (!article) return null;
 
-			if (await article.parsedContent.isNull()) {
-				await parseContent(article, catalog, ctx, parser, parserContextFactory);
-			}
-
-			return await article.parsedContent.read((p) => p.editTree);
+			return (await parseContent(article, catalog, ctx, parser, parserContextFactory)).editTree;
 		},
 
 		params(ctx, q) {

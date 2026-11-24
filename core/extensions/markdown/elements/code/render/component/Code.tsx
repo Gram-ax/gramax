@@ -3,9 +3,9 @@ import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 import { isTouchClick, keepTooltipOpen } from "@core-ui/utils/copyTooltip";
 import t from "@ext/localization/locale/translate";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import { type MouseEvent, useCallback, useState } from "react";
+import { type MouseEvent, type ReactNode, useCallback, useState } from "react";
 
-export default function Code({ children }: { children: string }) {
+export function CopyableInlineCode({ text, children }: { text: string; children: ReactNode }) {
 	const [isCopied, setIsCopied] = useState(false);
 	const copyAllowed = isNavigatorAvailable();
 
@@ -14,9 +14,9 @@ export default function Code({ children }: { children: string }) {
 			if (!copyAllowed) return;
 			event.preventDefault();
 			// On touch there is no tooltip to switch to "copied", so confirm with a popover.
-			tryCopyToClipboard(children, { showPopover: isTouchClick(event) }).then((copied) => setIsCopied(copied));
+			void tryCopyToClipboard(text, { showPopover: isTouchClick(event) }).then((copied) => setIsCopied(copied));
 		},
-		[children, copyAllowed],
+		[text, copyAllowed],
 	);
 
 	// The tooltip opens after a hover delay, so a quick click lands before it is shown.
@@ -40,4 +40,8 @@ export default function Code({ children }: { children: string }) {
 			</TooltipContent>
 		</Tooltip>
 	);
+}
+
+export default function Code({ children }: { children: string }) {
+	return <CopyableInlineCode text={children}>{children}</CopyableInlineCode>;
 }

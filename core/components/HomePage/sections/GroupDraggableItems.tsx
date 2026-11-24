@@ -18,6 +18,7 @@ import {
 } from "react";
 import { tv } from "tailwind-variants";
 import Link from "../../Atoms/Link";
+import { homepageDeleteConfirmation } from "../confirmations";
 import { cardId, dropZoneId, folderId } from "../dnd/ids";
 import { useHomeGroup } from "../HomeGroupContext";
 import { canNavigateHomeFolder, type HomeFolder, type HomeItem } from "../utils/homeLayoutTypes";
@@ -161,6 +162,7 @@ const SortableFolderCard = ({
 				key: "delete",
 				label: t("delete"),
 				onClick: () => onDeleteFolder(folder.id),
+				confirmation: homepageDeleteConfirmation("folder"),
 				type: "danger",
 			},
 		];

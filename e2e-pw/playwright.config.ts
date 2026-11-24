@@ -6,6 +6,8 @@ const isDev = !!process.env.PLAYWRIGHT_DEV;
 // Worktrees run side by side and each owns a port block, so a hardcoded 6001 means the second
 // checkout silently drives the first one's app. CI keeps the default and stays as it was.
 const webPort = Number(process.env.GX_E2E_WEB_PORT) || 6001;
+// Same for the built site the `static` project drives — `static:start` reads the same variable.
+const staticPort = Number(process.env.GX_E2E_STATIC_PORT) || 6002;
 
 /**
  * The stash cases that exist for their numbers rather than for a verdict: a sweep across catalog
@@ -30,10 +32,13 @@ export default defineConfig({
 	},
 
 	expect: {
-		// CI shares a node with whatever else is running on it, and a suite that lands next to another
-		// e2e job runs about twice as slow for no reason of its own. Thresholds here are wall-clock, so
-		// a tight one turns someone else's load into a red build; locally nothing competes.
+		// Единственный потолок на обычные утверждения: по спекам локальные числа не расползаются.
+		// Развилка — из develop, и она про нагрузку, а не про «медленный код»: на CI джоба делит
+		// ноду с соседями и идёт вдвое медленнее без своей вины, локально не конкурирует никто.
 		timeout: isCI ? 15_000 : 7000,
+		// Тот же потолок для toPass: без него цикл без своего бюджета крутится до таймаута теста.
+		// Операции заведомо дольше берут именованный бюджет из utils/budgets.ts на месте.
+		toPass: { timeout: isCI ? 15_000 : 7000 },
 	},
 
 	// `checkout-stash*` drives a real checkout+stash-apply against a shared, budget-constrained CI
@@ -72,6 +77,9 @@ export default defineConfig({
 
 	use: {
 		trace: "retain-on-first-failure",
+		// Обе границы — из develop, по той же причине, что и expect выше. Долгие операции здесь
+		// не живут: у них именованные бюджеты в `utils/budgets.ts`, а эти числа отвечают только на
+		// «сколько ждём, пока станет можно» и «сколько идёт доставка документа».
 		actionTimeout: isCI ? 15_000 : 1200,
 		navigationTimeout: isCI ? 15_000 : 30_000,
 	},
@@ -86,6 +94,10 @@ export default defineConfig({
 			testIgnore: "**/features/git/stash/**",
 			use: {
 				...devices["Desktop Chrome"],
+				// AppBusy belongs to the loaded application and cannot cover document transport, so
+				// the document fetch needs its own bound. App readiness is still guarded by
+				// BaseSharedPage.waitForLoad() afterwards -- this only has to cover the fetch.
+				navigationTimeout: 10_000,
 				bypassCSP: true,
 				baseURL: webBaseURL,
 				screenshot: "on-first-failure",
@@ -109,6 +121,7 @@ export default defineConfig({
 			testDir: "./platforms/web/enterprise/tests",
 			use: {
 				...devices["Desktop Chrome"],
+				navigationTimeout: 10_000,
 				bypassCSP: true,
 				baseURL: webBaseURL,
 				screenshot: "on-first-failure",
@@ -128,6 +141,29 @@ export default defineConfig({
 			},
 		},
 
+		{
+			// GES Cloud serves the web app itself, on app.gramax.com and on the subdomain of each organization;
+			// the Caddy of `scripts/ges-cloud-e2e.sh` answers for all of them on this machine.
+			name: "ges-cloud",
+			testDir: "./platforms/web/ges-cloud/tests",
+			// Signing up a new user creates the organization's groups, token and tools project on the external GitLab.
+			timeout: 120_000,
+			use: {
+				...devices["Desktop Chrome"],
+				baseURL: "https://app.gramax.com",
+				locale: "en-US",
+				screenshot: "on-first-failure",
+				ignoreHTTPSErrors: true,
+				launchOptions: {
+					args: [
+						"--host-resolver-rules=MAP gramax.com 127.0.0.1, MAP *.gramax.com 127.0.0.1",
+						"--disable-dev-shm-usage",
+						"--no-sandbox",
+						"--disable-setuid-sandbox",
+					],
+				},
+			},
+		},
 		{
 			// What a stash must not lose, and what the commands around it may cost. Every case drives a
 			// real repository through checkout, pull and conflict resolution, which is slow — but what it
@@ -204,7 +240,7 @@ export default defineConfig({
 			use: {
 				...devices["Desktop Chrome"],
 				bypassCSP: true,
-				baseURL: "http://localhost:6002",
+				baseURL: `http://localhost:${staticPort}`,
 				screenshot: "on-first-failure",
 				launchOptions: {
 					args: ["--disable-dev-shm-usage", "--no-sandbox", "--disable-setuid-sandbox"],
@@ -224,6 +260,8 @@ export default defineConfig({
 		{
 			name: "next",
 			testDir: "./platforms/docportal/tests",
+			// The enterprise specs need the local GES stand; they run as next-enterprise through enterprise-e2e.sh.
+			testIgnore: "**/tests/enterprise/**",
 			dependencies: ["next-prepare"],
 			use: {
 				...devices["Desktop Chrome"],
@@ -261,6 +299,8 @@ export default defineConfig({
 		{
 			name: "docportal",
 			testDir: "./platforms/docportal/tests",
+			// The enterprise specs need the local GES stand; they run as next-enterprise through enterprise-e2e.sh.
+			testIgnore: "**/tests/enterprise/**",
 			dependencies: ["docportal-prepare"],
 			use: {
 				...devices["Desktop Chrome"],

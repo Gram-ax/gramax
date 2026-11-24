@@ -17,7 +17,21 @@ export type GitlabProject = {
 	id: number;
 	name: string;
 	path_with_namespace: string;
+	created_at: string;
+	marked_for_deletion_at?: string | null;
+	marked_for_deletion_on?: string | null;
 };
+
+export const selectStaleTempProjects = (projects: GitlabProject[], group: string, cutoff: Date): GitlabProject[] =>
+	projects.filter((project) => {
+		const createdAt = Date.parse(project.created_at);
+		return (
+			project.path_with_namespace === `${group}/${project.name}` &&
+			project.name.startsWith("e2e-") &&
+			Number.isFinite(createdAt) &&
+			createdAt < cutoff.getTime()
+		);
+	});
 
 const host = () => env("GX_E2E_GIT_HOST");
 const token = () => env("GX_E2E_GIT_TOKEN");
@@ -89,6 +103,11 @@ export type RemoteAction = {
 	action: "create" | "update" | "delete" | "move";
 	filePath: string;
 	content?: string;
+	/**
+	 * `base64` carries a binary file. A file `.gitattributes` already routes to LFS is stored by GitLab
+	 * as an LFS object, with the pointer committed in its place — as a push with git-lfs would leave it.
+	 */
+	encoding?: "text" | "base64";
 	previousPath?: string;
 };
 
@@ -103,9 +122,10 @@ export const commitToRemote = async (
 
 	await api(`projects/${id}/repository/commits`, {
 		body: JSON.stringify({
-			actions: actions.map(({ action, filePath, content, previousPath }) => ({
+			actions: actions.map(({ action, filePath, content, encoding, previousPath }) => ({
 				action,
 				content,
+				encoding,
 				file_path: filePath,
 				previous_path: previousPath,
 			})),
@@ -234,18 +254,24 @@ export const createRemoteBranch = async (id: number, name: string, ref: string =
 	});
 };
 
+export const createRemoteTag = async (id: number, name: string, ref: string = DEFAULT_BRANCH): Promise<void> => {
+	await api(`projects/${id}/repository/tags?tag_name=${encodeURIComponent(name)}&ref=${encodeURIComponent(ref)}`, {
+		method: "POST",
+	});
+};
+
 export const deleteRemoteBranch = async (id: number, name: string): Promise<void> => {
 	await api(`projects/${id}/repository/branches/${encodeURIComponent(name)}`, { method: "DELETE" });
 };
 
 /**
- * Finds a project by `<group>/<name>`.
+ * Finds a project by `<group>/<name>` or its numeric ID.
  *
  * Catalogs linked through Gramax are created by the push itself, so the test never sees an id come
  * back — it has to ask for one before it can commit to that repository behind the app's back.
  */
-export const getProject = async (pathWithNamespace: string): Promise<GitlabProject> => {
-	const res = await api(`projects/${encodeURIComponent(pathWithNamespace)}`);
+export const getProject = async (pathOrId: string | number): Promise<GitlabProject> => {
+	const res = await api(`projects/${encodeURIComponent(String(pathOrId))}`);
 	return (await res.json()) as GitlabProject;
 };
 
@@ -294,16 +320,33 @@ const waitForImport = async (id: number, timeoutMs = 120_000): Promise<void> => 
 	}
 };
 
+/** GitLab first schedules deletion and renames the path; permanent removal needs that new path. */
 export const deleteProject = async (id: number): Promise<void> => {
-	await api(`projects/${id}?permanently_delete=true`, { method: "DELETE" });
+	let project = await getProject(id);
+	if (!project.marked_for_deletion_at && !project.marked_for_deletion_on) {
+		await api(`projects/${id}`, { method: "DELETE" });
+		for (let attempt = 0; attempt < 20; attempt++) {
+			project = await getProject(id);
+			if (project.marked_for_deletion_at || project.marked_for_deletion_on) break;
+			await new Promise((resolve) => setTimeout(resolve, 250));
+		}
+		if (!project.marked_for_deletion_at && !project.marked_for_deletion_on)
+			throw new Error(`GitLab did not mark project ${id} for deletion`);
+	}
+	await api(`projects/${id}?permanently_remove=true&full_path=${encodeURIComponent(project.path_with_namespace)}`, {
+		method: "DELETE",
+	});
 };
 
-export const listGroupProjects = async (groupPath: string): Promise<GitlabProject[]> => {
+export const listGroupProjects = async (groupPath: string, search?: string): Promise<GitlabProject[]> => {
 	const projects: GitlabProject[] = [];
 	const group = encodeURIComponent(groupPath);
+	const searchQuery = search ? `&search=${encodeURIComponent(search)}` : "";
 
 	for (let page = 1; ; page++) {
-		const res = await api(`groups/${group}/projects?include_subgroups=true&per_page=${PER_PAGE}&page=${page}`);
+		const res = await api(
+			`groups/${group}/projects?include_subgroups=false&with_shared=false&per_page=${PER_PAGE}&page=${page}${searchQuery}`,
+		);
 		const batch = (await res.json()) as GitlabProject[];
 
 		projects.push(...batch);

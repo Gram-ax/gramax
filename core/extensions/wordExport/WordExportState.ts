@@ -8,6 +8,7 @@ import type UiLanguage from "@ext/localization/core/model/Language";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import { createParagraph } from "@ext/wordExport/createParagraph";
 import type { ExportType } from "@ext/wordExport/ExportType";
+import type { OrderedListStarts } from "@ext/wordExport/lists/orderedListStarts";
 import { NON_BREAKING_SPACE } from "@ext/wordExport/options/wordExportSettings";
 import { createContent } from "@ext/wordExport/TextWordGenerator";
 import type { FileChild } from "@ext/wordExport/types";
@@ -27,6 +28,7 @@ export class WordSerializerState {
 		private _language: UiLanguage,
 		private _exportType: ExportType,
 		private readonly _titlesMap: Map<string, TitleInfo>,
+		private readonly _orderedListStarts: OrderedListStarts,
 		private readonly _articleName: string,
 		private readonly _order: string,
 		private _catalog: ContextualCatalog<CatalogProps>,
@@ -60,6 +62,7 @@ export class WordSerializerState {
 						language: this._language,
 						exportType: this._exportType,
 						titlesMap: this._titlesMap,
+						orderedListStarts: this._orderedListStarts,
 						articleName: this._articleName,
 						order: this._order,
 						catalog: this._catalog,
@@ -108,6 +111,7 @@ export class WordSerializerState {
 				linkResourceManager: this._linkResourceManager,
 				language: this._language,
 				titlesMap: this._titlesMap,
+				orderedListStarts: this._orderedListStarts,
 				articleName: this._articleName,
 				order: this._order,
 				catalog: this._catalog,

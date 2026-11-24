@@ -1,8 +1,7 @@
-import {
-	Tag as MarkdocTag,
-	type RenderableTreeNode,
-	type RenderableTreeNodes,
-} from "@ext/markdown/core/render/logic/Markdoc";
+import type { RenderableTreeNode, RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
+// Импорт значением из `Markdoc/index.ts` тянет весь markdown-it и не поддаётся tree-shaking'у
+// (побочный эффект `new Tokenizer(...)` на верхнем уровне модуля); `src/ast/tag` импортирует только тип.
+import MarkdocTag from "@ext/markdown/core/render/logic/Markdoc/src/ast/tag";
 import { CITATION_PLACEHOLDER_REGEX } from "@ext/serach/types";
 
 const superscriptDigits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
@@ -11,6 +10,10 @@ const toSuperscript = (n: number): string =>
 		.split("")
 		.map((d) => superscriptDigits[Number(d)])
 		.join("");
+
+/** Проверка структурная: дерево приходит и разобранным из JSON, где класс уже потерян. */
+const isMarkdocTag = (node: unknown): node is MarkdocTag =>
+	!!node && typeof node === "object" && (node as MarkdocTag).$$mdtype === "Tag";
 
 const chatCitations = (root: RenderableTreeNodes): RenderableTreeNodes => {
 	const transformNode = (node: RenderableTreeNodes): RenderableTreeNodes => {
@@ -23,9 +26,12 @@ const chatCitations = (root: RenderableTreeNodes): RenderableTreeNodes => {
 
 			const result: RenderableTreeNode[] = [];
 			let lastIndex = 0;
-			let match: RegExpExecArray | null;
 
-			while ((match = CITATION_PLACEHOLDER_REGEX.exec(node)) !== null) {
+			for (
+				let match = CITATION_PLACEHOLDER_REGEX.exec(node);
+				match !== null;
+				match = CITATION_PLACEHOLDER_REGEX.exec(node)
+			) {
 				const [full, indexStr, rawLogicPath, relativePath] = match;
 				const index = Number(indexStr);
 				const logicPath = rawLogicPath.replace(/[\u200B\u2060]/g, "");
@@ -56,10 +62,9 @@ const chatCitations = (root: RenderableTreeNodes): RenderableTreeNodes => {
 			return result;
 		}
 
-		if (node && typeof node === "object" && (node as any).$$mdtype === "Tag") {
-			const tag = node as MarkdocTag;
-			const children = (tag.children ?? []).flatMap((ch) => transformNode(ch)) as any;
-			return new MarkdocTag(tag.name, tag.attributes, children);
+		if (isMarkdocTag(node)) {
+			const children = (node.children ?? []).flatMap((ch) => transformNode(ch)) as RenderableTreeNode[];
+			return new MarkdocTag(node.name, node.attributes, children);
 		}
 
 		return node;

@@ -1,3 +1,5 @@
+import { ARTICLE_TOOLBAR_POSITION_CLASS } from "@components/Article/ArticleExtensions";
+import ArticlePageError from "@components/Article/ArticlePageError";
 import { ArticleReadRenderer } from "@components/Article/ArticleReadRenderer";
 import ArticleBreadcrumb from "@components/Breadcrumbs/ArticleBreadcrumb";
 import BottomInfo from "@components/HomePage/BottomInfo";
@@ -12,6 +14,7 @@ import TopMenuWrapper, {
 	TopMenuRightSide,
 } from "@components/HomePage/TopMenu/Components/TopMenuWrapper";
 import CatalogComponent from "@components/Layouts/CatalogLayout/CatalogComponent";
+import { AgentChatButton } from "@components/Layouts/CatalogLayout/RightNavigation/AgentChatButton";
 import type { PageProps } from "@components/Pages/models/Pages";
 import type { HomePageData, Section } from "@core/SitePresenter/SitePresenter";
 import type { ReadonlyArticlePageData } from "@core/SitePresenter/types/ArticlePage";
@@ -26,10 +29,12 @@ import NewsFeed from "@ext/enterprise/components/NewsFeed";
 import { SignInEnterprisePrivate } from "@ext/enterprise/components/SingInOut/SignInEnterprisePrivate";
 import { SignInDocportal } from "@ext/enterprise/components/SingInOut/SingInOut";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
+import ArticleErrorHandler from "@ext/errorHandlers/client/components/ArticleErrorHandler";
 import NextPrevious from "@ext/navigation/NextPrevious";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import { configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
 import { useSetting } from "@ext/settings/logic/hooks";
+import { VIEWPORT_PADDING } from "../../../ui-kit/lib/floating";
 
 const HomeLogo = () => {
 	const [theme] = useSetting("general.theme");
@@ -46,7 +51,8 @@ const DocportalTopMenu = ({ section }: { section?: Section }) => {
 	const workspacePath = WorkspaceService.current()?.path;
 	const gesUrl = useIsEnterprise();
 	const isLogged = PageDataContextService.value.isLogged;
-	const canAddCatalog = PermissionService.useCheckPermission(configureWorkspacePermission, workspacePath);
+	const canConfigureWorkspace = PermissionService.useCheckPermission(configureWorkspacePermission, workspacePath);
+	const canAddCatalog = canConfigureWorkspace && !gesUrl;
 
 	return (
 		<TopMenuWrapper>
@@ -91,9 +97,20 @@ const CatalogPage = ({ data }: { data: ReadonlyArticlePageData }) => {
 	return (
 		<CatalogComponent data={data}>
 			<ArticleViewContainer data={data}>
-				<ArticleBreadcrumb hasPreview={false} itemLinks={data.itemLinks} showActions={false} />
-				<ArticleReadRenderer data={data} isReadOnly={true} key={data?.articleProps?.ref?.path} />
-				<NextPrevious itemLinks={data.itemLinks} />
+				<ArticleErrorHandler resetKey={data.articleProps.logicPath}>
+					<ArticleBreadcrumb hasPreview={false} itemLinks={data.itemLinks} showActions={false} />
+					{data.pageError ? (
+						<ArticlePageError error={data.pageError} />
+					) : (
+						<ArticleReadRenderer data={data} isReadOnly={true} key={data?.articleProps?.ref?.path} />
+					)}
+					<NextPrevious itemLinks={data.itemLinks} />
+				</ArticleErrorHandler>
+				<div className={ARTICLE_TOOLBAR_POSITION_CLASS} style={{ bottom: VIEWPORT_PADDING }}>
+					<div className="pointer-events-auto">
+						<AgentChatButton />
+					</div>
+				</div>
 			</ArticleViewContainer>
 		</CatalogComponent>
 	);

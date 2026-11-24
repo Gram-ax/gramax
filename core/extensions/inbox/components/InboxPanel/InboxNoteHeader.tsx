@@ -1,6 +1,7 @@
 import Date from "@components/Atoms/Date";
 import type { InboxArticle } from "@ext/inbox/models/types";
 import t from "@ext/localization/locale/translate";
+import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
 import { MenuItemIconButton } from "@ui-kit/MenuItem";
@@ -29,11 +30,19 @@ export const InboxNoteHeader = ({ note, onDelete, onEdit }: InboxNoteHeaderProps
 					<Icon icon="pencil" />
 					{t("edit2")}
 				</DropdownMenuItem>
-				<DropdownMenuItem onSelect={() => onDelete(note.id)} type="danger">
-					<Icon icon="trash-2" />
-					{t("delete")}
-				</DropdownMenuItem>
+				<DeleteNoteItem onDelete={() => onDelete(note.id)} />
 			</DropdownMenuContent>
 		</DropdownMenu>
 	</div>
+);
+
+const DeleteNoteItem = ({ onDelete }: { onDelete: () => void }) => (
+	<ConfirmMenuItem
+		confirm={{ title: t("confirm-inbox-note-delete"), confirmText: t("delete"), icon: "trash-2" }}
+		onConfirm={onDelete}
+		type="danger"
+	>
+		<Icon icon="trash-2" />
+		{t("delete")}
+	</ConfirmMenuItem>
 );

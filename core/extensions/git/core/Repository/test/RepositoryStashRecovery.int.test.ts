@@ -19,6 +19,7 @@
  */
 
 import { execSync } from "node:child_process";
+import ApplicationCache from "@app/cache/ApplicationCache";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
@@ -49,7 +50,7 @@ const reopen = (): WorkdirRepository => {
 	const dfp = new DiskFileProvider(new Path(__dirname));
 	const path = new Path("FILE_WORKDIR1");
 	const gvc = new GitVersionControl(path, dfp);
-	return new WorkdirRepository(path, dfp, gvc, new GitStorage(path, dfp));
+	return new WorkdirRepository(path, dfp, gvc, new GitStorage(path, dfp), new ApplicationCache());
 };
 
 /** Leaves the repository on a branch of its own with one unpublished edit in the working copy. */

@@ -5,7 +5,11 @@ import type { UserMember } from "../../../members/model/Member";
 import { useUserCard } from "../useUserCard";
 
 jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
-	useSettings: () => ({ searchBranches: async () => [] }),
+	useSettings: () => ({
+		settings: { resources: [] },
+		searchBranches: async () => [],
+		getUserRules: require("../../../members/model/roleRules").getUserRules,
+	}),
 }));
 
 type RenderDeps = Parameters<typeof makeAggregate>[0];
@@ -162,6 +166,119 @@ describe("useUserCard", () => {
 
 			const editorChange = onApply.mock.calls[0][0].find((c: AccessChange) => c.kind === "setEditorSlots");
 			expect(editorChange).toEqual({ kind: "setEditorSlots", editors: ["user@test.com"] });
+		});
+	});
+
+	describe("revoke editor", () => {
+		const renderEditor = () => {
+			const user = makeUser("user@test.com", { isEditor: true });
+			return render(user, {
+				users: [user],
+				repos: [makeRepo("repo-1"), makeRepo("repo-2"), makeRepo("repo-3"), makeRepo("repo-4")],
+				editors: [user],
+				editorsCount: 3,
+				userAccesses: [
+					[
+						"user@test.com",
+						[
+							makeAccess("repo-1", "editor"),
+							makeAccess("repo-2", "reader"),
+							makeAccess("repo-3", "reviewer", ["main"]),
+							makeAccess("repo-4", "catalogOwner"),
+						],
+					],
+				],
+			});
+		};
+
+		it("asks for confirmation listing repos where the user is editor or catalog owner", () => {
+			const { result } = renderEditor();
+
+			act(() => {
+				result.current.data.setIsEditor(false);
+			});
+
+			expect(result.current.data.isEditor).toBe(true);
+			expect(result.current.editorRevokeDialog.isOpen).toBe(true);
+			expect(result.current.editorRevokeDialog.accesses.map((x) => x.resourceId)).toEqual(["repo-1", "repo-4"]);
+		});
+
+		it("demotes editor and catalog owner repos to reader on confirm and keeps reviewer", async () => {
+			const { result, onApply } = renderEditor();
+
+			act(() => {
+				result.current.data.setIsEditor(false);
+			});
+			act(() => {
+				result.current.editorRevokeDialog.onConfirm();
+			});
+
+			expect(result.current.data.isEditor).toBe(false);
+			expect(result.current.editorRevokeDialog.isOpen).toBe(false);
+
+			await act(async () => {
+				await result.current.form.persist();
+			});
+
+			expect(onApply).toHaveBeenCalledWith([
+				{ kind: "setEditorSlots", editors: [] },
+				{ kind: "setUserAccess", userId: "user@test.com", resourceId: "repo-1", role: "reader" },
+				{ kind: "setUserAccess", userId: "user@test.com", resourceId: "repo-4", role: "reader" },
+			]);
+		});
+
+		it("keeps editor and accesses on cancel", async () => {
+			const { result, onApply } = renderEditor();
+
+			act(() => {
+				result.current.data.setIsEditor(false);
+			});
+			act(() => {
+				result.current.editorRevokeDialog.onCancel();
+			});
+
+			expect(result.current.data.isEditor).toBe(true);
+			expect(result.current.editorRevokeDialog.isOpen).toBe(false);
+
+			await act(async () => {
+				await result.current.form.persist();
+			});
+
+			expect(onApply).not.toHaveBeenCalled();
+		});
+
+		it("revokes without confirmation when accesses are only reader or reviewer", () => {
+			const user = makeUser("user@test.com", { isEditor: true });
+			const { result } = render(user, {
+				users: [user],
+				repos: [makeRepo("repo-1"), makeRepo("repo-2")],
+				editors: [user],
+				editorsCount: 3,
+				userAccesses: [
+					["user@test.com", [makeAccess("repo-1", "reader"), makeAccess("repo-2", "reviewer", ["main"])]],
+				],
+			});
+
+			act(() => {
+				result.current.data.setIsEditor(false);
+			});
+
+			expect(result.current.data.isEditor).toBe(false);
+			expect(result.current.editorRevokeDialog.isOpen).toBe(false);
+		});
+
+		it("allows only reader and reviewer roles after revoke", () => {
+			const user = makeUser("user@test.com", { isEditor: true });
+			const { result } = render(user, { users: [user], editors: [user], editorsCount: 3 });
+
+			act(() => {
+				result.current.data.setIsEditor(false);
+			});
+
+			expect(result.current.roleRules.disabledReason("reader")).toBeFalsy();
+			expect(result.current.roleRules.disabledReason("reviewer")).toBeFalsy();
+			expect(result.current.roleRules.disabledReason("editor")).toBeTruthy();
+			expect(result.current.roleRules.disabledReason("catalogOwner")).toBeTruthy();
 		});
 	});
 

@@ -9,14 +9,7 @@ const EDITABLE_PROPS = new Set(["title", "order", "properties"]);
 
 export class PropsAdapter implements ArticleAdapter {
 	async expandToAgentView(content: string, context: ArticleAdapterContext): Promise<string> {
-		const props = context.item.props as AgentDocumentProps;
-		const publicProps = Object.fromEntries(
-			Object.entries(props).filter(([key]) => {
-				if (!EDITABLE_PROPS.has(key)) return false;
-				return true;
-			}),
-		);
-		const serializedProps = yaml.dump(publicProps, { quotingType: '"' });
+		const serializedProps = PropsAdapter._serializeEditableProps(context);
 		if (!serializedProps.trim()) return content;
 		return `---\n${serializedProps}---\n${content}`;
 	}
@@ -30,8 +23,16 @@ export class PropsAdapter implements ArticleAdapter {
 			await context.item.setOrder(order);
 			await context.item.parent.sortItems("no-sort");
 		}
+		const before = PropsAdapter._serializeEditableProps(context);
 		await context.item.updateProps({ ...restProps, logicPath: context.item.logicPath }, ru, context.catalog.deref);
+		context.propsChanged ||= PropsAdapter._serializeEditableProps(context) !== before;
 		return content;
+	}
+
+	private static _serializeEditableProps(context: ArticleAdapterContext): string {
+		const props = context.item.props as AgentDocumentProps;
+		const editableProps = Object.fromEntries(Object.entries(props).filter(([key]) => EDITABLE_PROPS.has(key)));
+		return yaml.dump(editableProps, { quotingType: '"' });
 	}
 
 	private static _splitAgentView(markdown: string): { props: AgentDocumentProps; content: string } {

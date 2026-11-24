@@ -8,6 +8,7 @@ import { SidebarInsertionLine } from "@ext/navigation/catalog/SidebarNavigation/
 import { VerticalLineSegment } from "@ext/navigation/catalog/SidebarNavigation/components/SidebarInsertionLine/VerticalLineSegment";
 import type { useInsertionLineState } from "@ext/navigation/catalog/SidebarNavigation/hooks/useInsertionLineState";
 import type { DragLineState, useItemDndState } from "@ext/navigation/catalog/SidebarNavigation/hooks/useItemDndState";
+import { getTreeId } from "@ext/navigation/catalog/SidebarNavigation/utils/getTreeId";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import type { MutableRefObject } from "react";
 
@@ -16,13 +17,12 @@ interface EditArticleItemProps {
 	level: number;
 	isNested: boolean;
 	isSelected: boolean;
-	isHighlighted: boolean;
 	itemRef: MutableRefObject<HTMLDivElement>;
 	dnd: ReturnType<typeof useItemDndState>;
 	insertionLine: ReturnType<typeof useInsertionLineState>;
 	dragLine: DragLineState;
 	onSelect: () => void;
-	onAddChild: () => void;
+	onAddChild?: () => void;
 }
 
 export const EditArticleItem = ({
@@ -30,7 +30,6 @@ export const EditArticleItem = ({
 	level,
 	isNested,
 	isSelected,
-	isHighlighted,
 	itemRef,
 	dnd,
 	insertionLine,
@@ -38,28 +37,31 @@ export const EditArticleItem = ({
 	onSelect,
 	onAddChild,
 }: EditArticleItemProps) => {
-	const { isDragging, dropMode, isDragLocked } = dnd;
+	const { isDragging, isInsertionTarget, isDragTarget, dropMode, isDragLocked, isUndraggable } = dnd;
+	const treeId = getTreeId(data);
 	const { minDepth, maxDepth, handleAdd, handleParentHover, showsLine, isAnchor } = insertionLine;
 	const { showsDragLine, isDragAnchor } = dragLine;
 
 	return (
-		<ItemDroppable id={data.ref.path} itemRef={itemRef}>
-			<BeforeItemDropZone itemId={data.ref.path} />
+		<ItemDroppable id={treeId} itemRef={itemRef}>
+			<BeforeItemDropZone itemId={treeId} />
 			{(showsLine || (showsDragLine && level > 1)) && (
 				<VerticalLineSegment className={isAnchor || isDragAnchor ? "bottom-[0.3125rem]" : undefined} />
 			)}
 			<DraggableSideMenuItemContent
 				data={data}
 				disabled={isDragLocked}
-				id={data.ref.path}
+				id={treeId}
 				isCategory={false}
 				isDragging={isDragging}
-				isHighlighted={isHighlighted}
+				isDropTarget={isDragTarget}
+				isInsertionTarget={isInsertionTarget}
 				isNested={isNested}
 				isSelected={isSelected}
 				level={level}
 				onAddChild={onAddChild}
 				onSelect={onSelect}
+				undraggable={isUndraggable}
 			/>
 			<SidebarInsertionLine
 				className="-bottom-[0.3125rem]"

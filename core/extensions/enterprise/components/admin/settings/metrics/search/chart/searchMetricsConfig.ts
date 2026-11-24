@@ -17,7 +17,10 @@ export const SEARCH_CHART_COLORS: Record<SearchMetricField, string> = {
 	totalSearches: "#60A5FA",
 };
 
-const aggregateSearchData = (dataSet: SearchChartDataPoint[], format: AxisLabelFormat): SearchChartDataPoint[] => {
+export const aggregateSearchData = (
+	dataSet: SearchChartDataPoint[],
+	format: AxisLabelFormat,
+): SearchChartDataPoint[] => {
 	if (format === "daily") return dataSet;
 
 	const periodUnit = format === "weekly" ? "week" : "month";
@@ -28,9 +31,14 @@ const aggregateSearchData = (dataSet: SearchChartDataPoint[], format: AxisLabelF
 		const count = (countsMap.get(key) || 1) + 1;
 		countsMap.set(key, count);
 
-		existing.totalSearches += point.totalSearches;
-		existing.avgCTR = (existing.avgCTR * (count - 1) + point.avgCTR) / count;
-		existing.noClickRate = (existing.noClickRate * (count - 1) + point.noClickRate) / count;
+		// CTR and the no-click share are shares of searches: weighed by them, as the cards are, so the two still add
+		// up to 100%. Refinement is a share of sessions, and a point has no session count to weigh it by.
+		const searches = existing.totalSearches + point.totalSearches;
+		const weighed = (a: number, b: number) =>
+			searches ? (a * existing.totalSearches + b * point.totalSearches) / searches : 0;
+		existing.avgCTR = weighed(existing.avgCTR, point.avgCTR);
+		existing.noClickRate = weighed(existing.noClickRate, point.noClickRate);
+		existing.totalSearches = searches;
 		existing.refinementRate = (existing.refinementRate * (count - 1) + point.refinementRate) / count;
 	});
 

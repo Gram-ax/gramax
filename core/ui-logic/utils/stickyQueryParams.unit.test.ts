@@ -1,3 +1,4 @@
+import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import { getStickyParams } from "@core-ui/utils/stickyQueryParams";
 
 jest.mock("@core/RouterPath/RouterPathProvider", () => ({
@@ -22,6 +23,10 @@ describe("getStickyParams", () => {
 		test("returns empty object when path has no catalog", () => {
 			setSearch({ view: "table", mode: "markdown" });
 			expect(getStickyParams("/")).toEqual({});
+		});
+
+		test("returns empty object for a home folder path", () => {
+			expect(getStickyParams("/home/docs/guides", "catalog", "?view=table&mode=markdown")).toEqual({});
 		});
 	});
 
@@ -70,6 +75,60 @@ describe("getStickyParams", () => {
 		test("drops params not matching any pattern", () => {
 			setSearch({ foo: "bar", view: "list" });
 			expect(getStickyParams("/catalog/article")).toEqual({ view: "list" });
+		});
+	});
+
+	describe("explicit search", () => {
+		test("reads the passed query instead of window.location", () => {
+			setSearch({});
+			expect(getStickyParams("/catalog/article", "catalog", "?diff=1&oldScope=HEAD&foo=bar")).toEqual({
+				diff: "1",
+				oldScope: "HEAD",
+			});
+		});
+
+		test("drops a revision's oldScope so the next article is not compared with the revision's parent", () => {
+			expect(getStickyParams("/catalog/article", "catalog", "?diff=1&oldScope=commit-p&scope=commit-x")).toEqual({
+				diff: "1",
+			});
+		});
+	});
+
+	describe("diff params", () => {
+		test("keeps diff and oldScope within the same catalog", () => {
+			setSearch({ diff: "1", oldScope: "commit:abc" });
+			expect(getStickyParams("/docs/article-b", "docs")).toEqual({ diff: "1", oldScope: "commit:abc" });
+		});
+
+		test("drops diff and oldScope when the link leads to another catalog", () => {
+			setSearch({ diff: "1", oldScope: "commit:abc", view: "table" });
+			expect(getStickyParams("/board/article-b", "docs")).toEqual({ view: "table" });
+		});
+
+		test("drops diff and oldScope outside a catalog", () => {
+			setSearch({ diff: "1", oldScope: "commit:abc" });
+			expect(getStickyParams("/docs/article-b")).toEqual({});
+		});
+
+		test("compares catalogs of editor paths with the real parser", () => {
+			const { parsePath } = jest.requireActual("@core/RouterPath/RouterPathProvider").default;
+			jest.mocked(RouterPathProvider.parsePath).mockImplementation(parsePath);
+			try {
+				setSearch({ diff: "1", oldScope: "commit:abc" });
+				expect(getStickyParams("/gitlab.com/group/docs/master/-/article-b", "docs")).toEqual({
+					diff: "1",
+					oldScope: "commit:abc",
+				});
+				expect(getStickyParams("/gitlab.com/group/docs:commit-abc/master/-/article-b", "docs")).toEqual({
+					diff: "1",
+					oldScope: "commit:abc",
+				});
+				expect(getStickyParams("/gitlab.com/group/board/master/-/article-b", "docs")).toEqual({});
+			} finally {
+				jest.mocked(RouterPathProvider.parsePath).mockImplementation((path: string) => ({
+					catalogName: path.split("/")[1] ?? "",
+				}));
+			}
 		});
 	});
 });

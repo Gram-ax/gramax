@@ -10,13 +10,10 @@ catalogTest.use({
 
 catalogTest.describe("Managing catalog properties", () => {
 	catalogTest("create new property type flag", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
-		const catalogProperties = await catalogPage.getCatalogProperties();
+		const catalogProperties = await catalogPage.getArticleProperties();
 		await catalogProperties.open();
 
-		const addButton = await catalogProperties.findItemByTitle("Add property");
-		await addButton.click();
+		await catalogProperties.addProperty().click();
 
 		await expect(catalogPage.modal.getByText("New property")).toBeVisible();
 
@@ -42,24 +39,22 @@ catalogTest.describe("Managing catalog properties", () => {
 		await saveButton.click();
 
 		await expect(catalogPage.modal.getByText("New property")).toBeHidden();
-		await catalogPage.waitForLoad();
 
-		const props = await catalogPage.catalog("test-catalog").props();
-		expect(props).toMatchObject({
-			properties: expect.arrayContaining([
-				expect.objectContaining({ name: "Test Flag", type: "Flag", style: "red" }),
-			]),
-		});
+		// The modal closes before the catalog takes the property in.
+		await expect
+			.poll(() => catalogPage.catalog("test-catalog").props())
+			.toMatchObject({
+				properties: expect.arrayContaining([
+					expect.objectContaining({ name: "Test Flag", type: "Flag", style: "red" }),
+				]),
+			});
 	});
 
 	catalogTest("create new property type enum", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
-		const catalogProperties = await catalogPage.getCatalogProperties();
+		const catalogProperties = await catalogPage.getArticleProperties();
 		await catalogProperties.open();
 
-		const addButton = await catalogProperties.findItemByTitle("Add property");
-		await addButton.click();
+		await catalogProperties.addProperty().click();
 
 		await expect(catalogPage.modal.getByText("New property")).toBeVisible();
 
@@ -90,79 +85,83 @@ catalogTest.describe("Managing catalog properties", () => {
 		await saveButton.click();
 
 		await expect(catalogPage.modal.getByText("New property")).toBeHidden();
-		await catalogPage.waitForLoad();
 
-		const props = await catalogPage.catalog("test-catalog").props();
-		expect(props).toMatchObject({
-			properties: expect.arrayContaining([
-				expect.objectContaining({ name: "Test Enum", type: "Enum", style: "blue", values: ["SY"] }),
-			]),
-		});
+		// The modal closes before the catalog takes the property in.
+		await expect
+			.poll(() => catalogPage.catalog("test-catalog").props())
+			.toMatchObject({
+				properties: expect.arrayContaining([
+					expect.objectContaining({ name: "Test Enum", type: "Enum", style: "blue", values: ["SY"] }),
+				]),
+			});
 	});
 
-	catalogTest("add enum property value to article", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
-		const articleProperties = await catalogPage.getCatalogProperties();
+	catalogTest("add enum property value to article", async ({ catalogPage }) => {
+		const articleProperties = await catalogPage.getArticleProperties();
 		await articleProperties.open();
 
-		const assigneeItem = await articleProperties.findItemByTitle("Assignee");
-		await assigneeItem.hover();
+		await articleProperties.selectEnumValue("Assignee", "SY");
+		await articleProperties.close();
 
-		const syItem = catalogPage.page.getByRole("menuitem", { name: "SY" });
-		await syItem.click();
-
-		await expect(
-			sharedPage.locator('[data-testid="property-tag"]:visible').filter({ hasText: "SY" }),
-		).toBeVisible();
+		await expect(articleProperties.articleTags.filter({ hasText: "SY" })).toBeVisible();
 	});
 
-	catalogTest("add flag property to article", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
-		const articleProperties = await catalogPage.getCatalogProperties();
+	catalogTest("add flag property to article", async ({ catalogPage }) => {
+		const articleProperties = await catalogPage.getArticleProperties();
 		await articleProperties.open();
 
-		const importantItem = await articleProperties.findItemByTitle("Important");
-		await importantItem.click();
+		await articleProperties.propertyValue("Important").getByRole("checkbox").click();
+		await articleProperties.close();
 
-		await expect(
-			sharedPage.locator('[data-testid="property-tag"]:visible').filter({ hasText: "Important" }),
-		).toBeVisible();
+		await expect(articleProperties.articleTags.filter({ hasText: "Important" })).toBeVisible();
 	});
 
-	catalogTest("remove flag property from article", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
-		const articleProperties = await catalogPage.getCatalogProperties();
+	catalogTest("remove flag property from article", async ({ catalogPage }) => {
+		const articleProperties = await catalogPage.getArticleProperties();
 		await articleProperties.open();
-		const importantItemAdd = await articleProperties.findItemByTitle("Important");
-		await importantItemAdd.click();
+		await articleProperties.propertyValue("Important").getByRole("checkbox").click();
+		await articleProperties.close();
 
-		await expect(
-			sharedPage.locator('[data-testid="property-tag"]:visible').filter({ hasText: "Important" }),
-		).toBeVisible();
-		await sharedPage.keyboard.press("Escape");
+		await expect(articleProperties.articleTags.filter({ hasText: "Important" })).toBeVisible();
 
-		const articleProperties2 = await catalogPage.getCatalogProperties();
+		const articleProperties2 = await catalogPage.getArticleProperties();
 		await articleProperties2.open();
-		const importantItem = await articleProperties2.findItemByTitle("Important");
-		await importantItem.click();
-		await sharedPage.keyboard.press("Escape");
+		await articleProperties2.propertyValue("Important").getByRole("checkbox").click();
+		await articleProperties2.close();
 
-		await expect(
-			sharedPage.locator('[data-testid="property-tag"]:visible').filter({ hasText: "Important" }),
-		).toHaveCount(0);
+		await expect(articleProperties.articleTags.filter({ hasText: "Important" })).toHaveCount(0);
+	});
+
+	catalogTest("reorder properties in the catalog and article", async ({ catalogPage }) => {
+		const articleProperties = await catalogPage.getArticleProperties();
+		await articleProperties.open();
+
+		await articleProperties.selectEnumValue("Assignee", "SY");
+		await articleProperties.propertyValue("Important").getByRole("checkbox").click();
+		await expect(articleProperties.propertyValue("Assignee").getByTestId("property-tag")).toHaveText("SY");
+		await expect(articleProperties.propertyValue("Important").getByRole("checkbox")).toBeChecked();
+		await expect(catalogPage.page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+
+		await articleProperties.move("Assignee", "Important");
+
+		await expect(articleProperties.content.getByTestId("article-property-name")).toHaveText([
+			"Assignee",
+			"Important",
+		]);
+		await expect
+			.poll(async () => {
+				const props = await catalogPage.catalog("test-catalog").props();
+				return (props.properties ?? []).map((property: { name: string }) => property.name);
+			})
+			.toEqual(["Assignee", "Important"]);
+		await expect(articleProperties.articleTags).toHaveText(["SY", "Important"]);
 	});
 
 	catalogTest("delete property from catalog", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
-		const catalogProperties = await catalogPage.getCatalogProperties();
+		const catalogProperties = await catalogPage.getArticleProperties();
 		await catalogProperties.open();
 
-		const importantItem = await catalogProperties.findItemByTitle("Important");
-		await importantItem.raw.locator.getByRole("button").click();
+		await catalogProperties.openEditor("Important");
 
 		await expect(catalogPage.modal.getByText("Edit property")).toBeVisible();
 
@@ -172,11 +171,11 @@ catalogTest.describe("Managing catalog properties", () => {
 		const continueButton = sharedPage.getByRole("button", { name: "Continue" });
 		await continueButton.click();
 
-		await catalogPage.waitForLoad();
-
-		const props = await catalogPage.catalog("test-catalog").props();
-		const names = (props.properties ?? []).map((p: { name: string }) => p.name);
-		expect(names).not.toContain("Important");
-		expect(names).toContain("Assignee");
+		await expect
+			.poll(async () => {
+				const props = await catalogPage.catalog("test-catalog").props();
+				return (props.properties ?? []).map((property: { name: string }) => property.name);
+			})
+			.toEqual(["Assignee"]);
 	});
 });

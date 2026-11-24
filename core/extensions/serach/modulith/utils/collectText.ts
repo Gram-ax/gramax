@@ -17,5 +17,5 @@ export function collectText(items: SearchResultMarkItem[], charCount = 30): stri
 		}
 	}
 
-	return result.join("");
+	return result.join("").replace(/[\uD800-\uDBFF]$/u, "");
 }

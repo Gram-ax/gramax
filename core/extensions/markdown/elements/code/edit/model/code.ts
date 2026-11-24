@@ -4,7 +4,7 @@ import arrowRight from "@ext/markdown/logic/keys/marks/arrowRight";
 import { Mark, markInputRule, markPasteRule, mergeAttributes } from "@tiptap/core";
 
 interface CodeOptions {
-	HTMLAttributes: Record<string, any>;
+	HTMLAttributes: Record<string, unknown>;
 }
 
 declare module "@tiptap/core" {
@@ -24,7 +24,7 @@ const Code = Mark.create<CodeOptions>({
 	name: "code",
 	code: true,
 	priority: 1001,
-	excludes: "strong em comment highlight",
+	excludes: "strong em highlight",
 
 	addOptions() {
 		return {

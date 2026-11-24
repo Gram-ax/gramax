@@ -4,7 +4,11 @@ import type { UserMember } from "../../../members/model/Member";
 import { useBulkUsersCard } from "../useBulkUsersCard";
 
 jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
-	useSettings: () => ({ searchBranches: async () => [] }),
+	useSettings: () => ({
+		settings: { resources: [] },
+		searchBranches: async () => [],
+		getBulkRepoUserRules: require("../../../members/model/roleRules").getBulkRepoUserRules,
+	}),
 }));
 
 type RenderDeps = Parameters<typeof makeAggregate>[0];

@@ -15,6 +15,12 @@ jest.mock("@components/Atoms/Link", () => ({
 	},
 }));
 
+jest.mock("@core-ui/ContextServices/GitIndexService", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest uses this marker for default-export interop.
+	__esModule: true,
+	default: { getStatusByPath: () => undefined },
+}));
+
 jest.mock("@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationTreeItemActions", () => ({
 	NavigationTreeItemActions: () => {
 		const React = jest.requireActual<typeof import("react")>("react");

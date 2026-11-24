@@ -1,10 +1,12 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import { NetworkConnectMiddleware } from "@core/Api/middleware/NetworkConnectMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import { getWorkspaceGesUrl } from "@ext/enterprise/utils/getWorkspaceEnterpriseConfig";
+import { grantReviewersOnPublish } from "@ext/enterprise/utils/grantReviewersOnPublish";
 import initReviewers from "@ext/enterprise/utils/initReviewers";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import PublishHealthcheckMiddleware from "../../../core/extensions/enterprise/middleware/PublishHealthcheckMiddleware";
@@ -21,6 +23,7 @@ const publish: Command<
 	middlewares: [
 		new NetworkConnectMiddleware(),
 		new AuthorizeMiddleware(),
+		new DesktopModeMiddleware(),
 		new ReloadConfirmMiddleware(),
 		new PublishHealthcheckMiddleware(),
 	],
@@ -52,12 +55,18 @@ const publish: Command<
 					looseObjectsLimit: 600,
 				});
 
-				if (!isCreated) return;
 				const branch = await catalog.repo.gvc.getCurrentBranchName();
-				const mr = await catalog.repo.mergeRequests.findBySource(branch, false);
-				if (!mr) return;
-				addEvent("initReviewers", Level.Important, { approvers: JSON.stringify(mr.approvers), branch });
-				await initReviewers(gesUrl, data, storage, mr.approvers, branch);
+				await grantReviewersOnPublish({
+					isCreated,
+					branch,
+					gvc: catalog.repo.gvc,
+					grant: async () => {
+						const mr = await catalog.repo.mergeRequests.findBySource(branch, false);
+						if (!mr?.approvers?.length) return;
+						addEvent("initReviewers", Level.Important, { approvers: JSON.stringify(mr.approvers), branch });
+						await initReviewers(gesUrl, data, storage, mr.approvers, branch);
+					},
+				});
 			},
 		});
 	},

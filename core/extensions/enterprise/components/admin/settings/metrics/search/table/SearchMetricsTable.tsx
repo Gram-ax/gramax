@@ -26,6 +26,7 @@ interface SearchMetricsTableProps {
 	startDate: string;
 	endDate: string;
 	selectedCatalogs?: string[];
+	selectedUserEmails?: string[];
 }
 
 const getRowId = (row: SearchMetricsTableRow) => row.normalizedQuery;
@@ -42,6 +43,7 @@ const SearchMetricsTableInner = ({
 	startDate,
 	endDate,
 	selectedCatalogs,
+	selectedUserEmails,
 }: SearchMetricsTableProps) => {
 	const rowInteraction = useMemo(
 		() => ({
@@ -65,7 +67,14 @@ const SearchMetricsTableInner = ({
 	return (
 		<UnifiedMetricsTable
 			dataLoader={getSearchTableData}
-			dependencies={[startDate, endDate, sortBy, sortOrder, (selectedCatalogs ?? []).join(",")]}
+			dependencies={[
+				startDate,
+				endDate,
+				sortBy,
+				sortOrder,
+				(selectedCatalogs ?? []).join(","),
+				(selectedUserEmails ?? []).join(","),
+			]}
 			getRowId={getRowId}
 			initialData={initialData}
 			responsive={false}

@@ -26,6 +26,7 @@ export default class ConfluenceCloudConverter implements ConfluenceConverter {
 	constructor(
 		private _data: ConfluenceCloudSourceData,
 		private _fp: FileProvider,
+		private _authServiceUrl?: string,
 	) {
 		this._conversionMap = getCloudConvertors();
 	}
@@ -62,29 +63,28 @@ export default class ConfluenceCloudConverter implements ConfluenceConverter {
 					save: this._saveAttachment.bind(this),
 					confluencePageUrl: this._confluencePageUrl,
 					data: this._data,
+					authServiceUrl: this._authServiceUrl,
 				})
 			: convertUnsupportedNode(confluenceNode, this._confluencePageUrl);
 	}
 
 	private async _saveAttachment(fileId: string, articleId: string, isExternal = false) {
 		try {
-			const api = new ConfluenceCloudAPI(this._data);
+			const api = new ConfluenceCloudAPI(this._data, this._authServiceUrl);
 
 			if (isExternal || this._pageAttachments.length === 0) {
 				const newAttachments = await api.getPageAttachments(articleId);
 				this._pageAttachments.push(...newAttachments);
 			}
 
-			const foundAttachment = this._pageAttachments.find((attachment) => attachment.fileId == fileId);
+			const foundAttachment = this._pageAttachments.find((attachment) => attachment.fileId === fileId);
 
 			if (!foundAttachment) throw new Error(`${t("confluence.error.couldnt-find-fileId")} ${fileId}`);
 
 			const { fileNameWithoutExtension, extension } = getConfluenceExtension(foundAttachment.title);
 
 			if (!extension) {
-				throw new Error(
-					`${t("import.error.ext-not-supported")} ${(foundAttachment.title, foundAttachment.mediaType)}`,
-				);
+				throw new Error(`${t("import.error.ext-not-supported")} ${foundAttachment.mediaType}`);
 			}
 
 			assertMaxFileSize(foundAttachment.fileSize);

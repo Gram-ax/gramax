@@ -1,10 +1,40 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { getHttpsRepositoryUrl } from "@components/libs/utils";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
+import { parseBody } from "@core/Api/middleware/utils";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
+import type BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
+import isCatalogDirName from "@core/FileStructue/isCatalogDirName";
+import parseStorageUrl from "@core/utils/parseStorageUrl";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import getUrlFromGitStorageData from "@ext/git/core/GitStorage/utils/getUrlFromGitStorageData";
+import type GitStorageData from "@ext/git/core/model/GitStorageData";
+import t from "@ext/localization/locale/translate";
+import { configureCatalogPermission, configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
+import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import type StorageData from "@ext/storage/models/StorageData";
+import RefusedCatalogNameError from "@ext/workspace/error/RefusedCatalogNameError";
 import { Command } from "../../types/Command";
+
+/** The owner of a catalog may clone it again, but only from the remote it was cloned from, over the same protocol. */
+const clonesFromRemoteOf = async (catalog: BaseCatalog, data: unknown): Promise<boolean> => {
+	const storage = catalog.repo.storage;
+	const cloneData = data as Partial<GitStorageData> | undefined;
+	if (!storage || !isGitSourceType(cloneData?.source?.sourceType)) return false;
+
+	const requested = parseStorageUrl(getHttpsRepositoryUrl(getUrlFromGitStorageData(cloneData as GitStorageData)));
+	const registered = parseStorageUrl(await storage.getUrl());
+	return (
+		!!requested.domain &&
+		requested.protocol === registered.protocol &&
+		requested.domain === registered.domain &&
+		requested.group === registered.group &&
+		requested.name === registered.name
+	);
+};
 
 const startClone: Command<
 	{
@@ -23,9 +53,20 @@ const startClone: Command<
 
 	kind: ResponseKind.json,
 
-	middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+	middlewares: [
+		new AuthorizeMiddleware(),
+		new WorkspacePermissionMiddleware(configureWorkspacePermission, {
+			permission: configureCatalogPermission,
+			param: "path",
+			allows: (req, catalog) =>
+				clonesFromRemoteOf(catalog, (parseBody(req.body) as { data?: unknown } | undefined)?.data),
+		}),
+		new ReloadConfirmMiddleware(),
+	],
 
-	async do({ ctx, path, data, branch, isBare, skipLfsPull, redirectOnClone, deleteIfExists }) {
+	async do({ ctx, path: requestedPath, data, branch, isBare, skipLfsPull, redirectOnClone, deleteIfExists }) {
+		if (!isCatalogDirName(requestedPath.value))
+			throw new RefusedCatalogNameError(t("catalog.error.unreadable-name"));
 		const workspace = await this._app.wm.currentOrDefault();
 		const { rp } = this._app;
 
@@ -33,8 +74,20 @@ const startClone: Command<
 
 		workspace.getAllCatalogs().forEach((c) => delete c.props.redirectOnClone);
 
-		const entry = await fs.getCatalogEntryByPath(path, false, { isCloning: true, redirectOnClone });
-		const baseCatalog = await workspace.getBaseCatalog(entry.name);
+		const readEntry = (path: Path) => fs.getCatalogEntryByPath(path, false, { isCloning: true, redirectOnClone });
+		const requested = await readEntry(requestedPath);
+		const baseCatalog = await workspace.getBaseCatalog(requested.name);
+
+		// A clone done again names the catalog, which may live in a folder other than its name.
+		const isCloneAgain =
+			deleteIfExists && baseCatalog && (await rp.isSameRepository(data, baseCatalog.repo.storage));
+		const path = isCloneAgain ? baseCatalog.basePath : requestedPath;
+		const entry = path === requestedPath ? requested : await readEntry(path);
+
+		const nameError = isCloneAgain
+			? workspace.reservedCatalogNameError(entry.name, path)
+			: workspace.cloneFolderError(entry.name, path);
+		if (nameError) throw new RefusedCatalogNameError(nameError);
 
 		if (!deleteIfExists && baseCatalog) {
 			const storage = baseCatalog.repo.storage;
@@ -45,27 +98,38 @@ const startClone: Command<
 		}
 
 		if (deleteIfExists && baseCatalog) {
-			await workspace.removeCatalog(entry.name, true);
+			if (!baseCatalog.basePath.compare(path)) throw new DefaultError(t("catalog.error.already-exist"));
+			await workspace.removeCatalogByPath(path, true);
 		}
 
 		workspace.addCatalogEntry(entry);
 
-		void rp.clone(fs, path, data, isBare, branch, skipLfsPull, async (_, isCancelled) => {
-			const workspace = this._app.wm.current(); // at this point workspace can be changed
+		const authServiceUrl = this._app.settings.resolveServices(workspace)?.auth?.endpoint;
+		void rp.clone(
+			fs,
+			path,
+			data,
+			isBare,
+			branch,
+			skipLfsPull,
+			async (_, isCancelled) => {
+				const workspace = this._app.wm.current(); // at this point workspace can be changed
 
-			const exist = await fs.fp.exists(path);
+				const exist = await fs.fp.exists(path);
 
-			if (isCancelled || !exist) {
-				await workspace.removeCatalog(entry.name, false);
-				return true;
-			}
+				if (isCancelled || !exist) {
+					await workspace.removeCatalog(entry.name, false);
+					return true;
+				}
 
-			const catalog = await fs.getCatalogByPath(path);
-			delete catalog.props.isCloning;
-			delete catalog.props.cloneCancelDisabled;
-			delete catalog.props.redirectOnClone;
-			await workspace.addCatalog(catalog);
-		});
+				const catalog = await fs.getCatalogByPath(path);
+				delete catalog.props.isCloning;
+				delete catalog.props.cloneCancelDisabled;
+				delete catalog.props.redirectOnClone;
+				await workspace.addCatalog(catalog);
+			},
+			authServiceUrl,
+		);
 
 		return { alreadyExist: false };
 	},
@@ -74,10 +138,10 @@ const startClone: Command<
 		return {
 			ctx,
 			path: new Path(q.path),
-			data: body,
+			data: body.data,
 			branch: q.branch ? q.branch : null,
 			isBare: q.isBare ? q.isBare === "true" : false,
-			redirectOnClone: q.redirectOnClone,
+			redirectOnClone: body.redirectOnClone,
 			deleteIfExists: q.deleteIfExists ? q.deleteIfExists === "true" : false,
 			skipLfsPull: q.skipLfsPull ? q.skipLfsPull === "true" : false,
 		};

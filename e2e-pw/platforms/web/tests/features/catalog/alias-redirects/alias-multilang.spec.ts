@@ -82,13 +82,11 @@ const addAlias = async (dialog: Locator, alias: string) => {
 const saveSettings = async (catalogPage: CatalogPage, dialog: Locator) => {
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await catalogPage.raw.getByRole("button", { name: "Continue" }).click();
-	await catalogPage.waitForLoad();
 	await expect(catalogPage.modal.getByText("Article settings")).toBeHidden();
 };
 
 const assertOpens = async (catalogPage: CatalogPage, path: string, body: string) => {
 	await catalogPage.goto(path);
-	await catalogPage.waitForLoad();
 	await expect(catalogPage.raw.getByText(body)).toBeVisible();
 };
 
@@ -119,7 +117,6 @@ catalogTest.describe("Aliases in a multilingual catalog", () => {
 
 	catalogTest("alias added on the translation resolves in both languages", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/ml/en/setup");
-		await catalogPage.waitForLoad();
 
 		const dialog = await openArticleSettings(catalogPage, "Setup");
 		await addAlias(dialog, "install");
@@ -129,7 +126,6 @@ catalogTest.describe("Aliases in a multilingual catalog", () => {
 
 		await catalogTest.step("the main-language article owns the alias", async () => {
 			await catalogPage.goto("/-/-/-/-/ml/setup");
-			await catalogPage.waitForLoad();
 			const ruDialog = await openArticleSettings(catalogPage, "Установка");
 			await expect(ruDialog.getByText("install", { exact: true })).toBeVisible();
 		});
@@ -137,7 +133,6 @@ catalogTest.describe("Aliases in a multilingual catalog", () => {
 
 	catalogTest("multi-segment alias added on the translation resolves in both languages", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/ml/en/setup");
-		await catalogPage.waitForLoad();
 
 		const dialog = await openArticleSettings(catalogPage, "Setup");
 		await addAlias(dialog, "docs/legacy/install");
@@ -150,7 +145,6 @@ catalogTest.describe("Aliases in a multilingual catalog", () => {
 	// made the dialog reject the submit without showing why, so saving did nothing at all
 	catalogTest("URL of a translation is saved while it shows inherited paths", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/ml/en/guide");
-		await catalogPage.waitForLoad();
 
 		const dialog = await openArticleSettings(catalogPage, "Guide");
 		await expect(dialog.getByText("legacy/guide", { exact: true })).toBeVisible();

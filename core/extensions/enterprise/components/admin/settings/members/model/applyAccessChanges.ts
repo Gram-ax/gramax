@@ -119,8 +119,21 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 				if (!groups[change.groupId]) groups[change.groupId] = { name: change.groupName, members: [] };
 				break;
 			}
-			case "deleteGroups": {
-				for (const id of change.groupIds) delete groups[id];
+			case "renameGroup": {
+				const data = groups[change.groupId];
+				if (data) data.name = change.groupName;
+				break;
+			}
+			case "removeGroupEverywhere": {
+				for (const resource of resources.values()) {
+					resource.access.groups = resource.access.groups.filter((group) => group.id !== change.groupId);
+				}
+				for (const entry of Object.values(workspace?.access ?? {})) {
+					if (!entry.gxGroups.includes(change.groupId)) continue;
+					entry.gxGroups = entry.gxGroups.filter((id) => id !== change.groupId);
+					workspaceTouched = true;
+				}
+				delete groups[change.groupId];
 				break;
 			}
 			case "setGroupUsers": {
@@ -159,6 +172,11 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 			}
 			case "removeUserEverywhere": {
 				const userKey = emailKey(change.userId);
+				for (const entry of Object.values(workspace?.access ?? {})) {
+					if (!entry.users.some((user) => emailKey(user.value) === userKey)) continue;
+					entry.users = entry.users.filter((user) => emailKey(user.value) !== userKey);
+					workspaceTouched = true;
+				}
 				for (const resource of resources.values()) {
 					resource.access.users = resource.access.users.filter((x) => emailKey(x.value) !== userKey);
 				}
@@ -197,6 +215,8 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 						(x) => emailKey(x.value) !== guestKey,
 					);
 				}
+				for (const data of Object.values(groups))
+					data.members = (data.members ?? []).filter((member) => emailKey(member.value) !== guestKey);
 				break;
 			}
 		}

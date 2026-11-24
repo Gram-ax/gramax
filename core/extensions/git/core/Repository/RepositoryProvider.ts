@@ -1,3 +1,4 @@
+import type ApplicationCache from "@app/cache/ApplicationCache";
 import type { AppConfig } from "@app/config/AppConfig";
 import type Context from "@core/Context/Context";
 import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
@@ -6,9 +7,13 @@ import Path from "@core/FileProvider/Path/Path";
 import type BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type FileStructure from "@core/FileStructue/FileStructure";
+import parseStorageUrl from "@core/utils/parseStorageUrl";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import { resetRepo } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
+import type { RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import type GitStorage from "@ext/git/core/GitStorage/GitStorage";
+import getUrlFromGitStorageData from "@ext/git/core/GitStorage/utils/getUrlFromGitStorageData";
 import GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
 import BareRepository from "@ext/git/core/Repository/BareRepository";
@@ -38,7 +43,10 @@ export default class RepositoryProvider {
 	private _sp: StorageProvider;
 	private _events = createEventEmitter<RepositoryProviderEvents>();
 
-	constructor(private _config: AppConfig = null) {
+	constructor(
+		private _config: AppConfig,
+		private _cache: ApplicationCache,
+	) {
 		this._sp = new StorageProvider();
 	}
 
@@ -95,11 +103,11 @@ export default class RepositoryProvider {
 			storage = await this._sp.getStorageByPath(path, fp, this._config);
 
 			if (error) {
-				return new BrokenRepository(path, fp, gvc, storage).withError(error);
+				return new BrokenRepository(path, fp, gvc, storage, this._cache).withError(error);
 			}
 			return await this._makeRepository(path, fp, gvc, storage);
 		} catch (error) {
-			return new BrokenRepository(path, fp, gvc, storage).withError(error);
+			return new BrokenRepository(path, fp, gvc, storage, this._cache).withError(error);
 		}
 	}
 
@@ -149,6 +157,17 @@ export default class RepositoryProvider {
 		throw new GitError(GitErrorCode.AlreadyExistsError, null, { repositoryPath: path.value }, "clone");
 	}
 
+	async isSameRepository(data: StorageData, storage: Storage): Promise<boolean> {
+		if (!storage || !isGitSourceType(data.source?.sourceType)) return false;
+		const requested = parseStorageUrl(getUrlFromGitStorageData(data as GitStorageData));
+		const same = (a: string, b: string) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
+		return (
+			same(requested.domain, await storage.getSourceName()) &&
+			same(requested.group, await (storage as GitStorage).getGroup()) &&
+			same(requested.name, await (storage as GitStorage).getName())
+		);
+	}
+
 	tryReviveCloneProgress(workspace: Workspace, path: Path, initProps: CatalogProps, cancelTokens: number[]) {
 		return this._sp.tryReviveCloneProgress(workspace, path, initProps, cancelTokens);
 	}
@@ -162,8 +181,17 @@ export default class RepositoryProvider {
 		branch?: string,
 		skipLfsPull?: boolean,
 		onCloneFinish?: OnCloneFinish,
-	) {
-		return await this._sp.clone(fs, { out: path, data, isBare, branch, skipLfsPull, onFinish: onCloneFinish });
+		authServiceUrl?: string,
+	): Promise<RemoteProgress> {
+		return await this._sp.clone(fs, {
+			out: path,
+			data,
+			isBare,
+			branch,
+			skipLfsPull,
+			onFinish: onCloneFinish,
+			authServiceUrl,
+		});
 	}
 
 	@trace({ level: Level.Important, omitArgs: true })
@@ -186,7 +214,7 @@ export default class RepositoryProvider {
 		return this._sp.getCloneProgress(absolutePath);
 	}
 
-	tryInitEntryCloningStatus(workspacePath: WorkspacePath, catalog: BaseCatalog) {
+	tryInitEntryCloningStatus(workspacePath: WorkspacePath, catalog: BaseCatalog, onCloneDone: () => void) {
 		const path = new Path(workspacePath).join(catalog.basePath);
 		const progress = this._sp.getCloneProgress(path);
 
@@ -195,6 +223,7 @@ export default class RepositoryProvider {
 		}
 
 		catalog.props.isCloning = true;
+		this._sp.onCloneDone(path, onCloneDone);
 	}
 
 	private async _makeRepository(
@@ -203,7 +232,7 @@ export default class RepositoryProvider {
 		gvc: GitVersionControl,
 		storage: Storage,
 	): Promise<Repository> {
-		if (await gvc?.isBare()) return new BareRepository(path, fp, gvc, storage);
-		return new WorkdirRepository(path, fp, gvc, storage, this._config?.isReadOnly);
+		if (await gvc?.isBare()) return new BareRepository(path, fp, gvc, storage, this._cache);
+		return new WorkdirRepository(path, fp, gvc, storage, this._cache, this._config?.isReadOnly);
 	}
 }

@@ -1,3 +1,4 @@
+import listCounterReset from "@ext/markdown/elements/list/render/listCounterReset";
 import Tag from "./ast/tag";
 import type { Schema } from "./types";
 
@@ -13,7 +14,7 @@ export const heading: Schema = {
 	},
 	async transform(node, config) {
 		return new Tag(
-			`h${node.attributes["level"]}`,
+			`h${node.attributes.level}`,
 			node.transformAttributes(config),
 			await node.transformChildren(config),
 		);
@@ -76,12 +77,17 @@ export const list: Schema = {
 	children: ["item"],
 	attributes: {
 		ordered: { type: Boolean, render: false, required: true },
+		start: { type: Number, render: false },
 	},
 	async transform(node, config, parent) {
 		node.attributes.depth = (parent.attributes.depth ?? -1) + 1;
+		const counterReset = node.attributes.ordered ? listCounterReset(node.attributes.start ?? 1) : undefined;
 		return new Tag(
 			node.attributes.ordered ? "ol" : "ul",
-			{ depth: node.attributes.depth },
+			{
+				depth: node.attributes.depth,
+				...(counterReset ? { start: node.attributes.start, style: { counterReset } } : {}),
+			},
 			await node.transformChildren(config),
 		);
 	},

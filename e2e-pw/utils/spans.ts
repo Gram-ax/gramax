@@ -56,6 +56,8 @@ export const setSpanLevel = async (page: Page, level: SpanLevel, timeoutMs = 30_
 		if (!armed) return false;
 
 		// The throw crosses back from the worker after the post resolves, so it arrives a tick later.
+		// Ждать нечего по существу: проверяется отсутствие ошибки, а у неё нет наблюдаемого признака.
+		// biome-ignore lint/plugin: единственная слепая пауза в e2e — ждём именно тишину
 		await page.waitForTimeout(250);
 		return failures.length === 0;
 	} finally {

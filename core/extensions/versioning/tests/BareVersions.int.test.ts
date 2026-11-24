@@ -1,3 +1,4 @@
+import ApplicationCache from "@app/cache/ApplicationCache";
 import type { AppConfig } from "@app/config/AppConfig";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
@@ -63,7 +64,7 @@ describe("версии в bare-репозитории", () => {
 	beforeAll(async () => {
 		prepare();
 
-		rp = new RepositoryProvider();
+		rp = new RepositoryProvider(null, new ApplicationCache());
 		wm = new WorkspaceManager(
 			(path) => MountFileProvider.fromDefault(new Path(path)),
 			(fs) => {
@@ -72,7 +73,7 @@ describe("версии в bare-репозитории", () => {
 			},
 			() => undefined as never,
 			rp,
-			{} as AppConfig,
+			{ versioning: { enabled: true } } as AppConfig,
 			YamlFileConfig.dummy(),
 		);
 

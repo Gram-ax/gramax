@@ -168,10 +168,23 @@ describe("useAgentSecrets — missing-secret draft consumption", () => {
 	});
 });
 
-describe("useAgentSecrets — save (wired into AgentSecretsSection's unmount safety-net)", () => {
+const savedRow = (id: string, key: string, token: string) => ({
+	id,
+	key,
+	savedKey: key,
+	value: token,
+	kind: "token" as const,
+	login: "",
+	url: "",
+	savedSecret: { type: "token" as const, token },
+});
+
+describe("useAgentSecrets — save", () => {
 	beforeEach(() => {
 		mockListStatus = "loading";
 		mockSetCall.mockReset();
+		mockUpdateCall.mockReset();
+		mockDeleteCall.mockReset();
 	});
 
 	test("does not save an already committed unchanged row", async () => {
@@ -181,54 +194,28 @@ describe("useAgentSecrets — save (wired into AgentSecretsSection's unmount saf
 		await act(async () => {});
 
 		act(() => {
-			result.current.form.reset({
-				rows: [
-					{
-						id: "row-1",
-						key: "Ютрек",
-						savedKey: "Ютрек",
-						value: "a",
-						kind: "token",
-						login: "",
-						url: "",
-						savedSecret: { type: "token", token: "a" },
-					},
-				],
-			});
+			result.current.form.reset({ rows: [savedRow("row-1", "Ютрек", "a")] });
 		});
 
-		await expect(result.current.save()).resolves.toBeUndefined();
+		await expect(result.current.save()).resolves.toBe(true);
 		expect(mockSetCall).not.toHaveBeenCalled();
 	});
 
-	test("saves a committed row whose focused value changed before blur", async () => {
+	test("saves a committed row whose value changed", async () => {
 		mockSetCall.mockResolvedValue({ ok: true });
 
 		const { result } = renderHook(() => useAgentSecrets());
 		await act(async () => {});
 
 		act(() => {
-			result.current.form.reset({
-				rows: [
-					{
-						id: "row-1",
-						key: "Ютрек",
-						savedKey: "Ютрек",
-						value: "new",
-						kind: "token",
-						login: "",
-						url: "",
-						savedSecret: { type: "token", token: "old" },
-					},
-				],
-			});
+			result.current.form.reset({ rows: [{ ...savedRow("row-1", "Ютрек", "old"), value: "new" }] });
 		});
 
-		await expect(result.current.save()).resolves.toBeUndefined();
+		await expect(result.current.save()).resolves.toBe(true);
 		expect(mockSetCall).toHaveBeenCalledTimes(1);
 	});
 
-	test("throws when a row can't be committed (duplicate key)", async () => {
+	test("returns false when a row can't be committed (duplicate key)", async () => {
 		mockSetCall.mockResolvedValue({ ok: true });
 
 		const { result } = renderHook(() => useAgentSecrets());
@@ -243,18 +230,10 @@ describe("useAgentSecrets — save (wired into AgentSecretsSection's unmount saf
 			});
 		});
 
-		await expect(result.current.save()).rejects.toThrow();
-	});
-});
-
-describe("useAgentSecrets — commitSecret (nothing blocks navigation, a bad row just doesn't persist)", () => {
-	beforeEach(() => {
-		mockListStatus = "loading";
-		mockSetCall.mockReset();
-		mockUpdateCall.mockReset();
+		await expect(result.current.save()).resolves.toBe(false);
 	});
 
-	test("returns false and calls neither set nor update for a row with a login/value but no key", async () => {
+	test("returns false and calls neither set nor update for a row with a value but no key", async () => {
 		mockSetCall.mockResolvedValue({ ok: true });
 
 		const { result } = renderHook(() => useAgentSecrets());
@@ -266,16 +245,16 @@ describe("useAgentSecrets — commitSecret (nothing blocks navigation, a bad row
 			});
 		});
 
-		await expect(result.current.commitSecret(0)).resolves.toBe(false);
+		await expect(result.current.save()).resolves.toBe(false);
 		expect(mockSetCall).not.toHaveBeenCalled();
 		expect(mockUpdateCall).not.toHaveBeenCalled();
 	});
 
-	test("marks the key field itself invalid right after a single commitSecret call, not just on a later interaction", async () => {
-		// Regression: commitSecret used to trigger the row as an object path (`rows.${i}`), which
+	test("marks the key field itself invalid right after a single save call, not just on a later interaction", async () => {
+		// Regression: committing used to trigger the row as an object path (`rows.${i}`), which
 		// react-hook-form validates correctly but doesn't propagate onto the leaf field's own
 		// fieldState — so the key input stayed visually valid until some later, unrelated interaction
-		// happened to validate it directly. commitSecret must trigger the leaf path (`rows.${i}.key`).
+		// happened to validate it directly. Committing must trigger the leaf path (`rows.${i}.key`).
 		const { result } = renderHook(() => useAgentSecrets());
 		await act(async () => {});
 
@@ -286,13 +265,13 @@ describe("useAgentSecrets — commitSecret (nothing blocks navigation, a bad row
 		});
 
 		await act(async () => {
-			await result.current.commitSecret(0);
+			await result.current.save();
 		});
 
 		expect(result.current.form.getFieldState("rows.0.key", result.current.form.formState).invalid).toBe(true);
 	});
 
-	test("returns false and doesn't overwrite the existing value when the key duplicates another row", async () => {
+	test("doesn't overwrite the existing value when a new row duplicates its key", async () => {
 		mockSetCall.mockResolvedValue({ ok: true });
 
 		const { result } = renderHook(() => useAgentSecrets());
@@ -301,13 +280,13 @@ describe("useAgentSecrets — commitSecret (nothing blocks navigation, a bad row
 		act(() => {
 			result.current.form.reset({
 				rows: [
-					{ id: "row-1", key: "GitHub", savedKey: "GitHub", value: "old", kind: "token", login: "", url: "" },
+					savedRow("row-1", "GitHub", "old"),
 					{ id: "row-2", key: "GitHub", savedKey: "", value: "new", kind: "token", login: "", url: "" },
 				],
 			});
 		});
 
-		await expect(result.current.commitSecret(1)).resolves.toBe(false);
+		await expect(result.current.save()).resolves.toBe(false);
 		expect(mockSetCall).not.toHaveBeenCalled();
 		expect(mockUpdateCall).not.toHaveBeenCalled();
 	});
@@ -320,7 +299,172 @@ describe("useAgentSecrets — commitSecret (nothing blocks navigation, a bad row
 			result.current.addDraftSecret();
 		});
 
-		await expect(result.current.commitSecret(0)).resolves.toBe(true);
+		await expect(result.current.save()).resolves.toBe(true);
 		expect(mockSetCall).not.toHaveBeenCalled();
+	});
+});
+
+describe("useAgentSecrets — changes wait for save", () => {
+	beforeEach(() => {
+		mockListStatus = "loading";
+		mockListCall.mockReset();
+		mockSetCall.mockReset();
+		mockDeleteCall.mockReset();
+	});
+
+	test("does not load the list on mount, only when load() is called", async () => {
+		mockListStatus = "init";
+		const { result } = renderHook(() => useAgentSecrets());
+		await act(async () => {});
+
+		expect(mockListCall).not.toHaveBeenCalled();
+
+		act(() => {
+			result.current.load();
+		});
+
+		expect(mockListCall).toHaveBeenCalledTimes(1);
+	});
+
+	test("deleting a saved row removes it from the table but calls delete only on save", async () => {
+		const { result } = renderHook(() => useAgentSecrets());
+		await act(async () => {});
+
+		act(() => {
+			result.current.form.reset({ rows: [savedRow("row-1", "GitHub", "a")] });
+		});
+		act(() => {
+			result.current.deleteSecret(0);
+		});
+
+		expect(result.current.fields).toHaveLength(0);
+		expect(mockDeleteCall).not.toHaveBeenCalled();
+
+		await act(async () => {
+			await expect(result.current.save()).resolves.toBe(true);
+		});
+
+		expect(mockDeleteCall).toHaveBeenCalledTimes(1);
+	});
+
+	test("isDirty is false for loaded rows and a blank draft, true after an edit or a delete", async () => {
+		const { result } = renderHook(() => useAgentSecrets());
+		await act(async () => {});
+
+		act(() => {
+			result.current.form.reset({ rows: [savedRow("row-1", "GitHub", "a"), savedRow("row-2", "GitLab", "b")] });
+		});
+		act(() => {
+			result.current.addDraftSecret();
+		});
+		expect(result.current.isDirty).toBe(false);
+
+		act(() => {
+			result.current.form.setValue("rows.1.value", "changed");
+		});
+		expect(result.current.isDirty).toBe(true);
+
+		act(() => {
+			result.current.form.setValue("rows.1.value", "a");
+			result.current.deleteSecret(2);
+		});
+		expect(result.current.isDirty).toBe(true);
+	});
+
+	test("isDirty resets after a successful save", async () => {
+		mockSetCall.mockResolvedValue({ ok: true });
+		const { result } = renderHook(() => useAgentSecrets());
+		await act(async () => {});
+
+		act(() => {
+			result.current.form.reset({ rows: [{ ...savedRow("row-1", "GitHub", "old"), value: "new" }] });
+		});
+		expect(result.current.isDirty).toBe(true);
+
+		await act(async () => {
+			await result.current.save();
+		});
+
+		expect(result.current.isDirty).toBe(false);
+	});
+});
+
+describe("useAgentSecrets — save keeps the store consistent", () => {
+	type StoredSecret = { type: string; token?: string };
+	let store: Record<string, StoredSecret>;
+
+	beforeEach(() => {
+		mockListStatus = "loading";
+		mockDeleteCall.mockReset();
+		mockSetCall.mockReset().mockImplementation(async ({ opts }: { opts: { body: string } }) => {
+			const { key, secret } = JSON.parse(opts.body);
+			store[key] = secret;
+			return { ok: true };
+		});
+		mockUpdateCall.mockReset().mockImplementation(async ({ opts }: { opts: { body: string } }) => {
+			const { oldKey, key, secret } = JSON.parse(opts.body);
+			store = Object.fromEntries(Object.entries(store).map(([k, v]) => (k === oldKey ? [key, secret] : [k, v])));
+			return { ok: true };
+		});
+	});
+
+	const renderWithRows = async (rows: ReturnType<typeof savedRow>[]) => {
+		const { result } = renderHook(() => useAgentSecrets());
+		await act(async () => {});
+		act(() => {
+			result.current.form.reset({ rows });
+		});
+		return result;
+	};
+
+	test("a new row may take the name an existing row is renamed away from", async () => {
+		store = { GitHub: { type: "token", token: "old" } };
+		const result = await renderWithRows([
+			{ ...savedRow("row-new", "GitHub", "new"), savedKey: "", savedSecret: undefined },
+			{ ...savedRow("row-old", "GitHub", "old"), key: "GitHub-old" },
+		] as ReturnType<typeof savedRow>[]);
+
+		await act(async () => {
+			await expect(result.current.save()).resolves.toBe(true);
+		});
+
+		expect(store).toEqual({
+			GitHub: { type: "token", token: "new" },
+			"GitHub-old": { type: "token", token: "old" },
+		});
+	});
+
+	test("two rows can swap names", async () => {
+		store = { A: { type: "token", token: "a" }, B: { type: "token", token: "b" } };
+		const result = await renderWithRows([
+			{ ...savedRow("row-a", "A", "a"), key: "B" },
+			{ ...savedRow("row-b", "B", "b"), key: "A" },
+		]);
+
+		await act(async () => {
+			await expect(result.current.save()).resolves.toBe(true);
+		});
+
+		expect(store).toEqual({ B: { type: "token", token: "a" }, A: { type: "token", token: "b" } });
+	});
+
+	test("an invalid row leaves the store untouched, pending deletes included", async () => {
+		store = { GitHub: { type: "token", token: "a" }, GitLab: { type: "token", token: "b" } };
+		const result = await renderWithRows([savedRow("row-1", "GitHub", "a"), savedRow("row-2", "GitLab", "b")]);
+		act(() => {
+			result.current.deleteSecret(0);
+			result.current.addDraftSecret();
+		});
+		act(() => {
+			result.current.form.setValue("rows.0.value", "no key");
+		});
+
+		await act(async () => {
+			await expect(result.current.save()).resolves.toBe(false);
+		});
+
+		expect(mockDeleteCall).not.toHaveBeenCalled();
+		expect(mockSetCall).not.toHaveBeenCalled();
+		expect(mockUpdateCall).not.toHaveBeenCalled();
 	});
 });

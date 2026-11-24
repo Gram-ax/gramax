@@ -5,7 +5,12 @@ agentTest.use(agentTestOptions);
 
 import { catalogItemExists } from "./mocks/catalogAssertions";
 import { installAgentLlmRouteMock, type PlannedCall, uninstallAgentLlmRouteMock } from "./mocks/llmRouteMock";
-import { getFailedToolErrors, getInvokedToolNames, getSuccessfulToolNames } from "./mocks/sessionAssertions";
+import {
+	getFailedToolErrors,
+	getInvokedToolNames,
+	getSuccessfulToolNames,
+	getToolResultContent,
+} from "./mocks/sessionAssertions";
 
 const CATALOG = "agent-test";
 const CREATED_ITEM = "e2e-temp.md";
@@ -38,16 +43,12 @@ const plannedCalls: PlannedCall[] = [
 
 const EXCLUDED_TOOLS = ["read_document", "save_chat_attachment", "git_inspect", "git_discard"] as const;
 
-agentTest.beforeEach(async ({ agentPage }) => {
-	await installAgentLlmRouteMock(agentPage, plannedCalls);
-});
-
 agentTest.afterEach(async ({ agentPage }) => {
 	await uninstallAgentLlmRouteMock(agentPage);
 });
 
-agentTest("runs tool scenario and applies catalog side effects", async ({ agentPage, catalogPage }) => {
-	await catalogPage.waitForLoad();
+agentTest("runs tool scenario and applies catalog side effects", async ({ agentPage }) => {
+	await installAgentLlmRouteMock(agentPage, plannedCalls);
 	await expect(agentPage.getByTestId("article-scroll-container")).toBeVisible();
 
 	await openAgentChat(agentPage);
@@ -77,4 +78,39 @@ agentTest("runs tool scenario and applies catalog side effects", async ({ agentP
 
 	await expect.poll(() => catalogItemExists(agentPage, CATALOG, CREATED_ITEM)).toBe(false);
 	await expect.poll(() => catalogItemExists(agentPage, CATALOG, MOVE_TARGET)).toBe(false);
+});
+
+const formatCalls: PlannedCall[] = [
+	{ name: "get_navigation", args: { catalogName: CATALOG } },
+	{ name: "get_catalog_item_headings", args: { catalogName: CATALOG, itemPath: "test-article.md" } },
+];
+
+agentTest("renders navigation and heading trees as indented text", async ({ agentPage }) => {
+	await installAgentLlmRouteMock(agentPage, formatCalls);
+	await expect(agentPage.getByTestId("article-scroll-container")).toBeVisible();
+
+	await openAgentChat(agentPage);
+	const chat = agentPage.locator('[data-floating-panel-id="agent-chat"]');
+	const input = chat.getByRole("textbox");
+	await input.fill("show trees");
+	await input.press("Enter");
+
+	await expect
+		.poll(async () => {
+			const names = await getSuccessfulToolNames(agentPage);
+			return formatCalls.every((call) => names.includes(call.name));
+		})
+		.toBe(true);
+
+	const navigation = await getToolResultContent(agentPage, "get_navigation");
+	const { navigationTree } = JSON.parse(navigation) as { navigationTree: string };
+	const navigationLines = navigationTree.split("\n");
+
+	expect(navigationLines[0]).toBe('раздел "Agent Test"');
+	expect(navigationLines).toContain('  статья "Test Article"');
+	expect(navigationLines).toContain('  раздел "Target Cat"');
+
+	const item = await getToolResultContent(agentPage, "get_catalog_item_headings");
+	const { headings } = JSON.parse(item) as { headings: string };
+	expect(headings.split("\n")).toContain('"Hello" [hello]');
 });

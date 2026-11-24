@@ -108,6 +108,7 @@ export const useSearchState = (args: UseSearchStateArgs): SearchState => {
 		hasOpenRequest,
 		requestedScopeFilter,
 		clearOpenRequest,
+		lastReportedSearch,
 	} = SearchQuery.value;
 	const apiUrlCreator = ApiUrlCreator.value;
 	const { properties: catalogProperties } = PropertyServiceProvider.value;
@@ -189,11 +190,15 @@ export const useSearchState = (args: UseSearchStateArgs): SearchState => {
 		onApplyScope: scope.set,
 	});
 
-	const analytics = useSearchAnalytics({ open: dialog.open });
+	const analytics = useSearchAnalytics({
+		open: dialog.open,
+		lastReported: lastReportedSearch,
+		userEmail: pageDataContext?.user?.info?.mail,
+	});
 
 	const onResults = useCallback(
-		(query: string, rows: RowSearchResult[]) => analytics.onResults(query, rows, params.catalogName),
-		[analytics.onResults, params.catalogName],
+		(query: string, rows: RowSearchResult[]) => analytics.onResults(query, rows, params.catalogName, params),
+		[analytics.onResults, params],
 	);
 
 	const { data, error, reload } = useSearchRequest({
@@ -216,7 +221,7 @@ export const useSearchState = (args: UseSearchStateArgs): SearchState => {
 
 	const closeDialog = useCallback(() => dialog.setOpen(false), [dialog.setOpen]);
 
-	const navigate = useCallback((url: Url) => router.setUrl(url), [router]);
+	const navigate = useCallback((url: Url) => router.setUrl(url, { keepSticky: true }), [router]);
 
 	const onLinkOpen = useSearchLinkOpen({
 		isHomePage,

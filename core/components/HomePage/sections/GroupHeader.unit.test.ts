@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { createElement, type ReactNode, useState } from "react";
+import { createElement, type ReactNode } from "react";
 import GroupHeader from "./GroupHeader";
 
 jest.mock("@ext/localization/locale/translate", () => (key: string) => key);
@@ -10,61 +10,93 @@ jest.mock("@ui-kit/Dropdown", () => ({
 	DropdownMenuItem: ({ children }: { children: ReactNode }) => children,
 	DropdownMenuTrigger: ({ children }: { children: ReactNode }) => children,
 }));
+jest.mock("@ui-kit/ConfirmPopover", () => ({ ConfirmMenuItem: ({ children }: { children: ReactNode }) => children }));
+jest.mock("../confirmations", () => ({
+	convertSectionToFolderConfirmation: () => ({ title: "convert" }),
+	homepageDeleteConfirmation: () => ({ title: "delete" }),
+}));
 jest.mock("@ui-kit/Tooltip", () => ({
 	Tooltip: ({ children }: { children: ReactNode }) => children,
 	TooltipContent: ({ children }: { children: ReactNode }) => children,
 	TooltipTrigger: ({ children }: { children: ReactNode }) => children,
 }));
 
-const RenamingHeader = ({ onTitleChange }: { onTitleChange: jest.Mock }) => {
-	const [isRenaming, setRenaming] = useState(true);
-	return createElement(GroupHeader, {
+const editableHeader = (title: string, onTitleChange: jest.Mock) =>
+	createElement(GroupHeader, {
 		editActions: {
 			onTitleChange,
 			onConvertToFolder: () => {},
 			convertToFolderDisabled: false,
+			convertToFolderNeedsConfirm: false,
 			onDelete: () => {},
 		},
-		renameState: { isRenaming, onRenamingChange: setRenaming },
-		title: "Before",
+		title,
 	});
-};
+
+const titleInput = () => screen.getByLabelText<HTMLInputElement>("section-title");
 
 describe("GroupHeader rename", () => {
-	test("does not save a renamed section after Escape", () => {
-		const onTitleChange = jest.fn();
-		render(createElement(RenamingHeader, { onTitleChange }));
+	test("renders the title as plain text outside edit mode", () => {
+		render(createElement(GroupHeader, { title: "Before" }));
 
-		const input = screen.getByLabelText("section-title");
-		fireEvent.focus(input);
-		fireEvent.change(input, { target: { value: "After" } });
-		fireEvent.keyDown(input, { key: "Escape" });
-		fireEvent.blur(input);
+		expect(screen.queryByLabelText("section-title")).toBeNull();
+		expect(screen.getByText("Before")).toBeTruthy();
+	});
+
+	test("renders the title in an input in edit mode", () => {
+		render(editableHeader("Before", jest.fn()));
+
+		expect(titleInput().value).toBe("Before");
+	});
+
+	test("saves the edited title on blur", () => {
+		const onTitleChange = jest.fn();
+		render(editableHeader("Before", onTitleChange));
+
+		fireEvent.change(titleInput(), { target: { value: "After" } });
+		fireEvent.blur(titleInput());
+
+		expect(onTitleChange).toHaveBeenCalledWith("After");
+	});
+
+	test("does not save a renamed section after Escape and restores the title", () => {
+		const onTitleChange = jest.fn();
+		render(editableHeader("Before", onTitleChange));
+
+		fireEvent.change(titleInput(), { target: { value: "After" } });
+		fireEvent.keyDown(titleInput(), { key: "Escape" });
+		fireEvent.blur(titleInput());
 
 		expect(onTitleChange).not.toHaveBeenCalled();
+		expect(titleInput().value).toBe("Before");
 	});
 
 	test("does not save an empty title and keeps the previous one", () => {
 		const onTitleChange = jest.fn();
-		render(createElement(RenamingHeader, { onTitleChange }));
+		render(editableHeader("Before", onTitleChange));
 
-		const input = screen.getByLabelText("section-title");
-		fireEvent.focus(input);
-		fireEvent.change(input, { target: { value: "   " } });
-		fireEvent.blur(input);
+		fireEvent.change(titleInput(), { target: { value: "   " } });
+		fireEvent.blur(titleInput());
 
 		expect(onTitleChange).not.toHaveBeenCalled();
+		expect(titleInput().value).toBe("Before");
 	});
 
 	test("collapses repeated whitespace in a saved title", () => {
 		const onTitleChange = jest.fn();
-		render(createElement(RenamingHeader, { onTitleChange }));
+		render(editableHeader("Before", onTitleChange));
 
-		const input = screen.getByLabelText("section-title");
-		fireEvent.focus(input);
-		fireEvent.change(input, { target: { value: "  New   section  " } });
-		fireEvent.blur(input);
+		fireEvent.change(titleInput(), { target: { value: "  New   section  " } });
+		fireEvent.blur(titleInput());
 
 		expect(onTitleChange).toHaveBeenCalledWith("New section");
+	});
+
+	test("shows a title changed elsewhere, such as by undo", () => {
+		const { rerender } = render(editableHeader("Before", jest.fn()));
+
+		rerender(editableHeader("Restored", jest.fn()));
+
+		expect(titleInput().value).toBe("Restored");
 	});
 });

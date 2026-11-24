@@ -1,10 +1,14 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAccessPage } from "@ext/enterprise/components/admin/hooks/useAccessPage";
-import { useOpenState } from "@ext/enterprise/components/admin/hooks/useOpenState";
 import { useSheetSlot } from "@ext/enterprise/components/admin/hooks/useSheetSlot";
 import { useAccessSnapshot } from "@ext/enterprise/components/admin/settings/members/hooks/useAccessSnapshot";
 import { type GesRepo, getRepoRowId } from "@ext/enterprise/components/admin/settings/members/model/Member";
-import { repoColumn, repoColumnId } from "@ext/enterprise/components/admin/settings/resources/model/repoColumn";
+import { useResourceCatalogs } from "@ext/enterprise/components/admin/settings/resources/hooks/useResourceCatalogs";
+import { toCatalogRow } from "@ext/enterprise/components/admin/settings/resources/model/CatalogRow";
+import {
+	catalogColumn,
+	catalogColumnId,
+} from "@ext/enterprise/components/admin/settings/resources/model/catalogColumn";
 import { useRowSelectionWithData } from "@ext/enterprise/components/admin/ui-kit/table/useRowSelection";
 import { useCallback, useMemo, useState } from "react";
 
@@ -15,7 +19,6 @@ export const useReposViewModel = () => {
 
 	const { aggregate, isLoading: isSnapshotLoading, applyAndSave } = useAccessSnapshot({ enabled: !isLoading });
 
-	const deleteConfirmation = useOpenState();
 	const [isDeleting, setIsDeleteing] = useState(false);
 	const repoCandidates = useMemo(() => {
 		const existing = new Set(aggregate.repos.map((x) => x.id));
@@ -29,13 +32,15 @@ export const useReposViewModel = () => {
 
 	const selectedHasBase = useMemo(() => selectedRows.some((x) => x.isBase), [selectedRows]);
 
+	const catalogs = useResourceCatalogs();
+
 	const columns = useMemo(
 		() => [
-			repoColumn<GesRepo>({
-				getValue: (row) => row.id,
+			catalogColumn<GesRepo>({
+				getRow: (row) => toCatalogRow(row.id, catalogs.get(row.id)),
 			}),
 		],
-		[],
+		[catalogs],
 	);
 
 	const openBulkSelected = useCallback(async () => {
@@ -58,11 +63,10 @@ export const useReposViewModel = () => {
 		setIsDeleteing(true);
 		try {
 			await removeSelected();
-			deleteConfirmation.close();
 		} finally {
 			setIsDeleteing(false);
 		}
-	}, [removeSelected, deleteConfirmation.close]);
+	}, [removeSelected]);
 
 	return {
 		data: {
@@ -74,10 +78,9 @@ export const useReposViewModel = () => {
 			setRowSelection,
 			selected: selectedRows,
 			selectedHasBase,
-			searchColumnId: repoColumnId,
+			searchColumnId: catalogColumnId,
 			isLoading: isSnapshotLoading,
 			delete: {
-				...deleteConfirmation,
 				isDeleting,
 				confirm: confirmDelete,
 			},

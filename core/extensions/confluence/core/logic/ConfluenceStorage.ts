@@ -25,17 +25,17 @@ import { sortConfluenceArticles } from "./utils/sortConfluenceArticles";
 export default class ConfluenceStorage {
 	static position: number = 0;
 
-	static async clone({ fs, data, catalogPath }: ConfluenceImportData) {
+	static async clone({ fs, data, catalogPath, authServiceUrl }: ConfluenceImportData) {
 		fs.fp.stopWatch();
 		const formatter = new MarkdownFormatter();
-		const converter = makeConfluenceConvertor[data.source.sourceType](data.source, fs.fp);
+		const converter = makeConfluenceConvertor[data.source.sourceType](data.source, fs.fp, authServiceUrl);
 		try {
 			if (await fs.fp?.exists(catalogPath)) {
 				return;
 			}
 			await fs.fp.write(catalogPath.join(new Path(DOC_ROOT_FILENAME)), `title: ${data.displayName}`);
-			const blogs: ConfluenceArticle[] = await this.getConfluenceBlogs(data);
-			const articles: ConfluenceArticleTree[] = await this.getConfluenceArticlesTree(data);
+			const blogs: ConfluenceArticle[] = await this.getConfluenceBlogs(data, authServiceUrl);
+			const articles: ConfluenceArticleTree[] = await this.getConfluenceArticlesTree(data, authServiceUrl);
 			await this.createArticles(articles, blogs, catalogPath, formatter, converter, fs, fs.fp);
 		} catch (e) {
 			await (data.source as ProxiedSourceDataCtx<ConfluenceSourceData>).assertValid?.(e);
@@ -169,19 +169,29 @@ export default class ConfluenceStorage {
 		return tempNode;
 	}
 
-	static async getConfluenceBlogs(data: ConfluenceStorageData): Promise<ConfluenceArticle[]> {
-		const api = makeSourceApi(data.source) as ConfluenceAPI;
+	static async getConfluenceBlogs(
+		data: ConfluenceStorageData,
+		authServiceUrl?: string,
+	): Promise<ConfluenceArticle[]> {
+		const api = makeSourceApi(data.source, authServiceUrl) as ConfluenceAPI;
 		return await api.getBlogs(data);
 	}
 
-	static async getConfluenceArticlesTree(data: ConfluenceStorageData): Promise<ConfluenceArticleTree[]> {
-		const articles = await this.getConfluenceArticles(data);
-		if (data.source.sourceType === SourceType.confluenceCloud) await this.addAllArticles(data, articles);
+	static async getConfluenceArticlesTree(
+		data: ConfluenceStorageData,
+		authServiceUrl?: string,
+	): Promise<ConfluenceArticleTree[]> {
+		const articles = await this.getConfluenceArticles(data, authServiceUrl);
+		if (data.source.sourceType === SourceType.confluenceCloud)
+			await this.addAllArticles(data, articles, authServiceUrl);
 		return this.buildTree(articles);
 	}
 
-	static async getConfluenceArticles(data: ConfluenceStorageData): Promise<ConfluenceArticle[]> {
-		const api = makeSourceApi(data.source) as ConfluenceAPI;
+	static async getConfluenceArticles(
+		data: ConfluenceStorageData,
+		authServiceUrl?: string,
+	): Promise<ConfluenceArticle[]> {
+		const api = makeSourceApi(data.source, authServiceUrl) as ConfluenceAPI;
 		return await api.getArticles(data);
 	}
 
@@ -189,8 +199,9 @@ export default class ConfluenceStorage {
 		data: ConfluenceStorageData,
 		parentType: string,
 		parentId: string,
+		authServiceUrl?: string,
 	): Promise<ConfluenceArticle> {
-		const api = new ConfluenceCloudAPI(data.source as ConfluenceCloudSourceData);
+		const api = new ConfluenceCloudAPI(data.source as ConfluenceCloudSourceData, authServiceUrl);
 		const jsonData = await api.getSecondaryElements(parentType, parentId);
 		if (!jsonData) return;
 		const unsupportedContent: JSONContent = {
@@ -229,10 +240,10 @@ export default class ConfluenceStorage {
 		return article;
 	}
 
-	static async addAllArticles(data: ConfluenceStorageData, articles: ConfluenceArticle[]) {
+	static async addAllArticles(data: ConfluenceStorageData, articles: ConfluenceArticle[], authServiceUrl?: string) {
 		for (const article of articles) {
 			if (article.parentType === "whiteboard") {
-				const fetchedArticle = await this.fetchData(data, article.parentType, article.parentId);
+				const fetchedArticle = await this.fetchData(data, article.parentType, article.parentId, authServiceUrl);
 				if (fetchedArticle) {
 					articles.push(fetchedArticle);
 				}

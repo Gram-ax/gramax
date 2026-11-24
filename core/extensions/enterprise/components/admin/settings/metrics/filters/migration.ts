@@ -87,6 +87,7 @@ export const migrateOldStructure = (parsed: Record<string, unknown>): MetricsFil
 			queriesDetailsTable: defaults.search.queriesDetailsTable,
 			articleRatingTable: defaults.search.articleRatingTable,
 			selectedCatalogs: (searchData.selectedCatalogs as string[] | undefined) ?? defaults.search.selectedCatalogs,
+			selectedUserEmails: defaults.search.selectedUserEmails,
 		};
 	} else {
 		// Migrating from very old flat structure (no search section at all)
@@ -106,6 +107,7 @@ export const migrateOldStructure = (parsed: Record<string, unknown>): MetricsFil
 			queriesDetailsTable: defaults.search.queriesDetailsTable,
 			articleRatingTable: defaults.search.articleRatingTable,
 			selectedCatalogs: defaults.search.selectedCatalogs,
+			selectedUserEmails: defaults.search.selectedUserEmails,
 		};
 	}
 

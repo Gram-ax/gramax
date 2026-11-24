@@ -1,14 +1,16 @@
 import Tooltip from "@components/Atoms/Tooltip";
 import type { CommentBlock } from "@core-ui/CommentBlock";
-import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import { useModalBlocker } from "@core-ui/stores/ModalBlockerStore";
-import t from "@ext/localization/locale/translate";
 import { ARTICLE_POPOVER_PADDING, getArticlePopoverBoundary } from "@ext/markdown/core/edit/logic/articlePopover";
 import { Comment } from "@ext/markdown/elements/comment/edit/components/Popover/Comment";
+import commentPlacement from "@ext/markdown/elements/comment/edit/logic/commentPlacement";
 import { confirmCommentClose } from "@ext/markdown/elements/comment/edit/logic/confirmCommentClose";
 import GlobalEditorIsEditable from "@ext/markdown/elements/comment/edit/logic/GlobalIsEditable";
+import getCommentIdAtPosition from "@ext/markdown/elements/comment/edit/logic/getCommentIdAtPosition";
+import useCurrentAuthor from "@ext/markdown/elements/comment/edit/logic/hooks/useCurrentAuthor";
 import { markItemAsRead } from "@ext/review/logic/store/ReviewNotificationsStore";
 import { type Editor, type JSONContent, posToDOMRect, type Range } from "@tiptap/core";
+import type { Node } from "@tiptap/pm/model";
 import { isInDropdown } from "@ui-kit/Dropdown";
 import { type CSSProperties, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Instance, Props } from "tippy.js";
@@ -21,6 +23,8 @@ export type CommentViewProps = {
 	saveComment: (id: string, comment: CommentBlock) => void;
 	deleteComment: (id: string, positions: Range[]) => void;
 };
+
+const isBlockAt = (doc: Node, pos: number) => pos < doc.content.size && Boolean(doc.nodeAt(pos)?.isBlock);
 
 const CommentView = memo((props: CommentViewProps) => {
 	const { editor, commentId, loadComment, saveComment, deleteComment } = props;
@@ -36,13 +40,24 @@ const CommentView = memo((props: CommentViewProps) => {
 	const closingCommentIdRef = useRef<string>(null);
 	const instanceRef = useRef<Instance<Props>>(null);
 	const flagNoDeleteRef = useRef<boolean>(null);
+	const isOpenRef = useRef(false);
 
-	const pageData = PageDataContext.value;
+	const author = useCurrentAuthor();
 
 	const close = useCallback(() => {
+		isOpenRef.current = false;
 		closingCommentIdRef.current = openedCommentIdRef.current;
 		setIsOpen(false);
 	}, []);
+
+	/** a closing popover asks nothing: whatever it still shows was already sent or dismissed */
+	const hideComment = useCallback(() => {
+		if (!isOpenRef.current) return;
+		if (isReadOnly || !isCommentBlockDirty(instanceRef.current)) return close();
+		void confirmCommentClose().then((result) => {
+			if (result) close();
+		});
+	}, [isReadOnly, close]);
 
 	useEffect(() => {
 		if (!commentId) return;
@@ -54,6 +69,7 @@ const CommentView = memo((props: CommentViewProps) => {
 			if (cancelled) return;
 			setData(comment);
 			setDataCommentId(commentId);
+			isOpenRef.current = true;
 			setIsOpen(true);
 			markItemAsRead(commentId);
 		})();
@@ -66,25 +82,11 @@ const CommentView = memo((props: CommentViewProps) => {
 	useEffect(() => {
 		if (!editor || editor.isDestroyed) return;
 
-		const hideComment = () => {
-			if (isReadOnly || !isCommentBlockDirty(instanceRef.current)) return close();
-			void confirmCommentClose().then((result) => {
-				if (result) close();
-			});
-		};
-
 		const onSelectionUpdate = ({ editor }: { editor: Editor }) => {
 			const openedCommentId = openedCommentIdRef.current;
 			if (!openedCommentId) return;
 
-			const { selection, doc } = editor.state;
-			const node = doc.nodeAt(selection.anchor);
-			if (!node) return hideComment();
-
-			const commentMark = node.marks.find((mark) => mark.type.name === "comment");
-			const commentIdAttribute = node.attrs.comment?.id;
-
-			const id = commentMark?.attrs.id || commentIdAttribute;
+			const id = getCommentIdAtPosition(editor.state, editor.state.selection.anchor);
 			if (!id) return hideComment();
 
 			if (openedCommentId === id) return;
@@ -103,7 +105,7 @@ const CommentView = memo((props: CommentViewProps) => {
 			document.removeEventListener("keydown", onKeyDown, { capture: true });
 			editor.off("selectionUpdate", onSelectionUpdate);
 		};
-	}, [editor, isReadOnly, close]);
+	}, [editor, hideComment]);
 
 	useModalBlocker("comment-popover", isOpen);
 
@@ -122,14 +124,10 @@ const CommentView = memo((props: CommentViewProps) => {
 
 	const createComment = useCallback(
 		(content: JSONContent[]) => {
-			const userInfo = pageData.user.info;
 			const newData = {
 				comment: {
 					dateTime: new Date().toISOString(),
-					user: {
-						mail: userInfo.mail,
-						name: userInfo.name,
-					},
+					user: author,
 					content,
 				},
 				answers: [],
@@ -137,7 +135,7 @@ const CommentView = memo((props: CommentViewProps) => {
 			saveComment(openedCommentIdRef.current, newData);
 			close();
 		},
-		[saveComment, close],
+		[saveComment, close, author],
 	);
 
 	const onAddAnswer = useCallback(
@@ -158,14 +156,20 @@ const CommentView = memo((props: CommentViewProps) => {
 		[saveComment, close],
 	);
 
-	const onDelete = useCallback(async () => {
-		if (!(await confirm(t("confirm-comment-delete")))) return;
-		const positions = editor.storage.comment.positions;
+	const onDelete = useCallback(() => {
+		if (!editor || editor.isDestroyed) return;
+
 		const commentId = openedCommentIdRef.current;
 		if (!commentId) return;
 
-		deleteComment(commentId, positions.get(commentId) || []);
+		const positions = editor.storage.comment.positions.get(commentId) || [];
+		const position = editor.storage.comment.openedComment?.position ?? positions.at(-1);
+
+		deleteComment(commentId, positions);
 		close();
+		if (position && isBlockAt(editor.state.doc, position.from))
+			editor.chain().setNodeSelection(position.from).focus(null, { scrollIntoView: false }).run();
+		else editor.commands.focus(position?.to, { scrollIntoView: false });
 	}, [deleteComment, editor, close]);
 
 	const onDeleteAnswer = useCallback(
@@ -202,22 +206,23 @@ const CommentView = memo((props: CommentViewProps) => {
 		const position = editor.storage?.comment?.openedComment?.position;
 		if (!position) return { top: 0, left: 0, width: 0, height: 0 } as DOMRect;
 
-		const node = editor.view.nodeDOM(position.from) as HTMLElement;
-		if (!node) return posToDOMRect(editor.view, position.from, position.to);
-
-		return node.firstElementChild?.getBoundingClientRect() ?? posToDOMRect(editor.view, position.from, position.to);
+		const block = isBlockAt(editor.state.doc, position.from)
+			? (editor.view.nodeDOM(position.from) as HTMLElement)?.firstElementChild
+			: null;
+		return block?.getBoundingClientRect() ?? posToDOMRect(editor.view, position.from, position.to);
 	}, [editor]);
+
+	const openedPosition = editor.storage?.comment?.openedComment?.position;
+	const isBlockComment = Boolean(data && openedPosition && isBlockAt(editor.state.doc, openedPosition.from));
+	const { placement, fallbackPlacements } = commentPlacement(isBlockComment);
 
 	const onOutsideClick = useCallback(
 		(_, event) => {
 			const target = event.target as HTMLElement;
 			if (editor.view.dom.contains(target) || isInDropdown(event)) return;
-			if (isReadOnly || !isCommentBlockDirty(instanceRef.current)) return close();
-			void confirmCommentClose().then((result) => {
-				if (result) close();
-			});
+			hideComment();
 		},
-		[editor, isReadOnly, close],
+		[editor, hideComment],
 	);
 
 	return (
@@ -238,7 +243,7 @@ const CommentView = memo((props: CommentViewProps) => {
 								onCreate={onCreate}
 								onDelete={onDelete}
 								onDeleteAnswer={onDeleteAnswer}
-								user={pageData.user.info}
+								user={author}
 							/>
 						)}
 					</GlobalEditorIsEditable.Provider>
@@ -256,7 +261,7 @@ const CommentView = memo((props: CommentViewProps) => {
 				onMount={(instance) => {
 					instanceRef.current = instance;
 				}}
-				placement="bottom-start"
+				placement={placement}
 				popperOptions={{
 					modifiers: [
 						{
@@ -269,7 +274,7 @@ const CommentView = memo((props: CommentViewProps) => {
 						{
 							name: "flip",
 							options: {
-								fallbackPlacements: ["top-start", "bottom-start"],
+								fallbackPlacements,
 								boundary: popoverBoundary,
 							},
 						},
@@ -278,7 +283,7 @@ const CommentView = memo((props: CommentViewProps) => {
 				reference={elementRef}
 				sticky={true}
 				visible={isOpen}
-				zIndex={10}
+				zIndex={50}
 			/>
 		</div>
 	);

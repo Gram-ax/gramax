@@ -1,5 +1,6 @@
 import type { AppConfig } from "@app/config/AppConfig";
 import { STORAGE_DIR_NAME } from "@app/config/const";
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { AgentBrowserHost } from "../browser/browserHost";
@@ -8,7 +9,10 @@ import { AgentLlmClient, type AgentLlmEndpoint } from "../llm";
 import { AgentSecretStore } from "../mcp/agentSecretStore";
 import { AgentToolRegistry } from "../mcp/registry";
 import { AgentFileStore } from "./agentFileStore";
+import { getPortalAgentConfig } from "./agentPortal";
 import { AgentAttachmentStore } from "./attachmentStore";
+import { getPortalAgentModel, toPortalEndpoint } from "./portalEndpoint";
+import type { AgentSession } from "./session";
 import { AgentSessionStore } from "./sessionStore";
 
 const migration = async (rootPath: Path, oldPath: Path, newPath: Path) => {
@@ -28,11 +32,10 @@ export default class AgentManager {
 	readonly attachments: AgentAttachmentStore;
 	readonly toolRegistry: AgentToolRegistry;
 	readonly browserHost: AgentBrowserHost;
-	browserAllowed = false;
 
 	private constructor(config: AppConfig, agentDataPath: Path) {
 		this.fileStore = new AgentFileStore(agentDataPath);
-		this.sessions = new AgentSessionStore(this.fileStore);
+		this.sessions = new AgentSessionStore(this.fileStore, getExecutingEnvironment() !== "next");
 		this.secrets = new AgentSecretStore(config);
 		this.attachments = new AgentAttachmentStore(this.fileStore);
 		this.toolRegistry = new AgentToolRegistry();
@@ -50,5 +53,22 @@ export default class AgentManager {
 
 	getLlmClient(endpoint: AgentLlmEndpoint): AgentLlmClient {
 		return AgentLlmClient.create(endpoint);
+	}
+
+	async prepareSessionLlmClient(session: AgentSession, endpoint: AgentLlmEndpoint): Promise<AgentLlmClient> {
+		const portalConfig = getPortalAgentConfig();
+		const llmEndpoint =
+			getExecutingEnvironment() === "next"
+				? toPortalEndpoint(portalConfig, await getPortalAgentModel(portalConfig))
+				: endpoint;
+		session.lastUsedModel =
+			llmEndpoint.kind === "direct"
+				? null
+				: {
+						type: llmEndpoint.modelType,
+						name: llmEndpoint.modelName,
+						reasoningEffort: llmEndpoint.reasoningEffort,
+					};
+		return this.getLlmClient(llmEndpoint);
 	}
 }

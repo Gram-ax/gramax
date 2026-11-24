@@ -16,7 +16,7 @@ const makeHarness = (opts: { saved: string[]; revive: (props: CatalogProps) => v
 		fp,
 		getCatalogEntryByPath: jest.fn(async (path: Path) => makeEntry(path.value)),
 	};
-	const workspace = { getFileStructure: () => fs } as never;
+	const workspace = { getFileStructure: () => fs, reservedCatalogNameError: () => null } as never;
 	const rp = {
 		getSavedClonePaths: jest.fn(() => opts.saved.map((s) => new Path(s))),
 		cleanupProgressCache: jest.fn(),

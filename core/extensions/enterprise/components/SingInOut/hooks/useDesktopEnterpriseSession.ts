@@ -1,4 +1,5 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import hasEnterpriseWorkspace from "@ext/enterprise/utils/hasEnterpriseWorkspace";
 
 const useDesktopEnterpriseSession = () => {
 	const pageDataContext = PageDataContextService.value;
@@ -14,7 +15,7 @@ const useDesktopEnterpriseSession = () => {
 
 	return {
 		isCurrentEnterpriseSession,
-		shouldOpenTauriGesModal: !activeGesUrl,
+		shouldOpenTauriGesModal: !hasEnterpriseWorkspace(activeGesUrl, pageDataContext.workspace.workspaces),
 	};
 };
 

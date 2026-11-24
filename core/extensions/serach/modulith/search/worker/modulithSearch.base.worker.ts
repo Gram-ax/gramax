@@ -45,7 +45,7 @@ type GetIndexFactoryFn<TChunkId, TArticleId> = (args: GetIndexFactoryArgs) => In
 
 export interface HandlerContext<TChunkId = ArticleIndexChunkId, TArticleId = ArticleIndexArticleId> {
 	getIndexFactory: GetIndexFactoryFn<TChunkId, TArticleId>;
-	postMessage: (message: SearchWorkerOutMessage) => void;
+	postMessage: (message: SearchWorkerOutMessage, transfer?: Transferable[]) => void;
 }
 
 export const defaultGetIndexFactory: GetIndexFactoryFn<ArticleIndexChunkId, ArticleIndexArticleId> = ({ fs }) => {

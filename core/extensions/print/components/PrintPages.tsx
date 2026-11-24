@@ -39,6 +39,7 @@ type PrintPagesProps = {
 	apiUrlCreator: ApiUrlCreator;
 	params: PdfPrintParams;
 	onProgress?: (progress: PdfExportProgress) => void;
+	onError?: (error: Error) => void;
 	onStartPagination: StartPaginationFunction;
 	onCancelPagination?: () => void;
 	exportSignal?: AbortSignal;
@@ -52,6 +53,7 @@ const PrintPages = memo(
 		apiUrlCreator,
 		params,
 		onProgress,
+		onError,
 		onStartPagination,
 		onCancelPagination,
 		exportSignal,
@@ -68,6 +70,7 @@ const PrintPages = memo(
 			itemPath,
 			params.titleNumber,
 			params.template,
+			onError,
 		);
 		const components = useMemo(getComponents, []);
 
@@ -108,7 +111,9 @@ const PrintPages = memo(
 				ratio: 0.03,
 				cliMessage: "done-render",
 			});
-			onStartPagination(renderDivRef.current, printDivRef.current, printableContent, { signal: exportSignal });
+			void onStartPagination(renderDivRef.current, printDivRef.current, printableContent, {
+				signal: exportSignal,
+			});
 		}, [exportSignal, printableContent, onProgress, onStartPagination]);
 
 		useEffect(
@@ -132,6 +137,7 @@ const PrintPages = memo(
 										onRender={
 											i === printableContent.items.length - 1 ? handleLastRender : undefined
 										}
+										withTitle={params.articleTitle ?? true}
 									/>
 								))}
 							</div>

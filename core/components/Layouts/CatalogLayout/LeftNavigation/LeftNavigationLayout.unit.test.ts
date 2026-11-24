@@ -79,7 +79,7 @@ describe("LeftNavigationLayout", () => {
 		expect(header?.classList.contains("!pt-[var(--catalog-titlebar-offset,0rem)]")).toBe(false);
 	});
 
-	it("keeps the collapsed rail on the floating panel edge", () => {
+	it("resizes the collapsed navigation from the floating panel edge", () => {
 		const content = createElement("div", null, "navigation content");
 		const layout = createElement(LeftNavigationLayout, {
 			isCollapsed: true,
@@ -88,12 +88,65 @@ describe("LeftNavigationLayout", () => {
 		});
 
 		const { container } = renderWithTooltips(createElement(SidebarProvider, null, layout));
-		const rail = container.querySelector<HTMLElement>("[data-sidebar=rail]");
+		const edge = container.querySelector<HTMLElement>("[data-testid=collapsed-navigation-edge]");
+		const handle = edge?.closest<HTMLElement>(".group.flex.items-center.justify-center");
 
-		expect(rail?.style.right).toBe("5.5px");
-		expect(rail?.style.top).toBe("8px");
-		expect(rail?.style.bottom).toBe("8px");
-		expect(rail?.style.transform).toBe("none");
+		expect(container.querySelector("[data-sidebar=rail]")).toBeNull();
+		expect(edge?.hasAttribute("data-sidebar-trigger")).toBe(true);
+		expect(handle?.style.right).toBe("8px");
+		expect(handle?.style.bottom).toBe("8px");
+	});
+
+	it("pins the collapsed navigation on a click on its edge", () => {
+		useSidebarsWidthStore.setState({ leftWidth: 300 });
+		const onOpenChange = jest.fn();
+		const { container } = renderWithTooltips(
+			createElement(
+				SidebarProvider,
+				{ open: false, onOpenChange },
+				createElement(LeftNavigationLayout, {
+					isCollapsed: true,
+					isVisible: true,
+					leftNavigationContent: createElement("div", null, "navigation content"),
+				}),
+			),
+		);
+		const handle = container
+			.querySelector<HTMLElement>("[data-testid=collapsed-navigation-edge]")!
+			.closest<HTMLElement>(".group.flex.items-center.justify-center")!;
+		const resizer = handle.closest<HTMLElement>("[style*='position: fixed']")!;
+		Object.defineProperty(resizer, "offsetWidth", { get: () => Number.parseFloat(resizer.style.width) });
+
+		fireEvent.mouseDown(handle, { clientX: 300 });
+		fireEvent.mouseUp(window);
+
+		expect(onOpenChange).toHaveBeenCalledWith(true);
+		expect(useSidebarsWidthStore.getState().leftWidth).toBe(300);
+	});
+
+	it("reports resizing so the collapsed navigation stays open while dragged", () => {
+		const onResizingChange = jest.fn();
+		const { container } = renderWithTooltips(
+			createElement(
+				SidebarProvider,
+				null,
+				createElement(LeftNavigationLayout, {
+					isCollapsed: true,
+					isVisible: true,
+					leftNavigationContent: createElement("div", null, "navigation content"),
+					onResizingChange,
+				}),
+			),
+		);
+		const handle = container
+			.querySelector<HTMLElement>("[data-testid=collapsed-navigation-edge]")!
+			.closest<HTMLElement>(".group.flex.items-center.justify-center")!;
+
+		fireEvent.mouseDown(handle, { clientX: 300 });
+		expect(onResizingChange).toHaveBeenLastCalledWith(true);
+
+		fireEvent.mouseUp(window);
+		expect(onResizingChange).toHaveBeenLastCalledWith(false);
 	});
 
 	it("reports the left transition from the animated sidebar element", () => {
@@ -207,7 +260,7 @@ describe("LeftNavigationLayout", () => {
 		rerender(renderLayout(true));
 
 		expect(resizer?.isConnected).toBe(true);
-		expect(container.querySelector(".group.flex.items-center.justify-center")).toBeNull();
+		expect(container.querySelector("[data-testid=collapsed-navigation-edge]")).not.toBeNull();
 	});
 
 	it("restores the default navigation width on resize handle double click", () => {

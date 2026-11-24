@@ -28,6 +28,8 @@ type PrintViewProps = {
 	openPrint?: boolean;
 	className?: string;
 	onProgress?: (progress: PdfExportProgress) => void;
+	/** Replaces the browser print dialog, e.g. with saving the pages to a PDF file. */
+	print?: () => Promise<void>;
 	onComplete?: () => void;
 	onError?: (error: Error) => void;
 	onCancelRef?: (cancel?: () => void) => void;
@@ -55,6 +57,7 @@ const PrintView = ({
 	params,
 	className,
 	onProgress,
+	print,
 	onComplete,
 	onError,
 	onCancelRef,
@@ -94,8 +97,8 @@ const PrintView = ({
 			setShowDebugPreview(true);
 			return;
 		}
-		await runPrint({ onComplete, onError });
-	}, [onError, onComplete, onProgress]);
+		await runPrint({ print, onComplete, onError });
+	}, [print, onError, onComplete, onProgress]);
 
 	useEffect(() => {
 		if (!showDebugPreview) return;
@@ -128,7 +131,11 @@ const PrintView = ({
 	// PrintPages and discard the pages the paginator appended. The article scope preserves typography.
 	return createPortal(
 		<div className="article absolute inset-x-0 top-0">
-			<div className={`article-body ${className}${showDebugPreview ? " print-debug-preview" : ""}`}>
+			{/* A section is a region only once it is named: the copy being measured or printed stays plain layout. */}
+			<section
+				aria-label={showDebugPreview ? t("export.pdf.preview") : undefined}
+				className={`article-body ${className}${showDebugPreview ? " print-debug-preview" : ""}`}
+			>
 				{showDebugPreview && (
 					<button
 						aria-label={t("close")}
@@ -146,11 +153,12 @@ const PrintView = ({
 					isCategory={isCategory}
 					itemPath={itemPath}
 					onCancelPagination={cancel}
+					onError={onError}
 					onProgress={onProgress}
 					onStartPagination={start}
 					params={printParams}
 				/>
-			</div>
+			</section>
 		</div>,
 		document.body,
 	);
@@ -192,9 +200,9 @@ export default styled(PrintView)`
 		height: ${PAGE_HEIGHT_PDF}px;
 		padding-top: ${isSafari() ? "90px" : "2rem"} !important;
 		padding-bottom: ${isSafari() ? "90px" : "2rem"} !important;
-		/* The side margins of the sheet: the box is scaled to the paper's full width, and without them the text
-		   and the page number are printed against its edges. */
-		padding-inline: 2rem;
+		/* The side margins of the sheet, sized so the text column is the editor's: lines break on the same words
+		   and an image saved as the column's pixel width fills it. */
+		padding-inline: calc((${PAGE_WIDTH_PDF}px - var(--article-max-width)) / 2);
 		display: flex;
 		flex-direction: column;
 

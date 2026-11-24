@@ -95,7 +95,8 @@ async function handleParseResource(
 			onChange: (p) => progress(p),
 		});
 
-		const pdfData = new Uint8Array(data);
+		// A view, not a copy: pdf.js takes over the buffer, and the file is not needed here after hashing
+		const pdfData = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 		const items = await pdfToArticleItems(
 			articleId,
 			title,

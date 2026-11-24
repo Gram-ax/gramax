@@ -50,7 +50,7 @@ const getPageDataContext: GetPageDataContext = async ({ ctx, app, isArticle, use
 		isLogged: ctx.user.isLogged,
 		user: {
 			info: userInfo || ctx.user.info || null,
-			sessionExpired: ctx.user instanceof EnterpriseUser ? ctx.user.sessionExpired : undefined,
+			sessionExpired: ctx.user instanceof EnterpriseUser && ctx.user.sessionExpired,
 		},
 		language: {
 			content: ctx.contentLanguage || null,

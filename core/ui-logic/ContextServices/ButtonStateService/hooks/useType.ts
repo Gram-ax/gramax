@@ -2,9 +2,18 @@ import { getActiveNodesFromSelection } from "@core-ui/ContextServices/ButtonStat
 import type { Editor, NodeRange } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
 import { getMarksBetween, useEditorState } from "@tiptap/react";
-import type { Attrs, Mark, Mark as MarkType, NodeType } from "./types";
+import type { Attrs, Mark as MarkType, NodeType } from "./types";
 
 type State = { actions: NodeType[]; marks: MarkType[]; attrs: Attrs; selection: Selection };
+
+/** A block keeps its comment in an attribute, so it has to count as the `comment` mark or the button would overwrite the id. */
+export const getMarkNames = (marks: { mark: { type: { name: string } } }[], nodes: NodeRange[]): MarkType[] => {
+	const names = marks.map(({ mark }) => mark.type.name as MarkType);
+	if (names.includes("comment")) return names;
+
+	const blockCarriesComment = nodes.some(({ node }) => node?.attrs?.comment?.id);
+	return blockCarriesComment ? [...names, "comment" as MarkType] : names;
+};
 
 export const getFilteredActions = (nodes: NodeRange[]) => {
 	return nodes
@@ -46,7 +55,7 @@ const useType = (editor: Editor): State => {
 			const marks = getMarksBetween(editor.state.selection.from, editor.state.selection.to, editor.state.doc);
 			return {
 				actions: getFilteredActions(nodes),
-				marks: marks.map(({ mark }) => mark.type.name as Mark),
+				marks: getMarkNames(marks, nodes),
 				attrs: {
 					level: nodes.find(({ node }) => node.type.name === "heading")?.node?.attrs?.level,
 					type: nodes.find(({ node }) => node.type.name === "note")?.node?.attrs?.type,

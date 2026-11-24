@@ -78,4 +78,21 @@ describe("usePathnameCloneHandler", () => {
 		expect(mockPushPath).not.toHaveBeenCalled();
 		expect(ModalToOpenService.setValue).toHaveBeenCalledWith(ModalToOpen.CloneHandler, expect.any(Object));
 	});
+
+	it("opens the organization switch for a link to another GES Cloud organization", () => {
+		const context = {
+			conf: { isReadOnly: false },
+			gesCloudLinkOrganizationId: "6dtad",
+		} as PageDataContext;
+		const wrapper = ({ children }: PropsWithChildren) =>
+			createElement(PageDataContextContext.Provider, { value: context }, children);
+
+		renderHook(() => usePathnameCloneHandler(), { wrapper });
+
+		expect(context.gesCloudLinkOrganizationId).toBeNull();
+		expect(mockPushPath).not.toHaveBeenCalled();
+		expect(ModalToOpenService.setValue).toHaveBeenCalledWith(ModalToOpen.GesCloudLinkOrganizationSwitch, {
+			organizationId: "6dtad",
+		});
+	});
 });

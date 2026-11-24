@@ -1,4 +1,6 @@
 use std::borrow::Cow;
+use std::future::Future;
+use std::time::Duration;
 
 use opentelemetry::trace::Status;
 use tauri::menu::MenuItem;
@@ -15,6 +17,8 @@ use crate::platform::menu::search_menu;
 use crate::platform::menu::MenuItemId;
 
 const TAG: &str = "legacy-updater";
+
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(500);
 
 pub trait LegacyUpdaterBuilder<R: Runtime> {
 	fn setup_legacy_updater(&self) -> tauri::Result<()>;
@@ -53,7 +57,7 @@ impl<R: Runtime> Updater<R> {
 		};
 
 		self.set_menu_enabled(menu_item.as_ref(), false)?;
-		let result = updater.check(true).await;
+		let result = self.show_download_progress(menu_item.as_ref(), &updater, updater.check(true)).await;
 		self.set_menu_enabled(menu_item.as_ref(), true)?;
 
 		match result {
@@ -82,6 +86,31 @@ impl<R: Runtime> Updater<R> {
 		}
 
 		Ok(())
+	}
+
+	/// The check also downloads the update; behind a bare «Checking...» a long download looks like a hang.
+	async fn show_download_progress<T>(&self, item: Option<&MenuItem<R>>, updater: &crate::updater::Updater<R>, check: impl Future<Output = T>) -> T {
+		let mut check = std::pin::pin!(check);
+		let mut shown = None;
+		loop {
+			if let Ok(done) = tokio::time::timeout(PROGRESS_INTERVAL, check.as_mut()).await {
+				return done;
+			}
+
+			let Some(item) = item else { continue };
+			let percent = updater.download_progress().map(|downloaded| downloaded.percent());
+			if percent == shown {
+				continue;
+			}
+			shown = percent;
+
+			let text = match percent {
+				Some(Some(percent)) => t!("updates.download-in-progress-percent", percent = percent),
+				Some(None) => t!("updates.download-in-progress"),
+				None => t!("updates.check-in-progress"),
+			};
+			_ = item.set_text(text);
+		}
 	}
 
 	fn show_dialog(&self, kind: MessageDialogKind, title: impl Into<String>, message: impl Into<String>, buttons: MessageDialogButtons) -> bool {

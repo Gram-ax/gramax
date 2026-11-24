@@ -9,6 +9,7 @@ import TopMenuWrapper, {
 	TopMenuLeftSideActions,
 	TopMenuRightSide,
 } from "@components/HomePage/TopMenu/Components/TopMenuWrapper";
+import { HomeStatusIndicator } from "@components/HomePage/TopMenu/HomeStatusIndicator";
 import type { HomePageData, Section } from "@core/SitePresenter/SitePresenter";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { GlobalAudioToolbar } from "@ext/ai/components/Audio/Toolbar";
@@ -31,6 +32,7 @@ const WebOpenSourceTopMenu = ({ section }: { section?: Section }) => {
 				)}
 			</TopMenuLeftSide>
 			<TopMenuRightSide>
+				{hasWorkspace && <HomeStatusIndicator />}
 				{hasWorkspace && <TopMenuSearch section={section} />}
 				<TopMenuSwitchUiLanguageButton />
 				<TopMenuThemeToggle />

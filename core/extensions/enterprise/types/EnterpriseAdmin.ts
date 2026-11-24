@@ -4,7 +4,7 @@ import type { GuestsSettings } from "@ext/enterprise/components/admin/settings/g
 import type { MailSettings } from "@ext/enterprise/components/admin/settings/MailComponent";
 import type { MetricsSettings, SearchMetricsSettings } from "@ext/enterprise/components/admin/settings/metrics/types";
 import type { QuizSettings } from "@ext/enterprise/components/admin/settings/quiz/QuizComponent";
-import type { ResourcesSettings } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
+import type { ResourceWithCatalog } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import type { StyleGuideSettings } from "@ext/enterprise/components/admin/settings/styleGuide/StyleGuideComponent";
 import type { WorkspaceSettings } from "@ext/enterprise/components/admin/settings/workspace/types/WorkspaceComponent";
 import type { PluginsSettings } from "@ext/enterprise/types/PluginsSettings";
@@ -13,7 +13,7 @@ export type Settings = {
 	workspace: WorkspaceSettings;
 	groups: GroupsSettings;
 	editors: EditorsSettings;
-	resources: ResourcesSettings[];
+	resources: ResourceWithCatalog[];
 	mail: MailSettings;
 	styleGuide: StyleGuideSettings;
 	guests: GuestsSettings;

@@ -25,7 +25,7 @@ async function collectPrintablePages(
 	titleNumber = "1",
 	itemLevel = 1,
 ) {
-	if (isCatalog) isCategory = true;
+	const withChildren = isCategory || isCatalog;
 	const itemVisible = filters.every((filter) => filter(item, catalog));
 	if (!itemVisible) return;
 
@@ -33,28 +33,22 @@ async function collectPrintablePages(
 	try {
 		if (!isRootCategory) {
 			const title = item.getTitle() || item.getFileName();
-			await parseContent(item as Article, catalog, ctx, parser, parserContextFactory);
-			const parsedData = await (item as Article).parsedContent.read((p) => ({
-				content: p?.renderTree,
-				resourceManager: p?.parsedContext?.getResourceManager(),
-				itemRefPath: item.ref.path.value,
-				logicPath: item.logicPath,
-			}));
+			const parsed = await parseContent(item as Article, catalog, ctx, parser, parserContextFactory);
 
 			pages.push({
 				level: itemLevel,
 				title: setTitleNumber ? `${titleNumber}. ${title}` : title,
-				content: parsedData.content,
-				resources: parsedData.resourceManager,
-				itemRefPath: parsedData.itemRefPath,
-				logicPath: parsedData.logicPath,
+				content: parsed?.renderTree,
+				resources: parsed?.parsedContext?.getResourceManager(),
+				itemRefPath: item.ref.path.value,
+				logicPath: item.logicPath,
 			});
 		}
 	} catch (error) {
 		console.error(`Error parsing content for ${item.ref.path}:`, error);
 	}
 
-	if (item.type === ItemType.category && isCategory) {
+	if (item.type === ItemType.category && withChildren) {
 		const children = (item as Category).getFilteredItems(filters, catalog) || [];
 
 		let idx = !isRootCategory ? 1 : 0;
@@ -69,7 +63,7 @@ async function collectPrintablePages(
 				parser,
 				parserContextFactory,
 				pages,
-				isCategory,
+				withChildren,
 				isCatalog,
 				setTitleNumber,
 				false,

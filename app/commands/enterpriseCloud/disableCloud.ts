@@ -1,8 +1,11 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import { Command } from "../../types/Command";
 
 const disableCloud: Command<void, void> = Command.create({
 	path: "enterpriseCloud/disableCloud",
+
+	middlewares: [new DesktopModeMiddleware()],
 
 	kind: ResponseKind.none,
 

@@ -29,13 +29,25 @@ const Delete = ({ id, onDelete, providerType, preDelete, confirmDeleteText }: De
 
 	const onConfirm = async () => {
 		if (preDelete && !(await preDelete(id))) return;
-		if (!preDelete && !(await confirm(confirmDeleteText || t("article.actions.delete.article.title")))) return;
 
 		await FetchService.fetch(apiUrlCreator.removeFileInGramaxDir(id, providerType));
 		onDelete(id);
 	};
 
-	return <DeleteItem onConfirm={onConfirm} />;
+	return (
+		<DeleteItem
+			confirm={
+				preDelete
+					? undefined
+					: {
+							title: confirmDeleteText || t("article.actions.delete.article.title"),
+							confirmText: t("delete"),
+							icon: "trash-2",
+						}
+			}
+			onConfirm={onConfirm}
+		/>
+	);
 };
 
 const BaseRightExtensions = (props: BaseRightExtensionsProps) => {

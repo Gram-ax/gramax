@@ -7,6 +7,7 @@ import type HashItem from "@core/Hash/HashItems/HashItem";
 import HashItemContent from "@core/Hash/HashItems/HashItemContent";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import DbDiagram from "@core-ui/DbDiagram";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 import { Command } from "../../../types/Command";
 
 const getDbDiagram: Command<
@@ -19,7 +20,7 @@ const getDbDiagram: Command<
 		primary: string;
 		shouldDraw: boolean;
 	},
-	{ hashItem: HashItem; mime: MimeTypes }
+	{ hashItem: HashItem; mime: MimeTypes } | undefined
 > = Command.create({
 	path: "dbDiagram",
 
@@ -30,6 +31,7 @@ const getDbDiagram: Command<
 		const workspace = wm.current();
 
 		const catalog = await workspace.getCatalog(catalogName, ctx);
+		if (!catalog || !SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)) return;
 		const fp = workspace.getFileProvider();
 		const diagram = new DbDiagram(tablesManager, fp);
 
@@ -38,7 +40,9 @@ const getDbDiagram: Command<
 
 		const hashItem = await article.parsedContent.read((p) => {
 			const resourceManager = p.parsedContext.getResourceManager();
-			const diagramRef = fp.getItemRef(resourceManager.getAbsolutePath(path));
+			const diagramPath = resourceManager.getAbsolutePath(path);
+			if (!SecurityRules.canReadCatalogPath(catalog.basePath, diagramPath)) return null;
+			const diagramRef = fp.getItemRef(diagramPath);
 
 			const key = diagramRef.path.value + diagramRef.storageId;
 
@@ -47,6 +51,8 @@ const getDbDiagram: Command<
 				return shouldDraw ? diagram.draw() : JSON.stringify(diagram.getData());
 			});
 		});
+
+		if (!hashItem) return;
 
 		return {
 			hashItem,
@@ -61,7 +67,7 @@ const getDbDiagram: Command<
 			primary: query.primary,
 			path: new Path(query.path),
 			catalogName: query.catalogName,
-			shouldDraw: query.draw == "true",
+			shouldDraw: query.draw === "true",
 			articlePath: new Path(query.articlePath),
 		};
 	},

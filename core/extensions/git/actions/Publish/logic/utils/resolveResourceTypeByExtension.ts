@@ -1,12 +1,13 @@
 import type { ResourceType } from "@ext/git/actions/Publish/logic/ExactResourceViewWithContent";
-import { DIAGRAM_FILE_TYPES, IMG_FILE_TYPES, KNOWN_TEXT_EXTENSIONS } from "@ext/git/actions/Publish/model/consts";
+import { IMG_FILE_TYPES, KNOWN_TEXT_EXTENSIONS } from "@ext/git/actions/Publish/model/consts";
+import { getDiagramTypeByExtension } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 
 const resolveResourceTypeByExtension = (extension: string): ResourceType => {
 	if (IMG_FILE_TYPES.includes(extension)) {
 		return "image";
 	}
 
-	if (DIAGRAM_FILE_TYPES[extension]) {
+	if (getDiagramTypeByExtension(extension)) {
 		return "diagram";
 	}
 

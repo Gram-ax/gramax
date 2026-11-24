@@ -2,7 +2,8 @@
 import Path from "@core/FileProvider/Path/Path";
 import ZipFileProvider from "@ext/static/logic/ZipFileProvider";
 import PathUtils from "path";
-import { getBaseCatalogName } from "../../../apps/cli/src/logic/initialDataUtils/getCatalogName";
+import { getSiteDirectoryName } from "../../../apps/cli/src/logic/initialDataUtils/getCatalogName";
+import { getVersionPrefix } from "../../../apps/cli/src/logic/initialDataUtils/getVersionPrefix";
 import {
 	type DirectoryInfoBasic,
 	type ExtendedWindow,
@@ -19,7 +20,10 @@ const directory: DirectoryInfoBasic = (window as ExtendedWindow)[InitialDataKeys
 	children: [],
 };
 
-const catalogName = getBaseCatalogName();
+const catalogName = getSiteDirectoryName();
+// `<base>` is the root of the build, shared by every site in it; this site's files sit under its own
+// directory there, so a path from the tree becomes a URL only once that directory is put in front.
+const versionPrefix = getVersionPrefix();
 
 const resolveDisk = (scope: unknown, rel: string): string => {
 	const s = scope as DiskScope | undefined;
@@ -32,7 +36,7 @@ const resolveDisk = (scope: unknown, rel: string): string => {
 };
 
 const fetchFile = async (path: string) => {
-	const importPath = new URL(PathUtils.join(document.baseURI, path)).href;
+	const importPath = new URL(PathUtils.join(document.baseURI, versionPrefix, path)).href;
 	return Buffer.from(await (await fetch(importPath)).arrayBuffer());
 };
 

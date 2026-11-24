@@ -3,6 +3,7 @@ import { GroupPickerDialog } from "@ext/enterprise/components/admin/settings/gro
 import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
 import type { MemberAggregate, UserMember } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import { RepoAccessPickerDialog } from "@ext/enterprise/components/admin/settings/resources/dialog/RepoAccessPickerDialog";
+import { EditorRevokeDialog } from "@ext/enterprise/components/admin/settings/users/dialog/EditorRevokeDialog";
 import { useUserCard } from "@ext/enterprise/components/admin/settings/users/hooks/useUserCard";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
 import { CancelButton } from "@ext/enterprise/components/admin/ui-kit/CancelButton";
@@ -38,6 +39,7 @@ export const UserCard = (props: UserCardProps) => {
 		isAdd,
 		aggregate,
 		roleRules,
+		editorRevokeDialog,
 		editorSlotsFull,
 		editorCount,
 		effectiveEditorsUsed,
@@ -61,7 +63,7 @@ export const UserCard = (props: UserCardProps) => {
 						isSaving={form.saving}
 						onClick={(e) => {
 							e.preventDefault();
-							form.submit();
+							void form.submit();
 						}}
 					/>
 				}
@@ -197,6 +199,8 @@ export const UserCard = (props: UserCardProps) => {
 				preselected={access.preselected}
 				roleRules={roleRules}
 			/>
+
+			<EditorRevokeDialog {...editorRevokeDialog} />
 
 			<GroupPickerDialog
 				aggregate={aggregate}

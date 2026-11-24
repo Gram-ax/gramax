@@ -1,5 +1,7 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
@@ -13,6 +15,8 @@ const getScopedPageDataByCatalog: Command<
 	path: "page/getScopedPageDataByCatalog",
 
 	kind: ResponseKind.json,
+
+	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
 	async do({ catalogName, ctx, scope }) {
 		const { wm } = this._app;

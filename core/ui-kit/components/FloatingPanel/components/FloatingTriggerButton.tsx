@@ -10,7 +10,7 @@ export const FloatingTriggerButton = forwardRef<HTMLButtonElement, FloatingTrigg
 	return (
 		<TriggerButton
 			className={cn(
-				"size-[30px] shrink-0 p-1 text-muted active:text-primary-fg data-[state=open]:text-primary-fg",
+				"size-7 shrink-0 p-1 text-muted active:text-primary-fg data-[state=open]:text-primary-fg",
 				className,
 			)}
 			ref={ref}

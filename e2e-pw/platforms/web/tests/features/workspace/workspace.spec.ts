@@ -53,7 +53,6 @@ homeTest.describe("Workspace", () => {
 			const modal = homePage.modal;
 			await modal.getByPlaceholder("Enter a name").fill(workspaceName);
 			await modal.getByRole("button", { name: "Save" }).click();
-			await homePage.waitForLoad();
 			await workspace.assertCurrentWorkspace({ name: workspaceName });
 			await workspace.assertWorkspaces([{ name: "Default Space", icon: "layers" }, { name: workspaceName }]);
 		});
@@ -65,7 +64,6 @@ homeTest.describe("Workspace", () => {
 		await dropdown.open();
 		const defaultItem = await dropdown.findItemByTitle("Default Space");
 		await defaultItem.click();
-		await homePage.waitForLoad();
 		await workspace.assertCurrentWorkspace({ name: "Default Space" });
 	});
 
@@ -92,11 +90,10 @@ homeTest.describe("Workspace", () => {
 			await dropdown.open();
 			const item = await dropdown.findItemByTitle("Default Space");
 			await item.hover();
-			page.on("dialog", (dialog) => dialog.accept());
 			await item.raw.locator.getByRole("button").click();
 			const modal = homePage.modal;
 			await modal.getByRole("button", { name: "Delete" }).click();
-			await homePage.waitForLoad();
+			await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
 			await workspace.assertWorkspaces([{ name: "Test Space", icon: "layers" }]);
 			await workspace.assertCurrentWorkspace({ name: "Test Space" });
 		});

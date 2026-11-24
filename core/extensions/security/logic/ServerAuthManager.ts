@@ -31,9 +31,11 @@ export default class ServerAuthManager extends AuthManager {
 		return await this._ap.login(req, res);
 	}
 
-	async logout(cookie: Cookie, req: ApiRequest, res: ApiResponse) {
+	async logout(cookie: Cookie, req?: ApiRequest, res?: ApiResponse) {
 		this._removeCachedEnterpriseInfo(cookie);
 		cookie.remove(this._COOKIE_USER);
+		// A logout command (enterprise/logout) has no HTTP response to redirect: its caller reloads the page itself.
+		if (!res) return;
 		return await this._ap.logout(req, res);
 	}
 

@@ -117,11 +117,12 @@ const callGit = async <O>(cmd: string, args: any = {}): Promise<O> => {
 			`git (${cmd}, ${error.subset ?? "<unknown subset>"}, ${error.class ?? "<unknown class>"}, ${
 				error.code ?? "<unknown code>"
 			})`,
-			`${error?.message?.trim() || error}\nArgs: ${JSON.stringify(args, null, 4)}`,
+			`${error?.message?.trim() || error}`,
 			error.subset,
 			error.class,
 			error.code,
 			cmd,
+			args,
 		);
 
 		if (libGit2Error.code === GitErrorCode.HealthcheckFailed && args?.repoPath) {

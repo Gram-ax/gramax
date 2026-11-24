@@ -1,8 +1,8 @@
 import DiagramType from "../../../../../logic/components/Diagram/DiagramType";
-import getDiagramDataByLang from "./getDiagramDataByLang";
+import parseDiagramInfo from "./parseDiagramInfo";
 
-const isDiagramName = (lang: string): boolean => {
-	const { name } = getDiagramDataByLang(lang);
+const isDiagramName = (info: string): boolean => {
+	const { name } = parseDiagramInfo(info);
 	return name in DiagramType;
 };
 

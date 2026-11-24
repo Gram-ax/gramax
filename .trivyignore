@@ -11,6 +11,7 @@ CVE-2025-14087 # glib: GLib: Buffer underflow in GVariant parser leads to heap c
 # next
 CVE-2026-75604 # Windows-only RCE; production image runs on Debian
 GHSA-2xp9-vwfh-vxw4 # AVIF Image Optimization API is not used
+GHSA-2464-fhr4-w9xw # Image Optimization RCE comes from sharp < 0.35.5, which is bumped; Next 14 gets no patch
 
 # openssl
 CVE-2025-15467

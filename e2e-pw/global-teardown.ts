@@ -1,4 +1,4 @@
-import { deleteProject, listGroupProjects, tempRepoPrefix } from "@utils/gitlab";
+import { deleteProject, listGroupProjects, tempRepoPrefix } from "./utils/gitlab";
 
 /**
  * Sweeps the temp group for repos this run created. Worker fixtures delete their own projects, so
@@ -12,13 +12,13 @@ const globalTeardown = async () => {
 
 	let projects: Awaited<ReturnType<typeof listGroupProjects>>;
 	try {
-		projects = await listGroupProjects(group);
+		projects = await listGroupProjects(group, prefix);
 	} catch (e) {
 		console.warn(`temp repo teardown: cannot list ${group}: ${String(e)}`);
 		return;
 	}
 
-	const targets = projects.filter((p) => p.path_with_namespace.startsWith(`${group}/`) && p.name.startsWith(prefix));
+	const targets = projects.filter((p) => p.path_with_namespace === `${group}/${p.name}` && p.name.startsWith(prefix));
 
 	for (const project of targets) {
 		try {

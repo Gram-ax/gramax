@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page as PlaywrightPage } from "@playwright/test";
 import type BaseSharedPage from "@shared-pom/page";
+import { CATALOG_OPEN, REMOTE_LIST } from "@utils/budgets";
 
 /** Repository paths carry `/`, `.` and `-`; a name is pasted into a pattern, so it is escaped first. */
 const escapeForRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -76,8 +77,9 @@ export class ClonePom {
 				.getByRole("combobox")
 				.click({ timeout: 5000 });
 			await this._raw.getByRole("option", { name: "GitLab" }).click({ timeout: 5000 });
+			// Граница одной попытки внутри toPass ниже: без неё первая же попытка съест весь бюджет ретрая.
 			await expect(serverUrl).toBeVisible({ timeout: 2000 });
-		}).toPass({ timeout: 30_000 });
+		}).toPass({ timeout: REMOTE_LIST });
 
 		await serverUrl.fill(domain);
 		await this._raw.getByRole("textbox", { name: "GitLab Token" }).fill(token);
@@ -85,7 +87,7 @@ export class ClonePom {
 		// The author's name and email are derived from the token, so the form fills them itself.
 		// Whose address it ends up being depends on the account the token belongs to, so assert that
 		// the field got filled rather than pinning it to one address.
-		await expect(this._raw.getByRole("textbox", { name: "Email" })).not.toHaveValue("", { timeout: 30_000 });
+		await expect(this._raw.getByRole("textbox", { name: "Email" })).not.toHaveValue("", { timeout: REMOTE_LIST });
 
 		await this._raw.getByRole("button", { name: "Add" }).click();
 	}
@@ -115,7 +117,7 @@ export class ClonePom {
 		// character and `catalog\b` still matches `catalog-history`.
 		await this._raw
 			.getByRole("option", { name: new RegExp(`^${escapeForRegExp(`${group}/${repo}`)}(\\s|$)`) })
-			.click({ timeout: 30_000 });
+			.click({ timeout: REMOTE_LIST });
 	}
 
 	async load(): Promise<void> {
@@ -143,7 +145,7 @@ export class ClonePom {
 		await this.openMenu();
 
 		const addStorageForm = this._raw.getByRole("dialog", { name: "Add new storage" });
-		await expect(addStorageForm.or(this.storageSelect).first()).toBeVisible({ timeout: 30_000 });
+		await expect(addStorageForm.or(this.storageSelect).first()).toBeVisible({ timeout: REMOTE_LIST });
 
 		if (await addStorageForm.isVisible()) await this.addGitLabStorage(storage);
 		else await this.selectStorage(storage.domain);
@@ -159,27 +161,23 @@ export class ClonePom {
 	 * silently — `apps/web/src/App.tsx` filters out page data while the catalog is still cloning. So
 	 * the click is repeated until the address actually changes.
 	 */
-	async openCatalog(title: string, timeout = 120_000): Promise<void> {
+	async openCatalog(title: string, timeout = CATALOG_OPEN): Promise<void> {
 		const card = this._raw.getByRole("button", { name: title });
 		await expect(card).toBeVisible({ timeout });
-
 		/** Anything but the home screen means a click was taken and the catalog is opening. */
 		const opened = () => new URL(this._raw.url()).pathname !== "/";
 
-		const deadline = Date.now() + timeout;
-		while (Date.now() < deadline) {
+		// Клик гоняется с навигацией, которую сам же вызывает: как только каталог открылся,
+		// карточка исчезает, и повторный клик — таймаут, а не отчётная ошибка. Ретраим пару
+		// «кликнуть и проверить адрес»; паузу между попытками держит сам toPass, поэтому
+		// слепое ожидание здесь не нужно.
+		await expect(async () => {
 			if (opened()) return;
 
-			// The click races the navigation it causes: once the catalog opens, the card is gone and
-			// clicking it is a timeout rather than a failure worth reporting.
 			await card.click({ timeout: 5000 }).catch(() => undefined);
-			await this._page.waitForLoad(1000);
+			await this._page.waitForLoad(5_000);
 
-			if (opened()) return;
-
-			await this._raw.waitForTimeout(2000);
-		}
-
-		throw new Error(`catalog "${title}" stayed on the home screen for ${timeout} ms after being clicked`);
+			expect(opened(), `catalog "${title}" stayed on the home screen after being clicked`).toBe(true);
+		}).toPass({ timeout });
 	}
 }

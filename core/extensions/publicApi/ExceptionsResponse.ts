@@ -2,6 +2,7 @@ import type ApiResponse from "@core/Api/ApiResponse";
 import type Context from "@core/Context/Context";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { ItemFilter } from "@core/FileStructue/Catalog/Catalog";
+import isCatalogListed from "@core/FileStructue/Catalog/isCatalogListed";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import HiddenRules from "@core/FileStructue/Rules/HiddenRules/HiddenRule";
 import SecurityRules from "@ext/security/logic/SecurityRules";
@@ -32,7 +33,7 @@ class ExceptionsResponse {
 	}
 
 	checkCatalogAvailability(catalog: ReadonlyCatalog, catalogId: string) {
-		if (!catalog || !this._hidenFilter(catalog.getRootCategory(), catalog)) {
+		if (!catalog || !isCatalogListed(catalog)) {
 			this._res.statusCode = 404;
 			const response = {
 				error: ErrorTitle.NotFound,

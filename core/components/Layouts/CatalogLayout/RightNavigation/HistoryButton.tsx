@@ -29,6 +29,7 @@ export const HistoryButton = ({ onToggle }: HistoryButtonProps) => {
 	return (
 		<GlassToolbarToggleButton
 			active={isOpen}
+			data-testid="tb-history"
 			onClick={handleClick}
 			ref={triggerRef}
 			tooltipText={t("git.history.name")}

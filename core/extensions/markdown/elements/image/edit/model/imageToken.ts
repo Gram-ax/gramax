@@ -14,6 +14,8 @@ import type { ParseSpec } from "@ext/markdown/core/edit/logic/Prosemirror/from_m
 import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import { parse } from "@ext/markdown/elements/image/render/logic/imageTransformer";
 import linkCreator from "@ext/markdown/elements/link/render/logic/linkCreator";
+import { hasScopeSeparator } from "@ext/versioning/addScopeToPath";
+import { getVersionPrefix } from "../../../../../../../apps/cli/src/logic/initialDataUtils/getVersionPrefix";
 import { replacePathIfNeeded } from "../../../../../../../apps/cli/src/logic/NavigationUtils";
 
 const dirs = [FRAGMENTS_DIRECTORY, SNIPPETS_DIRECTORY, TEMPLATES_DIRECTORY, PROMPT_DIRECTORY, INBOX_DIRECTORY] as const;
@@ -46,14 +48,18 @@ export const getRenderSrc = (context: PrivateParserContext, src: string) => {
 
 	if (env === "static" || env === "cli") {
 		const path = context.getResourceManager().getAbsolutePath(new Path(src)).value;
-		if (env === "static") return path;
+		// The site's tree starts at the catalog, while the build put a version's files under its own directory.
+		if (env === "static") return new Path(getVersionPrefix()).join(new Path(path)).value;
 		if (env === "cli") return replacePathIfNeeded(path, catalog);
 	}
 	if (env !== "next") return;
+	// A portal finds a catalog read from a git scope by its name only when it is a published version.
+	if (hasScopeSeparator(catalog.name) && !catalog.props.resolvedVersion) return;
 
 	const article = context.getArticle();
 	const { id, provider } = getIdAndProvider(article);
-	return new ApiUrlCreator(context.getBasePath().value, catalog.name, article.ref.path.value)
+	const page = context.getEmbeddingRoot();
+	return new ApiUrlCreator(context.getBasePath().value, page.getCatalog().name, page.getArticle().ref.path.value)
 		.getArticleResource(src, undefined, catalog.name, id, provider)
 		.toString();
 };
@@ -68,7 +74,8 @@ function imageToken(context: PrivateParserContext): ParseSpec {
 			const renderSrc = isExternalLink ? tok.attrs.src : getRenderSrc(context, tok.attrs.src);
 			const { crop, objects, scale } = parse(
 				tok.attrs.crop ?? "0,0,100,100",
-				tok.attrs.scale ?? null,
+				// A tag carries its attributes on the token, a Markdown image in an attribute list.
+				(tok?.attrGet ? tok.attrGet("scale") : tok.attrs.scale) ?? null,
 				tok.attrs.objects ?? "[]",
 				tok.attrs.width,
 				tok.attrs.height,
@@ -78,6 +85,7 @@ function imageToken(context: PrivateParserContext): ParseSpec {
 			return {
 				src: tok?.attrGet ? tok.attrGet("src") : tok.attrs.src,
 				title: tok?.attrGet ? tok.attrGet("title") || null : tok.attrs.title,
+				href: (tok?.attrGet ? tok.attrGet("href") : tok.attrs.href) || null,
 				alt: tok.children ? tok.children[0]?.content || null : tok.attrs.alt,
 				crop: crop,
 				scale: scale,

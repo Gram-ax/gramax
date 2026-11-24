@@ -33,7 +33,7 @@ Ready-to-paste line. Subcommands: `nameemail`, `name`, `email`, `username`, `jso
 
 MR description:
 
-1. **Description** — 1–3 sentences, no heading, **in Russian** (title in English — see *Style rules*). What the user gets (US/Bug/Docs) or why we change it (Tech/Research/Epic/Fix). Right there/next — a link to the task in Gramax Board (`https://app.gram.ax/...`) or YouTrack (`https://support.ics-it.ru/issue/...`). Several tasks — a list of links (typical for ML/SOP/INT, whose tasks live in YouTrack). **Fix-MR without a task**: link is optional — GitHub issue / YouTrack / Bugsnag are allowed, or none if the fix is self-describing.
+1. **Description** — a short lead paragraph, no heading, **in Russian** (title in English — see *Style rules*). What the user gets (US/Bug/Docs) or why we change it (Tech/Research/Epic/Fix). Right there/next — a link to the task in Gramax Board (`https://app.gram.ax/...`) or YouTrack (`https://support.ics-it.ru/issue/...`). Several tasks — a list of links (typical for ML/SOP/INT, whose tasks live in YouTrack). **Fix-MR without a task**: link is optional — GitHub issue / YouTrack / Bugsnag are allowed, or none if the fix is self-describing.
 2. **`## Notes`** — non-obvious places: a non-standard solution, a subtlety, a workaround, an implicit dependency. Only what's hard for a reviewer/future-you to infer from the diff. None of that — omit the section.
 
 `## What` is **not written** — the description replaces the heading.
@@ -50,28 +50,34 @@ Add only if meaningful, after *Notes*:
 
 ## Title
 
-**Title = branch name + what the MR actually does.** In English, one line:
+**Title = the name of the work + what the MR actually does.** In English, one line:
 
 ```
-<prefix>/ <branch name>: <what changes, in plain words>
+<name of the work>: <what changes, in plain words>
 ```
 
-Neither half works alone. `Canonical layout for the Markdown Gramax saves` doesn't say which work it belongs to; `us/xml-formatter-layout` doesn't say what changed. The branch name is what the MR is *filed under*, the rest is what it *does* — a title missing either half makes even its own author ask what this MR is about.
+Neither half works alone. `Canonical layout for the Markdown Gramax saves` doesn't say which work it belongs to; `us/xml-formatter-layout` doesn't say what changed. The name of the work is what the MR is *filed under*, the rest is what it *does* — a title missing either half makes even its own author ask what this MR is about.
 
-- **The whole branch name, with a space after the prefix slash**: branch `us/desktop-context-menu` → title starts with `us/ desktop-context-menu`. Keep the prefix (`us/`, `fix/`, `feat/`, `epic/`, `tech/`), don't shorten the rest.
-- **After the colon — lowercase**: `us/ xml-formatter-layout: canonical layout for markdown`, not `… : Canonical layout …`. No trailing period.
+- **The name of the work is the branch name by default**: branch `us/desktop-context-menu` → title starts with `us/desktop-context-menu`. Keep the prefix (`us/`, `fix/`, `feat/`, `epic/`, `tech/`).
+- **Two other spellings the team uses are just as good — never "fix" them:**
+  - a space after the prefix: `us/ block-toolbar: …`, `fix/ last-visited-fallback: …`;
+  - the slug of the epic or user story instead of the full branch name, when that is the work the MR delivers: branch `us/workspace-tools-fragments-templates`, which carries the whole `workspace-tools` epic → `us/ workspace-tools: …`.
+
+  The test is the reader, not a string comparison with the branch: can they tell from the first half which work this is? If yes, the title stands as its author wrote it.
+- **After the colon — lowercase**: `us/xml-formatter-layout: canonical layout for markdown`, not `… : Canonical layout …`. No trailing period.
 - **Epic work — the epic code lives in the branch**, and therefore in the title: the YouTrack code when the epic is tracked there (`MP-16201`, `ML-855`), otherwise the board epic slug (`git-perf`, `parsing-md`). A branch that doesn't name its epic is a branch-naming mistake — rename the branch, don't patch it up in the title.
-- **A step in a series inside one epic** — the position goes right after the branch name, in parentheses: `epic/ git-perf (4/4): …`.
+- **A step in a series inside one epic** — the position goes right after the branch name, in parentheses: `epic/git-perf (4/4): …`.
 - **The second half is a phrase a person would say out loud**, not a list of files and functions. Same bar as the description: the essence of the change, not its mechanics.
 - GitLab's own `Draft:` prefix is not part of the title — it comes and goes with the draft state.
 
 | Branch | Title |
 |---|---|
-| `us/desktop-context-menu` | `us/ desktop-context-menu: copy media from desktop context menu` |
-| `us/xml-formatter-layout` | `us/ xml-formatter-layout: canonical layout for markdown` |
-| `us/MP-16201-ges-cloud-repos-settings` | `us/ MP-16201-ges-cloud-repos-settings: repository settings in Cloud` |
-| `fix/watcher-rescan` | `fix/ watcher-rescan: report watcher event drops instead of swallowing them` |
-| `epic/git-perf`, 4th of 4 | `epic/ git-perf (4/4): put back what an interrupted operation stashed` |
+| `us/desktop-context-menu` | `us/desktop-context-menu: copy media from desktop context menu` |
+| `us/xml-formatter-layout` | `us/xml-formatter-layout: canonical layout for markdown` |
+| `us/MP-16201-ges-cloud-repos-settings` | `us/MP-16201-ges-cloud-repos-settings: repository settings in Cloud` |
+| `fix/watcher-rescan` | `fix/watcher-rescan: report watcher event drops instead of swallowing them` |
+| `us/workspace-tools-fragments-templates` | `us/ workspace-tools: core fixes and fragments and templates shared across a workspace` |
+| `epic/git-perf`, 4th of 4 | `epic/git-perf (4/4): put back what an interrupted operation stashed` |
 
 ## Style rules
 
@@ -86,7 +92,7 @@ Neither half works alone. `Canonical layout for the Markdown Gramax saves` doesn
 ## Template — US
 
 ```markdown
-<1–3 предложения по-русски. Что пользователь теперь может делать/видеть.>
+<Коротко по-русски. Что пользователь теперь может делать/видеть.>
 Task: <https://app.gram.ax/...>
 
 ## Notes
@@ -108,7 +114,7 @@ Task: <https://app.gram.ax/...>
 Bugfix not tied to a board task. Link is optional.
 
 ```markdown
-<1–3 предложения по-русски: симптом + причина + что делает фикс.>
+<Коротко по-русски: симптом + причина + что делает фикс.>
 <Опционально дальше: ссылка на источник бага.>
 Issue: <https://github.com/gram-ax/gramax/issues/...>
 <or> YouTrack: <https://support.ics-it.ru/issue/...>
@@ -123,7 +129,7 @@ Issue: <https://github.com/gram-ax/gramax/issues/...>
 Tasks live in YouTrack (ML/SOP/INT/MOD/...) and the MR closes several related tickets:
 
 ```markdown
-<1–3 предложения по-русски. Что меняется суммарно по всем задачам.>
+<Коротко по-русски. Что меняется суммарно по всем задачам.>
 
 Tasks:
 - https://support.ics-it.ru/issue/ML-794
@@ -140,15 +146,50 @@ Summarizing a YouTrack task (checking the diff matches the task) — skill `yout
 
 1. Find the task — ask for the link if missing. **No link, no MR.** Exception: Fix-MR — ask for a link to the bug source (GitHub/YouTrack/Bugsnag); no source → a self-describing description is enough.
 2. Type (`US | Tech | Bug | Fix | Epic | Research | Docs`) — pick the template.
-3. Title — **branch name + what the MR does** (see *Title*). Description — **in Russian** (see *Style rules*). US → user outcome. Tech → cause + result for a developer.
+3. Title — **name of the work + what the MR does** (see *Title*). Description — **in Russian** (see *Style rules*). US → user outcome. Tech → cause + result for a developer.
 4. Read the code: non-trivial places? List them in *Notes*. None — remove the section. Architecture changed → add `## Architecture` with a Mermaid diagram (see *Optional sections*).
 5. Create/edit the MR — commands in [REFERENCE.md](REFERENCE.md) → *Create / update MR*.
-6. Hand it over for review — pipeline green, branch current, then assignee `stanislav` (and drop `Draft:` if it is there) — see *Handover for review*.
-7. Someone else's MR — follow *Review workflow* below.
+6. Pushing to it — only after *Green locally before pushing* below.
+7. Hand it over for review — pipeline green, branch current, then assignee `stanislav` (and drop `Draft:` if it is there) — see *Handover for review*.
+8. Someone else's MR — follow *Review workflow* below.
+
+## Green locally before pushing (hard block)
+
+A non-draft MR is a claim that the branch is ready for someone else's time. Pushing to one on the
+hope that CI will say what you broke spends half an hour of pipeline and a reviewer's attention on a
+red build you could have seen in seconds.
+
+**Before every push to a non-draft MR, run the checks that cover the change and get them green.**
+
+```bash
+cd gramax
+bun run tsc --incremental false                      # the first thing CI's `tests` job does
+bun run lint:ref                                     # the biome gate, warnings included (MR into release/*: see the biome skill)
+BRANCH=develop bun ./scripts/run-tests.ts unit --testPathPattern '<what you touched>'
+```
+
+- `BRANCH=develop` is not optional: without it a local unit run takes the native path and dies on a
+  stale `gramax-core.node`.
+- `lint:ref`, not a bare `biome check` — the gate fails on warnings a plain run never prints, and it
+  judges every touched file whole.
+- A change whose only cover is e2e: run at least the affected spec —
+  `cd e2e-pw && bun run web:build && bun run web:start`, then
+  `bunx playwright test --project=web <file>.spec.ts`. In a worktree pass its own port:
+  `GX_E2E_WEB_PORT=<10000 + 10*N>`. If you skip it, say so out loud instead of letting green unit
+  tests imply the UI was exercised.
+
+If the checks cannot run, or you choose not to wait for them, **do not push to the non-draft MR** —
+keep the work local, or push while the MR is a draft, and say why. A draft is parking, not a way
+to let CI test for you: it gets no pipeline at all (see *Handover for review*). The order is
+local green → push to the ready MR → CI green → assignee.
+
+When a job does go red, separate the causes before reporting: infrastructure is not your change
+(`prepare environment`, `Insufficient cpu`), `N flaky` with `0 failed` is not a failure, and a test
+that fails the same way on the target branch is not yours — check it there before diagnosing.
 
 ## Handover for review («назначить на ревью»)
 
-«On review» means exactly two things here, and `.claude/scripts/mr-digest` counts an MR as ready by exactly them: the MR is **not a Draft** and **Stanislav Yargunkin (`stanislav`) is its assignee**. Assignee, not reviewer — the *Reviewers* field stays empty; that is how every MR in his queue looks. Until both hold, the MR is work in progress whatever the description says.
+«On review» means exactly two things here: the MR is **not a Draft** and **Stanislav Yargunkin (`stanislav`) is its assignee**. Assignee, not reviewer — the *Reviewers* field stays empty; that is how every MR in his queue looks. Until both hold, the MR is work in progress whatever the description says.
 
 Before flipping it:
 
@@ -164,7 +205,7 @@ Do not park the MR as Draft while CI runs: a `Draft:` title sets `DRAFT_MR=true`
 1. **First — read every linked source.** Open the task/issue/bug links in the MR description before anything else: Gramax Board (`board/` local file, see *Board task URL → local file*), YouTrack (`youtrack` skill: `bun .claude/skills/youtrack/scripts/youtrack.ts show --id <ID>`), GitHub issue (`gh issue view <N> --repo Gram-ax/gramax`), Bugsnag (`bugsnag` skill). Without the source you can't tell if the diff actually fixes the reported symptom or matches the task scope. No link at all on a non-Fix MR → that's already a checklist fail (step 2).
 2. **Then — *Reviewer checklist (hard block)*.** Check title + description + task link + `## Notes`. Any item missing → step 3. **Do not delegate code review. Do not read the diff for review. Do not approve.** Separately — *Minor: source behind target* (not a blocker, see below): note it in a comment, but don't stop the review.
 3. **Description fails** — one regular (not inline) comment using the *Missing description comment* template. Wait for the MR to be updated. The turn ends.
-4. **Checklist passed** — delegate code review to the `caveman:cavecrew-reviewer` subagent. Don't do code review inline in the main thread.
+4. **Checklist passed** — review the code against the task source from step 1 and the rules in `gramax/CLAUDE.md`. Hand parts of a large diff to subagents only when they are independent; brief each with the task source and the checklist result.
 5. **Code findings always as inline comments** on specific lines — inline-discussion command in [REFERENCE.md](REFERENCE.md) → *Inline comments* (`gh pr comment` for the GitHub mirror). One thread = one finding. Don't put several problems in one comment.
 6. A summary comment — only if there are cross-file observations not tied to a line. Otherwise inline threads are enough.
 
@@ -175,7 +216,7 @@ Breaking the order (code review before checking the description) = breaking the 
 - **One comment = one thread on one line.** No "and also on line 42 …" inside a thread.
 - **No status emoji** (🔴🟡🟢, ❌✅, ⚠️). Severity — in text or not at all; priority reads from the wording.
 - **Structure:**
-  1. First paragraph — what's wrong (1–2 sentences, to the point).
+  1. First paragraph — what's wrong, to the point.
   2. Second paragraph — the fix. A code block if appropriate.
 - No "nice to have", "consider", "maybe" without explanation. If you propose it, justify it.
 
@@ -208,13 +249,13 @@ No description / link / required `## Notes` — post a **regular** (not inline) 
 ```
 The MR does not pass the review checklist:
 
-- [ ] Title = branch name + what the MR does (`us/ my-branch: what changes`; epic work carries the epic code, a series carries its position: `epic/ git-perf (4/4): …`)
+- [ ] Title = name of the work + what the MR does (`us/my-branch: what changes`; epic work carries the epic code, a series carries its position: `epic/git-perf (4/4): …`)
 - [ ] Description (1–3 sentences, no heading, по-русски)
 - [ ] Task link in Gramax Board (`https://app.gram.ax/...`) or YouTrack (`https://support.ics-it.ru/issue/...`) — **optional for Fix-MR**; GitHub issue / Bugsnag are allowed, or none if the fix is self-describing
 - [ ] `## Notes` (if the diff has non-trivial places)
 - [ ] `## Architecture` with a Mermaid diagram (if the diff changes architecture)
 
-Details and templates: skill `mr` (see `gramax/.claude/skills/mr/SKILL.md`).
+Details and templates: skill `merge-request` (`.claude/skills/merge-request/SKILL.md` in this repo).
 Update the description and ping for re-review.
 ```
 
@@ -224,8 +265,8 @@ Only the missing items stay as checkboxes. Code review is not done until the des
 
 Check BEFORE the code. Any item not done → **don't approve**, one comment listing what's missing + ask to update and re-run the review. The rule is not waived by deadline pressure, MR size, or "it's obvious anyway".
 
-1. **Title** — branch name + what the MR does, in English (see *Title*). Epic work carries the epic code. A title that names only the outcome, or only the branch, is a fail.
-2. **Description** — 1–3 sentences at the top, no heading, **in Russian** (terms in English — see *Style rules*). US/Bug/Docs — what the user gets. Tech/Research/Epic — why we change it. A `## What` heading is forbidden.
+1. **Title** — name of the work + what the MR does, in English (see *Title*). Epic work carries the epic code. A title that names only the outcome, or only the work, is a fail. A title that has both halves passes whatever its spelling: `us/ workspace-tools: …` for branch `us/workspace-tools-fragments-templates` is fine. Do not ask for it to match the branch letter for letter, and do not rename it yourself.
+2. **Description** — a short lead paragraph at the top, no heading, **in Russian** (terms in English — see *Style rules*). US/Bug/Docs — what the user gets. Tech/Research/Epic — why we change it. A `## What` heading is forbidden.
 3. **Task link** in Gramax Board (`https://app.gram.ax/...`) or YouTrack (`https://support.ics-it.ru/issue/<PROJECT-NNN>`) — in the description or right after. Several tasks — a list of links is allowed. **Fix-MR exception**: link is optional; GitHub issue (`https://github.com/gram-ax/gramax/issues/...`), YouTrack, Bugsnag are allowed, or none if the description is self-describing (symptom + cause + fix).
 4. **`## Notes`** — there are non-obvious places in the diff → explained. None — omit the section, don't write `n/a`.
 5. **`## Architecture`** — the diff changes architecture (new module/service/layer, moved responsibility, changed data flow) → a Mermaid diagram is required. No architecture change — section must be absent.
@@ -253,7 +294,7 @@ Example: `.../epic/native-chtenie-kataloga/fs-watcher-live-reload` → `board/ep
 
 ### Good — US
 
-Title: `us/ desktop-context-menu: copy media from desktop context menu`
+Title: `us/desktop-context-menu: copy media from desktop context menu`
 
 ```markdown
 В desktop context menu теперь можно копировать media. Ссылки копируются с доменом `app.gram.ax` вместо `tauri.localhost`.
@@ -270,11 +311,11 @@ Task: https://app.gram.ax/gitlab.ics-it.ru/dr/gramax-board/master/-/uncategorize
 Swapped the URL in the clipboard handler via IPC. Added a hook in TauriContextMenu.
 ```
 
-Why it's bad: a `## What` heading is forbidden, body in English instead of Russian, file/function names instead of meaning for the user, no task link. A title of `Fix clipboard` would fail the same way — no branch name, and nothing about what actually changed.
+Why it's bad: a `## What` heading is forbidden, body in English instead of Russian, file/function names instead of meaning for the user, no task link. A title of `Fix clipboard` would fail the same way — no name of the work, and nothing about what actually changed.
 
 ### Good — Tech
 
-Title: `feat/ native-fs-watcher: native FS watcher with FE live-reload`
+Title: `feat/native-fs-watcher: native FS watcher with FE live-reload`
 
 ````markdown
 Нативный FS watcher + проводка событий на FE: live-reload frontmatter и контента текущей статьи, обновление left-nav, redirect при удалении статьи.

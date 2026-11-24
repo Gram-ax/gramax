@@ -22,13 +22,9 @@ editorTest.describe("List Tab", () => {
 			await editor.press("Tab");
 			await editor.assertMarkdown(md`
 				1. parsley
-
 				   1. cucumber
-
 				      1. orange
-
 				      2. tangerine
-
 				      3. grape
 			`);
 		});
@@ -47,15 +43,11 @@ editorTest.describe("List Tab", () => {
 			`);
 			await editor.press("Tab");
 			await editor.assertMarkdown(md`
-				-  parsley
-
-				   -  green onion
-
-				      -  orange
-
-				      -  tangerine
-
-				      -  grape
+				- parsley
+				  - green onion
+				    - orange
+				    - tangerine
+				    - grape
 			`);
 		});
 	});
@@ -63,7 +55,7 @@ editorTest.describe("List Tab", () => {
 	editorTest("create bullet list with Tab on empty line", async ({ editor }) => {
 		await editor.press("Tab");
 		await editor.type("text");
-		await editor.assertMarkdown("-  text");
+		await editor.assertMarkdown("- text");
 	});
 
 	editorTest("convert paragraph to list item with Tab", async ({ editor }) => {
@@ -74,9 +66,8 @@ editorTest.describe("List Tab", () => {
 		`);
 		await editor.press("Tab");
 		await editor.assertMarkdown(md`
-			-  text
-
-			-  second
+			- text
+			- second
 		`);
 	});
 });

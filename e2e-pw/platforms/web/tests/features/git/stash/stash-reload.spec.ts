@@ -2,7 +2,15 @@ import { expect, type Page } from "@playwright/test";
 import { evaluateOnApp } from "@utils/app";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { remoteCatalogUrl } from "../catalog-setup";
-import { listRepoStashes, readRepoState, readWorkdirFile, resolveConflict, writeWorkdirFile } from "./stash-helpers";
+import {
+	INDEX_CATCHUP,
+	listRepoStashes,
+	type RepoStateSnapshot,
+	readRepoState,
+	readWorkdirFile,
+	resolveConflict,
+	writeWorkdirFile,
+} from "./stash-helpers";
 import { prepareStashCatalog } from "./stash-setup";
 
 /**
@@ -83,9 +91,14 @@ test.describe("a stash left behind is replayed when the catalog is opened again"
 
 		await reopenCatalog(catalogPage, sharedPage);
 
-		expect(await readWorkdirFile(sharedPage, path())).toBe(edited);
-		expect(await listRepoStashes(sharedPage, catalogName), "a replayed stash is dropped").toHaveLength(0);
-		expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
+		// The catalog is already interactive once the replay starts: it runs on the first `getState()`
+		// after open, in the background, with nothing on screen tied to it. So this waits on the replay's
+		// own outcome, not on anything visible — same reasoning as `waitForIndexed` in stash-helpers.ts.
+		await expect(async () => {
+			expect(await readWorkdirFile(sharedPage, path())).toBe(edited);
+			expect(await listRepoStashes(sharedPage, catalogName), "a replayed stash is dropped").toHaveLength(0);
+			expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
+		}).toPass({ timeout: INDEX_CATCHUP });
 	});
 
 	test("a change written after the stash meets it as a conflict", async ({ catalogPage, sharedPage }) => {
@@ -104,18 +117,23 @@ test.describe("a stash left behind is replayed when the catalog is opened again"
 
 		await reopenCatalog(catalogPage, sharedPage);
 
-		const state = await readRepoState(sharedPage, catalogName);
-		expect(state.value).toBe("stashConflict");
+		// Same background replay as the case above — it has to be seen as a conflict rather than
+		// caught mid-flight, so this waits on its outcome rather than reading once.
+		let state: RepoStateSnapshot | undefined;
+		await expect(async () => {
+			state = await readRepoState(sharedPage, catalogName);
+			expect(state.value).toBe("stashConflict");
 
-		const content = await readWorkdirFile(sharedPage, path());
-		expect(content, "the text written after the interruption is one side").toContain(
-			"Written after the interruption",
-		);
-		expect(content, "the stash is the other side").toContain("Written before the interruption");
+			const content = await readWorkdirFile(sharedPage, path());
+			expect(content, "the text written after the interruption is one side").toContain(
+				"Written after the interruption",
+			);
+			expect(content, "the stash is the other side").toContain("Written before the interruption");
+		}).toPass({ timeout: INDEX_CATCHUP });
 
 		// Left resolved, so the catalog is not deleted in the middle of a conflict.
 		await resolveConflict(sharedPage, catalogName, [
-			{ content: article("Resolved after the reload"), path: state.conflictPaths![0]! },
+			{ content: article("Resolved after the reload"), path: state!.conflictPaths![0]! },
 		]);
 	});
 });

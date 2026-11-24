@@ -1,3 +1,7 @@
+import dedentContainers from "@ext/markdown/core/Parser/MdParser/dedentContainers";
+import MdParser, { type HiddenRange } from "@ext/markdown/core/Parser/MdParser/MdParser";
+import Tokenizer from "@ext/markdown/core/render/logic/Markdoc/src/tokenizer";
+import getChildTextId from "@ext/markdown/elements/heading/logic/getChildTextId";
 import assert from "assert";
 import { agentConfig } from "../../core/agentConfig";
 
@@ -12,33 +16,60 @@ export type MarkdownHeading = {
 	children: MarkdownHeading[];
 };
 
+export type HeadingAnchor = { id: string; title: string };
+
+export const MESSAGE_RE = /<message(\s[^>]*)?>([\s\S]*?)<\/message>/gi;
+
 export class MarkdownDocumentParser {
 	private constructor() {}
 
-	private static readonly _ATX_HEADING_RE = /^(#{1,6})\s+(.+?)\s*$/;
 	private static readonly _ATTR_PAIR_RE = /(\w+)\s*=\s*(["'])(.*?)\2/g;
+	private static readonly _tokenizer = new Tokenizer({ linkify: false });
+	private static readonly _mdParser = new MdParser();
 
 	static splitFirstParagraph(markdown: string): { firstParagraph: string; rest: string } {
 		const [firstParagraph = "", ...rest] = markdown.replace(/\r\n/g, "\n").split(/\n\s*\n/);
 		return { firstParagraph, rest: rest.join("\n\n") };
 	}
 
-	static getHeadingHierarchy(source: string, includeMarkdownHeadings = true): MarkdownHeading[] {
-		return MarkdownDocumentParser._getHeadingHierarchy(source, agentConfig.readMaxChars, includeMarkdownHeadings);
+	static getHeadingHierarchy(
+		source: string,
+		includeMarkdownHeadings = true,
+		anchors?: HeadingAnchor[],
+	): MarkdownHeading[] {
+		return MarkdownDocumentParser._getHeadingHierarchy(
+			source,
+			agentConfig.readMaxChars,
+			includeMarkdownHeadings,
+			anchors,
+		);
 	}
 
-	static getHeadingSectionMarkdown(source: string, headingId: string, includeMarkdownHeadings = true): string {
+	static getHeadingSectionMarkdown(
+		source: string,
+		headingId: string,
+		includeMarkdownHeadings = true,
+		anchors?: HeadingAnchor[],
+	): string {
 		const { lineStart, lineEnd, charStart, charEnd } = MarkdownDocumentParser._findHeading(
 			source,
 			headingId,
 			includeMarkdownHeadings,
+			anchors,
 		);
 		return MarkdownDocumentParser._getLineRangeMarkdown(source, lineStart, lineEnd, charStart, charEnd);
 	}
 
-	static applyHeadingSectionEdit(source: string, headingId: string, content: string): string {
-		const { lineStart, lineEnd } = MarkdownDocumentParser._findHeading(source, headingId);
-		return MarkdownDocumentParser._applyLineRangeEdit(source, lineStart, lineEnd, content);
+	static applyHeadingSectionEdit(
+		source: string,
+		headingId: string,
+		content: string,
+		anchors?: HeadingAnchor[],
+	): string {
+		const { lineStart, lineEnd } = MarkdownDocumentParser._findHeading(source, headingId, true, anchors);
+		const headingLine = source.split("\n")[lineStart - 1]!;
+		const aligned = MarkdownDocumentParser._alignToIndent(content, MarkdownDocumentParser._indentOf(headingLine));
+		return MarkdownDocumentParser._applyLineRangeEdit(source, lineStart, lineEnd, aligned);
 	}
 
 	static parseXmlAttrs(attrString: string): Record<string, string> {
@@ -50,6 +81,55 @@ export class MarkdownDocumentParser {
 			match = MarkdownDocumentParser._ATTR_PAIR_RE.exec(attrString);
 		}
 		return attrs;
+	}
+
+	private static _indentOf(line: string): number {
+		let column = 0;
+		for (const char of line) {
+			if (char === "\t") column += 4 - (column % 4);
+			else if (char === " ") column++;
+			else break;
+		}
+		return column;
+	}
+
+	private static _reindent(line: string, indent: number): string {
+		return " ".repeat(indent) + line.trimStart();
+	}
+
+	private static _containerEnd(lines: string[]): number {
+		const open: string[] = [];
+		for (let i = 0; i < lines.length; i++) {
+			const tag = /^\s*<(\/?)([\w-]+)[^>]*?(\/?)>/.exec(lines[i]!);
+			if (!tag || tag[3]) continue;
+			if (!tag[1]) open.push(tag[2]!);
+			else if (open.at(-1) === tag[2]) open.pop();
+			else return i;
+		}
+		return lines.length;
+	}
+
+	private static _alignToIndent(content: string, indent: number): string {
+		const lines = content.split("\n");
+		const headingIndex = lines.findIndex((line) => line.trim());
+		if (headingIndex === -1) return content;
+		const end = MarkdownDocumentParser._containerEnd(lines);
+		const bodyIndents = lines
+			.slice(headingIndex + 1, end)
+			.filter((line) => line.trim())
+			.map((line) => MarkdownDocumentParser._indentOf(line));
+		const bodyShift = bodyIndents.length ? Math.max(0, indent - Math.min(...bodyIndents)) : 0;
+		return lines
+			.map((line, i) => {
+				if (i === headingIndex)
+					return MarkdownDocumentParser._reindent(
+						line,
+						Math.max(indent, MarkdownDocumentParser._indentOf(line)),
+					);
+				if (i <= headingIndex || i >= end || !line.trim() || !bodyShift) return line;
+				return MarkdownDocumentParser._reindent(line, MarkdownDocumentParser._indentOf(line) + bodyShift);
+			})
+			.join("\n");
 	}
 
 	private static _applyLineRangeEdit(source: string, lineStart: number, lineEnd: number, content: string): string {
@@ -99,9 +179,14 @@ export class MarkdownDocumentParser {
 		return text;
 	}
 
-	private static _findHeading(source: string, headingId: string, includeMarkdownHeadings = true): MarkdownHeading {
+	private static _findHeading(
+		source: string,
+		headingId: string,
+		includeMarkdownHeadings: boolean,
+		anchors: HeadingAnchor[] | undefined,
+	): MarkdownHeading {
 		const heading = MarkdownDocumentParser._findHeadingRecursive(
-			MarkdownDocumentParser.getHeadingHierarchy(source, includeMarkdownHeadings),
+			MarkdownDocumentParser.getHeadingHierarchy(source, includeMarkdownHeadings, anchors),
 			headingId,
 		);
 		assert(heading, `Heading with id "${headingId}" not found.`);
@@ -117,26 +202,69 @@ export class MarkdownDocumentParser {
 		return undefined;
 	}
 
-	private static _getFlatHeadings(source: string): MarkdownHeading[] {
-		const lines = source.split("\n");
-		const raw: Array<{ level: number; title: string; lineStart: number; id: string }> = [];
-		const idSeen = new Map<string, number>();
+	private static _getUniqueHeadingId(baseId: string, usedIds: Set<string>): string {
+		let id = baseId;
+		for (let suffix = 1; usedIds.has(id); suffix++) id = `${baseId}-${suffix}`;
+		return id;
+	}
 
-		for (let i = 0; i < lines.length; i++) {
-			const m = MarkdownDocumentParser._ATX_HEADING_RE.exec((lines[i] ?? "").trim());
-			if (!m) continue;
-			const title = m[2]!.trim();
-			const base =
-				title
-					.toLowerCase()
-					.replace(/[`*_~]/g, "")
-					.replace(/[^\p{L}\p{N}\s-]/gu, "")
-					.trim()
-					.replace(/\s+/g, "-") || `h-${i + 1}`;
-			const n = (idSeen.get(base) ?? 0) + 1;
-			idSeen.set(base, n);
-			raw.push({ level: m[1]!.length, title, lineStart: i + 1, id: n === 1 ? base : `${base}-${n}` });
-		}
+	private static _withAnchors<T>(headings: T[], anchors: HeadingAnchor[]): Array<T & HeadingAnchor> {
+		assert(
+			headings.length === anchors.length,
+			`Article has ${anchors.length} headings, but its markdown has ${headings.length}.`,
+		);
+		return headings.map((heading, i) => ({ ...heading, ...anchors[i]! }));
+	}
+
+	private static _withTitleIds<T extends { title: string; lineStart: number }>(
+		headings: T[],
+	): Array<T & { id: string }> {
+		const usedIds = new Set<string>();
+		return headings.map((heading) => {
+			const id = MarkdownDocumentParser._getUniqueHeadingId(
+				getChildTextId(heading.title) || `h-${heading.lineStart}`,
+				usedIds,
+			);
+			usedIds.add(id);
+			return { ...heading, id };
+		});
+	}
+
+	private static _getHiddenLines(source: string, lines: string[]): Set<number> {
+		const ranges: HiddenRange[] = [
+			...MarkdownDocumentParser._mdParser.getHiddenRanges(source),
+			...[...source.matchAll(MESSAGE_RE)].map((match) => ({
+				start: match.index,
+				end: match.index + match[0].length,
+			})),
+		];
+		const hidden = new Set<number>();
+		let offset = 0;
+		lines.forEach((line, i) => {
+			if (ranges.some(({ start, end }) => start <= offset && offset < end)) hidden.add(i);
+			offset += line.length + 1;
+		});
+		return hidden;
+	}
+
+	private static _getFlatHeadings(source: string, anchors: HeadingAnchor[] | undefined): MarkdownHeading[] {
+		const lines = source.split("\n");
+		const hiddenLines = MarkdownDocumentParser._getHiddenLines(source, lines);
+		const tokens = MarkdownDocumentParser._tokenizer.tokenize(dedentContainers(source));
+		const found = tokens.flatMap((token, i) =>
+			token.type === "heading_open" && token.map && !hiddenLines.has(token.map[0])
+				? [
+						{
+							level: Number(token.tag.slice(1)),
+							title: tokens[i + 1]?.content.trim() ?? "",
+							lineStart: token.map[0] + 1,
+						},
+					]
+				: [],
+		);
+		const raw = anchors
+			? MarkdownDocumentParser._withAnchors(found, anchors)
+			: MarkdownDocumentParser._withTitleIds(found);
 
 		return raw.map((h, i) => {
 			const level = h.level;
@@ -154,10 +282,11 @@ export class MarkdownDocumentParser {
 	private static _getHeadingHierarchy(
 		content: string,
 		maxChars: number,
-		includeMarkdownHeadings = true,
+		includeMarkdownHeadings: boolean,
+		anchors: HeadingAnchor[] | undefined,
 	): MarkdownHeading[] {
 		const lines = content.split("\n");
-		const flat = includeMarkdownHeadings ? MarkdownDocumentParser._getFlatHeadings(content) : [];
+		const flat = includeMarkdownHeadings ? MarkdownDocumentParser._getFlatHeadings(content, anchors) : [];
 		if (flat.length === 0 && content.length <= maxChars) return [];
 
 		const root: MarkdownHeading = {

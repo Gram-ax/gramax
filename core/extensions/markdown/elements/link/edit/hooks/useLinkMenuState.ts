@@ -1,4 +1,3 @@
-import parseStorageUrl from "@core/utils/parseStorageUrl";
 import { isExternalLink } from "@core-ui/hooks/useExternalLink";
 import { getHref } from "@ext/markdown/elements/link/edit/logic/getHref";
 import { getLinkMarks } from "@ext/markdown/elements/link/edit/logic/getLinkMarks";
@@ -115,8 +114,6 @@ export const useLinkMenuState = (editor: Editor) => {
 
 			transaction.removeMark(from, to, mark.type);
 
-			const parsedUrl = parseStorageUrl(newHref);
-			const isArticle = parsedUrl.domain && parsedUrl.domain !== "...";
 			const { isExternal } = isExternalLink(newHref);
 			const textIsLink = text === getHref(mark);
 			const { href, hash, resourcePath } = normalizeLinkData(relativePath, newHref, isExternal);
@@ -125,7 +122,7 @@ export const useLinkMenuState = (editor: Editor) => {
 
 			const updatedMark = mark.type.create({
 				...mark.attrs,
-				resourcePath: isArticle ? resourcePath : isExternal ? newHref : href,
+				resourcePath,
 				hash,
 				href,
 			});

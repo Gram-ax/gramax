@@ -5,9 +5,12 @@ import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import type TabAttrs from "@ext/markdown/elements/tabs/model/TabAttrs";
 import TabActionButton from "@ext/markdown/elements/tabs/render/component/Helpers/TabActionButton";
+import getRenderedTabIndexes, {
+	shouldHideSingleCase,
+} from "@ext/markdown/elements/tabs/render/logic/getRenderedTabIndexes";
 import type { PropertyID, PropertyValue } from "@ext/properties/models";
 import { ToggleGroup } from "@ui-kit/ToggleGroup";
-import { type ReactElement, useCallback, useState } from "react";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TabCase from "./TabCase";
 
 interface TabsProps {
@@ -22,8 +25,19 @@ interface TabsProps {
 	onPropertyAdd?: (index: number, property: PropertyID, value?: string) => void;
 	onPropertyDelete?: (index: number, property: PropertyID) => void;
 	getTabProperties?: (index: number) => PropertyValue[];
+	/** Called once another tab is shown, not on the first render. */
+	onActiveChange?: (idx: number) => void;
 	className?: string;
 }
+
+const useActiveTabChange = (activeIdx: number, onActiveChange?: (idx: number) => void) => {
+	const shown = useRef(activeIdx);
+	useEffect(() => {
+		if (shown.current === activeIdx) return;
+		shown.current = activeIdx;
+		onActiveChange?.(activeIdx);
+	}, [activeIdx, onActiveChange]);
+};
 const TabsContent = styled.div<{ activeIdx: number; isPrint: boolean }>`
 	position: relative;
 
@@ -56,56 +70,67 @@ const Tabs = (props: TabsProps) => {
 		onPropertyAdd,
 		onPropertyDelete,
 		getTabProperties,
+		onActiveChange,
 		isEdit = false,
 		isPrint = false,
 	} = props;
-	const hasActiveCatalogView = useCatalogPropsStore((state) => !!state.data?.resolvedView);
+	const resolvedView = useCatalogPropsStore((state) => state.data?.resolvedView);
 	const [activeTab, setActiveTab] = useState<number>(0);
+
+	const visibleIndexes = useMemo(
+		() => getRenderedTabIndexes(childAttrs, resolvedView, isEdit),
+		[childAttrs, resolvedView, isEdit],
+	);
+	const activeIdx = visibleIndexes.includes(activeTab) ? activeTab : (visibleIndexes[0] ?? 0);
+	useActiveTabChange(activeIdx, onActiveChange);
 
 	const onValueChange = useCallback((value: string) => {
 		if (!value.length) return;
 		setActiveTab(+value);
 	}, []);
 
-	if (!childAttrs.length) return null;
+	if (!childAttrs.length || !visibleIndexes.length) return null;
+
+	const hideSingleCase = shouldHideSingleCase(visibleIndexes.length, resolvedView, isEdit);
 
 	return (
 		<div
 			className={cn(
 				className,
-				"border border-secondary-border rounded-xl p-2",
-				"relative",
-				childAttrs.length === 1 && hasActiveCatalogView && "print-single-tab",
+				"relative mb-[0.7em]",
+				hideSingleCase ? "print-single-tab" : "border border-secondary-border rounded-xl p-2",
 			)}
 			data-component="tabs"
 		>
-			{isPrint ? null : (
+			{isPrint || hideSingleCase ? null : (
 				<div className="switch" contentEditable="false" suppressContentEditableWarning>
 					<div className="cases flex flex-row gap-1 min-w-0 items-center">
 						<ToggleGroup
 							className="cases-container sticky top-0"
 							onValueChange={onValueChange}
 							type="single"
-							value={`${activeTab}`}
+							value={`${activeIdx}`}
 						>
-							{childAttrs.map(({ name, icon, idx }) => (
-								<TabCase
-									getTabProperties={getTabProperties}
-									icon={icon}
-									idx={idx}
-									isActive={activeTab === idx}
-									isEdit={isEdit}
-									key={`${name}-${idx}`}
-									name={name}
-									onNameUpdate={onNameUpdate}
-									onPropertyAdd={onPropertyAdd}
-									onPropertyDelete={onPropertyDelete}
-									onRemoveClick={(tabIdx) => {
-										onRemoveClick?.(tabIdx);
-										setActiveTab(0);
-									}}
-								/>
-							))}
+							{visibleIndexes
+								.map((index) => childAttrs[index])
+								.map(({ name, icon, idx }) => (
+									<TabCase
+										getTabProperties={getTabProperties}
+										icon={icon}
+										idx={idx}
+										isActive={activeIdx === idx}
+										isEdit={isEdit}
+										key={`${name}-${idx}`}
+										name={name}
+										onNameUpdate={onNameUpdate}
+										onPropertyAdd={onPropertyAdd}
+										onPropertyDelete={onPropertyDelete}
+										onRemoveClick={(tabIdx) => {
+											onRemoveClick?.(tabIdx);
+											setActiveTab(0);
+										}}
+									/>
+								))}
 						</ToggleGroup>
 					</div>
 					{isEdit && (
@@ -139,7 +164,7 @@ const Tabs = (props: TabsProps) => {
 					)}
 				</div>
 			)}
-			<TabsContent activeIdx={activeTab} className="tabs" isPrint={isPrint}>
+			<TabsContent activeIdx={activeIdx} className="tabs" isPrint={isPrint}>
 				{children}
 			</TabsContent>
 		</div>

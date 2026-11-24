@@ -139,7 +139,6 @@ export type DirEntry = {
 export type FileStat = {
 	size: number;
 	isDir: boolean;
-	isBinary: boolean;
 };
 
 export type ResetOptions = {

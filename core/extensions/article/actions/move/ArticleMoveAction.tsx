@@ -11,10 +11,12 @@ import type DuplicateArticleDialog from "@ext/article/actions/move/DuplicateArti
 import t from "@ext/localization/locale/translate";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
+import { useToolsEnabled } from "@ext/workspaceTools/components"; // workspace-tools seam
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@ui-kit/Dropdown";
 import { Loader } from "@ui-kit/Loader";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { DisabledReason } from "@ui-kit/Tooltip";
 import { type ComponentProps, useRef } from "react";
+import { type CatalogTemplateBlock, catalogTemplateBlock } from "./catalogTemplateBlock";
 import SelectTargetWorkspaceAndCatalog, { type SelectCatalogResult } from "./SelectWorkspaceAndCatalog";
 
 interface ArticleMoveActionProps {
@@ -22,21 +24,27 @@ interface ArticleMoveActionProps {
 	itemLink?: ItemLink;
 }
 
-const ArticleMoveError = ({ text }: { text: string }) => {
+const ArticleMoveUnavailable = ({ reason }: { reason: string }) => {
 	return (
-		<Tooltip>
-			<TooltipTrigger className="w-full">
-				<DropdownMenuItem disabled>
-					<Icon code="arrow-right" />
-					{t("article.move.to-workspace")}
-				</DropdownMenuItem>
-			</TooltipTrigger>
-			<TooltipContent side="right">{text}</TooltipContent>
-		</Tooltip>
+		<DisabledReason reason={reason}>
+			<DropdownMenuItem>
+				<Icon code="arrow-right" />
+				{t("article.move.to-workspace")}
+			</DropdownMenuItem>
+		</DisabledReason>
 	);
 };
 
+const templateBlockReason = (block: CatalogTemplateBlock, sharedTemplates: boolean): string => {
+	const reason =
+		block.kind === "self"
+			? t("article.move.cannot-move-template")
+			: t("article.move.cannot-move-template-inside").replace("{{title}}", () => block.title);
+	return sharedTemplates ? `${reason}. ${t("article.move.shared-templates-move")}` : reason;
+};
+
 const ArticleMoveAction = ({ articlePath, itemLink }: ArticleMoveActionProps) => {
+	const sharedTemplates = useToolsEnabled(); // workspace-tools seam
 	const router = useRouter();
 	const { sourceCatalogName, hasLanguage } = useCatalogPropsStore((state) => ({
 		sourceCatalogName: state.data?.name,
@@ -60,7 +68,7 @@ const ArticleMoveAction = ({ articlePath, itemLink }: ArticleMoveActionProps) =>
 			show();
 		},
 		onDone: (data) => {
-			router.pushPath(data.redirectTo);
+			void router.pushPath(data.redirectTo, undefined, { keepSticky: true });
 		},
 		onFinally: () => {
 			dismiss.current?.();
@@ -141,14 +149,14 @@ const ArticleMoveAction = ({ articlePath, itemLink }: ArticleMoveActionProps) =>
 	};
 
 	const isLoading = moveArticleStatus === RequestStatus.Loading || checkAndMoveStatus === RequestStatus.Loading;
-	const isTemplateArticle = itemLink?.options?.isTemplate;
-
-	if (isTemplateArticle) {
-		return <ArticleMoveError text={t("article.move.cannot-move-template")} />;
-	}
+	const templateBlock = catalogTemplateBlock(itemLink);
 
 	if (hasLanguage) {
-		return <ArticleMoveError text={t("article.move.cannot-move-language")} />;
+		return <ArticleMoveUnavailable reason={t("article.move.cannot-move-language")} />;
+	}
+
+	if (templateBlock) {
+		return <ArticleMoveUnavailable reason={templateBlockReason(templateBlock, sharedTemplates)} />;
 	}
 
 	return (

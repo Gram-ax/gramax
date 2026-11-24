@@ -4,6 +4,9 @@ import type { ArticleId } from "@ics/article-search/article";
 import type { ProgressCallback } from "@ics/article-search-utils";
 import type { Buffer } from "buffer";
 
+/** How many resources a client parses at once. */
+export const RESOURCE_PARSE_PARALLEL_LIMIT = 3;
+
 export interface ResourceParseClient {
 	parseResource(
 		articleId: ArticleId,

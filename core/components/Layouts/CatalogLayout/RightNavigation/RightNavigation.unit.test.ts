@@ -48,6 +48,14 @@ describe("RightNavigation", () => {
 		);
 	});
 
+	it("asks search engines not to follow the Gramax link every portal page carries", () => {
+		const { container } = render(createElement(RightNavigation));
+		const link = container.querySelector<HTMLAnchorElement>('a[href="https://gram.ax/"]');
+
+		expect(link?.rel.split(" ").sort()).toEqual(["nofollow", "noreferrer"]);
+		expect(link?.target).toBe("_blank");
+	});
+
 	it("reserves the bottom controls height above the Gramax link", () => {
 		mockCanSeeNavigationBottom = true;
 		const { container } = render(createElement(RightNavigation));

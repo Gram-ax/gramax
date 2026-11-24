@@ -62,6 +62,8 @@ interface PageDataContext {
 	appSettings?: StoredSettings<typeof AppSettings>;
 	permissions: string;
 	shareData?: ShareData;
+	/** GES Cloud organization a desktop link leads to when it is not the current one. */
+	gesCloudLinkOrganizationId?: string;
 	features?: (keyof typeof features)[];
 }
 

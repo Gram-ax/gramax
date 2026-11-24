@@ -6,8 +6,10 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
+use std::sync::RwLock;
 
 use serde::Serialize;
 
@@ -34,6 +36,44 @@ static GLOBAL_CACHE: Mutex<GlobalCache> = Mutex::new(None);
 static CACHE_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 type GlobalCache = Option<HashMap<PathBuf, SafeRepository>>;
+
+/// One lock per repository: readers share it, a writer holds it alone.
+///
+/// Every command runs on a pool thread of its own, and until now a read ran alongside whatever
+/// write was in flight. The index is not rewritten in place but replaced — a temporary file
+/// renamed over it — so a status or a count that opened the old file while an add renamed the
+/// new one into place read a descriptor that no longer existed. Taken before the global cache
+/// mutex and never inside it, so the two cannot wait for each other.
+static REPO_LOCKS: LockMap<RwLock<()>> = Mutex::new(None);
+
+/// One exchange with the remote at a time per repository. A fetch waiting on the network holds no
+/// repository lock, and a fetch, a push or a recover alongside it prunes and rewrites the same remote
+/// refs — one drops what the other has just written, or fails to lock it.
+static REMOTE_LOCKS: LockMap<Mutex<()>> = Mutex::new(None);
+
+type LockMap<L> = Mutex<Option<HashMap<PathBuf, Arc<L>>>>;
+
+fn canonical_path(repo_path: &Path) -> PathBuf {
+	repo_path.canonicalize().unwrap_or_else(|_| repo_path.to_path_buf())
+}
+
+fn lock_of<L: Default>(locks: &LockMap<L>, repo_path: &Path) -> Arc<L> {
+	let mut locks = locks.lock().unwrap_or_else(|e| e.into_inner());
+	locks
+		.get_or_insert_with(HashMap::new)
+		.entry(canonical_path(repo_path))
+		.or_default()
+		.clone()
+}
+
+fn repo_lock(repo_path: &Path) -> Arc<RwLock<()>> {
+	lock_of(&REPO_LOCKS, repo_path)
+}
+
+/// Taken before the repository lock, never under it.
+pub(crate) fn remote_lock(repo_path: &Path) -> Arc<Mutex<()>> {
+	lock_of(&REMOTE_LOCKS, repo_path)
+}
 
 fn lock_global_cache() -> MutexGuard<'static, GlobalCache> {
 	GLOBAL_CACHE.lock().unwrap_or_else(|e| e.into_inner())
@@ -62,7 +102,7 @@ where
 {
 	check_and_clear_local_cache();
 
-	let canonical_path = repo_path.as_ref().canonicalize().unwrap_or_else(|_| repo_path.as_ref().to_path_buf());
+	let canonical_path = canonical_path(repo_path.as_ref());
 
 	LOCAL_CACHE.with_borrow_mut(|cache| {
 		if !cache.contains_key(&canonical_path) {
@@ -81,7 +121,7 @@ where
 	R: Serialize,
 	F: FnOnce(&mut git2::Repository) -> Result<R>,
 {
-	let canonical_path = repo_path.as_ref().canonicalize().unwrap_or_else(|_| repo_path.as_ref().to_path_buf());
+	let canonical_path = canonical_path(repo_path.as_ref());
 
 	let mut cache = lock_global_cache();
 	let map = cache.get_or_insert_with(HashMap::new);
@@ -102,13 +142,58 @@ impl<'r, C: Creds + Clone> Repo<'r, C> {
 		R: Serialize,
 		F: FnOnce(Repo<'_, C>) -> Result<R>,
 	{
+		let lock = repo_lock(repo_path.as_ref());
+		let _shared = lock.read().unwrap_or_else(|e| e.into_inner());
+
 		let lock_path = repo_path.as_ref().join(".git").join(FILE_LOCK_PATH);
 
 		if FileLock::get_locked_ctx(&lock_path)?.is_some() {
 			healthcheck_if_locked(&repo_path, &lock_path, &creds)?;
 		}
 
-		Repo::run_read_no_lock(&repo_path, creds, f)
+		with_local_repo(&repo_path, |repo| f(Repo(RefOrMut::Ref(repo), creds)))
+	}
+
+	/// A read that waits on a remote. Holding the repository lock through it holds every write of that
+	/// repository behind the network for as long as the remote takes to answer — a minute on a bad link.
+	/// It touches refs, objects and working files, never the index, so it is not the reader the lock is for.
+	///
+	/// Without the lock only the remote lock keeps a recover away, and a recover deletes every ref and
+	/// object. A caller that does not hold the remote lock reads them in `local` of `run_remote_read_after`.
+	pub fn run_remote_read<P, F, R>(repo_path: P, creds: C, f: F) -> Result<R>
+	where
+		P: AsRef<Path>,
+		R: Serialize,
+		F: FnOnce(Repo<'_, C>) -> Result<R>,
+	{
+		Self::run_remote_read_after(repo_path, creds, |_| Ok(()), |repo, ()| f(repo))
+	}
+
+	/// `run_remote_read` that first reads the repository: `local` — trees, blobs, refs — runs under the
+	/// shared lock, so a recover, which holds the lock exclusive while it deletes the objects, waits for it
+	/// or runs before it. The lock goes before `remote` talks to the network.
+	pub fn run_remote_read_after<P, L, T, F, R>(repo_path: P, creds: C, local: L, remote: F) -> Result<R>
+	where
+		P: AsRef<Path>,
+		R: Serialize,
+		L: FnOnce(&Repo<'_, C>) -> Result<T>,
+		F: FnOnce(Repo<'_, C>, T) -> Result<R>,
+	{
+		let lock = repo_lock(repo_path.as_ref());
+		let shared = lock.read().unwrap_or_else(|e| e.into_inner());
+
+		let lock_path = repo_path.as_ref().join(".git").join(FILE_LOCK_PATH);
+
+		if FileLock::get_locked_ctx(&lock_path)?.is_some() {
+			healthcheck_if_locked(&repo_path, &lock_path, &creds)?;
+		}
+
+		with_local_repo(&repo_path, |repo| {
+			let repo = Repo(RefOrMut::Ref(repo), creds);
+			let input = local(&repo)?;
+			drop(shared);
+			remote(repo, input)
+		})
 	}
 
 	pub fn run_read_no_lock<P, F, R>(repo_path: P, creds: C, f: F) -> Result<R>
@@ -117,6 +202,9 @@ impl<'r, C: Creds + Clone> Repo<'r, C> {
 		R: Serialize,
 		F: FnOnce(Repo<'_, C>) -> Result<R>,
 	{
+		let lock = repo_lock(repo_path.as_ref());
+		let _shared = lock.read().unwrap_or_else(|e| e.into_inner());
+
 		with_local_repo(&repo_path, |repo| f(Repo(RefOrMut::Ref(repo), creds)))
 	}
 
@@ -126,6 +214,9 @@ impl<'r, C: Creds + Clone> Repo<'r, C> {
 		R: Serialize,
 		F: FnOnce(Repo<'_, C>) -> Result<R>,
 	{
+		let lock = repo_lock(repo_path.as_ref());
+		let _exclusive = lock.write().unwrap_or_else(|e| e.into_inner());
+
 		let result = with_global_repo(&repo_path, |repo| {
 			let lock_path = repo.path().join(FILE_LOCK_PATH);
 			if let Some(data) = FileLock::get_locked_ctx(&lock_path)? {
@@ -178,6 +269,9 @@ impl<'r, C: Creds + Clone> Repo<'r, C> {
 		R: Serialize,
 		F: FnOnce(Repo<'_, C>) -> Result<R>,
 	{
+		let lock = repo_lock(repo_path.as_ref());
+		let _exclusive = lock.write().unwrap_or_else(|e| e.into_inner());
+
 		with_global_repo(&repo_path, |repo| f(Repo(RefOrMut::Mut(repo), creds)))
 	}
 }
@@ -253,8 +347,10 @@ mod tests {
 	use tempfile::tempdir;
 
 	use super::*;
+	use std::sync::atomic::AtomicBool;
 	use std::sync::mpsc;
 	use std::thread;
+	use std::time::Duration;
 
 	/// The cases below share `GLOBAL_CACHE` and `CACHE_GENERATION`, and cargo runs them at once. One
 	/// filling the global cache while another asserts it is empty fails a test that is not wrong —
@@ -390,5 +486,66 @@ mod tests {
 		for h in handles {
 			h.join().unwrap();
 		}
+	}
+
+	#[test]
+	fn test_read_waits_for_write() {
+		let _guard = exclusive();
+		let tmp = tempdir().unwrap();
+		git2::Repository::init(tmp.path()).unwrap();
+
+		let path = tmp.path().to_path_buf();
+		let writing = Arc::new(AtomicBool::new(false));
+		let (started_tx, started_rx) = mpsc::channel();
+
+		let writer = {
+			let path = path.clone();
+			let writing = writing.clone();
+			thread::spawn(move || {
+				Repo::run_write(&path, DummyCreds, "test", |_| {
+					writing.store(true, Ordering::SeqCst);
+					started_tx.send(()).unwrap();
+					thread::sleep(Duration::from_millis(300));
+					writing.store(false, Ordering::SeqCst);
+					Ok(())
+				})
+			})
+		};
+		started_rx.recv().unwrap();
+
+		let saw_writer = Repo::run_read(&path, DummyCreds, |_| Ok(writing.load(Ordering::SeqCst))).unwrap();
+		writer.join().unwrap().unwrap();
+
+		assert!(!saw_writer, "a read ran while a write held the repository");
+	}
+
+	#[test]
+	fn test_reads_share_the_repository() {
+		let _guard = exclusive();
+		let tmp = tempdir().unwrap();
+		git2::Repository::init(tmp.path()).unwrap();
+
+		let path = tmp.path().to_path_buf();
+		let (inside_tx, inside_rx) = mpsc::channel();
+		let (second_tx, second_rx) = mpsc::channel();
+
+		// The first read stays inside until the second one signals from inside its own closure: with
+		// shared reads the signal comes, with exclusive ones the second read cannot start and the wait
+		// runs out.
+		let reader = {
+			let path = path.clone();
+			thread::spawn(move || {
+				Repo::run_read(&path, DummyCreds, |_| {
+					inside_tx.send(()).unwrap();
+					Ok(second_rx.recv_timeout(Duration::from_secs(5)).is_ok())
+				})
+			})
+		};
+		inside_rx.recv().unwrap();
+
+		Repo::run_read(&path, DummyCreds, |_| Ok(second_tx.send(()).is_ok())).unwrap();
+		let overlapped = reader.join().unwrap().unwrap();
+
+		assert!(overlapped, "a read waited for another read");
 	}
 }

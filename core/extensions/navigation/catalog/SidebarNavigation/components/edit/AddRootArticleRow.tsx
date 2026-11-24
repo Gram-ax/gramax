@@ -7,8 +7,11 @@ import { Icon } from "@ui-kit/Icon";
 /** The standing way to add a root article: the last row of the tree, under every article. */
 export const AddRootArticleRow = () => {
 	const lastGroupId = useNavigationTreeStore((s) => s.rootIds.at(-1));
+	const noRootArticles = useNavigationTreeStore((s) => s.catalogBehavior.noRootArticles);
 	const createArticle = useCreateArticle();
 	const onClick = () => createArticle(undefined, lastGroupId);
+
+	if (noRootArticles) return null;
 
 	return (
 		<button

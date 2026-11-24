@@ -1,5 +1,6 @@
 import { expect, type Locator } from "@playwright/test";
 import type { PlaywrightPage } from "@shared-pom/page";
+import { GIT_CALL, GIT_PUBLISH, GIT_SYNC, GIT_UI, REMOTE_LIST } from "@utils/budgets";
 
 /**
  * The git side of the catalog layout: the status bar at the bottom of the left navigation and the
@@ -29,6 +30,14 @@ export class GitPom {
 	/** The alert a conflicting sync raises before anything can be resolved. */
 	get syncConflictAlert(): Locator {
 		return this._page.getByRole("alertdialog").filter({ hasText: "Failed to synchronize changes" });
+	}
+
+	/**
+	 * The question opening a catalog asks when the remote is ahead and a local change keeps the app from
+	 * pulling on its own (`PullHandler`).
+	 */
+	get syncPrompt(): Locator {
+		return this._page.getByRole("alertdialog", { name: "Synchronize changes?" });
 	}
 
 	get conflictResolver(): Locator {
@@ -72,7 +81,7 @@ export class GitPom {
 
 		await modal.getByRole("combobox", { name: "Group" }).click();
 		await this._page.getByPlaceholder("Find").fill(group);
-		await this._page.getByRole("option", { name: group, exact: true }).click({ timeout: 15_000 });
+		await this._page.getByRole("option", { name: group, exact: true }).click({ timeout: REMOTE_LIST });
 
 		await modal.getByRole("button", { name: "Add" }).click();
 	}
@@ -83,7 +92,7 @@ export class GitPom {
 	 * `timeout` is a way out for the callers that wait on a git action rather than on a render — the
 	 * default is the ceiling for a label that only has to catch up with the app.
 	 */
-	async assertCurrentBranch(name: string, timeout = 30_000): Promise<void> {
+	async assertCurrentBranch(name: string, timeout = GIT_UI): Promise<void> {
 		await expect(this.branchTrigger).toHaveText(name, { timeout });
 	}
 
@@ -91,7 +100,7 @@ export class GitPom {
 		// The status bar is torn down and rebuilt whenever a git action navigates (`BranchActions`
 		// pushes a new path as soon as the checkout answers), so the trigger can be missing for a
 		// moment through no fault of the caller. Wait for it rather than let `actionTimeout` decide.
-		await expect(this.branchTrigger).toBeVisible({ timeout: 60_000 });
+		await expect(this.branchTrigger).toBeVisible({ timeout: GIT_CALL });
 		if (!(await this.branchTab.isVisible())) await this.branchTrigger.click();
 		await expect(this.branchTab).toBeVisible();
 	}
@@ -120,14 +129,37 @@ export class GitPom {
 		});
 	}
 
+	/** The dialog asking whether unpublished changes travel with a checkout. */
+	get transferDialog(): Locator {
+		return this._page.getByRole("alertdialog").filter({ hasText: "Transfer changes to" });
+	}
+
+	/** The dialog a checkout gets instead when transferring is switched off and there is something to carry. */
+	get blockedDialog(): Locator {
+		return this._page.getByRole("alertdialog").filter({ hasText: "Can't switch branch" });
+	}
+
+	/** Turns "Transfer changes between branches" in the "..." menu of the branches panel on or off. */
+	async setTransferChanges(enabled: boolean): Promise<void> {
+		await this.openBranches();
+		await this._page.getByTestId("branch-checkout-settings").click();
+		const transferSwitch = this._page.getByRole("switch", { name: "Transfer changes between branches" });
+		await expect(transferSwitch).toBeVisible();
+		if ((await transferSwitch.isChecked()) !== enabled) await transferSwitch.click();
+		if (enabled) await expect(transferSwitch).toBeChecked();
+		else await expect(transferSwitch).not.toBeChecked();
+		await this._page.keyboard.press("Escape");
+		await expect(transferSwitch).toBeHidden();
+	}
+
 	async assertBranchListed(name: string): Promise<void> {
 		await this.openBranches();
-		await expect(this.branchItem(name)).toBeVisible({ timeout: 30_000 });
+		await expect(this.branchItem(name)).toBeVisible({ timeout: GIT_UI });
 	}
 
 	async assertBranchNotListed(name: string): Promise<void> {
 		await this.openBranches();
-		await expect(this.branchItem(name)).toHaveCount(0, { timeout: 30_000 });
+		await expect(this.branchItem(name)).toHaveCount(0, { timeout: GIT_UI });
 	}
 
 	/** Creates a branch off the current one and checks out onto it. */
@@ -137,7 +169,7 @@ export class GitPom {
 
 		// The field is mounted by the click above, not present beforehand.
 		const input = this.branchTab.getByPlaceholder("Enter branch name");
-		await expect(input).toBeVisible({ timeout: 30_000 });
+		await expect(input).toBeVisible({ timeout: GIT_UI });
 		await input.click();
 		await input.fill(name);
 
@@ -154,6 +186,18 @@ export class GitPom {
 	}
 
 	/**
+	 * Clicks the row of `name` in the branch list and stops there: what the click leads to — a
+	 * dialog, a refusal, the checkout itself — is the caller's to assert.
+	 *
+	 * The list is fetched after the panel opens, so the row is waited for rather than clicked blind.
+	 */
+	async startCheckout(name: string): Promise<void> {
+		await this.openBranches();
+		await expect(this.branchItem(name)).toBeVisible({ timeout: GIT_UI });
+		await this.branchItem(name).click({ timeout: GIT_UI });
+	}
+
+	/**
 	 * Checks out `name` and waits for the app to come back.
 	 *
 	 * The click is made once and never retried: the app pushes a new path as soon as the checkout
@@ -163,14 +207,21 @@ export class GitPom {
 	 * conflict dialog, which stands on the new branch with the label hidden behind it.
 	 */
 	async switchBranch(name: string): Promise<void> {
-		await this.openBranches();
-		await expect(this.branchItem(name)).toBeVisible({ timeout: 30_000 });
-		await this.branchItem(name).click({ timeout: 30_000 });
+		await this.startCheckout(name);
+
+		const checkoutDialog = this.transferDialog;
+		await expect(async () => {
+			if (await checkoutDialog.isVisible()) return;
+			await expect(this.branchTrigger).toHaveText(name, { timeout: 2000 });
+		}).toPass({ timeout: GIT_UI });
+
+		if (await checkoutDialog.isVisible())
+			await checkoutDialog.getByRole("button", { name: "Transfer", exact: true }).click();
 
 		await expect(async () => {
 			if (await this.syncConflictAlert.isVisible()) return;
 			await expect(this.branchTrigger).toHaveText(name, { timeout: 2000 });
-		}).toPass({ timeout: 30_000 });
+		}).toPass({ timeout: GIT_UI });
 	}
 
 	async deleteBranch(name: string): Promise<void> {
@@ -180,7 +231,7 @@ export class GitPom {
 		const confirm = this._page.getByRole("alertdialog");
 		await expect(confirm.getByText("Delete branch?")).toBeVisible();
 		await confirm.getByRole("button", { name: "Continue" }).click();
-		await expect(confirm).toBeHidden({ timeout: 60_000 });
+		await expect(confirm).toBeHidden({ timeout: GIT_CALL });
 	}
 
 	/** Merges the branch the catalog is on into `target` and checks out `target`. */
@@ -199,14 +250,43 @@ export class GitPom {
 		await modal.getByRole("button", { name: "Merge" }).click();
 	}
 
+	/**
+	 * Opens "Create merge request" from the row of `target`, names the approvers by email and creates the request.
+	 * It stays a local draft until the next publish.
+	 */
+	async createMergeRequest(target: string, approverEmails: string[]): Promise<void> {
+		await this._openBranchMenu(target);
+		await this._page.getByRole("menuitem", { name: "Create merge request" }).click();
+
+		const dialog = this._page.getByRole("dialog", { name: "Create merge request" });
+		await expect(dialog).toBeVisible();
+		const approverInput = dialog.getByPlaceholder(/^(Add user|Enter an email and press Enter)$/);
+		for (const email of approverEmails) {
+			await approverInput.fill(email);
+			await approverInput.press("Enter");
+			await expect(dialog.getByText(email, { exact: true })).toBeVisible();
+		}
+
+		await dialog.getByRole("button", { name: "Create request" }).click();
+		await expect(dialog).toBeHidden({ timeout: GIT_CALL });
+	}
+
 	async openPublish(): Promise<void> {
 		// The trigger is live before the tab can mount, so a click can land with nothing to show for
 		// it. Retry the pair rather than the assertion alone — and keep the click's own budget well
 		// under the loop's, so a stuck attempt gives up in time for the next one.
 		await expect(async () => {
-			if (!(await this.publishTab.isVisible())) await this.publishTrigger.click({ timeout: 5000 });
+			if (!(await this.publishTab.isVisible())) {
+				// Ждём триггер, а не бьём вслепую: иначе клик упирается в actionTimeout и попытка
+				// сгорает целиком, хотя кнопка появилась бы через долю секунды. Клику при этом
+				// оставлен свой потолок (из develop) — застрявшая попытка обязана успеть сдаться
+				// до конца цикла ретрая.
+				await expect(this.publishTrigger).toBeVisible({ timeout: 2000 });
+				await this.publishTrigger.click({ timeout: 5000 });
+			}
+			// Граница одной попытки внутри toPass ниже: без неё первая же попытка съест весь бюджет ретрая.
 			await expect(this.publishTab).toBeVisible({ timeout: 2000 });
-		}).toPass({ timeout: 30_000 });
+		}).toPass({ timeout: GIT_UI });
 	}
 
 	async closePublish(): Promise<void> {
@@ -218,18 +298,18 @@ export class GitPom {
 	async publish(message: string): Promise<void> {
 		await this.openPublish();
 
-		await expect(this.commitMessageInput).toBeEnabled({ timeout: 60_000 });
+		await expect(this.commitMessageInput).toBeEnabled({ timeout: GIT_CALL });
 		await this.commitMessageInput.fill(message);
 
-		await expect(this.publishButton).toBeEnabled({ timeout: 60_000 });
+		await expect(this.publishButton).toBeEnabled({ timeout: GIT_CALL });
 		await this.publishButton.click();
 
-		await expect(this.publishTab).toBeHidden({ timeout: 120_000 });
+		await expect(this.publishTab).toBeHidden({ timeout: GIT_PUBLISH });
 	}
 
 	async assertNothingToPublish(): Promise<void> {
 		await this.openPublish();
-		await expect(this.noChanges).toBeVisible({ timeout: 60_000 });
+		await expect(this.noChanges).toBeVisible({ timeout: GIT_CALL });
 	}
 
 	/**
@@ -241,7 +321,7 @@ export class GitPom {
 	 * completion first would deadlock against the test that is supposed to dismiss it.
 	 */
 	async clickSync(): Promise<void> {
-		await expect(this.syncTrigger).toBeVisible({ timeout: 60_000 });
+		await expect(this.syncTrigger).toBeVisible({ timeout: GIT_CALL });
 		await this.syncTrigger.click();
 	}
 
@@ -252,19 +332,30 @@ export class GitPom {
 	 * places — a page reload on success, a conflict alert, or an error toast — and the only thing all
 	 * three share is that the icon stops turning. What happened next is the caller's to assert.
 	 *
+	 * The button says the same as the icon: `aria-busy` is set from the `sync` hold for as long as it
+	 * turns. The wait sees it raised first — waiting only for it to drop passes before the sync starts.
+	 *
 	 * A conflict does not hold it up: `_onFinish` only opens the conflict modal and returns, so
 	 * `finish` fires and the icon stops while the alert is still on screen.
 	 */
 	async sync(): Promise<void> {
 		await this.clickSync();
-		await expect(this._syncSpinner()).toHaveCount(0, { timeout: 180_000 });
+		await expect(this.syncTrigger).toHaveAttribute("aria-busy", "true");
+		await expect(this.syncTrigger).toHaveAttribute("aria-busy", "false", { timeout: GIT_SYNC });
+	}
+
+	/** Agrees to the sync opening the catalog asked for; it runs the same sync as the toolbar button. */
+	async confirmSyncPrompt(): Promise<void> {
+		await expect(this.syncPrompt).toBeVisible({ timeout: GIT_CALL });
+		await this.syncPrompt.getByRole("button", { name: "Synchronize" }).click();
+		await expect(this.syncPrompt).toBeHidden();
 	}
 
 	/** Moves from the "Failed to synchronize changes" alert into the resolver proper. */
 	async openSyncConflictResolver(): Promise<void> {
-		await expect(this.syncConflictAlert).toBeVisible({ timeout: 120_000 });
+		await expect(this.syncConflictAlert).toBeVisible({ timeout: GIT_PUBLISH });
 		await this.syncConflictAlert.getByRole("button", { name: "Resolve conflict" }).click();
-		await expect(this.conflictResolver).toBeVisible({ timeout: 120_000 });
+		await expect(this.conflictResolver).toBeVisible({ timeout: GIT_PUBLISH });
 	}
 
 	/**
@@ -275,14 +366,14 @@ export class GitPom {
 	 */
 	async confirmConflictResolution(): Promise<void> {
 		await this.conflictResolver.getByRole("button", { name: "Confirm" }).click();
-		await expect(this.conflictResolver).toBeHidden({ timeout: 120_000 });
+		await expect(this.conflictResolver).toBeHidden({ timeout: GIT_PUBLISH });
 	}
 
 	/** Declines the conflict alert, which is what runs the abort path on the backend. */
 	async abortConflict(): Promise<void> {
-		await expect(this.syncConflictAlert).toBeVisible({ timeout: 120_000 });
+		await expect(this.syncConflictAlert).toBeVisible({ timeout: GIT_PUBLISH });
 		await this.syncConflictAlert.getByRole("button", { name: "Cancel" }).click();
-		await expect(this.syncConflictAlert).toBeHidden({ timeout: 120_000 });
+		await expect(this.syncConflictAlert).toBeHidden({ timeout: GIT_PUBLISH });
 	}
 
 	/** Advanced mode lists article resources as their own rows instead of folding them into the article. */
@@ -290,11 +381,6 @@ export class GitPom {
 		await this.publishTab.getByTestId("diff-extended-mode-trigger").click();
 		await this._page.getByRole("menuitem", { name: "Advanced mode" }).click();
 		await this._page.keyboard.press("Escape");
-	}
-
-	/** `animate-spin` is put on the icon while a sync is in flight (`Sync.tsx` via `SyncIconService`). */
-	private _syncSpinner(): Locator {
-		return this._page.locator(".sync-icons .status-bar-icon.animate-spin");
 	}
 
 	private _modal(): Locator {
@@ -305,7 +391,7 @@ export class GitPom {
 		await this.openBranches();
 
 		const item = this.branchItem(name);
-		await expect(item).toBeVisible({ timeout: 30_000 });
+		await expect(item).toBeVisible({ timeout: GIT_UI });
 		// The "..." only fades in while its row is hovered.
 		await item.hover();
 		await this.branchMenuTrigger(name).click();

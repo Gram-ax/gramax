@@ -1,10 +1,13 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import { Command } from "../../types/Command";
 
 const removeField: Command<{ catalogName: string; ctx: Context; articlePath: string; field: string }, void> =
 	Command.create({
 		path: "templates/removeArticleField",
+
+		middlewares: [new DesktopModeMiddleware()],
 
 		kind: ResponseKind.json,
 

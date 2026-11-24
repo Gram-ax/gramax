@@ -1,22 +1,34 @@
-import type { AgentDraftAttachment, ChatMessage, SessionTabItem } from "@ext/agent/components/types/chat";
+import { useAgentChatNotReady } from "@ext/agent/components/store/AgentChatHealthcheckStore";
+import type {
+	AgentErrorRetryWith,
+	AgentSessionError,
+	ChatMessage,
+	ChatMessageJump,
+	SessionTabItem,
+} from "@ext/agent/components/types/chat";
+import { getRetryableErrorId } from "@ext/agent/components/utils/agentErrorRetry";
+import type { StoredAttachment } from "@ext/agent/core/attachmentStore";
 import type { AgentQuote } from "@ext/agent/core/events";
+import type { Dispatch, SetStateAction } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
 interface ChatStoreState {
 	sessions: SessionTabItem[];
 	activeSessionId: string | null;
-	sessionError: string | null;
+	sessionError: AgentSessionError | null;
 
 	messages: ChatMessage[];
+	messagesSessionId: string | null;
 	streamingMessageId: string | null;
 	streamText: string;
 	showAgentThinking: boolean;
 
 	draft: string;
-	attachments: AgentDraftAttachment[];
+	attachments: StoredAttachment[];
 	quote: AgentQuote | null;
 	sessionLoading: boolean;
+	pendingJump: ChatMessageJump | null;
 	hydrating: boolean;
 	isSending: boolean;
 	catalogName: string | null;
@@ -28,9 +40,10 @@ interface ChatStoreState {
 	onRenameSession: (id: string, title: string) => void;
 	onNewSession: () => void;
 	onDraftChange: (value: string) => void;
-	onAttachmentsChange: (files: AgentDraftAttachment[]) => void;
+	onAttachmentsChange: Dispatch<SetStateAction<StoredAttachment[]>>;
 	onSubmit: () => void;
 	onCancel: (() => void) | null;
+	onRetry: (retryWith: AgentErrorRetryWith) => void;
 	onSkillChange: (name: string | null) => void;
 	onBrowserAllowedChange: (allowed: boolean) => void;
 
@@ -43,6 +56,7 @@ const useChatStore = create<ChatStoreState>()((set) => ({
 	sessionError: null,
 
 	messages: [],
+	messagesSessionId: null,
 	streamingMessageId: null,
 	streamText: "",
 	showAgentThinking: false,
@@ -51,6 +65,7 @@ const useChatStore = create<ChatStoreState>()((set) => ({
 	attachments: [],
 	quote: null,
 	sessionLoading: false,
+	pendingJump: null,
 	hydrating: false,
 	isSending: false,
 	catalogName: null,
@@ -65,6 +80,7 @@ const useChatStore = create<ChatStoreState>()((set) => ({
 	onAttachmentsChange: () => {},
 	onSubmit: () => {},
 	onCancel: null,
+	onRetry: () => {},
 	onSkillChange: () => {},
 	onBrowserAllowedChange: () => {},
 
@@ -80,6 +96,7 @@ export const useChatMessages = () =>
 	useChatStore(
 		useShallow((s) => ({
 			messages: s.messages,
+			messagesSessionId: s.messagesSessionId,
 			streamingMessageId: s.streamingMessageId,
 			showAgentThinking: s.showAgentThinking,
 		})),
@@ -95,18 +112,24 @@ export const useChatInput = () =>
 	useChatStore(
 		useShallow((s) => ({
 			attachments: s.attachments,
-			inputDisabled: s.isSending || s.sessionLoading || !s.activeSessionId || s.hydrating,
 			isSending: s.isSending,
 			catalogName: s.catalogName,
 			selectedSkillName: s.selectedSkillName,
 			browserAllowed: s.browserAllowed,
-			onAttachmentsChange: s.onAttachmentsChange,
 			onSubmit: s.onSubmit,
 			onCancel: s.onCancel,
 			onSkillChange: s.onSkillChange,
 			onBrowserAllowedChange: s.onBrowserAllowedChange,
 		})),
 	);
+
+export const useChatErrorRetry = (messageId: string, isGesCloud: boolean) => {
+	const agentNotReady = useAgentChatNotReady();
+	const onRetry = useChatStore((s) =>
+		!s.isSending && getRetryableErrorId(s.messages, isGesCloud) === messageId ? s.onRetry : undefined,
+	);
+	return agentNotReady ? undefined : onRetry;
+};
 
 export const useChatInputDisabled = () => useChatStore((s) => s.isSending || s.sessionLoading || !s.activeSessionId);
 
@@ -124,5 +147,10 @@ export const useChatHeaderActions = () =>
 
 export const setChatState = (patch: Partial<Omit<ChatStoreState, "set">>) => useChatStore.getState().set(patch);
 export const setQuote = (quote: AgentQuote | null) => setChatState({ quote });
+
+export const useChatPendingJump = () => useChatStore((s) => s.pendingJump);
+export const getPendingJump = () => useChatStore.getState().pendingJump;
+export const requestMessageJump = (pendingJump: ChatMessageJump) => setChatState({ pendingJump });
+export const clearMessageJump = () => setChatState({ pendingJump: null });
 
 export default useChatStore;

@@ -52,7 +52,7 @@ export const MainContent = () => {
 		//   Sidebar creates a div wrapper inside, so we use ":first-child" on SidebarProvider
 		// --sidebar-width so title in russian fits
 		<SidebarProvider className="[&>:first-child]:z-[20] min-h-0 h-full overflow-hidden ![--sidebar-width:17.25rem] [&_ul]:list-none [&_li]:line-height-[unset] [&_li]:mb-0">
-			<Sidebar collapsible="offcanvas">
+			<Sidebar className="h-full" collapsible="offcanvas">
 				<AdminSidebarHeader />
 				<Divider />
 				<SidebarContent className="min-h-0 p-4 [&_ul]:list-none">

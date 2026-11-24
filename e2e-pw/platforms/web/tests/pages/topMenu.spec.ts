@@ -5,7 +5,7 @@ homeTest.use({});
 
 const openUserMenu = async (page: Page) => {
 	const trigger = page.getByTestId("top-menu").getByRole("button").last();
-	await expect(trigger).toBeVisible({ timeout: 10000 });
+	await expect(trigger).toBeVisible();
 	await trigger.click({ force: true });
 };
 
@@ -19,7 +19,7 @@ const openSettings = async (page: Page) => {
 
 const saveSettings = async (page: Page) => {
 	await page.getByRole("button", { name: /^(Save|Сохранить)$/ }).click();
-	await expect(page.getByRole("dialog")).toBeHidden({ timeout: 10000 });
+	await expect(page.getByRole("dialog")).toBeHidden();
 };
 
 homeTest.describe("Top Bar", () => {
@@ -54,7 +54,7 @@ homeTest.describe("Top Bar", () => {
 
 		// "Default Space" is what an untouched context carries. Asserting the workspace another spec
 		// file happens to leave behind makes this test depend on the order the worker picks files in.
-		dropdown.assertHasItems([{ title: "Default Space" }, { title: "Add space" }]);
+		await dropdown.assertHasItems([{ title: "Default Space" }, { title: "Add space" }]);
 
 		await workspace.assertWorkspaces([{ name: "Default Space", icon: "layers" }]);
 		await workspace.assertCurrentWorkspace({ name: "Default Space", icon: "layers" });

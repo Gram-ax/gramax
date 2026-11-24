@@ -1,7 +1,9 @@
+import renderMediaToPng from "@components/Atoms/Image/modalImage/renderMediaToPng";
 import Path from "@core/FileProvider/Path/Path";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import downloadResource from "@core-ui/downloadResource";
+import { canCopyImageToClipboard, tryCopyImageToClipboard } from "@core-ui/utils/clipboard";
 import { cn } from "@core-ui/utils/cn";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import t from "@ext/localization/locale/translate";
@@ -13,12 +15,15 @@ interface HeaderProps {
 	onClose: (immediately?: boolean) => void;
 	zoomImage: (count: number) => void;
 	alt?: string;
+	src?: string;
+	svg?: string;
 	downloadSrc?: string;
 	resourceId?: string;
 	resourceProvider?: ArticleProviderType;
 	className?: string;
 	isClosing?: boolean;
 	modalEdit?: () => void;
+	onDownload?: () => void;
 }
 
 const TooltipElement = ({ content, children }: { content: ReactElement; children: ReactElement }) => {
@@ -32,10 +37,44 @@ const TooltipElement = ({ content, children }: { content: ReactElement; children
 
 const iconButtonClassName = "text-[hsl(var(--inverse-muted))] hover:text-[hsl(var(--inverse-primary-fg))]";
 
+const CopyImageButton = ({ src, svg }: { src?: string; svg?: string }) => {
+	if (!canCopyImageToClipboard()) return null;
+
+	return (
+		<TooltipElement content={t("copy-image")}>
+			<IconButton
+				className={iconButtonClassName}
+				icon="copy"
+				onClick={() => tryCopyImageToClipboard(renderMediaToPng({ src, svg }))}
+				variant="text"
+			/>
+		</TooltipElement>
+	);
+};
+
 const Header = (props: HeaderProps): ReactElement => {
-	const { zoomImage, onClose, downloadSrc, resourceId, resourceProvider, className, modalEdit, isClosing } = props;
+	const {
+		zoomImage,
+		onClose,
+		src,
+		svg,
+		downloadSrc,
+		resourceId,
+		resourceProvider,
+		className,
+		modalEdit,
+		onDownload,
+		isClosing,
+	} = props;
 	const rs = ResourceService.value;
 	const apiUrlCreator = ApiUrlCreatorService.value;
+
+	const canDownloadResource = downloadSrc && (!rs.id || resourceId);
+	const download =
+		onDownload ??
+		(canDownloadResource
+			? () => void downloadResource(apiUrlCreator, new Path(downloadSrc), resourceId, resourceProvider)
+			: undefined);
 
 	return (
 		<div
@@ -72,16 +111,20 @@ const Header = (props: HeaderProps): ReactElement => {
 						variant="text"
 					/>
 				</TooltipElement>
-				{downloadSrc && (!rs.id || resourceId) && (
+				<CopyImageButton src={src} svg={svg} />
+				{download && (
 					<TooltipElement content={t("download")}>
 						<a
 							className="cursor-pointer"
 							// biome-ignore lint/a11y/useValidAnchor: it's ok
-							onClick={() => {
-								downloadResource(apiUrlCreator, new Path(downloadSrc), resourceId, resourceProvider);
-							}}
+							onClick={download}
 						>
-							<IconButton className={iconButtonClassName} icon="download" variant="text" />
+							<IconButton
+								aria-label={t("download")}
+								className={iconButtonClassName}
+								icon="download"
+								variant="text"
+							/>
 						</a>
 					</TooltipElement>
 				)}

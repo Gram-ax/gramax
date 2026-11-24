@@ -1,5 +1,6 @@
 import { env } from "@app/resolveModule/env";
 import type { CompressRule } from "@core/FileProvider/model/CompressOptions";
+import { DIFF_COLLAPSE } from "@ext/git/core/Diff/logic/collapseThresholds";
 import { resolveDefaultLanguage } from "@ext/localization/core/model/Language";
 import { Level as OtelLogLevel } from "@ext/loggers/opentelemetry/span";
 import { UpdateCheckFrequency } from "@ext/settings/logic/updateCheckPolicy";
@@ -72,17 +73,6 @@ export const AppSettings = {
 			}),
 		},
 	},
-	enterprise: {
-		endpoint: setting<string>({
-			target: Target.all,
-			availableAt: APP_OR_WORKSPACE,
-		}),
-		"refresh-interval": setting({
-			target: Target.all,
-			default: 1800,
-			availableAt: APP_OR_WORKSPACE,
-		}),
-	},
 	updates: {
 		"check-frequency": setting<UpdateCheckFrequency>({
 			target: Target.desktop,
@@ -120,7 +110,7 @@ export const AppSettings = {
 	contentCompare: {
 		sensitivity: setting<"word" | "character" | "hybrid">({
 			target: Target.all,
-			default: "word",
+			default: "hybrid",
 			availableAt: Level.app,
 			clientOverridable: true,
 		}),
@@ -139,6 +129,30 @@ export const AppSettings = {
 		minMatchLength: setting<number>({
 			target: Target.all,
 			default: 3,
+			availableAt: Level.app,
+			clientOverridable: true,
+		}),
+		stopWordMinBlocks: setting<number>({
+			target: Target.all,
+			default: 16,
+			availableAt: Level.app,
+			clientOverridable: true,
+		}),
+		cutDownMinWords: setting<number>({
+			target: Target.all,
+			default: 4,
+			availableAt: Level.app,
+			clientOverridable: true,
+		}),
+		cutDownMinKept: setting<number>({
+			target: Target.all,
+			default: 0.8,
+			availableAt: Level.app,
+			clientOverridable: true,
+		}),
+		collapseThreshold: setting<number>({
+			target: Target.all,
+			default: DIFF_COLLAPSE.ratio,
 			availableAt: Level.app,
 			clientOverridable: true,
 		}),

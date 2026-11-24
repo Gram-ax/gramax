@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { GIT_SYNC } from "@utils/budgets";
 import { navItem } from "@utils/catalogTree";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ARTICLE, ARTICLE_TITLE, catalogFiles, prepareLinkedCatalog } from "./catalog-setup";
@@ -6,9 +7,6 @@ import { ARTICLE, ARTICLE_TITLE, catalogFiles, prepareLinkedCatalog } from "./ca
 // Once a sync finishes, it reads the open article again to show what came in. By then the reader may
 // have moved on to another article, and what that late read brings must not land in the one now on
 // screen. The sync is held open until the reader has moved, so the late read happens on every run.
-
-// Named budgets (`@utils/budgets`) landed in develop after this release branch was cut.
-const GIT_SYNC = 180_000;
 
 const FIRST_TEXT = "Text of the article the sync started on";
 const OTHER_TITLE = "Other";

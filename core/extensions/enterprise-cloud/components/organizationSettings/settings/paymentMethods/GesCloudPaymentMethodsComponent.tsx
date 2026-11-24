@@ -4,6 +4,7 @@ import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { AlertDeleteDialog } from "@ext/enterprise/components/admin/ui-kit/AlertDeleteDialog";
 import { FloatingAlert } from "@ext/enterprise/components/admin/ui-kit/FloatingAlert";
 import { GesCloudApi, type GesCloudPaymentMethod, type GesCloudSubscription } from "@ext/enterprise-cloud/GesCloudApi";
+import { getAcquiringReturnUrl } from "@ext/enterprise-cloud/utils/getAcquiringReturnUrl";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { getCoreRowModel, useReactTable } from "@ui-kit/DataTable";
@@ -11,15 +12,14 @@ import { type ComponentProps, useCallback, useEffect, useMemo, useState } from "
 import type { AlertConfirm } from "../../../../../../ui-kit/components/AlertDialog";
 import ModalToOpenService from "../../../../../../ui-logic/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "../../../../../../ui-logic/ContextServices/ModalToOpenService/model/ModalsToOpen";
-import { TabInitialLoader } from "../../../../../enterprise/components/admin/ui-kit/TabInitialLoader";
+import { BigCounter } from "../../../../../enterprise/components/admin/ui-kit/Counter";
+import { Spinner } from "../../../../../enterprise/components/admin/ui-kit/Spinner";
 import { TableComponent } from "../../../../../enterprise/components/admin/ui-kit/table/TableComponent";
 import { TableToolbar } from "../../../../../enterprise/components/admin/ui-kit/table/TableToolbar";
 import { RefreshDataButton } from "../../components/RefreshDataButton";
 import { StickyHeader } from "../../components/StickyHeader";
 import type { CancelSubscriptionModal } from "../components/CancelSubscriptionModal";
 import { getGesCloudPaymentMethodsTableColumns } from "./config/GesCloudPaymentMethodsTableConfig";
-
-const TAURI_PAYMENT_METHOD_RETURN_URL = "http://localhost:52054";
 
 export type GesCloudPaymentMethodsComponentProps = {
 	subscription: GesCloudSubscription | null;
@@ -151,18 +151,19 @@ const GesCloudPaymentMethodsComponent = ({ subscription }: GesCloudPaymentMethod
 		setSaveError(null);
 		try {
 			const idempotenceKey = globalThis.crypto.randomUUID();
-			const returnUrl = isTauri ? TAURI_PAYMENT_METHOD_RETURN_URL : window.location.href;
-			const result = await gesCloudApi.bindPaymentMethod(idempotenceKey, { returnUrl });
+			const result = await gesCloudApi.bindPaymentMethod(idempotenceKey, {
+				returnUrl: getAcquiringReturnUrl(isTauri),
+			});
 
 			if (result.status === "redirect") {
 				if (isTauri) {
-					await resolveFrontendModule("gesCloudPaymentMethodBinding")(result.confirmationUrl);
+					await resolveFrontendModule("gesCloudOpenAcquiring")(result.confirmationUrl);
 					const bindingStatus = await gesCloudApi.getPaymentMethodBindingStatus();
 					await refresh();
 					if (bindingStatus === "inactive")
 						setSaveError(t("enterprise-cloud.org-settings.payment-methods.bind-error"));
 				} else {
-					window.location.href = result.confirmationUrl;
+					window.open(result.confirmationUrl, "_blank");
 				}
 			}
 		} catch {
@@ -172,11 +173,40 @@ const GesCloudPaymentMethodsComponent = ({ subscription }: GesCloudPaymentMethod
 		}
 	}, [gesCloudApi, isTauri, refresh]);
 
-	if (isLoading) return <TabInitialLoader />;
+	const openAddConfirmModal = useCallback(() => {
+		const modalId = ModalToOpenService.addModal<ComponentProps<typeof AlertConfirm>>(ModalToOpen.AlertConfirm, {
+			title: t("enterprise-cloud.org-settings.payment-methods.add-confirm.title"),
+			description: (
+				<>
+					<p>{t("enterprise-cloud.org-settings.payment-methods.add-confirm.description")}</p>
+					<p className="mt-2">
+						{t("enterprise-cloud.org-settings.subscription.payment.payment-method-save-notice")}
+					</p>
+				</>
+			),
+			icon: "credit-card",
+			onConfirm: () => {
+				ModalToOpenService.removeModal(modalId);
+				void handleAdd();
+			},
+			onCancel: () => ModalToOpenService.removeModal(modalId),
+		});
+	}, [handleAdd]);
+
+	const title = (
+		<>
+			{t("enterprise-cloud.org-settings.payment-methods.title")}
+			{isLoading ? (
+				<Spinner className="self-center" size="small" />
+			) : (
+				!saveError && <BigCounter>{paymentMethods.length}</BigCounter>
+			)}
+		</>
+	);
 
 	return (
-		<div className="p-6">
-			<StickyHeader title={t("enterprise-cloud.org-settings.payment-methods.title")} />
+		<>
+			<StickyHeader title={title} />
 
 			<FloatingAlert message={saveError} show={Boolean(saveError)} />
 
@@ -200,15 +230,15 @@ const GesCloudPaymentMethodsComponent = ({ subscription }: GesCloudPaymentMethod
 							{t("enterprise-cloud.org-settings.payment-methods.set-default")}
 						</Button>
 
-						<Button disabled={isBinding} onClick={handleAdd} startIcon="plus" variant="outline">
+						<Button disabled={isBinding} onClick={openAddConfirmModal} startIcon="plus" variant="outline">
 							{t("enterprise-cloud.org-settings.payment-methods.add")}
 						</Button>
 					</div>
 				</TableToolbar>
 
-				<TableComponent<GesCloudPaymentMethod> columns={columns} table={table} />
+				<TableComponent<GesCloudPaymentMethod> columns={columns} isLoading={isLoading} table={table} />
 			</div>
-		</div>
+		</>
 	);
 };
 

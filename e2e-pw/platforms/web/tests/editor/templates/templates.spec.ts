@@ -1,4 +1,3 @@
-import { sleep } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 import { expect } from "playwright/test";
 
@@ -24,7 +23,6 @@ editorTest.describe("Templates", () => {
 		await editorTest.step("fill template", async () => {
 			await editor.focus();
 			await editor.type("My temporary template");
-			await sleep(1000);
 			await editor.press("Enter");
 			await editor.type("template content");
 
@@ -36,9 +34,10 @@ editorTest.describe("Templates", () => {
 		await expect(sharedPage.getByTestId("block-property")).toHaveCount(1);
 
 		await editorTest.step("add new block property", async () => {
-			await sleep(1000);
 			await editor.clickToolbar("semiBlocks");
-			await sharedPage.getByRole("menuitem", { name: "Variable" }).click();
+			const blocksMenu = sharedPage.locator('[data-testid="dropdown-content"][data-state="open"]');
+			await expect(blocksMenu).toBeVisible();
+			await blocksMenu.getByRole("menuitem", { name: "Variable" }).click();
 			await sharedPage.getByRole("menuitem", { name: "Add property" }).click();
 
 			await sharedPage.getByPlaceholder("Enter a name").fill("Another text block");
@@ -47,7 +46,9 @@ editorTest.describe("Templates", () => {
 			await sharedPage.getByRole("button", { name: "Add", exact: true }).click();
 		});
 
-		await expect(sharedPage.getByTestId("modal")).toBeHidden();
+		await expect(sharedPage.getByRole("dialog")).toBeHidden();
+		// Один: «Add property» заводит определение свойства в каталоге, а не вставляет блок в статью.
+		// Вставка была шагом выше — «Variable» → «Text block».
 		await expect(sharedPage.getByTestId("block-property")).toHaveCount(1);
 
 		await sharedPage.locator(`[data-sidebar="menu-item"]`).first().hover();
@@ -58,8 +59,6 @@ editorTest.describe("Templates", () => {
 
 		// 2 because has this text in templates list and in article
 		await expect(sharedPage.getByText("My temporary template")).toHaveCount(2);
-
-		await editor.forceSave();
 	});
 
 	editorTest("select and fill template for article", async ({ editor, sharedPage, catalogPage }) => {
@@ -73,7 +72,6 @@ editorTest.describe("Templates", () => {
 		await expect(sharedPage.getByRole("menuitem", { name: "My template" })).toBeVisible();
 
 		await sharedPage.getByRole("menuitem", { name: "My template" }).click();
-		await catalogPage.waitForLoad();
 
 		await editor.assertMarkdownContains("Text block:");
 
@@ -105,13 +103,11 @@ editorTest.describe("Templates", () => {
 		});
 
 		await sharedPage.reload();
-		await catalogPage.waitForLoad();
 
 		await expect(editor.body.getByText("its content from text block", { exact: true })).toHaveCount(1);
 	});
 
-	editorTest("delete template", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
+	editorTest("delete template", async ({ sharedPage }) => {
 		await sharedPage.locator(`[data-sidebar="menu-item"]`).first().hover();
 		await sharedPage.getByTestId("article-actions").click();
 		await sharedPage.getByTestId("templates-menu").hover();
@@ -119,8 +115,8 @@ editorTest.describe("Templates", () => {
 		const templateRow = sharedPage.getByTestId("template-row").filter({ hasText: "My template" });
 		await templateRow.hover();
 		await templateRow.getByRole("button", { name: "Template actions" }).click();
-		sharedPage.once("dialog", (dialog) => dialog.accept());
 		await sharedPage.getByText("Delete").click();
+		await sharedPage.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
 
 		await expect(templateRow).toBeHidden();
 	});

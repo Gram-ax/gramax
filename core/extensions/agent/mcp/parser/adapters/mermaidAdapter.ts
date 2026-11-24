@@ -5,7 +5,7 @@ import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import assert from "assert";
 import { CatalogItemLookup } from "../../utils/catalogPaths";
 import { MarkdownDocumentParser } from "../markdownParser";
-import type { ArticleAdapter, ArticleAdapterContext } from "./adapter";
+import { type ArticleAdapter, type ArticleAdapterContext, replaceIndentedTags } from "./adapter";
 
 const MERMAID_STORAGE_TAG_RE = /<mermaid\s+([^>]+)\s*\/>/gi;
 const MERMAID_AGENT_BLOCK_RE = /<mermaid(\s[^>]*)?>([\s\S]*?)<\/mermaid>/gi;
@@ -19,7 +19,7 @@ export class MermaidAdapter implements ArticleAdapter {
 		const articleDir = articleRef.parentDirectoryPath;
 		const articlePath = articleRef.value;
 
-		return MermaidAdapter._replaceTags(storageMarkdown, MERMAID_STORAGE_TAG_RE, async (match) => {
+		return replaceIndentedTags(storageMarkdown, MERMAID_STORAGE_TAG_RE, async (match) => {
 			const attrs = MarkdownDocumentParser.parseXmlAttrs(match[1] ?? "");
 			const relPath = attrs.path?.trim() ?? "";
 			assert(relPath, "Empty path to mermaid diagram");
@@ -35,7 +35,7 @@ export class MermaidAdapter implements ArticleAdapter {
 		const articleBaseName = articleRef.nameWithExtension;
 		const articlePath = articleRef.value;
 
-		return MermaidAdapter._replaceTags(agentMarkdown, MERMAID_AGENT_BLOCK_RE, async (match) => {
+		return replaceIndentedTags(agentMarkdown, MERMAID_AGENT_BLOCK_RE, async (match) => {
 			const attrs = MarkdownDocumentParser.parseXmlAttrs(match[1] ?? "");
 			const rawCaptured = match[2] ?? "";
 			const body = MermaidAdapter.normalizeBody(rawCaptured);
@@ -54,25 +54,6 @@ export class MermaidAdapter implements ArticleAdapter {
 			lines.shift();
 		}
 		return lines.join("\n").trimEnd();
-	}
-
-	private static async _replaceTags(
-		source: string,
-		pattern: RegExp,
-		replace: (match: RegExpExecArray) => Promise<string>,
-	): Promise<string> {
-		const parts: string[] = [];
-		let lastIndex = 0;
-		pattern.lastIndex = 0;
-		let match = pattern.exec(source);
-		while (match !== null) {
-			parts.push(source.slice(lastIndex, match.index));
-			parts.push(await replace(match));
-			lastIndex = match.index + match[0].length;
-			match = pattern.exec(source);
-		}
-		parts.push(source.slice(lastIndex));
-		return parts.join("");
 	}
 
 	private static _formatTagAttrs(attrs: Record<string, string>): string {

@@ -4,6 +4,8 @@ import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article, ArticleProps } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import { isLikelyLfsPointer } from "@core/GitLfs/logic/isLikelyLfsPointer";
+import type { LfsPointerPuller } from "@ext/static/logic/LfsPointerPuller";
 import ZipFileProvider from "@ext/static/logic/ZipFileProvider";
 import assert from "assert";
 import crypto from "crypto-js";
@@ -35,6 +37,7 @@ class StaticContentCopier {
 	constructor(
 		private _fp: StaticFileProvider,
 		private _app: Application,
+		private _lfs?: LfsPointerPuller,
 	) {}
 
 	private _initialized = true;
@@ -44,10 +47,16 @@ class StaticContentCopier {
 	private _folderPath: string;
 	private _wfp: MountFileProvider;
 	private _catalog!: Catalog;
+	private _siteName!: string;
 	private _targetDir!: Path;
 
-	async copyCatalog(catalog: Catalog, targetDir: Path) {
-		this._initializeContext(catalog, targetDir);
+	/**
+	 * Copies the catalog's files under `<siteRoot>/<siteName>` and records them in the directory tree
+	 * under `siteName` too. The catalog may be a version (`docs~release-1.0`) that the site calls by
+	 * its plain name — see `StaticSite`.
+	 */
+	async copyCatalog(catalog: Catalog, siteRoot: Path, siteName: string) {
+		this._initializeContext(catalog, siteRoot, siteName);
 		const catalogItems = await this._parseAndValidateCatalogItems();
 
 		await this._copyRootDirectoryAndLogos();
@@ -72,12 +81,13 @@ class StaticContentCopier {
 		};
 	}
 
-	private _initializeContext(catalog: Catalog, targetDir: Path) {
+	private _initializeContext(catalog: Catalog, siteRoot: Path, siteName: string) {
 		this._initialized = true;
 		this._wmPath = this._app.wm.current().path();
 		this._directoryTree = { type: "dir", name: "docs", children: [] };
 		this._catalog = catalog;
-		this._targetDir = targetDir;
+		this._siteName = siteName;
+		this._targetDir = siteRoot;
 		this._helpers = this._createDirectoryHelpers();
 		this._folderPath = this._catalog.getRootCategory().folderPath.value;
 		this._wfp = this._app.wm.current().getFileProvider();
@@ -106,16 +116,26 @@ class StaticContentCopier {
 			addToDirectoryTree(to.value);
 		};
 
-		const copyFileFromWorkspace: CopyFileFunction = async (from, ...props) => {
-			const absoluteFrom = new Path(this._wmPath).join(from);
-			await copyFile(absoluteFrom, ...props);
+		// Reads go through the workspace provider instead of the disk: a version-scoped catalog
+		// (`docs~release-2.0`) has no directory on disk at all -- its files live in the git tree the
+		// workspace mounts under that name, and a disk copy of them lands as an empty file.
+		const copyFileFromWorkspace: CopyFileFunction = async (from, to, fp) => {
+			const read = await this._wfp.readAsBinary(from);
+			// `readAsBinary` answers `undefined` for a file that is not there, and the disk copy this
+			// replaced skipped a missing source silently (`DiskFileProvider._copyFile`). Keep that: a
+			// catalog naming a logo or a resource it does not ship built before and must keep building.
+			if (read === undefined) return;
+			const content = this._lfs && isLikelyLfsPointer(read) ? await this._lfs.pull(from, read) : read;
+			const targetPath = fp ? to : this._targetDir.join(to);
+			await (fp || this._fp).write(targetPath, content);
+			addToDirectoryTree(to.value);
 		};
 
 		const copyLogoFile = async (logoProp: string, catalog: Catalog) => {
 			if (!catalog.props[logoProp]) return;
 			await copyFileFromWorkspace(
 				catalog.getRootCategoryDirectoryPath().join(new Path(catalog.props[logoProp])),
-				new Path(catalog.name).join(new Path(catalog.props[logoProp])),
+				new Path(this._siteName).join(new Path(catalog.props[logoProp])),
 			);
 		};
 
@@ -141,7 +161,7 @@ class StaticContentCopier {
 		if (await this._wfp.exists(docroot)) {
 			await this._helpers.copyFileFromWorkspace(
 				docroot,
-				new Path(this._catalog.name).join(new Path(docroot.value.replace(this._folderPath, ""))),
+				new Path(this._siteName).join(new Path(docroot.value.replace(this._folderPath, ""))),
 			);
 			await this._helpers.copyLogoFile("logo", this._catalog);
 			await this._helpers.copyLogoFile("logo_dark", this._catalog);
@@ -155,7 +175,7 @@ class StaticContentCopier {
 
 		for (const item of items) {
 			const itemPath = item.ref.path;
-			const targetArticlePath = new Path(this._catalog.name).join(
+			const targetArticlePath = new Path(this._siteName).join(
 				new Path(itemPath.value.replace(this._folderPath, "")),
 			);
 			await this._helpers.copyFileFromWorkspace(itemPath, targetArticlePath, zipFileProvider);
@@ -175,7 +195,7 @@ class StaticContentCopier {
 		const zipHash = crypto.MD5(buffer.toString("hex")).toString().substring(0, 8);
 		const zipFilename = `${zipHash}.zip`;
 
-		await this._fp.write(this._targetDir.join(new Path([this._catalog.name, zipFilename])), buffer);
+		await this._fp.write(this._targetDir.join(new Path([this._siteName, zipFilename])), buffer);
 
 		return zipFilename;
 	}
@@ -186,7 +206,7 @@ class StaticContentCopier {
 
 		for (const fragment of sortedFragments) {
 			const path = fragment.ref.path;
-			const targetPath = new Path(this._catalog.name).join(new Path(path.value.replace(this._folderPath, "")));
+			const targetPath = new Path(this._siteName).join(new Path(path.value.replace(this._folderPath, "")));
 			await this._helpers.copyFileFromWorkspace(path, targetPath);
 
 			await this._copyItemResources(fragment);
@@ -198,7 +218,7 @@ class StaticContentCopier {
 		const sortedIconPaths = sortForDeterministicOrder(iconPaths, (path) => path.value);
 
 		for (const path of sortedIconPaths) {
-			const targetPath = new Path(this._catalog.name).join(new Path(path.value.replace(this._folderPath, "")));
+			const targetPath = new Path(this._siteName).join(new Path(path.value.replace(this._folderPath, "")));
 			await this._helpers.copyFileFromWorkspace(path, targetPath);
 		}
 	}
@@ -218,7 +238,7 @@ class StaticContentCopier {
 
 		for (const r of sortedResources) {
 			const absolutePath = rm.getAbsolutePath(new Path(decodeURIComponent(r.value)));
-			const targetPath = new Path(this._catalog.name).join(
+			const targetPath = new Path(this._siteName).join(
 				new Path(absolutePath.value.replace(this._folderPath, "")),
 			);
 			await this._helpers.copyFileFromWorkspace(absolutePath, targetPath);

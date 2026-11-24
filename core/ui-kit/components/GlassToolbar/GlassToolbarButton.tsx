@@ -1,5 +1,6 @@
 import { cn } from "@core-ui/utils/cn";
-import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@ui-kit/Tooltip";
+import { useFocusKeepingPress } from "@ui-kit/hooks/useFocusKeepingPress";
+import { DisabledReason, Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@ui-kit/Tooltip";
 import { GlassToolbarButton as UiKitGlassToolbarButton } from "ics-ui-kit/components/glass-toolbar";
 import { forwardRef, useCallback } from "react";
 import type { ExtractComponentGeneric } from "../../lib/extractComponentGeneric";
@@ -8,14 +9,29 @@ type UiKitGlassToolbarButtonProps = ExtractComponentGeneric<typeof UiKitGlassToo
 
 export interface GlassToolbarButtonProps extends UiKitGlassToolbarButtonProps {
 	tooltipText?: string;
+	tooltipSide?: ExtractComponentGeneric<typeof TooltipContent>["side"];
+	/**
+	 * Why the button is off right now. A button turned off by the native attribute drops out of the
+	 * tab order and stops receiving pointer events, so without this its tooltip reaches nobody.
+	 */
+	disabledReason?: string;
 	hotKey?: string;
 	focusable?: boolean;
 }
 
 export const GlassToolbarButton = forwardRef<HTMLButtonElement, GlassToolbarButtonProps>((props, ref) => {
-	const { tooltipText, hotKey, focusable, onClick, onTouchStart, className, ...otherProps } = props;
+	const {
+		tooltipText,
+		tooltipSide,
+		disabledReason,
+		hotKey,
+		focusable,
+		onClick,
+		onMouseDown,
+		className,
+		...otherProps
+	} = props;
 
-	// For don't lose focus in editor when clicking on toolbar button
 	const handleClick = useCallback(
 		(e: React.MouseEvent<HTMLButtonElement>) => {
 			if (!focusable) e.preventDefault();
@@ -24,33 +40,43 @@ export const GlassToolbarButton = forwardRef<HTMLButtonElement, GlassToolbarButt
 		[onClick, focusable],
 	);
 
-	// For don't lose focus in editor when clicking on toolbar button
-	const handleTouchStart = useCallback(
-		(e: React.TouchEvent<HTMLButtonElement>) => {
-			if (!focusable) e.preventDefault();
-			onTouchStart?.(e);
-		},
-		[onTouchStart, focusable],
-	);
+	const handleMouseDown = useFocusKeepingPress(focusable, onMouseDown);
 
 	const button = (
 		<UiKitGlassToolbarButton
+			aria-label={tooltipText}
 			ref={ref}
 			{...otherProps}
 			className={cn(
-				"disabled:pointer-events-none disabled:opacity-50 hover:bg-alpha-high-90 data-[state=on]:bg-alpha-high-80",
+				"disabled:pointer-events-none disabled:opacity-50 hover:bg-alpha-high-90 data-[state=on]:bg-alpha-high-80 aria-expanded:bg-alpha-high-80",
 				className,
 			)}
 			onClick={handleClick}
-			onTouchStart={handleTouchStart}
+			onMouseDown={handleMouseDown}
 		/>
 	);
+
+	// A button turned off by the native attribute takes no pointer events and leaves the tab order,
+	// so its tooltip opens for nobody. The reason is handed over instead, on hover and on focus alike.
+	if (otherProps.disabled && (disabledReason || tooltipText))
+		return (
+			<DisabledReason
+				reason={
+					<div className="flex flex-col gap-0.5">
+						{tooltipText}
+						{disabledReason && <span className="text-inverse-secondary-fg">{disabledReason}</span>}
+					</div>
+				}
+			>
+				{button}
+			</DisabledReason>
+		);
 
 	if (!tooltipText && !hotKey) return button;
 
 	return (
 		<Tooltip>
-			<TooltipContent sideOffset={2}>
+			<TooltipContent side={tooltipSide} sideOffset={2}>
 				<div className="flex items-center gap-2">
 					{tooltipText}
 					{hotKey && <TooltipShortcut className="p-0" inverse value={hotKey} />}

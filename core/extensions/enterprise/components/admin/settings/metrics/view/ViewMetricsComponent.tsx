@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useCallback, useState } from "react";
 import MetricsChart from "../components/chart/MetricsChart";
 import MetricsDateFilter from "../components/filters/MetricsDateFilter";
+import MetricsExportActionsMenu from "../export/MetricsExportActionsMenu";
 import type { ChartDataPoint } from "../types";
 import { viewMetricsChartConfig } from "./chart/viewMetricsConfig";
 import ViewMetricsFilterDropdown from "./filters/ViewMetricsFilterDropdown";
@@ -29,6 +30,7 @@ const ViewMetricsComponent = () => {
 		getMetricsUsers,
 		getMetricsCatalogs,
 		healthcheckDataProvider,
+		exportViewHistory,
 	} = useSettings();
 	const metricsSettings = settings?.metrics;
 	const { filters, setFilters } = useMetricsFilters("view");
@@ -98,6 +100,24 @@ const ViewMetricsComponent = () => {
 							startDate,
 							endDate,
 						})
+					}
+				/>
+				<MetricsExportActionsMenu
+					disabled={isRefreshing("metrics")}
+					fileName={`view-history-${filters.startDate}-${filters.endDate}`}
+					onExport={(format, locale, signal) =>
+						exportViewHistory(
+							{
+								format,
+								startDate: filters.startDate,
+								endDate: filters.endDate,
+								userEmails: filters.selectedUserEmails,
+								catalogs: filters.selectedCatalogs,
+								anonymousFilter: filters.anonymousFilter,
+								locale,
+							},
+							signal,
+						)
 					}
 				/>
 			</div>

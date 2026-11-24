@@ -5,21 +5,21 @@ editorTest.describe("Bullet List", () => {
 	editorTest("create via hotkey Ctrl+Shift+8", async ({ editor }) => {
 		await editor.press("ControlOrMeta+Shift+8");
 		await editor.type("text");
-		await editor.assertMarkdown("-  text");
+		await editor.assertMarkdown("- text");
 	});
 
 	editorTest("create via dash-space", async ({ editor }) => {
 		await editor.type("-");
 		await editor.press("Space");
 		await editor.type("text");
-		await editor.assertMarkdown("-  text");
+		await editor.assertMarkdown("- text");
 	});
 
 	editorTest("create via toolbar", async ({ editor, sharedPage }) => {
 		await editor.clickToolbar("lists");
 		await sharedPage.locator('[data-list-type="bullet"]').click();
 		await editor.type("text");
-		await editor.assertMarkdown("-  text");
+		await editor.assertMarkdown("- text");
 	});
 
 	editorTest("add items after empty line", async ({ editor }) => {
@@ -32,9 +32,8 @@ editorTest.describe("Bullet List", () => {
 		await editor.press("Space");
 		await editor.type("text");
 		await editor.assertMarkdown(md`
-			-  text
-
-			-  text
+			- text
+			- text
 		`);
 	});
 
@@ -48,11 +47,9 @@ editorTest.describe("Bullet List", () => {
 		`);
 		await editor.press("ControlOrMeta+Shift+8");
 		await editor.assertMarkdown(md`
-			-  text
-
-			-  banana
-
-			   1. text
+			- text
+			- banana
+			  1. text
 		`);
 	});
 
@@ -66,11 +63,11 @@ editorTest.describe("Bullet List", () => {
 		`);
 		await editor.press("ControlOrMeta+Shift+8");
 		await editor.assertMarkdown(md`
-			-  text
+			- text
 
 			test
 
-			-  text
+			- text
 		`);
 	});
 
@@ -85,11 +82,11 @@ editorTest.describe("Bullet List", () => {
 		await editor.clickToolbar("lists");
 		await sharedPage.locator('[data-list-type="bullet"]').click();
 		await editor.assertMarkdown(md`
-			-  text
+			- text
 
 			orange
 
-			-  text
+			- text
 		`);
 	});
 
@@ -107,15 +104,11 @@ editorTest.describe("Bullet List", () => {
 		`);
 		await editor.press("ControlOrMeta+Shift+8");
 		await editor.assertMarkdown(md`
-			-  parsley
-
-			-  cucumber
-
-			   -  orange
-
-			   -  tangerine
-
-			   -  grape
+			- parsley
+			- cucumber
+			  - orange
+			  - tangerine
+			  - grape
 		`);
 	});
 });

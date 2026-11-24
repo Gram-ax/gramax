@@ -22,13 +22,13 @@ const ShowInExplorer = ({ item, children }: ShowInExplorerProps) => {
 	const isMac = IsMacService.value;
 	const workspace = WorkspaceService.current();
 
-	const catalogName = useCatalogPropsStore((state) => state.data.name);
+	const catalogPath = useCatalogPropsStore((state) => state.data.basePath);
 
 	if (!workspace) return null;
 
 	const path = item
 		? new Path(workspace.path).join(new Path(item.ref.path)).parentDirectoryPath.value
-		: new Path(workspace.path).join(new Path(catalogName)).value;
+		: new Path(workspace.path).join(new Path(catalogPath)).value;
 
 	return (
 		<CatalogItem

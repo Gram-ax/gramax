@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { SCROLL_RECORD, SCROLL_RESTORE } from "@utils/budgets";
 import { buildContent, scrollTest, TEST_IMAGE } from "./scroll.fixture";
 
 const ARTICLE_A = "/-/-/-/-/scroll-test/article-a";
@@ -83,12 +84,10 @@ scrollTest.use({
  */
 const waitUntilScrollable = (page: Page, distance: number) =>
 	expect
-		.poll(
-			() =>
-				page
-					.getByTestId("article-scroll-container")
-					.evaluate((el: HTMLElement) => el.scrollHeight - el.clientHeight),
-			{ timeout: 10_000 },
+		.poll(() =>
+			page
+				.getByTestId("article-scroll-container")
+				.evaluate((el: HTMLElement) => el.scrollHeight - el.clientHeight),
 		)
 		.toBeGreaterThanOrEqual(distance);
 
@@ -98,16 +97,14 @@ const waitUntilScrollable = (page: Page, distance: number) =>
  */
 const waitForImagesInView = (page: Page) =>
 	expect
-		.poll(
-			() =>
-				page.locator(".image-container img").evaluateAll((images) => {
-					const inView = (images as HTMLImageElement[]).filter((image) => {
-						const box = image.getBoundingClientRect();
-						return box.top < window.innerHeight && box.bottom > 0;
-					});
-					return inView.length > 0 && inView.every((image) => image.complete && image.naturalWidth > 0);
-				}),
-			{ timeout: 10_000 },
+		.poll(() =>
+			page.locator(".image-container img").evaluateAll((images) => {
+				const inView = (images as HTMLImageElement[]).filter((image) => {
+					const box = image.getBoundingClientRect();
+					return box.top < window.innerHeight && box.bottom > 0;
+				});
+				return inView.length > 0 && inView.every((image) => image.complete && image.naturalWidth > 0);
+			}),
 		)
 		.toBe(true);
 
@@ -131,7 +128,7 @@ const scrollTo = async (page: Page, setScrollTop: (v: number) => Promise<void>, 
 
 		await setScrollTop(position);
 		await expect.poll(read, { timeout: 1_000 }).toBe(position);
-	}).toPass({ timeout: 15_000 });
+	}).toPass({ timeout: SCROLL_RECORD });
 };
 
 /**
@@ -146,44 +143,35 @@ const scrollTo = async (page: Page, setScrollTop: (v: number) => Promise<void>, 
  */
 const restoreAfterRoundTrip = async (
 	page: Page,
-	{ catalogPage, basePage, getScrollTop, setScrollTop }: RoundTripDeps,
+	{ basePage, getScrollTop, setScrollTop }: RoundTripDeps,
 	position: number,
 ) => {
 	await expect(async () => {
-		await catalogPage.waitForLoad();
 		await waitUntilScrollable(page, position);
 		await scrollTo(page, setScrollTop, position);
 
 		await basePage.navigate(ARTICLE_PLAIN);
 		await basePage.navigate(ARTICLE_WITH_IMAGES);
 
-		await catalogPage.waitForLoad();
 		await waitUntilScrollable(page, position);
 		await expect.poll(getScrollTop, { timeout: 10_000 }).toBe(position);
-	}).toPass({ timeout: 90_000 });
+	}).toPass({ timeout: SCROLL_RESTORE });
 };
 
 type RoundTripDeps = {
-	catalogPage: { waitForLoad: (...args: number[]) => Promise<void> };
 	basePage: { navigate: (path: string) => Promise<void> };
 	getScrollTop: () => Promise<number>;
 	setScrollTop: (value: number) => Promise<void>;
 };
 
 scrollTest.describe("Scroll position saving", () => {
-	scrollTest(
-		"should start at top when opening an article for the first time",
-		async ({ catalogPage, getScrollTop }) => {
-			await catalogPage.waitForLoad();
-			expect(await getScrollTop()).toBe(0);
-		},
-	);
+	scrollTest("should start at top when opening an article for the first time", async ({ getScrollTop }) => {
+		expect(await getScrollTop()).toBe(0);
+	});
 
 	scrollTest(
 		"should restore scroll position when returning to an article",
-		async ({ catalogPage, basePage, getScrollTop, setScrollTop }) => {
-			await catalogPage.waitForLoad();
-
+		async ({ basePage, getScrollTop, setScrollTop }) => {
 			const TARGET_SCROLL = 500;
 			await setScrollTop(TARGET_SCROLL);
 			expect(await getScrollTop()).toBe(TARGET_SCROLL);
@@ -197,9 +185,7 @@ scrollTest.describe("Scroll position saving", () => {
 
 	scrollTest(
 		"should not restore scroll position to another article",
-		async ({ catalogPage, basePage, getScrollTop, setScrollTop }) => {
-			await catalogPage.waitForLoad();
-
+		async ({ basePage, getScrollTop, setScrollTop }) => {
 			await setScrollTop(500);
 
 			await basePage.navigate(ARTICLE_B);
@@ -209,9 +195,7 @@ scrollTest.describe("Scroll position saving", () => {
 
 	scrollTest(
 		"should keep an independent saved position per article across interleaved navigation",
-		async ({ catalogPage, basePage, getScrollTop, setScrollTop }) => {
-			await catalogPage.waitForLoad();
-
+		async ({ basePage, getScrollTop, setScrollTop }) => {
 			const SCROLL_A = 500;
 			const SCROLL_B = 300;
 
@@ -239,8 +223,7 @@ scrollTest.describe("Scroll position saving with images", () => {
 
 	scrollTest(
 		"should start at top when opening an article with images for the first time",
-		async ({ catalogPage, getScrollTop }) => {
-			await catalogPage.waitForLoad();
+		async ({ getScrollTop }) => {
 			expect(await getScrollTop()).toBe(0);
 		},
 	);
@@ -255,8 +238,7 @@ scrollTest.describe("Scroll position saving with images", () => {
 
 	scrollTest(
 		"should not carry over scroll position from an article with images to a different article",
-		async ({ catalogPage, sharedPage, basePage, getScrollTop, setScrollTop }) => {
-			await catalogPage.waitForLoad();
+		async ({ sharedPage, basePage, getScrollTop, setScrollTop }) => {
 			await expect(sharedPage.locator(".image-container").first()).toBeVisible();
 
 			await setScrollTop(800);
@@ -292,8 +274,7 @@ scrollTest.describe("Scroll position saving with async-height images", () => {
 
 	scrollTest(
 		"should restore the saved position after unsized images expand the layout on return",
-		async ({ catalogPage, basePage, getScrollTop, setScrollTop, waitForImagesLoaded }) => {
-			await catalogPage.waitForLoad();
+		async ({ basePage, getScrollTop, setScrollTop, waitForImagesLoaded }) => {
 			await waitForImagesLoaded();
 
 			// A position below the image — only reachable once the image has added its height.
@@ -304,7 +285,6 @@ scrollTest.describe("Scroll position saving with async-height images", () => {
 			await basePage.navigate(ARTICLE_PLAIN);
 			await basePage.navigate(ARTICLE_UNSIZED);
 
-			await catalogPage.waitForLoad();
 			await waitForImagesLoaded();
 
 			expect(await getScrollTop()).toBe(TARGET_SCROLL);
@@ -313,8 +293,7 @@ scrollTest.describe("Scroll position saving with async-height images", () => {
 
 	scrollTest(
 		"should start a freshly opened unsized-image article at the top",
-		async ({ catalogPage, getScrollTop, waitForImagesLoaded }) => {
-			await catalogPage.waitForLoad();
+		async ({ getScrollTop, waitForImagesLoaded }) => {
 			await waitForImagesLoaded();
 
 			expect(await getScrollTop()).toBe(0);
@@ -332,8 +311,7 @@ scrollTest.describe("Scroll position saving with async-rendered diagrams", () =>
 
 	scrollTest(
 		"should restore the saved position after a diagram renders and expands the layout on return",
-		async ({ catalogPage, sharedPage, basePage, getScrollTop, setScrollTop }) => {
-			await catalogPage.waitForLoad();
+		async ({ sharedPage, basePage, getScrollTop, setScrollTop }) => {
 			await expect(renderedDiagram(sharedPage)).toBeVisible();
 
 			// A position below the diagram — only reachable once it has rendered and added its height.
@@ -344,20 +322,15 @@ scrollTest.describe("Scroll position saving with async-rendered diagrams", () =>
 			await basePage.navigate(ARTICLE_PLAIN);
 			await basePage.navigate(ARTICLE_DIAGRAM);
 
-			await catalogPage.waitForLoad();
 			await expect(renderedDiagram(sharedPage)).toBeVisible();
 
 			expect(await getScrollTop()).toBe(TARGET_SCROLL);
 		},
 	);
 
-	scrollTest(
-		"should start a freshly opened diagram article at the top",
-		async ({ catalogPage, sharedPage, getScrollTop }) => {
-			await catalogPage.waitForLoad();
-			await expect(renderedDiagram(sharedPage)).toBeVisible();
+	scrollTest("should start a freshly opened diagram article at the top", async ({ sharedPage, getScrollTop }) => {
+		await expect(renderedDiagram(sharedPage)).toBeVisible();
 
-			expect(await getScrollTop()).toBe(0);
-		},
-	);
+		expect(await getScrollTop()).toBe(0);
+	});
 });

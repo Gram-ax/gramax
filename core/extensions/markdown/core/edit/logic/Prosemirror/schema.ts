@@ -16,6 +16,7 @@ import answer from "@ext/markdown/elements/comment/legacy/answer/edit/answerSche
 import comment_old from "@ext/markdown/elements/comment/legacy/comment/commentShema";
 import cut from "@ext/markdown/elements/cut/edit/model/cutSchema";
 import inlineCutComponent from "@ext/markdown/elements/cut/edit/model/inlineCutSchema";
+import bpmn from "@ext/markdown/elements/diagrams/diagrams/bpmn/bpmnSchema";
 import mermaid from "@ext/markdown/elements/diagrams/diagrams/mermaid/mermaidSchema";
 import plantUml from "@ext/markdown/elements/diagrams/diagrams/plantUml/plantUmlSchema";
 import diagramsSchema from "@ext/markdown/elements/diagrams/edit/models/diagramsSchema";
@@ -25,6 +26,7 @@ import file from "@ext/markdown/elements/file/edit/model/fileSchema";
 import floatSchemaModifier from "@ext/markdown/elements/float/edit/logic/floatSchemaModifier";
 import fragmentSchema from "@ext/markdown/elements/fragment/edit/model/fragmentSchema";
 import fragmentLinkSchema from "@ext/markdown/elements/fragment-link/edit/model/fragmentLinkSchema";
+import gallerySchema from "@ext/markdown/elements/gallery/edit/model/gallerySchema";
 import heading from "@ext/markdown/elements/heading/edit/model/headingSchema";
 import highlightSchema from "@ext/markdown/elements/highlight/edit/model/schema";
 import horizontal_rule from "@ext/markdown/elements/hr/edit/model/hrSchema";
@@ -45,6 +47,10 @@ import openApiSchema from "@ext/markdown/elements/openApi/edit/models/openApiSch
 import paragraphSchema from "@ext/markdown/elements/paragraph/editor/model/paragraphSchema";
 import questionSchema from "@ext/markdown/elements/question/edit/models/questionSchema";
 import secretSchema from "@ext/markdown/elements/secret/edit/model/secretSchema";
+import {
+	inlineSourceCommentSchema,
+	sourceCommentSchema,
+} from "@ext/markdown/elements/sourceComment/edit/models/sourceCommentSchema";
 import * as table_simple from "@ext/markdown/elements/table/edit/model/simpleTableSchema";
 import * as table from "@ext/markdown/elements/table/edit/model/tableSchema";
 import tabSchema from "@ext/markdown/elements/tabs/edit/model/tab/tabSchema";
@@ -96,11 +102,13 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 			diagrams: diagramsSchema,
 			mermaid,
 			"plant-uml": plantUml,
+			bpmn,
 
 			question: questionSchema,
 			questionAnswer: questionAnswerSchema,
 
 			"inline-property": inlinePropertySchema,
+			"inline-source-comment": inlineSourceCommentSchema,
 			"block-property": blockPropertySchema,
 			secret: secretSchema,
 
@@ -129,6 +137,7 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 			image: imageSchema,
 			inlineImage: inlineImageSchema,
 			drawio: drawioSchema,
+			gallery: gallerySchema,
 
 			icon,
 			cut,
@@ -136,6 +145,7 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 			noteTitle,
 			unsupported,
 			html: htmlSchema,
+			"source-comment": sourceCommentSchema,
 			view: viewSchema,
 			code_block,
 			blockquote,
@@ -158,8 +168,8 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 		marks: {
 			color,
 			highlight: highlightSchema,
-			link,
 			comment,
+			link,
 			suggestion,
 			"fragment-link": fragmentLinkSchema,
 			s: {},

@@ -1,12 +1,12 @@
 import Anchor from "@components/controls/Anchor";
-import FetchService from "@core-ui/ApiServices/FetchService";
+import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
+import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import t from "@ext/localization/locale/translate";
 import { openFilePreview } from "@ext/markdown/elements/file/edit/logic/openFilePreview";
 import { toast } from "@ui-kit/Toast";
 import type { MouseEvent, ReactNode } from "react";
 import Path from "../../../../../../logic/FileProvider/Path/Path";
-import ApiUrlCreatorService from "../../../../../../ui-logic/ContextServices/ApiUrlCreator";
-import downloadResource from "../../../../../../ui-logic/downloadResource";
+import { downloadFile } from "../../../../../../ui-logic/downloadResource";
 
 interface LinkProps {
 	resourcePath: string;
@@ -16,7 +16,8 @@ interface LinkProps {
 
 const Link = (props: LinkProps) => {
 	const { isFile, resourcePath, ...otherProps } = props;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	// The article holding the link, a fragment of another catalog too, is where the file lies.
+	const resources = ResourceService.value;
 
 	if (!isFile) return <Anchor href={null} {...otherProps} resourcePath={resourcePath} />;
 
@@ -34,21 +35,16 @@ const Link = (props: LinkProps) => {
 			});
 		};
 
-		const downloadFile = async () => {
-			await downloadResource(apiUrlCreator, path);
-		};
+		const { buffer, error } = await resources.loadResource(path.value);
+		if (error || !buffer) return onError();
 
-		const res = await FetchService.fetch(
-			apiUrlCreator.getArticleResource(path.value, null),
-			undefined,
-			undefined,
-			undefined,
-			false,
-		);
-		if (!res.ok) onError();
-
-		const buffer = await res.buffer();
-		openFilePreview(buffer, path, { onError, downloadResource: downloadFile });
+		const download = () =>
+			downloadFile(
+				buffer,
+				MimeTypes[path.extension] ?? path.extension,
+				decodeURIComponent(path.nameWithExtension),
+			);
+		openFilePreview(buffer, path, { onError, downloadResource: download });
 	};
 
 	return (

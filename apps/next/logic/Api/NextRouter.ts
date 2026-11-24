@@ -1,9 +1,10 @@
 import type Query from "@core/Api/Query";
-import { Router, type RouterRule } from "@core/Api/Router";
+import { type PushPathOptions, Router, type RouterRule, type SetUrlOptions } from "@core/Api/Router";
+import Url from "@core-ui/ApiServices/Types/Url";
+import { catalogOfPath, getStickyParams } from "@core-ui/utils/stickyQueryParams";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import type { NextRouter as DefaultNextRouter } from "next/router";
 import { useContext, useEffect } from "react";
-import type Url from "../../../../core/ui-logic/ApiServices/Types/Url";
 
 export default class NextRouter extends Router {
 	private _hash?: string;
@@ -39,15 +40,22 @@ export default class NextRouter extends Router {
 		return this;
 	}
 
-	async pushPath(path: string, query?: Query, options?: { replace?: boolean }) {
-		if (query) this._router.query = query;
+	async pushPath(path: string, query?: Query, options?: PushPathOptions) {
 		const transformed = this._transform(path);
+		const fullQuery =
+			options?.keepSticky && !transformed.includes("?")
+				? { ...getStickyParams(transformed, catalogOfPath(this.path)), ...query }
+				: query;
+		if (fullQuery) this._router.query = fullQuery;
 		const navigate = options?.replace ? this._router.replace : this._router.push;
-		await navigate({ pathname: transformed, query }).catch(null);
+		await navigate({ pathname: transformed, query: fullQuery }).catch(null);
 	}
 
-	setUrl(url: Url): this {
-		void this._router.push(url).catch(null);
+	setUrl(url: Url, options?: SetUrlOptions): this {
+		const target = options?.keepSticky
+			? Url.from({ ...url, query: { ...getStickyParams(url.pathname, catalogOfPath(this.path)), ...url.query } })
+			: url;
+		void this._router.push(target).catch(null);
 		return this;
 	}
 

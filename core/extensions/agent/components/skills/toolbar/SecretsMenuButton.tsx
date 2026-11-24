@@ -1,5 +1,4 @@
-import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import { openAgentSecretsSettings } from "@ext/agent/components/utils/openAgentSecretsSettings";
+import { useOpenAgentSecretsSettings } from "@ext/agent/components/utils/openAgentSecretsSettings";
 import { SECRET_FIELDS_BY_KIND } from "@ext/agent/components/utils/secret/secretFields";
 import { useAgentSecretsSummary } from "@ext/agent/components/utils/secret/useAgentSecretsSummary";
 import t from "@ext/localization/locale/translate";
@@ -23,7 +22,7 @@ interface SecretsMenuButtonProps {
 
 const SecretsMenuButton = ({ editor }: SecretsMenuButtonProps) => {
 	const { secrets, isLoading } = useAgentSecretsSummary();
-	const isCloud = !!PageDataContextService.value?.conf?.enterpriseCloud?.url;
+	const openSecretsSettings = useOpenAgentSecretsSettings();
 
 	const insertSecret = useCallback(
 		(key: string, field: string) => {
@@ -35,10 +34,6 @@ const SecretsMenuButton = ({ editor }: SecretsMenuButtonProps) => {
 		},
 		[editor],
 	);
-
-	const openSecretsSettings = useCallback(() => {
-		openAgentSecretsSettings(isCloud);
-	}, [isCloud]);
 
 	return (
 		<DropdownMenuSub>

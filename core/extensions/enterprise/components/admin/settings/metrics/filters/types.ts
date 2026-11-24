@@ -91,6 +91,7 @@ export interface SearchMetricsFilters {
 	queriesDetailsTable: SearchQueryDetailsTableSortSettings;
 	articleRatingTable: ArticleRatingTableSortSettings;
 	selectedCatalogs: string[];
+	selectedUserEmails: string[];
 }
 
 export interface MetricsFiltersStorage {

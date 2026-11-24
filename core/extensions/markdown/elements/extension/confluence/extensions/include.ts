@@ -13,7 +13,7 @@ const include: NodeConverter = async (includeNode, ctx) => {
 	}
 
 	const [key, pageName] = value.split(":");
-	const api = makeSourceApi(ctx.data) as ConfluenceAPI;
+	const api = makeSourceApi(ctx.data, ctx.authServiceUrl) as ConfluenceAPI;
 
 	const spaces = await api.getSpaces();
 	const matchingSpace = spaces.find((space) => space.key === key);

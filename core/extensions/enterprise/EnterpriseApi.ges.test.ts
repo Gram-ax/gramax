@@ -12,9 +12,35 @@ const editorUserToken = process.env.EDITOR_USER_TOKEN;
 const reviewerUserToken = process.env.REVIEWER_USER_TOKEN;
 const readerUserToken = process.env.READER_USER_TOKEN;
 
+const TOOLS = "workspace-tools";
+const catalogsExceptTools = (catalogsPermissions: Record<string, string[]>) =>
+	Object.entries(catalogsPermissions)
+		.filter(([name]) => name !== TOOLS)
+		.map(([, permissions]) => permissions);
+
 describe("EnterpriseApi", () => {
 	it("should be defined", async () => {
 		expect(await enterpriseApi.check()).toBe(true);
+	});
+
+	describe("admin repositories table", () => {
+		const TOOLS_REPOSITORY = `gramax-test/${TOOLS}`;
+		const admin = (path: string) =>
+			fetch(`https://enterprise.gramax.local/enterprise/config/resources/${path}`, {
+				headers: { Authorization: `Bearer ${workspaceOwnerUserToken}` },
+			});
+
+		it("should not list the workspace tools repository, though the stand stores a file for it", async () => {
+			const res = await admin("get");
+			expect(res.status).toBe(200);
+			const ids = ((await res.json()) as { id: string }[]).map((resource) => resource.id);
+			expect(ids).toContain("gramax-test/editor");
+			expect(ids).not.toContain(TOOLS_REPOSITORY);
+		});
+
+		it("should not give out the workspace tools repository by id", async () => {
+			expect((await admin(`getOne?resourceId=${encodeURIComponent(TOOLS_REPOSITORY)}`)).status).toBe(404);
+		});
 	});
 
 	describe("workspace owner user", () => {
@@ -53,6 +79,7 @@ describe("EnterpriseApi", () => {
 				"test-catalog",
 				"test-main",
 				"test-s",
+				TOOLS,
 			]);
 		});
 		it("should have correct workspace permissions", () => {
@@ -63,19 +90,21 @@ describe("EnterpriseApi", () => {
 				"EditCatalog",
 				"EditCatalogContent",
 				"ReadCatalogContent",
+				"EditWorkspaceTools",
 			]);
 		});
 		it("should have correct catalogs permissions", () => {
-			Object.values(user.catalogsPermissions).forEach((permissions) =>
-				expect(permissions).toEqual([
-					"ConfigureWorkspace",
-					"ConfigureCatalog",
-					"ReadWorkspace",
-					"EditCatalog",
-					"EditCatalogContent",
-					"ReadCatalogContent",
-				]),
-			);
+			const all = [
+				"ConfigureWorkspace",
+				"ConfigureCatalog",
+				"ReadWorkspace",
+				"EditCatalog",
+				"EditCatalogContent",
+				"ReadCatalogContent",
+				"EditWorkspaceTools",
+			];
+			catalogsExceptTools(user.catalogsPermissions).forEach((permissions) => expect(permissions).toEqual(all));
+			expect([...user.catalogsPermissions[TOOLS]].sort()).toEqual([...all].sort());
 		});
 	});
 
@@ -89,7 +118,7 @@ describe("EnterpriseApi", () => {
 			expect(user.info.mail).toBe("catalog-owner@test.com");
 		});
 		it("should have correct catalogs names", () => {
-			expect(Object.keys(user.catalogsPermissions).sort()).toEqual(["catalog-owner", "test-catalog"]);
+			expect(Object.keys(user.catalogsPermissions).sort()).toEqual(["catalog-owner", "test-catalog", TOOLS]);
 		});
 		it("should have correct workspace permissions", () => {
 			expect(user.workspacePermissions).toEqual([
@@ -97,16 +126,27 @@ describe("EnterpriseApi", () => {
 				"EditCatalog",
 				"EditCatalogContent",
 				"ReadCatalogContent",
+				"EditWorkspaceTools",
+			]);
+		});
+		it("should edit the workspace tools as a workspace editor", () => {
+			expect(user.catalogsPermissions[TOOLS]).toEqual([
+				"ReadWorkspace",
+				"EditCatalog",
+				"EditCatalogContent",
+				"ReadCatalogContent",
+				"EditWorkspaceTools",
 			]);
 		});
 		it("should have correct catalogs permissions", () => {
-			Object.values(user.catalogsPermissions).forEach((permissions) =>
+			catalogsExceptTools(user.catalogsPermissions).forEach((permissions) =>
 				expect(permissions).toEqual([
 					"ConfigureCatalog",
 					"ReadWorkspace",
 					"EditCatalog",
 					"EditCatalogContent",
 					"ReadCatalogContent",
+					"EditWorkspaceTools",
 				]),
 			);
 		});
@@ -121,7 +161,7 @@ describe("EnterpriseApi", () => {
 			expect(user.info.mail).toBe("editor@test.com");
 		});
 		it("should have correct catalogs names", () => {
-			expect(Object.keys(user.catalogsPermissions).sort()).toEqual(["editor", "test-catalog"]);
+			expect(Object.keys(user.catalogsPermissions).sort()).toEqual(["editor", "test-catalog", TOOLS]);
 		});
 		it("should have correct workspace permissions", () => {
 			expect(user.workspacePermissions).toEqual([
@@ -129,6 +169,7 @@ describe("EnterpriseApi", () => {
 				"EditCatalog",
 				"EditCatalogContent",
 				"ReadCatalogContent",
+				"EditWorkspaceTools",
 			]);
 		});
 		it("should have correct catalogs permissions", () => {
@@ -138,6 +179,7 @@ describe("EnterpriseApi", () => {
 					"EditCatalog",
 					"EditCatalogContent",
 					"ReadCatalogContent",
+					"EditWorkspaceTools",
 				]),
 			);
 		});
@@ -152,13 +194,16 @@ describe("EnterpriseApi", () => {
 			expect(user.info.mail).toBe("reviewer@test.com");
 		});
 		it("should have correct catalogs names", () => {
-			expect(Object.keys(user.catalogsPermissions).sort()).toEqual(["reviewer", "test-catalog"]);
+			expect(Object.keys(user.catalogsPermissions).sort()).toEqual(["reviewer", "test-catalog", TOOLS]);
 		});
 		it("should have correct workspace permissions", () => {
 			expect(user.workspacePermissions).toEqual([]);
 		});
+		it("should read the workspace tools", () => {
+			expect(user.catalogsPermissions[TOOLS]).toEqual(["ReadCatalogContent"]);
+		});
 		it("should have correct catalogs permissions", () => {
-			Object.values(user.catalogsPermissions).forEach((permissions) =>
+			catalogsExceptTools(user.catalogsPermissions).forEach((permissions) =>
 				expect(permissions).toEqual(["EditCatalogContent", "ReadCatalogContent"]),
 			);
 		});
@@ -173,10 +218,13 @@ describe("EnterpriseApi", () => {
 			expect(user.info.mail).toBe("reader@test.com");
 		});
 		it("should have correct catalogs names", () => {
-			expect(Object.keys(user.catalogsPermissions).sort()).toEqual(["reader", "test-catalog"]);
+			expect(Object.keys(user.catalogsPermissions).sort()).toEqual(["reader", "test-catalog", TOOLS]);
 		});
 		it("should have correct workspace permissions", () => {
 			expect(user.workspacePermissions).toEqual([]);
+		});
+		it("should only read the workspace tools, though the stand's stale tools file names them editor", () => {
+			expect(user.catalogsPermissions[TOOLS]).toEqual(["ReadCatalogContent"]);
 		});
 		it("should have correct catalogs permissions", () => {
 			Object.values(user.catalogsPermissions).forEach((permissions) =>

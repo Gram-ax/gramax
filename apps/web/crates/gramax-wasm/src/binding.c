@@ -19,7 +19,7 @@ EM_JS(void, _em_lfs_http_set_header, (int connId, const char *header, const char
 
 EM_ASYNC_JS(int, _em_lfs_http_send, (int connId, const char *body, size_t len), {
   if (len > 0) {
-    const bytes = Module.HEAPU8.buffer.slice(body, body + len);
+    const bytes = wasmMemory.buffer.slice(body, body + len);
     const sharedView = new Uint8Array(bytes);
     const regularBuffer = new ArrayBuffer(sharedView.length);
     const regularView = new Uint8Array(regularBuffer);

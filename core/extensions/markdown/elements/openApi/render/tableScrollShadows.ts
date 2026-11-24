@@ -44,15 +44,32 @@ const watchPort = (port: HTMLElement): (() => void) => {
 };
 
 /**
- * Attaches to every scrolling table under `root`. The viewer re-renders its whole subtree on each update, so
- * the caller re-runs this after one and drops the previous watchers — there is nothing to reuse across a
- * render, the elements themselves are gone.
+ * Watches every scrolling table under `root` for as long as `root` lives: tables are picked up as they enter
+ * the DOM and released as they leave it. Not on the viewer's `openapi-updated`: a spec assigned from inside
+ * the host's commit is painted one flush after that event, so on a page opened from the navigation tree the
+ * event came before its tables and every one of them was left without a shadow.
  */
 export const watchTableScrollShadows = (root: HTMLElement): (() => void) => {
-	const cleanups = [...root.querySelectorAll<HTMLElement>(`.${TABLE_SCROLL_CLASS} > .${TABLE_PORT_CLASS}`)].map(
-		watchPort,
-	);
-	return () => cleanups.forEach((cleanup) => cleanup());
+	const watched = new Map<HTMLElement, () => void>();
+	const sync = () => {
+		const ports = new Set(root.querySelectorAll<HTMLElement>(`.${TABLE_SCROLL_CLASS} > .${TABLE_PORT_CLASS}`));
+		for (const [port, release] of watched) {
+			if (ports.has(port)) continue;
+			release();
+			watched.delete(port);
+		}
+		for (const port of ports) if (!watched.has(port)) watched.set(port, watchPort(port));
+	};
+
+	const observer = new MutationObserver(sync);
+	observer.observe(root, { childList: true, subtree: true });
+	sync();
+
+	return () => {
+		observer.disconnect();
+		for (const release of watched.values()) release();
+		watched.clear();
+	};
 };
 
 export default watchTableScrollShadows;

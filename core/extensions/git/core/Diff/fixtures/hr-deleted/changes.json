@@ -1,0 +1,10 @@
+{
+	"note": "Горизонтальная линия удалена: шов на ее месте.",
+	"expected": [
+		{
+			"type": "deleted",
+			"node": "horizontal_rule",
+			"text": ""
+		}
+	]
+}

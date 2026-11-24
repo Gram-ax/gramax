@@ -1,7 +1,16 @@
 use crate::ext::walk::*;
 use std::fs;
+use std::time::{Duration, SystemTime};
 use test_utils::git::*;
 use test_utils::*;
+
+/// A lock the way a crashed process leaves it: written a while ago.
+fn write_lock(path: &std::path::Path, age: Duration) -> Result {
+	fs::create_dir_all(path.parent().unwrap())?;
+	fs::write(path, "")?;
+	fs::File::options().write(true).open(path)?.set_modified(SystemTime::now() - age)?;
+	Ok(())
+}
 
 #[rstest]
 fn healthcheck_clean_repository(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCreds>) -> Result {
@@ -33,11 +42,50 @@ fn healthcheck_removes_index_lock(_sandbox: TempDir, #[with(&_sandbox)] repo: Re
 	repo.commit_debug()?;
 
 	let lock_path = repo.repo().path().join("index.lock");
-	fs::write(&lock_path, "")?;
+	write_lock(&lock_path, Duration::from_secs(60))?;
 
 	gramaxgit::commands::healthcheck(_sandbox.path()).unwrap();
 
 	assert!(!lock_path.exists(), "healthcheck should remove a leftover index.lock");
+
+	Ok(())
+}
+
+#[rstest]
+fn healthcheck_removes_stash_lock(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCreds>) -> Result {
+	let file_name = "test_file.txt";
+
+	fs::write(_sandbox.path().join(file_name), "initial content")?;
+	repo.add(file_name)?;
+	repo.commit_debug()?;
+
+	let lock_path = repo.repo().path().join("refs").join("stash.lock");
+	write_lock(&lock_path, Duration::from_secs(60))?;
+
+	gramaxgit::commands::healthcheck(_sandbox.path()).unwrap();
+
+	assert!(!lock_path.exists(), "healthcheck should remove a leftover refs/stash.lock");
+
+	Ok(())
+}
+
+#[rstest]
+fn healthcheck_keeps_fresh_locks(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCreds>) -> Result {
+	let file_name = "test_file.txt";
+
+	fs::write(_sandbox.path().join(file_name), "initial content")?;
+	repo.add(file_name)?;
+	repo.commit_debug()?;
+
+	let index_lock = repo.repo().path().join("index.lock");
+	let stash_lock = repo.repo().path().join("refs").join("stash.lock");
+	write_lock(&index_lock, Duration::ZERO)?;
+	write_lock(&stash_lock, Duration::from_secs(1))?;
+
+	gramaxgit::commands::healthcheck(_sandbox.path()).unwrap();
+
+	assert!(index_lock.exists(), "a lock a live process may hold must stay");
+	assert!(stash_lock.exists(), "a lock a live process may hold must stay");
 
 	Ok(())
 }

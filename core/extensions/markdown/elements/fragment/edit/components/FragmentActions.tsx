@@ -1,15 +1,17 @@
-import ActionButton from "@components/controls/HoverController/ActionButton";
 import t from "@ext/localization/locale/translate";
+import { GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
 
 interface FragmentActionsProps {
 	onClickEdit: () => void;
 }
 
 const FragmentActions = ({ onClickEdit }: FragmentActionsProps) => {
+	const tooltip = t("edit2");
+
 	return (
-		<>
-			<ActionButton icon="pencil" onClick={onClickEdit} tooltipText={t("edit2")} />
-		</>
+		<GlassToolbarButton aria-label={tooltip} onClick={onClickEdit} tooltipText={tooltip}>
+			<GlassToolbarIcon icon="pencil" />
+		</GlassToolbarButton>
 	);
 };
 

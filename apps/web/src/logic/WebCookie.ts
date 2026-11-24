@@ -41,6 +41,10 @@ export default class WebCookie extends Cookie {
 		return Object.keys(localStorage);
 	}
 
+	protected _decryptionSecrets(): string[] {
+		return this._decryptionSecretsWithPublicFallback();
+	}
+
 	private _initNewSecret(): void {
 		let secret = localStorage.getItem(this._SECRET_STORAGE_KEY);
 		if (!secret) {

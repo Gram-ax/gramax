@@ -21,17 +21,26 @@ mod win;
 #[cfg(target_os = "macos")]
 mod custom_protocol;
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub mod print;
+
+#[cfg(target_os = "macos")]
+mod trackpad_scroll;
+
+#[cfg(target_os = "macos")]
+mod app_activation;
+
 #[cfg(target_os = "macos")]
 mod macos_print;
 
 // `tests/print_to_pdf.rs` drives AppKit/WebKit directly and can't run under the normal test harness (needs the
 // process main thread and its own `NSApplication` — see that file), so it stays a real integration test rather
-// than a `#[cfg(test)]` unit test. That means it links `gramax` as an external crate and needs these two items
+// than a `#[cfg(test)]` unit test. That means it links `gramax` as an external crate and needs these items
 // public; everything else about print stays private to this module.
 #[cfg(target_os = "macos")]
 #[doc(hidden)]
 pub mod macos_print_test_support {
-	pub use super::macos_print::{run_print_operation, PrintOutcome};
+	pub use super::macos_print::{run_print_operation, save_pdf, PrintOutcome};
 }
 
 #[cfg(target_family = "unix")]
@@ -93,7 +102,7 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, ev: RunEvent) {
 	match ev {
 		RunEvent::Opened { urls } => custom_protocol::on_open_asked(app, urls),
 		RunEvent::Reopen { .. } => {
-			if let Some((_, window)) = app.webview_windows().iter().find(|(label, _)| label.starts_with("gramax-window")) {
+			if let Some(window) = find_main_window(app) {
 				_ = window.show().or_show();
 				_ = window.unminimize().or_show();
 				std::thread::sleep(std::time::Duration::from_millis(300));
@@ -122,6 +131,14 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, ev: RunEvent) {
 	}
 }
 
+#[cfg(target_os = "macos")]
+fn find_main_window<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
+	app
+		.webview_windows()
+		.into_iter()
+		.find_map(|(label, window)| label.starts_with("gramax-window").then_some(window))
+}
+
 #[cfg(not(target_os = "macos"))]
 pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, ev: RunEvent) {
 	match ev {
@@ -143,28 +160,65 @@ fn on_window_event<R: Runtime>(app: &AppHandle<R>, label: String, event: WindowE
 
 fn assert_can_write<P: AsRef<Path>>(path: P) -> Result<()> {
 	let path = path.as_ref();
-	let parent = path.parent();
-
-	let res = (|| {
-		std::fs::File::create(path)?;
-		if let Some(parent) = &parent {
-			let filename = path.file_name().unwrap_or_default();
-			if !std::fs::read_dir(parent)?.any(|p| p.as_ref().map(|p| p.file_name().as_os_str() == filename).unwrap_or(false)) {
-				return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "File not found"));
-			}
-		}
-
-		std::fs::remove_file(path)
-	})();
+	let res = check_can_write(path);
 
 	if res.as_ref().is_err() {
 		rfd::MessageDialog::new()
 			.set_level(rfd::MessageLevel::Error)
 			.set_title(t!("file-download.fail"))
-			.set_description(t!("file-download.no-permissions", path = &parent.unwrap_or(path).display()))
+			.set_description(t!("file-download.no-permissions", path = &path.parent().unwrap_or(path).display()))
 			.set_buttons(rfd::MessageButtons::Ok)
 			.show();
 	}
 
 	Ok(res?)
+}
+
+/// An existing file is opened for writing without truncation: the PDF export checks its destination before
+/// generating, and a probe that emptied or removed the file would lose it if the export then failed.
+fn check_can_write(path: &Path) -> std::io::Result<()> {
+	if path.exists() {
+		return std::fs::OpenOptions::new().write(true).open(path).map(|_| ());
+	}
+
+	std::fs::File::create(path)?;
+	if let Some(parent) = path.parent() {
+		let filename = path.file_name().unwrap_or_default();
+		if !std::fs::read_dir(parent)?.any(|p| p.as_ref().map(|p| p.file_name().as_os_str() == filename).unwrap_or(false)) {
+			return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "File not found"));
+		}
+	}
+
+	std::fs::remove_file(path)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::check_can_write;
+
+	fn scratch(name: &str) -> std::path::PathBuf {
+		let dir = std::env::temp_dir().join(format!("gramax-check-can-write-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		dir.join(name)
+	}
+
+	#[test]
+	fn an_existing_file_keeps_its_content() {
+		let path = scratch("existing.pdf");
+		std::fs::write(&path, b"previous export").unwrap();
+
+		check_can_write(&path).unwrap();
+
+		assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
+	}
+
+	#[test]
+	fn a_new_path_is_left_empty() {
+		let path = scratch("new.pdf");
+		_ = std::fs::remove_file(&path);
+
+		check_can_write(&path).unwrap();
+
+		assert!(!path.exists());
+	}
 }

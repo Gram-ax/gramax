@@ -1,4 +1,4 @@
-import type { Row } from "@ui-kit/DataTable";
+import type { ColumnDef, Row } from "@ui-kit/DataTable";
 import { TableRow } from "@ui-kit/Table";
 import { memo } from "react";
 import { TableCellComponent } from "./TableCellComponent";
@@ -6,6 +6,7 @@ import { TABLE_EDIT_COLUMN_CODE, TABLE_SELECT_COLUMN_CODE } from "./TableCompone
 
 interface MemoizedTableRowProps<T> {
 	row: Row<T>;
+	columns: ColumnDef<T>[];
 	onRowClick?: (row: Row<T>) => void;
 	rowVersions?: Map<string, number>;
 	rowSelection?: Record<string, boolean>;
@@ -20,6 +21,7 @@ const compare = <T,>(prev: MemoizedTableRowProps<T>, next: MemoizedTableRowProps
 	if (prev.row.id !== next.row.id) return false;
 	if (prev.rowSelection[prev.row.id] !== next.rowSelection[next.row.id]) return false;
 	if (prev.row.original !== next.row.original) return false;
+	if (prev.columns !== next.columns) return false;
 	if (prev.onRowClick !== next.onRowClick) return false;
 	return true;
 };

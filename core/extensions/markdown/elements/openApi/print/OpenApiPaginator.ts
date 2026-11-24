@@ -34,7 +34,7 @@ const cloneChrome = <T extends HTMLElement>(node: T): T => {
  */
 export const CONTINUES_ATTRIBUTE = "data-print-continues";
 
-abstract class ChainPaginator extends NodePaginator<HTMLElement> {
+export abstract class ChainPaginator extends NodePaginator<HTMLElement> {
 	private _outerContainer: HTMLElement;
 	private _chromes: HTMLElement[] = [];
 	/** The chrome of the page the run opens on — where headings that must not repeat are put back. */
@@ -42,6 +42,12 @@ abstract class ChainPaginator extends NodePaginator<HTMLElement> {
 
 	/** Wrappers this paginator repeats, outermost first. The innermost one receives the items. */
 	protected abstract _chain(): HTMLElement[];
+
+	/** What the run opens with, by level of the chain — see `_reserveIntro`. */
+	private _intro: Element[][] = [];
+
+	/** How many items the page held when the gap below the last of them was booked — see `createPage`. */
+	private _gapBookedAfter: number | undefined;
 
 	async paginateNode() {
 		const chain = this._chain();
@@ -52,13 +58,18 @@ abstract class ChainPaginator extends NodePaginator<HTMLElement> {
 			.slice(0, -1)
 			.map((wrapper, level) => [...wrapper.children].filter((child) => child !== chain[level + 1]));
 
+		this._intro = intro;
 		this._buildChrome();
-		this._reserveFirstPageChrome(intro);
+		this._addChromeDimension();
+		this._reserveIntro();
 		await super.paginateSource(chain[chain.length - 1]);
 
 		this.parentPaginator.currentContainer.appendChild(this._outerContainer);
 		this.setMarginBottom();
 		this.node.remove();
+		// Every copy is made by `cloneChrome`, which drops the id — right for a continuation, wrong for the copy
+		// the run opens with: that one is the node, and an anchor into the document has to keep pointing at it.
+		if (this.node.id) this._firstChrome.id = this.node.id;
 
 		let host = this._firstChrome;
 		for (const children of intro) {
@@ -77,12 +88,26 @@ abstract class ChainPaginator extends NodePaginator<HTMLElement> {
 		this.cleanHeadingElementsIfNeed();
 		throwIfAborted(PaginatorBase.controlInfo.signal);
 
+		// Nothing of the run fitted the page it opened on: that copy of the chrome leaves the page empty and is
+		// carried to the next one, and the intro, which is put back into it at the end, is drawn there too.
+		const introMoves = !this.haveChildNodes() && this._outerContainer === this._firstChrome;
+
 		if (this.haveChildNodes()) this._buildChrome();
 		else this._outerContainer.remove();
 
 		this.parentPaginator.createPage();
 		this._addChromeDimension();
+		if (introMoves) this._reserveIntro();
 		this.setHeadings();
+		// A heading carried onto the new page is followed there by whatever asked for the page — often a run of
+		// its own, which is put on the page by that run and never through `tryFitElement`. The column holds them
+		// a gap apart all the same; unbooked, «Responses» and the block under it came out 16px taller than booked.
+		const carried = this.currentContainer.childElementCount;
+		if (carried) {
+			const chain = this._chain();
+			this._reserveGap(chain[chain.length - 1]);
+			this._gapBookedAfter = carried;
+		}
 		return this.currentContainer;
 	}
 
@@ -99,20 +124,25 @@ abstract class ChainPaginator extends NodePaginator<HTMLElement> {
 	}
 
 	/**
-	 * The first page is the one the intro opens on — the document header, the operations heading, a section
-	 * head — but that content is put back only after the items have been dealt out, so pagination would fill
-	 * the page against a height the page is not going to have. Reserving it here is what makes the first page
-	 * obey the same budget as its continuations, which get their share through `_addChromeDimension` in
-	 * `createPage`.
+	 * Books the content the run opens with — the document header, the operations heading, a section head, the
+	 * head of an operation card. It is put back into the first copy of the chrome only after the items have
+	 * been dealt out, so without this the page it lands on is filled against a height it is not going to have.
+	 *
+	 * Booked on whichever page that copy of the chrome ends up on, which is not always the page the run opens
+	 * on: a run that places nothing at all leaves an empty chrome behind, and `createPage` carries it forward.
+	 * A card whose head was booked on the page before the one it was drawn on printed 48px past the sheet.
 	 */
-	private _reserveFirstPageChrome(intro: Element[][]) {
-		this._addChromeDimension();
+	private _reserveIntro() {
 		const nodeDimension = PaginatorBase.paginationInfo.nodeDimension;
-		for (const children of intro)
+		const chain = this._chain();
+		this._intro.forEach((children, level) => {
 			for (const child of children) {
 				const dimension = nodeDimension.get(child as HTMLElement);
 				if (dimension) this.updateAccumulatedHeightDim(dimension);
+				// Each of them is put back above the items, and its wrapper holds them a gap apart.
+				this._reserveGap(chain[level]);
 			}
+		});
 	}
 
 	/**
@@ -133,6 +163,36 @@ abstract class ChainPaginator extends NodePaginator<HTMLElement> {
 		if (!height) return;
 
 		this.updateAccumulatedHeightDim({ height, marginTop: 0, marginBottom: 0, paddingH: height });
+	}
+
+	/**
+	 * Books the space the container itself puts between two of its children.
+	 *
+	 * `NodeDimensions` measures a node's height, its margins, its padding and its border — a flex `gap` is
+	 * none of those, and every container the viewer flows is a flex column that has one: the page shell and
+	 * `.doc-body` hold their children 16px apart, a section its own 8. Unbooked, those gaps are drawn on top
+	 * of a budget that assumed none, and a page filled to within a gap of its height prints its last card
+	 * over its own footer — 18px past the box in the export this was found on.
+	 *
+	 * Read off the original wrapper and never off the chrome clone: the clones are detached while the items
+	 * are dealt out, and a detached element has no computed style to read.
+	 */
+	private _reserveGap(original: HTMLElement) {
+		// `normal` both for a container that declares no gap and for anything that is not a flex or grid box.
+		const gap = Number.parseFloat(getComputedStyle(original).rowGap) || 0;
+		if (!gap) return;
+
+		this.updateAccumulatedHeightDim({ height: gap, marginTop: 0, marginBottom: 0, paddingH: gap });
+	}
+
+	/** Every item but the first on a page is preceded by one gap of the container it is dealt into. */
+	public tryFitElement(node: HTMLElement, force = false): boolean {
+		const chain = this._chain();
+		const placed = this.currentContainer.childElementCount;
+		if (placed && placed !== this._gapBookedAfter) this._reserveGap(chain[chain.length - 1]);
+		this._gapBookedAfter = undefined;
+
+		return super.tryFitElement(node, force);
 	}
 }
 

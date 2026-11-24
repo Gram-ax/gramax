@@ -5,6 +5,7 @@ import {
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useTouchHandler } from "@core-ui/hooks/useTouchHandler";
 import { cn } from "@core-ui/utils/cn";
+import { BLOCK_ANCHOR_ATTR } from "@ext/markdown/elements/article/edit/helpers/getToolbarReferenceRect";
 import getScale from "@ext/markdown/elements/image/render/logic/getScale";
 import {
 	type HTMLAttributes,
@@ -27,7 +28,15 @@ interface ArticleComponentResizerProps extends Omit<HTMLAttributes<HTMLDivElemen
 	disabled?: boolean;
 	onChange?: (resize: string) => void;
 	isPrint?: boolean;
+	aspectRatio?: number;
 }
+
+const MAX_HEIGHT = "75vh";
+
+const getMaxWidth = (articleWidth: number, aspectRatio?: number) => {
+	const widthLimit = articleWidth ? `${articleWidth}px` : "100%";
+	return aspectRatio ? `min(${widthLimit}, calc(${MAX_HEIGHT} * ${aspectRatio}))` : widthLimit;
+};
 
 const styles = tv({
 	slots: {
@@ -45,8 +54,20 @@ const styles = tv({
 });
 
 export const ArticleComponentResizer = (props: ArticleComponentResizerProps): ReactElement => {
-	const { className, scale, selected = false, onChange, children, disabled, defaultScale, isPrint, ...rest } = props;
+	const {
+		className,
+		scale,
+		selected = false,
+		onChange,
+		children,
+		disabled,
+		defaultScale,
+		isPrint,
+		aspectRatio,
+		...rest
+	} = props;
 	const [isFullArticle, setIsFullArticle] = useState(false);
+	const [isResized, setIsResized] = useState(false);
 	const isReadOnly = PageDataContextService.value.conf.isReadOnly;
 
 	const containerRef = useRef<HTMLDivElement>(null);
@@ -80,6 +101,8 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 		const mainContainer = containerRef.current;
 		startWidthRef.current = mainContainer.offsetWidth;
 		startClientXRef.current = startX;
+		mainContainer.style.width = `${startWidthRef.current}px`;
+		setIsResized(true);
 		const nodeViewWrapper = mainContainer.closest("[data-drag-handle]");
 		if (!nodeViewWrapper) return;
 		dragHandleRef.current = nodeViewWrapper as HTMLElement;
@@ -201,8 +224,9 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 			<div
 				className={cn(className, container())}
 				ref={containerRef}
-				style={{ maxWidth: articleWidth || "100%" }}
+				style={{ maxWidth: getMaxWidth(articleWidth, isPrint || scale || isResized ? undefined : aspectRatio) }}
 				{...rest}
+				{...{ [BLOCK_ANCHOR_ATTR]: "" }}
 			>
 				{children}
 				{!disabled && !isReadOnly && (

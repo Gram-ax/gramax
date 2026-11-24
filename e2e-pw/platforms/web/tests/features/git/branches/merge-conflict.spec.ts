@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { GIT_PUBLISH } from "@utils/budgets";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
 import { ARTICLE_TITLE, prepareLinkedCatalog, remoteCatalogUrl } from "../catalog-setup";
@@ -32,13 +33,11 @@ test.describe("merge a branch that deleted a changed file", () => {
 
 	test("master changes the same article and publishes it", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.switchBranch("master");
 
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
-		await catalogPage.waitForLoad();
 
 		const editor = new ArticleEditorPom(catalogPage);
 		await editor.rewrite(MASTER_TEXT);
@@ -50,7 +49,6 @@ test.describe("merge a branch that deleted a changed file", () => {
 
 	test("merging reports the conflict and the resolver completes the merge", async ({ catalogPage, sharedPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.assertCurrentBranch("master");
@@ -59,28 +57,27 @@ test.describe("merge a branch that deleted a changed file", () => {
 
 		const conflict = sharedPage.getByRole("alertdialog");
 		await expect(conflict.getByText("Failed to merge branches")).toBeVisible({
-			timeout: 120_000,
+			timeout: GIT_PUBLISH,
 		});
 		await conflict.getByRole("button", { name: "Resolve conflict" }).click();
 
 		const resolver = sharedPage.getByRole("dialog", { name: "Resolve conflict" });
-		await expect(resolver).toBeVisible({ timeout: 120_000 });
+		await expect(resolver).toBeVisible({ timeout: GIT_PUBLISH });
 
 		// The file was changed here and deleted on the branch, so the resolver offers the file as a
 		// whole — "Delete" or "Leave" — instead of the usual per-hunk choices. Keeping it is the point.
 		const keepFile = resolver.getByText("Leave", { exact: true });
-		await expect(keepFile).toBeVisible({ timeout: 120_000 });
+		await expect(keepFile).toBeVisible({ timeout: GIT_PUBLISH });
 		await keepFile.click();
 
 		// The editor inside the dialog goes away the moment the request starts, so only the dialog
 		// closing means the merge actually finished; leaving earlier cancels it mid-flight.
 		await resolver.getByRole("button", { name: "Confirm" }).click();
-		await expect(resolver).toBeHidden({ timeout: 120_000 });
+		await expect(resolver).toBeHidden({ timeout: GIT_PUBLISH });
 	});
 
 	test("the resolved article is back on the merged branch", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.assertCurrentBranch(BRANCH);

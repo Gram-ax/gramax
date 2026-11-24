@@ -80,6 +80,35 @@ describe("apiUtils", () => {
 	// Bugsnag 698339579cb22f058b8efe15 — "TypeError: [NEXT] res.send is not a function".
 	// Crawler-hit routes reached via rewrite (/robots.txt, /sitemap.xml) get a response
 	// object without the NextApiResponse `.send` helper; every sender must degrade to `.end`.
+	describe("sendError", () => {
+		const sentBody = (error: DefaultError) => {
+			const sent: unknown[] = [];
+			const res = { statusCode: 0, setHeader: () => {}, send: (body: unknown) => sent.push(body) };
+			apiUtils.sendError(res as unknown as ApiResponse, error);
+			return sent[0] as { stack?: string; cause: { stack?: string; message: string } };
+		};
+		const error = (props?: { showCause?: boolean }) =>
+			({
+				message: "boom",
+				stack: "boom stack",
+				cause: { message: "why", stack: "why stack" },
+				props,
+			}) as unknown as DefaultError;
+
+		test("отдаёт stack ошибки и причины, когда причину показывают", () => {
+			expect(sentBody(error({ showCause: true }))).toMatchObject({
+				stack: "boom stack",
+				cause: { stack: "why stack" },
+			});
+		});
+
+		test("не отдаёт stack, когда причину скрыли (HIDE_ERROR_CAUSE)", () => {
+			const body = sentBody(error({ showCause: false }));
+			expect(body.stack).toBeUndefined();
+			expect(body.cause).toEqual({ message: "why" });
+		});
+	});
+
 	describe("отдаёт ответ, когда у res нет метода send (rewrite-роуты robots/sitemap)", () => {
 		const makeSendlessRes = () => {
 			const ended: unknown[] = [];

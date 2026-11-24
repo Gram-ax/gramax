@@ -21,7 +21,6 @@ test.describe("delete a branch", () => {
 
 	test("the branch disappears from the list once deleted", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.assertCurrentBranch("master");
@@ -32,7 +31,6 @@ test.describe("delete a branch", () => {
 
 	test("the branch is still gone after a reload", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.assertCurrentBranch("master");

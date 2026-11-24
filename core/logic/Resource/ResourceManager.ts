@@ -27,6 +27,20 @@ export type ResourceManagerEvents = Event<
  */
 const EXTERNAL_REFERENCE = /^(?:[\w+.-]+:|\/\/)/;
 
+// No encoder escapes a letter, a digit, `-._~`, `/` or `\`: such an escape only hides a name from the portal's checks
+// on the written path (`.%67it/config`, `..%2Fother`).
+const HIDING_ESCAPE = /%(?:00|2[def]|3\d|[46][1-9a-f]|[57][\da]|5[cf]|7e)/i;
+
+const decodeResourcePath = (path: Path): Path | null => {
+	if (HIDING_ESCAPE.test(path.value)) return null;
+	try {
+		const decoded = decodeURIComponent(path.value);
+		return decoded === path.value ? null : new Path(decoded);
+	} catch {
+		return null;
+	}
+};
+
 class ResourceManager implements Hashable {
 	private _resources: Path[];
 	private _events = createEventEmitter<ResourceManagerEvents>();
@@ -126,7 +140,8 @@ class ResourceManager implements Hashable {
 			{ level: Level.Internal, args: [path?.value, this._basePath?.value], omitResult: true },
 			async () => {
 				let content = null;
-				const absolutePath = await this._getReadableAbsolutePath(path);
+				const diskPath = await this._getDiskPath(path);
+				const absolutePath = await this._getReadableAbsolutePath(diskPath);
 
 				try {
 					content = await this._fp.readAsBinary(absolutePath);
@@ -140,7 +155,7 @@ class ResourceManager implements Hashable {
 				const out = { out: null };
 
 				if (!silent)
-					await this._events.emit("content-read", { path: this._basePath.join(path), ctx, content, out });
+					await this._events.emit("content-read", { path: this._basePath.join(diskPath), ctx, content, out });
 
 				if (out.out === true) return await this.getContent(path, ctx, true);
 				return out.out ?? content;
@@ -156,7 +171,7 @@ class ResourceManager implements Hashable {
 	}
 
 	async delete(path: Path) {
-		const absolutePath = await this._getReadableAbsolutePath(path);
+		const absolutePath = await this._getReadableAbsolutePath(await this._getDiskPath(path));
 		if (!(await this._fp.exists(absolutePath))) return;
 		return await this._fp.delete(absolutePath, true);
 	}
@@ -173,7 +188,7 @@ class ResourceManager implements Hashable {
 	}
 
 	async exists(path: Path) {
-		return await this._fp.exists(await this._getReadableAbsolutePath(path));
+		return await this._fp.exists(await this._getReadableAbsolutePath(await this._getDiskPath(path)));
 	}
 
 	getAbsolutePath(path: Path): Path {
@@ -188,6 +203,13 @@ class ResourceManager implements Hashable {
 
 	private _assertMaxFileSize(data: string | Buffer) {
 		assertMaxFileSize(data.length ?? (data as unknown as ArrayBuffer).byteLength);
+	}
+
+	/** A link may name its file URL-encoded (`My%20File.xlsx`); the file on disk is `My File.xlsx` then. */
+	private async _getDiskPath(path: Path): Promise<Path> {
+		const decoded = decodeResourcePath(path);
+		if (!decoded || (await this._fp.exists(this.getAbsolutePath(path)))) return path;
+		return (await this._fp.exists(this.getAbsolutePath(decoded))) ? decoded : path;
 	}
 
 	private async _getReadableAbsolutePath(path: Path): Promise<Path> {

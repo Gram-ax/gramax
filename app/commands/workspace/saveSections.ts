@@ -1,8 +1,7 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import type { HomeSections } from "@components/HomePage/utils/homeLayoutTypes";
-import { mergeLayoutItems } from "@components/HomePage/utils/mergeSections";
-import { parseSections, seenCatalogs } from "@components/HomePage/utils/parseSections";
-import { resolveWorkspaceLayout, withWorkspaceLayoutItems } from "@components/HomePage/utils/workspaceLayout";
+import { mergeWorkspaceLayoutItems } from "@components/HomePage/utils/mergeSections";
+import { withWorkspaceLayoutItems } from "@components/HomePage/utils/workspaceLayout";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import { Command } from "../../types/Command";
 
@@ -22,12 +21,10 @@ const saveSections: Command<SaveSectionsPayload, void> = Command.create({
 		const current = config.inner();
 
 		const { sections, scope } = payload;
-		const parsedItems = parseSections(sections);
-		const layout = resolveWorkspaceLayout(current);
 		const isGlobal = (!current.enterprise?.gesUrl && !current.enterpriseCloud?.url) || scope === "global";
-		const previousItems = isGlobal ? layout.items : (layout.personal?.items ?? layout.items);
-		const items = mergeLayoutItems(previousItems, parsedItems, seenCatalogs(sections));
-		const next = withWorkspaceLayoutItems(current, items, isGlobal ? "global" : "personal");
+		const layoutScope = isGlobal ? "global" : "personal";
+		const items = mergeWorkspaceLayoutItems(current, sections, layoutScope);
+		const next = withWorkspaceLayoutItems(current, items, layoutScope);
 
 		config.update(next);
 		await config.save();

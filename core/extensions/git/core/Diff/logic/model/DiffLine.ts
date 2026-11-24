@@ -16,11 +16,6 @@ export interface AddedDiffLine extends AnyDiffLine {
 
 export interface ModifiedDiffLine extends AnyDiffLine {
 	type: "modified";
-	diff: {
-		hunks: DiffHunk[];
-		addedPartPositions: Pos[];
-		deletedPartPositions: Pos[];
-	};
 	oldPos: Pos;
 }
 

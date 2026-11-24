@@ -5,6 +5,7 @@ import type { NodeSpec } from "@tiptap/pm/model";
 const table: NodeSpec = {
 	group: `${ElementGroups.block} ${ElementGroups.listItemContent}`,
 	content: "tableRow+",
+	tableRole: "table",
 	attrs: {
 		header: { default: TableHeaderTypes.ROW },
 		sortingOrder: { default: null },
@@ -14,6 +15,7 @@ const table: NodeSpec = {
 const tableRow: NodeSpec = {
 	group: "block",
 	content: "tableCell*",
+	tableRole: "row",
 	attrs: {
 		initialOrder: { default: null },
 	},
@@ -22,6 +24,7 @@ const tableRow: NodeSpec = {
 const tableCell: NodeSpec = {
 	group: "block",
 	content: "block+",
+	tableRole: "cell",
 	attrs: {
 		aggregation: { default: null },
 		colspan: { default: 1 },

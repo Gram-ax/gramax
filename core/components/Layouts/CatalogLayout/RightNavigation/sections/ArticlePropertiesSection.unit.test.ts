@@ -1,38 +1,33 @@
-import { render, screen } from "@testing-library/react";
-import { createElement, type ReactNode } from "react";
-import { ArticlePropertiesSectionContent } from "./ArticlePropertiesSection";
+import { renderHook } from "@testing-library/react";
 
-jest.mock("@ext/properties/components/Helpers/Properties", () => ({
+const itemLinks: unknown[] = [];
+
+jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
-	default: ({ trigger }: { trigger: ReactNode }) => {
-		const React = jest.requireActual<typeof import("react")>("react");
-		return React.createElement("div", null, trigger, React.createElement("div", null, "property-values"));
-	},
-	PropertyList: () => {
-		const React = jest.requireActual<typeof import("react")>("react");
-		return React.createElement("div", null, "property-values");
-	},
-	PropertyMenu: ({ trigger }: { trigger: ReactNode }) => trigger,
+	default: { value: { conf: { isReadOnly: false } } },
+}));
+jest.mock("@core-ui/stores/ItemLinksStore/ItemLinksStore.provider", () => ({
+	useItemLinks: () => itemLinks,
+}));
+jest.mock("@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider", () => ({
+	useArticlePropsStore: (selector: (state: unknown) => unknown) => selector({ data: { ref: { path: "a.md" } } }),
+}));
+jest.mock("@ext/properties/components/PropertyService", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
+	__esModule: true,
+	default: { value: { articleProperties: [], setArticleProperties: () => {}, properties: new Map() } },
+}));
+jest.mock("@ext/properties/logic/hooks/useUpdateArticleProperty", () => ({
+	useUpdateArticleProperty: () => ({ onSubmit: () => {}, onDelete: () => {} }),
 }));
 
-describe("ArticlePropertiesSectionContent", () => {
-	it("renders property values below the section header", () => {
-		const { container } = render(
-			createElement(ArticlePropertiesSectionContent, {
-				catalogProperties: new Map(),
-				isReadOnly: false,
-				onDelete: jest.fn(),
-				onSubmit: jest.fn(),
-				properties: [],
-			}),
-		);
+import { useArticlePropertiesSectionData } from "./ArticlePropertiesSection";
 
-		const groupHeader = container.querySelector(".group-header");
-		expect(groupHeader?.contains(screen.getByText("property-values"))).toBe(false);
+describe("useArticlePropertiesSectionData", () => {
+	it("keeps properties editable for an article the applied view filtered out of the tree", () => {
+		const { result } = renderHook(() => useArticlePropertiesSectionData());
 
-		const addPropertyButton = screen.getByRole("button", { name: "Add property" });
-		expect(addPropertyButton.classList.contains("ml-auto")).toBe(true);
-		expect(addPropertyButton.classList.contains("absolute")).toBe(false);
+		expect(result.current.isReadOnly).toBe(false);
 	});
 });

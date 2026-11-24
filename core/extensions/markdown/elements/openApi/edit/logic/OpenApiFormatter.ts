@@ -10,7 +10,10 @@ const OpenApiFormatter =
 				OPEN_API_NAME,
 				{
 					src: node.attrs.src,
-					...(typeof node.attrs.flag === "boolean" ? { flag: `${node.attrs.flag}` } : {}),
+					// A spec that says nothing shows no schemas, so only showing them is worth saying.
+					...(node.attrs.showSchemas === true || node.attrs.showSchemas === "true"
+						? { showSchemas: "true" }
+						: {}),
 					...(node.attrs.showInfo === false ? { showInfo: "false" } : {}),
 				},
 				true,

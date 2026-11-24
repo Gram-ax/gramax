@@ -1,98 +1,16 @@
-/* Maps @gramax/openapi-viewer's public --openapi-* theme surface onto Gramax's own design tokens (core/styles/vars.css, themes.css). */
+/* What Gramax has to say about the OpenAPI block: the box it lives in, the print layout, and the two edges
+   where an article's own styles reach inside it. Colours are not on that list any more — the viewer takes
+   its tokens from the app's design system directly, so the `--openapi-*` bridge this file used to be (a
+   hundred lines of it) is gone with the surface it mapped. */
 /** biome-ignore-all lint/complexity/noImportantStyles: it's ok */
-/* Targets openapi-doc directly (not just [data-theme]): the package sets its own --openapi-* defaults on the openapi-doc element itself (tokens.css), which shadows anything only declared on an ancestor like <body>. Matching the same element with higher specificity is what lets this override win regardless of CSS load order. */
-[data-theme] openapi-doc {
-	--openapi-font: var(--app-font-famaly), sans-serif;
-	--openapi-mono: "Roboto Mono", Consolas, monospace;
 
-	--openapi-text: hsl(var(--primary-fg));
-	--openapi-text-soft: var(--color-primary-general);
-	--openapi-text-muted: hsl(var(--muted));
-
-	--openapi-bg: var(--color-article-bg);
-	--openapi-surface: var(--color-block);
-	--openapi-surface-hover: var(--color-block-hover);
-	--openapi-surface-muted: var(--color-background-muted);
-	--openapi-surface-subtle: var(--color-code-bg);
-	--openapi-surface-code: var(--color-code-bg);
-	--openapi-surface-info: var(--color-property-bg-blue);
-
-	--openapi-border: var(--color-table-border);
-	--openapi-border-strong: var(--color-line);
-	--openapi-border-accent: var(--color-property-border-blue);
-	--openapi-border-info-soft: var(--color-property-border-blue);
-
-	--openapi-text-faint: var(--color-placeholder);
-	--openapi-text-inverse: hsl(var(--primary-foreground));
-
-	--openapi-method-get-bg: var(--color-property-bg-blue);
-	--openapi-method-get-text: var(--color-property-text-blue);
-	--openapi-method-get-border: var(--color-property-border-blue);
-	--openapi-method-post-bg: var(--color-property-bg-green);
-	--openapi-method-post-text: var(--color-property-text-green);
-	--openapi-method-post-border: var(--color-property-border-green);
-	--openapi-method-put-bg: var(--color-property-bg-teal);
-	--openapi-method-put-text: var(--color-property-text-teal);
-	--openapi-method-put-border: var(--color-property-border-teal);
-	--openapi-method-delete-bg: var(--color-property-bg-red);
-	--openapi-method-delete-text: var(--color-property-text-red);
-	--openapi-method-delete-border: var(--color-property-border-red);
-
-	--openapi-param-query-bg: var(--color-property-bg-blue);
-	--openapi-param-query-text: var(--color-property-text-blue);
-	--openapi-param-path-bg: var(--color-property-bg-green);
-	--openapi-param-path-text: var(--color-property-text-green);
-	--openapi-param-header-bg: var(--color-property-bg-blue-purple);
-	--openapi-param-header-text: var(--color-property-text-blue-purple);
-	--openapi-param-cookie-bg: var(--color-property-bg-orange-red);
-	--openapi-param-cookie-text: var(--color-property-text-orange-red);
-
-	/* ui-kit --status-* family: dark variants live under the .dark class, which Theme/utils.ts writeToDom()
-	   sets on <html> (document.documentElement.className = theme) alongside body[data-theme]. */
-	--openapi-danger-bg: hsl(var(--status-error-bg));
-	--openapi-danger-border: hsl(var(--status-error-primary-border));
-	--openapi-danger-text: hsl(var(--status-error-fg));
-	--openapi-warning-bg: hsl(var(--status-warning-bg));
-	--openapi-warning-border: hsl(var(--status-warning-primary-border));
-	--openapi-warning-text: hsl(var(--status-warning-fg));
-	--openapi-info-bg: hsl(var(--status-info-bg));
-	--openapi-info-border: hsl(var(--status-info-primary-border));
-	--openapi-info-text: hsl(var(--status-info-fg));
-	--openapi-success: hsl(var(--status-success-fg));
-
-	--openapi-deprecated-bg: var(--color-property-bg-orange-red);
-	--openapi-deprecated-border: var(--color-property-border-orange-red);
-	--openapi-deprecated-text: var(--color-property-text-orange-red);
-
-	--openapi-accent-purple: var(--color-property-text-purple);
-	--openapi-accent-orange: var(--color-property-text-bright-orange);
-	--openapi-accent-sky: var(--color-property-text-blue);
-	--openapi-accent-link: var(--color-link);
-	/* A filled action is one UI Kit color pair in every state. Mixing its dark foreground with Gramax's
-	   legacy block hover produced black text on a dark-blue Send button. */
-	--openapi-accent: hsl(var(--primary));
-	--openapi-accent-fg: hsl(var(--primary-foreground));
-	--openapi-accent-dark-hover: hsl(var(--primary-hover));
-
-	--openapi-note-bg: var(--color-comment-bg);
-	--openapi-note-text: var(--color-comment-fg);
-
-	/* Same ring the ui-kit inputs use (tailwind shadow-focus in ics-ui-kit inputBaseStyles). */
-	--openapi-focus-ring: 0 0 0 1px hsl(var(--primary-bg)), 0 0 0 2px hsl(var(--primary-accent));
-
-	/* Layout. The package's own page box is a centred 980px column with gutters — right for a standalone page,
-	   wrong inside an article, where the article column already sets the measure and the block rhythm. Zeroed
-	   here so the doc runs the full width of the article, exactly like a table or an image does. */
-	--openapi-page-max-width: 100%;
-	--openapi-page-gutter: 0px;
-	--openapi-page-padding-block: 0px;
-}
-
-/* OpenAPI descriptions are article prose, not secondary UI copy. Keep controls and metadata muted, but render
-   Markdown from the spec with the same foreground as the surrounding article. The document description also
-   owns tables, so it must use the whole article column instead of the package's standalone 620px reading measure. */
-[data-theme] openapi-doc .markdown {
-	color: var(--openapi-text);
+/* The package's page box is a centred 980px column with gutters and vertical breathing room — right for a
+   standalone page, wrong inside an article, where the article column already sets the measure and the block
+   rhythm. It used to be zeroed through `--openapi-page-*`; in the React viewer the box is a utility on
+   `.page`, so it is overridden the way any other element is (README: "openapi-doc .page"). */
+[data-theme] openapi-doc .page {
+	max-width: 100%;
+	padding: 0;
 }
 
 [data-theme] openapi-doc .description {
@@ -111,7 +29,11 @@
 	content: none;
 }
 
-[data-theme] openapi-doc .doc-header {
+/* The box a wide table is centred on. `100cqw` below reads the nearest inline-size container, and a table
+   can sit in any description — the document's, a tag's, an operation's — so the container is the page shell,
+   which is the whole width the block gets. The header is one too: it is the same width, and naming it keeps
+   the document's own description centred on the box it is drawn in even if the shell ever stops being one. */
+[data-theme] openapi-doc :is(.page, .doc-header) {
 	container-type: inline-size;
 }
 
@@ -218,57 +140,31 @@
 	opacity: 1;
 }
 
-/* The hint under a `path`/`query` badge paints itself `color: var(--openapi-border)` on
-   `background: var(--openapi-text)` — the package uses its border token as a light foreground, which holds
-   only while that token is a light grey. Gramax maps it to the article's table border, `rgba(0,0,0,0.13)`,
-   so the text came out as 13%-opacity black on near-black: the empty dark rectangle people reported when
-   hovering the badge. The inverse-text token is the foreground that actually belongs on that surface. */
-[data-theme] openapi-doc api-operation .tip {
-	color: var(--openapi-text-inverse);
+/* The package builds its stylesheet out of Tailwind utilities, and the semantic card rules never made it
+   in: `diagnostics-group` and `warning` reach the page as class names with nothing behind them, so a
+   warning arrives as bare text over a table and reads like part of the document. Until the rule is back in
+   the package, the card is painted here from the app's own status tokens, so it looks like every other
+   warning in Gramax rather than like a second opinion on what a warning looks like. */
+[data-theme] openapi-doc .diagnostics-group.warning {
+	/* The status tokens hold HSL components, not colours -- `var(--status-warning-bg)` on its own is an
+	   invalid value and the whole declaration is dropped. Wrapped in `hsl()` exactly as the article's own
+	   warning does (`markdown/elements/alert/render/component/Alert.tsx`), which is also where the border
+	   width and the radius come from: the two blocks should not disagree about what a warning looks like. */
+	padding: 1em;
+	background: hsl(var(--status-warning-bg));
+	border: 0.063em solid;
+	border-color: hsl(var(--status-warning));
+	border-radius: var(--radius-large);
+}
+
+[data-theme] openapi-doc .diagnostics-group.warning .diagnostics-heading {
+	color: hsl(var(--status-warning));
 }
 
 /* Inside the editor ProseMirror gives article links a text cursor. OpenAPI is an interactive embedded view, so
    its real links keep normal browser link affordance in edit mode too. */
 .ProseMirror[contentEditable="true"] openapi-doc a {
 	cursor: pointer !important;
-}
-
-/* The permalink and authorization control are one compact action group. Keep both boxes identical. */
-[data-theme] openapi-doc api-operation :is(.op-anchor, .lock) {
-	width: 30px;
-	height: 30px;
-	background: var(--openapi-surface);
-	border-color: var(--openapi-border);
-}
-
-[data-theme] openapi-doc api-operation .op-anchor {
-	cursor: pointer !important;
-}
-
-[data-theme] openapi-doc api-operation .lock[data-open-auth] {
-	cursor: pointer;
-}
-
-[data-theme] openapi-doc api-operation :is(.op-anchor, .lock[data-open-auth]):is(:hover, :focus-visible),
-[data-theme]
-	openapi-doc
-	api-operation
-	.op-head:hover
-	:is(.op-anchor, .lock[data-open-auth]):is(:hover, :focus-visible) {
-	color: var(--openapi-text);
-	border-color: var(--openapi-text-faint);
-}
-
-/* Not when printing, like every other dark block in the palette (`core/styles/vars.css`,
-   `core/styles/themes.css`, `core/ui-kit/index.css`) and like the package's own — paper is light whatever
-   the reader chose, and a dark override left on would recolour the method label against it. */
-@media not print {
-	/* Avoid saturated red text on the dark article surface: it can appear displaced or doubled. */
-	[data-theme="dark"] openapi-doc {
-		--openapi-method-delete-bg: hsl(var(--status-error-primary-bg));
-		--openapi-method-delete-text: var(--openapi-text-soft);
-		--openapi-method-delete-border: hsl(var(--status-error-secondary-border));
-	}
 }
 
 /* The block's selection frame in the editor is an outline (ProseMirror.css), so it costs no layout width — but
@@ -285,22 +181,15 @@
 	border-radius: var(--radius-large);
 }
 
-/* Print layout: the document goes to paper as a list of operations, each one heading-only.
+/* На бумаге у блока нет собственного вертикального поля.
 
-   A layout rule and not a state change on purpose. The PDF export renders its own copy of the article, so the
-   reader's document is never touched -- and the paginator clones `openapi-doc`, `api-section` and
-   `api-operation` as repeating page chrome, which a state-based approach would keep missing. Scoping to the
-   two export containers covers the copy while it is measured (.render-body) and after it has been dealt out
-   into page boxes (.print-body).
-
-   `display: none` and not the package's own collapse mechanism. On screen a closed card is a grid row of
-   `0fr` whose inner div clips with `overflow: hidden`; that survives neither the paginator moving nodes
-   between containers nor the print stylesheet, and the body printed in full under a closed chevron. Taking
-   the body out of the flow outright does not depend on either.
-
-   Replace this with the package's own print layout once it has one -- see the openapi-viewer rework epic. */
-:is(.render-body, .print-body) :is(api-operation, api-models) .op-body {
-	display: none;
+   Ритм в 1em задан на `.openapi-block`, а обёртка вокруг него — `[data-testid="open-api"]` — без padding и
+   рамки, поэтому поле ребёнка схлопывается наружу и в высоту измеряемого узла не попадает. Пагинатор мерит
+   узел и раскладывает страницы по этой высоте: страница выходила ровно на 1em (13px при шрифте статьи) выше
+   своего бокса и печаталась поверх собственного колонтитула. Отступ на бумаге даёт нижнее поле абзаца перед
+   блоком; на экране правило не действует. */
+:is(.render-body, .print-body) .openapi-block {
+	margin-block: 0;
 }
 
 /* A wide table's scroll box is meaningless on paper — a reader cannot drag it, and `overflow: hidden` on
@@ -320,30 +209,6 @@
 
 :is(.render-body, .print-body) openapi-doc .openapi-table-scroll::before,
 :is(.render-body, .print-body) openapi-doc .openapi-table-scroll::after {
-	display: none;
-}
-
-/* Chevrons of the cards hidden above point at a closed card, so the page does not promise content that is not
-   there. Sections keep theirs open: the list of operations is exactly what is being printed. */
-:is(.render-body, .print-body) :is(api-operation, .model-card) {
-	/* !important is the only thing that reaches here: the package writes this custom property inline
-	   (runtime/state.js: element.style.setProperty("--openapi-angle", …)), and no selector outranks an
-	   inline declaration. The neighbouring print rules win on specificity and carry none. */
-	--openapi-angle: 0deg !important;
-}
-
-/* Search belongs to the screen. It survives here only because the element's own print mode -- which drops it
-   -- is switched off in OpenApiViewer.tsx, and an empty input on paper is noise. Authorize is the same kind
-   of thing, and now that the header is dealt out child by child it would also take a line of its own on
-   whichever page it happened to land on. So is the button that copies the server URL, and so is the list of
-   the other servers behind the switch: paper has no clipboard and nothing to open, and the server the
-   document is written against is printed in the trigger either way. */
-:is(.render-body, .print-body) openapi-doc :is(.search-field, .auth-button, .copy, .server-options) {
-	display: none;
-}
-
-/* What is left of the server switch is a line of text, so it should not keep the chevron that says it opens. */
-:is(.render-body, .print-body) openapi-doc .server-switch-trigger > svg {
 	display: none;
 }
 
@@ -378,8 +243,13 @@
    for scroll containers, fatal here: every corner reaches paper as a break in the outline.
 
    All three of the package's bordered cards are listed, not just the one that was reported. They are built
-   the same way (style.css: `.op-card`, `.model-card`, `.diagnostics-group` -- border + radius + clip), so
-   they break the same way, and fixing them one bug report at a time only means printing the next one wrong. */
+   the same way, so they break the same way, and fixing them one bug report at a time only means printing
+   the next one wrong.
+
+   The border and the radius no longer come from `style.css`: 0.2.x publishes utilities only, and the frame
+   is assembled from utility classes in the markup while `.op-card`, `.model-card` and `.diagnostics-group`
+   survive as names. The clip is still needed for as long as something rounds those corners -- but when the
+   package gets its card rules back, check on paper whether this rule is still doing anything. */
 :is(.render-body, .print-body) :is(.op-card, .model-card, .diagnostics-group) {
 	/* !important is required here too, for a different reason: CatalogLayout prints with
 	   `* { overflow: visible !important }`, and nothing but another !important reaches past that --

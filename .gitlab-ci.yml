@@ -8,6 +8,7 @@ stages:
 default:
   after_script:
     - !reference [.ci-job-duration-metrics, after_script]
+    - !reference [.ci-job-cpu-metrics, after_script]
   retry:
     max: 2
     when:

@@ -77,6 +77,7 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 
 	const { watch } = form;
 	const sourceKey = watch("sourceKey");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: source data context is from the context
 	const sourceData: SourceData = useMemo(
 		() =>
 			sourceKey && sourceKey !== "add-new-storage"
@@ -88,7 +89,7 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 	const startClone = useCallback(
 		(sourceData: SourceData) => {
 			const data = getStorageDataByForm(sourceData, form.getValues());
-			startCloneRepo({
+			void startCloneRepo({
 				storageData: data,
 				skipCheck: true,
 				isBare: isNext,
@@ -99,6 +100,7 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 		[startCloneRepo, isNext, onOpenChange, form],
 	);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: api url creator is from the context
 	const loadUnsupportedElements = useCallback(
 		async (sourceData: SourceData) => {
 			setIsLoading(true);
@@ -117,6 +119,8 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 			const elements = await res.json();
 			setIsLoading(false);
 
+			if (!elements?.length) return true;
+
 			setUnsupportedElements(elements);
 			return false;
 		},
@@ -125,12 +129,12 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 
 	const onSubmit = useCallback(
 		(e: React.FormEvent) => {
-			form.handleSubmit(async () => {
+			void form.handleSubmit(async () => {
 				const elements = await loadUnsupportedElements(sourceData);
 				if (!elements) return;
 
 				const storageData = getStorageDataByForm(sourceData, form.getValues());
-				startCloneRepo({
+				void startCloneRepo({
 					storageData,
 					skipCheck: true,
 					isBare: isNext,
@@ -145,6 +149,7 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 		form.resetField("space");
 	}, [sourceKey]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: api url creator is from the context
 	const onSourceDataCreate = useCallback(
 		async (data: SourceData) => {
 			const url = apiUrlCreator.setSourceData();

@@ -10,16 +10,21 @@ export interface ResourceStoreState {
 	resourceVersions: Record<string, number>;
 	id?: string;
 	provider?: ArticleProviderType;
+	articleScope?: string;
+	articleCatalog?: string;
 	update: (src: string, buffer: Buffer) => void;
 	get: (src: string) => Buffer | undefined;
 	clear: () => void;
 	remove: (src: string) => void;
-	reset: (newId?: string, newProvider?: ArticleProviderType) => void;
+	reset: (article: ResourceArticle) => void;
 }
 
-interface ResourceStoreProps {
+/** `articleCatalog`: the catalog the article is looked up in, when not the current one. */
+export interface ResourceArticle {
 	id?: string;
 	provider?: ArticleProviderType;
+	articleScope?: string;
+	articleCatalog?: string;
 }
 
 const getBufferFingerprint = (buffer: Buffer): string => {
@@ -32,10 +37,12 @@ const getBufferFingerprint = (buffer: Buffer): string => {
 	return `${buffer.length}:${first >>> 0}:${second >>> 0}`;
 };
 
-export const createResourceStore = ({ id, provider }: ResourceStoreProps) =>
+export const createResourceStore = ({ id, provider, articleScope, articleCatalog }: ResourceArticle) =>
 	create<ResourceStoreState>((set, get) => ({
 		id,
 		provider,
+		articleScope,
+		articleCatalog,
 
 		data: {},
 		fingerprints: {},
@@ -84,14 +91,16 @@ export const createResourceStore = ({ id, provider }: ResourceStoreProps) =>
 			});
 		},
 
-		reset: (newId?: string, newProvider?: ArticleProviderType) => {
+		reset: ({ id, provider, articleScope, articleCatalog }: ResourceArticle) => {
 			set((state) => ({
 				data: {},
 				fingerprints: {},
 				cacheVersion: state.cacheVersion + 1,
 				resourceVersions: {},
-				id: newId,
-				provider: newProvider,
+				id,
+				provider,
+				articleScope,
+				articleCatalog,
 			}));
 		},
 	}));

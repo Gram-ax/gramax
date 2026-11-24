@@ -91,7 +91,33 @@ fn stat_file(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Resul
 	let stat = repo.read_tree_head()?.stat("file")?;
 	assert_eq!(stat.size, 7);
 	assert!(!stat.is_dir);
-	assert!(!stat.is_binary);
+	Ok(())
+}
+
+#[rstest]
+fn stat_large_file(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	fs::write(sandbox.path().join("file"), vec![b'x'; 64 * 1024])?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+
+	let stat = repo.read_tree_head()?.stat("file")?;
+	assert_eq!(stat.size, 64 * 1024);
+	assert!(!stat.is_dir);
+	Ok(())
+}
+
+#[rstest]
+fn stat_lfs_pointer_reports_object_size(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let pointer = format!(
+		"version https://git-lfs.github.com/spec/v1\noid sha256:{}\nsize 36048566\n",
+		"a".repeat(64)
+	);
+	fs::write(sandbox.path().join("file"), pointer)?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+
+	let stat = repo.read_tree_head()?.stat("file")?;
+	assert_eq!(stat.size, 36048566);
 	Ok(())
 }
 
@@ -105,7 +131,6 @@ fn stat_dir(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result
 	let stat = repo.read_tree_head()?.stat("dir")?;
 	assert!(stat.is_dir);
 	assert_eq!(stat.size, 0);
-	assert!(!stat.is_binary);
 	Ok(())
 }
 

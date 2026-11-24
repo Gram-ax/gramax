@@ -7,6 +7,15 @@ import { PropertyTypes } from "@ext/properties/models";
 import { GitTreeScopeParser } from "@ext/versioning/GitTreeScopeParser";
 import type { Workspace } from "@ext/workspace/Workspace";
 
+// A scoped catalog is named with its scope percent-encoded (addScopeToPath), the way GitTreeFileProvider reads it back.
+const decodeScope = (refname: string) => {
+	try {
+		return decodeURIComponent(refname);
+	} catch {
+		return refname;
+	}
+};
+
 export default class ScopedCatalogsResolver implements EventHandlerCollection {
 	private _unsubscribeTokens: UnsubscribeToken[] = [];
 
@@ -31,7 +40,7 @@ export default class ScopedCatalogsResolver implements EventHandlerCollection {
 
 			const gvc = mutableCatalog.catalog?.repo?.gvc;
 			if (!gvc) return;
-			const scope = GitTreeScopeParser.parse(refname) ?? { reference: refname };
+			const scope = GitTreeScopeParser.parse(decodeScope(refname)) ?? { reference: refname };
 
 			const catalog = await mutableCatalog.catalog.repo.scopedCatalogs.getScopedCatalog(
 				mutableCatalog.catalog.basePath,

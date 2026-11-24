@@ -1,6 +1,6 @@
-import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
+import resolveFrontendModule from "@app/resolveModule/frontend";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import { downloadFile } from "@core-ui/downloadResource";
+import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { FloatingAlert } from "@ext/enterprise/components/admin/ui-kit/FloatingAlert";
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import {
@@ -11,6 +11,7 @@ import {
 	type PaymentChannelCode,
 } from "@ext/enterprise-cloud/GesCloudApi";
 import { formatCurrency } from "@ext/enterprise-cloud/utils/formatCurrency";
+import { getAcquiringReturnUrl } from "@ext/enterprise-cloud/utils/getAcquiringReturnUrl";
 import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, LoadingButtonTemplate } from "@ui-kit/Button";
@@ -20,9 +21,13 @@ import { Input } from "@ui-kit/Input";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import MimeTypes from "../../../../../../ui-logic/ApiServices/Types/MimeTypes";
+import { downloadFile } from "../../../../../../ui-logic/downloadResource";
+import { showPopover } from "../../../../../../ui-logic/showPopover";
 import { OfferAcceptanceNotice } from "../../../payModals/paymentModalComponents";
 import { RefreshDataButton } from "../../components/RefreshDataButton";
 import { StickyHeader } from "../../components/StickyHeader";
+import { AiAgentAccessTable } from "./aiAgentAccess/AiAgentAccessTable";
 
 const AI_WALLET_TOP_UP_MIN_AMOUNT = 500;
 
@@ -68,7 +73,7 @@ const GesCloudAiWalletComponent = ({ subscription }: GesCloudAiWalletComponentPr
 	if (isLoading) return <TabInitialLoader />;
 
 	return (
-		<div className="p-6">
+		<>
 			<StickyHeader
 				actions={
 					<div className="ml-auto flex items-center gap-2">
@@ -85,13 +90,15 @@ const GesCloudAiWalletComponent = ({ subscription }: GesCloudAiWalletComponentPr
 			<FloatingAlert message={loadError} show={Boolean(loadError)} />
 
 			{wallet && (
-				<div className="mt-6 flex flex-col gap-1">
+				<div className="flex flex-col gap-1">
 					<span className="text-muted-foreground text-sm">
 						{t("enterprise-cloud.org-settings.ai-wallet.balance")}
 					</span>
 					<span className="text-2xl font-semibold">{formatCurrency(wallet.balance, wallet.currency)}</span>
 				</div>
 			)}
+
+			<AiAgentAccessTable className="mt-8" gesCloudApi={gesCloudApi} />
 
 			{wallet && subscription && isModalOpen && (
 				<TopUpAiWalletModal
@@ -104,7 +111,7 @@ const GesCloudAiWalletComponent = ({ subscription }: GesCloudAiWalletComponentPr
 					onSucceeded={onSucceeded}
 				/>
 			)}
-		</div>
+		</>
 	);
 };
 
@@ -142,6 +149,7 @@ const TopUpAiWalletModal = ({
 	onClose,
 	onSucceeded,
 }: TopUpAiWalletModalProps) => {
+	const { isTauri } = usePlatform();
 	const [open, setOpen] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [paymentChannelInProgress, setPaymentChannelInProgress] = useState<PaymentChannelCode | null>(null);
@@ -175,12 +183,16 @@ const TopUpAiWalletModal = ({
 				const result = await gesCloudApi.topUpAiWallet(idempotenceKey, {
 					amount: Number(data.amount),
 					currency,
-					returnUrl: window.location.href,
+					returnUrl: getAcquiringReturnUrl(isTauri),
 					paymentChannel,
 				});
 
 				if (result.status === "redirect" && result.redirectUrl) {
-					window.location.href = result.redirectUrl;
+					if (isTauri) {
+						await resolveFrontendModule("gesCloudOpenAcquiring")(result.redirectUrl);
+					} else window.open(result.redirectUrl, "_blank");
+
+					onOpenChangeHandler(false);
 					return;
 				}
 
@@ -192,13 +204,16 @@ const TopUpAiWalletModal = ({
 				}
 
 				if (result.status === "succeeded") await onSucceeded();
+
 				onOpenChangeHandler(false);
+
+				showPopover(t("enterprise-cloud.org-settings.subscription.payment.autopay-success"));
 			} catch {
 				setError(t("enterprise-cloud.org-settings.ai-wallet.modal.pay-error"));
 				setPaymentChannelInProgress(null);
 			}
 		},
-		[gesCloudApi, idempotenceKey, currency, paymentChannelInProgress, onSucceeded, onOpenChangeHandler],
+		[gesCloudApi, idempotenceKey, currency, paymentChannelInProgress, onSucceeded, onOpenChangeHandler, isTauri],
 	);
 
 	const handleTopUp = useCallback(
@@ -299,7 +314,7 @@ const TopUpAiWalletModal = ({
 										{!hasPaymentMethod && (
 											<span>
 												{t(
-													"enterprise-cloud.org-settings.ai-wallet.modal.payment-method-save-notice",
+													"enterprise-cloud.org-settings.subscription.payment.payment-method-save-notice",
 												)}
 											</span>
 										)}

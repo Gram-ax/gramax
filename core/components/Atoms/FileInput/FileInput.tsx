@@ -6,11 +6,12 @@ import {
 	ensureMonacoLanguageConfigured,
 	syncEditorModelLanguage,
 } from "@components/Atoms/FileInput/languageConfig/monacoLanguageConfig";
+import AppBusy, { type BusyHold } from "@core-ui/AppBusy";
 import MergeConflictStyles from "@ext/git/actions/MergeConflictHandler/Monaco/components/MergeConflictStyles";
 import FileInputMergeConflict from "@ext/git/actions/MergeConflictHandler/Monaco/logic/FileInputMergeConflict";
 import t from "@ext/localization/locale/translate";
 import { useSetting } from "@ext/settings/logic/hooks";
-import { type CSSProperties, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, useCallback, useLayoutEffect, useRef } from "react";
 import Theme from "../../../extensions/Theme/Theme";
 
 const DEFAULT_LANGAUGE = getFileInputDefaultLanguage();
@@ -42,13 +43,20 @@ const FileInput = (props: Omit<FileInputProps, "theme"> & { style?: CSSPropertie
 	const [theme] = useSetting("general.theme");
 	const ref = useRef<HTMLDivElement>(null);
 	const fileInputMergeConflict = useRef<FileInputMergeConflict>(null);
+	const editorInitHoldRef = useRef<BusyHold | null>(null);
 	const FileInput = resolveModule("FileInput");
+	const releaseEditorInitHold = useCallback(() => {
+		editorInitHoldRef.current?.release();
+		editorInitHoldRef.current = null;
+	}, []);
 
 	useLayoutEffect(() => {
+		editorInitHoldRef.current ??= AppBusy.hold("editor-init");
 		return () => {
+			releaseEditorInitHold();
 			fileInputMergeConflict.current?.onUnmount();
 		};
-	}, []);
+	}, [releaseEditorInitHold]);
 
 	const monacoDarkTheme = fileInputTheme?.dark ?? "vs-dark";
 	const monacoLightTheme = fileInputTheme?.light ?? "light";
@@ -67,21 +75,29 @@ const FileInput = (props: Omit<FileInputProps, "theme"> & { style?: CSSPropertie
 							onChange?.(value, e, fileInputMergeConflict.current);
 						}}
 						onMount={(editor, monaco) => {
-							ensureMonacoLanguageConfigured(monaco, language);
-							syncEditorModelLanguage(editor, monaco, language);
+							try {
+								// The model is created before this runs, with a language nothing has
+								// configured yet -- so the configured one is applied to it here, and the
+								// default counts as a language like any other.
+								const editorLanguage = language || DEFAULT_LANGAUGE;
+								ensureMonacoLanguageConfigured(monaco, editorLanguage);
+								syncEditorModelLanguage(editor, monaco, editorLanguage);
 
-							if (readOnly) {
-								onMount?.(editor, monaco, null);
-								return;
+								if (readOnly) {
+									onMount?.(editor, monaco, null);
+									return;
+								}
+								fileInputMergeConflict.current = new FileInputMergeConflict(
+									editor,
+									monaco,
+									language || DEFAULT_LANGAUGE,
+									getCodeLensDefaultText(),
+									theme,
+								);
+								onMount?.(editor, monaco, fileInputMergeConflict.current);
+							} finally {
+								releaseEditorInitHold();
 							}
-							fileInputMergeConflict.current = new FileInputMergeConflict(
-								editor,
-								monaco,
-								language || DEFAULT_LANGAUGE,
-								getCodeLensDefaultText(),
-								theme,
-							);
-							onMount?.(editor, monaco, fileInputMergeConflict.current);
 						}}
 						options={{
 							unusualLineTerminators: "off",

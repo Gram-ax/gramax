@@ -6,6 +6,7 @@ const convertCatalogLink = (catalogName: string, catalogLink: CatalogLink): Cata
 		...catalogLink,
 		lastVisited: undefined,
 		pathname: `/${catalogName}`,
+		status: "ready",
 	};
 };
 

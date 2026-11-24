@@ -1,4 +1,3 @@
-import { DeleteTestDialog } from "@ext/enterprise/components/admin/settings/styleGuide/components/ruleEditor/StyleGuideDeleteTestDialog";
 import { StyleGuideTestExample } from "@ext/enterprise/components/admin/settings/styleGuide/components/ruleEditor/StyleGuideTestExample";
 import {
 	useStyleGuideData,
@@ -8,7 +7,7 @@ import type { StyleGuideRule } from "@ext/enterprise/components/admin/settings/s
 import { generateGuid } from "@ext/enterprise/components/admin/settings/styleGuide/utils/generateGuid";
 import t from "@ext/localization/locale/translate";
 import { FormSectionHeaderButton, FormSectionTitle, FormStack, FormTitle } from "@ui-kit/Form";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import type { RuleExample } from "../../types";
 
 interface TestSectionProps {
@@ -16,7 +15,6 @@ interface TestSectionProps {
 }
 
 export const TestSection = ({ rule }: TestSectionProps) => {
-	const [deleteTestId, setDeleteTestId] = useState<string | null>(null);
 	const { localSettings, setLocalSettings } = useStyleGuideData();
 	const { setHasUnsavedChanges } = useStyleGuideUI();
 
@@ -123,7 +121,7 @@ export const TestSection = ({ rule }: TestSectionProps) => {
 								guid={model.guid}
 								isFirst={index === 0}
 								key={test.id}
-								onDelete={setDeleteTestId}
+								onDelete={deleteTestCase}
 								onUpdate={updateTestCase}
 								rule={rule}
 								test={test}
@@ -142,7 +140,7 @@ export const TestSection = ({ rule }: TestSectionProps) => {
 								guid={model.guid}
 								isFirst={index === 0}
 								key={test.id}
-								onDelete={setDeleteTestId}
+								onDelete={deleteTestCase}
 								onUpdate={updateTestCase}
 								rule={rule}
 								test={test}
@@ -151,14 +149,6 @@ export const TestSection = ({ rule }: TestSectionProps) => {
 					})}
 				</FormStack>
 			</FormStack>
-			<DeleteTestDialog
-				onConfirm={() => {
-					deleteTestCase(deleteTestId!);
-					setDeleteTestId(null);
-				}}
-				onOpenChange={(open) => !open && setDeleteTestId(null)}
-				open={Boolean(deleteTestId)}
-			/>
 		</>
 	);
 };

@@ -5,11 +5,14 @@ FROM ${NEXUS_DOCKERHUB}/debian:bookworm-slim
 ARG TARGETARCH=amd64
 ARG GLAB_VERSION=1.101.0
 ARG GH_VERSION=2.93.0
-ARG RUNNER_HTTPS_PROXY
+ARG AI_HTTPS_PROXY
 
-ENV HTTPS_PROXY=${RUNNER_HTTPS_PROXY}
+ENV HTTPS_PROXY=${AI_HTTPS_PROXY}
 
 ENV PATH="/root/.local/bin:/root/.bun/bin:${PATH}"
+
+ARG NEXUS_APT_MIRROR
+COPY --chmod=755 .ci/scripts/apt-get-mirror.sh /usr/local/bin/apt-get
 
 RUN printf 'retry = 3\nretry-delay = 2\nretry-connrefused\nretry-all-errors\n' > /root/.curlrc \
 	&& printf 'Acquire::Retries "3";\n' > /etc/apt/apt.conf.d/80-retries

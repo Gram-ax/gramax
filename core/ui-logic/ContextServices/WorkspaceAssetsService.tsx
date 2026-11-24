@@ -46,17 +46,18 @@ export const useLogoManager = (workspacePath: WorkspacePath, theme: Theme, ignor
 
 	const getLogo = useCallback(async () => {
 		setIsLoading(true);
-		const url = apiUrlCreator.getHomeLogo(workspacePath, theme);
-		const response = await FetchService.fetch(url);
-		if (!response.ok) {
-			setIsLoading(false);
+		try {
+			const url = apiUrlCreator.getHomeLogo(workspacePath, theme);
+			const response = await FetchService.fetch(url);
+			if (!response.ok) return "";
+			const logo = await response.text();
+			return logo || "";
+		} catch {
+			// a fetch dropped by the network or by leaving the page leaves the default logo
 			return "";
+		} finally {
+			setIsLoading(false);
 		}
-		const logo = await response.text();
-
-		setIsLoading(false);
-
-		return logo || "";
 	}, [workspacePath, theme, apiUrlCreator]);
 
 	const refreshLogo = useCallback(async () => {
@@ -131,10 +132,14 @@ export const useWorkspaceAssets = (workspacePath?: string): WorkspaceAssetsType 
 	const getCustomStyle = useCallback(async () => {
 		if (!workspacePath) return "";
 		const url = apiUrlCreator.getCustomStyleAsset(workspacePath);
-		const res = await FetchService.fetch(url);
-		if (!res.ok) return "";
-
-		return res.text();
+		try {
+			const res = await FetchService.fetch(url);
+			if (!res.ok) return "";
+			return await res.text();
+		} catch {
+			// a fetch dropped by the network or by leaving the page leaves the default style
+			return "";
+		}
 	}, [workspacePath]);
 
 	useWatchClient(async () => {

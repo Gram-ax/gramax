@@ -1,4 +1,7 @@
+import { buildState } from "@components/HomePage/utils/homeLayoutBuilders";
 import type { HomePageBreadcrumb, Section } from "@core/SitePresenter/SitePresenter";
+import type { CatalogLink } from "@ext/navigation/NavigationLinks";
+import { type WorkspaceLayoutItem, WorkspaceView } from "@ext/workspace/WorkspaceConfig";
 import homeSections from "./homeSections";
 
 // Мокаем функцию перевода
@@ -8,7 +11,7 @@ jest.mock("@ext/localization/locale/translate", () => {
 
 describe("homeSections", () => {
 	describe("isHomeSectionPath", () => {
-		test("should return true for paths starting with /home", () => {
+		test("is true for /home and the paths under it", () => {
 			expect(homeSections.isHomeSectionPath("/home")).toBe(true);
 			expect(homeSections.isHomeSectionPath("/home/section1")).toBe(true);
 			expect(homeSections.isHomeSectionPath("/home/section1/section2")).toBe(true);
@@ -19,6 +22,12 @@ describe("homeSections", () => {
 			expect(homeSections.isHomeSectionPath("/section1")).toBe(false);
 			expect(homeSections.isHomeSectionPath("/dashboard")).toBe(false);
 			expect(homeSections.isHomeSectionPath("")).toBe(false);
+		});
+
+		test("is false for a catalog whose name only begins with home", () => {
+			expect(homeSections.isHomeSectionPath("/homelab/intro")).toBe(false);
+			expect(homeSections.isHomeSectionPath("/home-rename/start")).toBe(false);
+			expect(homeSections.isHomeSectionPath("/homework")).toBe(false);
 		});
 	});
 
@@ -156,5 +165,107 @@ describe("homeSections", () => {
 			expect(result.section).toBe(simpleSection);
 			expect(result.breadcrumb).toEqual([]);
 		});
+	});
+
+	describe("buildHomeLayout", () => {
+		const link = (name: string, group = ""): CatalogLink => ({ name, group, title: name }) as CatalogLink;
+		const catalog = (name: string): WorkspaceLayoutItem => ({ type: "catalog", name });
+		const section = (id: string, items: WorkspaceLayoutItem[] = [], view?: WorkspaceView): WorkspaceLayoutItem => ({
+			type: "section",
+			id,
+			title: id,
+			items,
+			...(view ? { view } : {}),
+		});
+		const names = (target?: Section) => (target?.catalogLinks ?? []).map((catalogLink) => catalogLink.name);
+		const placements = (root: Section) =>
+			buildState(root).sections.flatMap((homeSection) =>
+				homeSection.items.flatMap((item) => (item.type === "catalog" ? [item.name] : item.items)),
+			);
+
+		test("puts a catalog the layout does not mention into the section named by its doc-root group", () => {
+			const root = homeSections.buildHomeLayout(
+				[link("guide", "a")],
+				[section("a", [catalog("other")], WorkspaceView.section)],
+			);
+
+			expect(names(root.sections.a)).toEqual(["guide"]);
+			expect(names(root)).toEqual([]);
+		});
+
+		test("keeps a catalog only in the layout section when its doc-root group names another section", () => {
+			const root = homeSections.buildHomeLayout(
+				[link("guide", "a"), link("other")],
+				[
+					section("a", [catalog("other")], WorkspaceView.section),
+					section("b", [catalog("guide")], WorkspaceView.section),
+				],
+			);
+
+			expect(names(root.sections.a)).toEqual(["other"]);
+			expect(names(root.sections.b)).toEqual(["guide"]);
+		});
+
+		test("ignores the doc-root group when the section placing the catalog comes before the group section", () => {
+			const root = homeSections.buildHomeLayout(
+				[link("guide", "a"), link("other")],
+				[
+					section("b", [catalog("guide")], WorkspaceView.section),
+					section("a", [catalog("other")], WorkspaceView.section),
+				],
+			);
+
+			expect(names(root.sections.a)).toEqual(["other"]);
+			expect(names(root.sections.b)).toEqual(["guide"]);
+		});
+
+		test("keeps a catalog at the top level of the layout out of its doc-root group section", () => {
+			const root = homeSections.buildHomeLayout(
+				[link("guide", "a"), link("other")],
+				[section("a", [catalog("other")], WorkspaceView.section), catalog("guide")],
+			);
+
+			expect(names(root.sections.a)).toEqual(["other"]);
+			expect(names(root)).toEqual(["guide"]);
+		});
+
+		test("keeps a catalog in a nested folder out of the parent section named by its doc-root group", () => {
+			const root = homeSections.buildHomeLayout(
+				[link("guide", "a")],
+				[section("a", [section("folder", [catalog("guide")])], WorkspaceView.section)],
+			);
+
+			expect(names(root.sections.a)).toEqual([]);
+			expect(names(root.sections.a.sections.folder)).toEqual(["guide"]);
+		});
+
+		test("places a catalog once when the layout and its doc-root group name the same section", () => {
+			const root = homeSections.buildHomeLayout(
+				[link("guide", "a")],
+				[section("a", [catalog("guide")], WorkspaceView.section)],
+			);
+
+			expect(names(root.sections.a)).toEqual(["guide"]);
+		});
+
+		test.each<[string, WorkspaceLayoutItem[]]>([
+			[
+				"another section",
+				[
+					section("a", [catalog("other")], WorkspaceView.section),
+					section("b", [catalog("guide")], WorkspaceView.section),
+				],
+			],
+			["the top level", [section("a", [catalog("other")], WorkspaceView.section), catalog("guide")]],
+			["a top-level folder", [section("a", [catalog("other")]), catalog("guide")]],
+			["a nested folder", [section("a", [section("folder", [catalog("guide")])], WorkspaceView.section)]],
+		])(
+			"shows a catalog on the homepage once when the layout puts it in %s and its doc-root group differs",
+			(_, items) => {
+				const root = homeSections.buildHomeLayout([link("guide", "a"), link("other")], items);
+
+				expect(placements(root).filter((name) => name === "guide")).toEqual(["guide"]);
+			},
+		);
 	});
 });

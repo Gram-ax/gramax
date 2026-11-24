@@ -4,6 +4,7 @@
 import resolveModule from "@app/resolveModule/frontend";
 import { CLIENT_CLOSED_STATUS_CODE } from "@core/Api/consts";
 import type { Event } from "@core/Event/EventEmitter";
+import isRefusal from "@core-ui/ApiServices/isRefusal";
 import trimRoutePrefix from "@core-ui/ApiServices/trimRoutePrefix";
 import { events } from "@core-ui/hooks/useApi";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
@@ -26,7 +27,7 @@ export type FetchServiceEvents = Event<"on-did-command", OnDidCommandEv> &
  * @deprecated Consider using `useApi(..)` hook instead
  */
 export default class FetchService {
-	static async fetch<T = any>(
+	static fetch<T = any>(
 		url: Url,
 		body?: BodyInit,
 		mime = MimeTypes.text,
@@ -36,26 +37,50 @@ export default class FetchService {
 		_onDidCommand?: (command: string, args: object, result: unknown) => void,
 		signal?: AbortSignal,
 	): Promise<FetchResponse<T>> {
+		return FetchService._fetch<T>(url, body, mime, method, () => notifyError, signal);
+	}
+
+	/**
+	 * A read the user did not ask for (on page load, a preview, a count). If the server refuses it (401, 403), no
+	 * dialog is shown; other failures are shown as usual.
+	 */
+	static fetchInBackground<T = any>(
+		url: Url,
+		body?: BodyInit,
+		mime = MimeTypes.text,
+		method = Method.POST,
+		signal?: AbortSignal,
+	): Promise<FetchResponse<T>> {
+		return FetchService._fetch<T>(url, body, mime, method, (res) => !isRefusal(res.status), signal);
+	}
+
+	private static async _fetch<T>(
+		url: Url,
+		body: BodyInit,
+		mime: MimeTypes,
+		method: Method,
+		shouldNotify: (res: FetchResponse<T>) => boolean,
+		signal?: AbortSignal,
+	): Promise<FetchResponse<T>> {
 		const command = trimRoutePrefix(url);
 		void events.emit("on-will-command", { command, args: {} });
 
-		const res = await (async () => {
-			try {
-				return await resolveModule("Fetcher")(
-					url,
-					body,
-					mime,
-					method,
-					false,
-					(command, args, result) => {
-						void events.emit("on-did-command", { command, args, result });
-					},
-					signal,
-				);
-			} finally {
-				void events.emit("on-settled-command", { command });
-			}
-		})();
+		let res: FetchResponse<T>;
+		try {
+			res = await resolveModule("Fetcher")(
+				url,
+				body,
+				mime,
+				method,
+				false,
+				(command, args, result) => {
+					void events.emit("on-did-command", { command, args, result });
+				},
+				signal,
+			);
+		} finally {
+			void events.emit("on-settled-command", { command });
+		}
 
 		if (res.ok) return res;
 		if (res.status === CLIENT_CLOSED_STATUS_CODE) return res;
@@ -77,7 +102,7 @@ export default class FetchService {
 				console.error(new Error(`${command} \n${e.message}`));
 			}
 		}
-		if (notifyError) ErrorConfirmService.notify(error);
+		if (shouldNotify(res)) ErrorConfirmService.notify(error);
 		return res;
 	}
 }

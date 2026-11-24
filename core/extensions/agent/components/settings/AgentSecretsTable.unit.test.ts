@@ -27,7 +27,6 @@ afterAll(() => {
 	if (offsetHeightDescriptor) Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeightDescriptor);
 });
 
-const noopCommit = async () => true;
 const noopDelete = () => {};
 
 const TestTable = ({
@@ -51,8 +50,8 @@ const TestTable = ({
 		createElement(AgentSecretsTable, {
 			form,
 			rows: rows.map((row, index) => ({ id: row.id, index })),
-			onFieldCommit: noopCommit,
 			onDeleteRow,
+			emptyState: null,
 		}),
 	);
 };
@@ -184,8 +183,8 @@ describe("AgentSecretsTable — delete confirmation", () => {
 				createElement(AgentSecretsTable, {
 					form,
 					rows: liveRows.map((row, index) => ({ id: row.id, index })),
-					onFieldCommit: noopCommit,
 					onDeleteRow,
+					emptyState: null,
 				}),
 			);
 		};

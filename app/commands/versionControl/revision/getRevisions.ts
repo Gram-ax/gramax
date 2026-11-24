@@ -1,6 +1,7 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type { GitRevisionsFilter } from "@ext/git/actions/Revisions/model/GitRevisionsFilter";
 import type { GitVersionDataSet } from "@ext/git/core/GitVersionControl/GitVersionControl";
 import { GitVersion } from "@ext/git/core/model/GitVersion";
@@ -15,7 +16,7 @@ const getRevisions: Command<
 
 	kind: ResponseKind.json,
 
-	middlewares: [new AuthorizeMiddleware()],
+	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
 	async do({ catalogName, from, depth, filters }) {
 		const { wm } = this._app;

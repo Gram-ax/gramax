@@ -34,7 +34,10 @@ export const collectRefsFromJson = (json: unknown): string[] => {
 	return [...new Set(files)];
 };
 
-const getAllRefs = async (path: Path, rm: ResourceManager, json: unknown, silent = false) => {
+/** Whether a file `$ref` points to may be read: a portal reads only the files the article shows. */
+export type RefFilter = (path: Path) => boolean;
+
+const getAllRefs = async (path: Path, rm: ResourceManager, json: unknown, silent = false, mayRead?: RefFilter) => {
 	const allRefs: string[] = [];
 	const files: OpenApiRefFiles = {};
 	const visitedPaths = new Set<string>();
@@ -46,7 +49,7 @@ const getAllRefs = async (path: Path, rm: ResourceManager, json: unknown, silent
 			const resolvedPath = resolveOpenApiRefPath(path, ref);
 			const resolvedPathValue = resolvedPath.value;
 
-			if (visitedPaths.has(resolvedPathValue)) return;
+			if (visitedPaths.has(resolvedPathValue) || (mayRead && !mayRead(resolvedPath))) return;
 			visitedPaths.add(resolvedPathValue);
 			allRefs.push(resolvedPathValue);
 
@@ -85,6 +88,7 @@ export const getAllRefsFromSpec = async (
 	src: Path,
 	rm: ResourceManager,
 	content?: string,
+	mayRead?: RefFilter,
 ): Promise<OpenApiRefFiles> => {
 	const specContent = content ?? (await rm.getContent(src, undefined, true))?.toString();
 
@@ -92,7 +96,7 @@ export const getAllRefsFromSpec = async (
 
 	try {
 		const json = yaml.load(specContent);
-		return (await getAllRefs(src, rm, json, true)).files;
+		return (await getAllRefs(src, rm, json, true, mayRead)).files;
 	} catch (e) {
 		const currentSpan = span();
 		currentSpan?.addEvent("openapi-spec-parse-failed", { path: rm.getAbsolutePath(src).value });

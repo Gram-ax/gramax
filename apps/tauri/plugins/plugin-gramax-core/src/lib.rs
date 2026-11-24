@@ -12,6 +12,7 @@ use tauri::*;
 
 mod fs;
 mod git;
+mod watch_registry;
 pub mod utils;
 
 trait IntoResponse {
@@ -113,6 +114,11 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 			#[cfg(target_os = "android")]
 			api.register_android_plugin(app.config().identifier.as_str(), "GramaxFS")?;
 			Ok(())
+		})
+		.on_event(|_app, event| {
+			if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = event {
+				fs::stop_window_watchers(label);
+			}
 		})
 		.invoke_handler(tauri::generate_handler![
 			read_dir,

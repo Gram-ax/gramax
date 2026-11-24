@@ -15,7 +15,10 @@ import type { GesRepo } from "../../../members/model/Member";
 import { useBulkRepoCard } from "../useBulkRepoCard";
 
 jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
-	useSettings: () => ({ searchBranches: async () => [] }),
+	useSettings: () => ({
+		searchBranches: async () => [],
+		getBulkRepoUserRules: require("../../../members/model/roleRules").getBulkRepoUserRules,
+	}),
 }));
 
 type RenderDeps = Parameters<typeof makeAggregate>[0];

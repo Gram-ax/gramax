@@ -1,3 +1,4 @@
+import startInDomain from "@ext/markdown/elements/list/edit/models/orderList/logic/startInDomain";
 import type { JSONContent } from "@tiptap/core";
 
 type HtmlTagToComponentType = (node: JSONContent) => JSONContent;
@@ -11,13 +12,17 @@ const headingTransformer =
 	};
 
 const markTransformer =
-	(markName: string): HtmlTagToComponentType =>
+	(markName: string, getAttrs?: (node: JSONContent) => Record<string, unknown>): HtmlTagToComponentType =>
 	(node) => {
+		// What the tag carried, kept on the mark: an `<a>` without its address is a link to nowhere.
+		const attrs = getAttrs?.(node);
+		const mark = attrs ? { type: markName, attrs } : { type: markName };
+
 		const traverse = (node: JSONContent) => {
 			if (node.type === "blockHtmlTagComponent" || node.type === "inlineHtmlTagComponent") {
 				return node.attrs.content.content.map(traverse);
 			}
-			node.marks = [...(node.marks || []), { type: markName }];
+			node.marks = [...(node.marks || []), { ...mark }];
 		};
 
 		node.content?.map(traverse);
@@ -25,7 +30,7 @@ const markTransformer =
 	};
 
 const NodeTransformer =
-	(nodeName: string, getAttrs?: (node: JSONContent) => Record<string, never>): HtmlTagToComponentType =>
+	(nodeName: string, getAttrs?: (node: JSONContent) => Record<string, unknown>): HtmlTagToComponentType =>
 	(node) => {
 		node.type = nodeName;
 		node.attrs = {
@@ -47,7 +52,15 @@ const HtmlTagToComponent = {
 	strong: markTransformer("strong"),
 	i: markTransformer("em"),
 	em: markTransformer("em"),
-	a: markTransformer("link"),
+	// The address is kept as written; what it points at inside the catalog is resolved on the next
+	// read, when the link goes through the parser as Markdown of our own.
+	a: markTransformer("link", (node) => ({
+		href: node.attrs?.attributes?.href ?? "",
+		resourcePath: "",
+		hash: "",
+		isFile: false,
+		title: node.attrs?.attributes?.title ?? null,
+	})),
 	code: markTransformer("code"),
 	strike: markTransformer("s"),
 	s: markTransformer("s"),
@@ -60,7 +73,7 @@ const HtmlTagToComponent = {
 	pre: NodeTransformer("code_block"),
 	li: NodeTransformer("listItem"),
 	ul: NodeTransformer("bulletList"),
-	ol: NodeTransformer("orderedList"),
+	ol: NodeTransformer("orderedList", (node) => ({ start: startInDomain(node.attrs?.attributes?.start) })),
 	blockquote: NodeTransformer("note", () => ({ type: "quote" as never })),
 	img: NodeTransformer("image"),
 } as const;

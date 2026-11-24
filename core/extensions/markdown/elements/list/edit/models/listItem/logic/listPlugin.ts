@@ -1,4 +1,5 @@
 import type MarkdownIt from "markdown-it/lib";
+import type { RuleBlock } from "markdown-it/lib/parser_block";
 import type { RuleCore } from "markdown-it/lib/parser_core";
 
 export const LIST_OPEN_TYPES = ["bullet_list_open", "ordered_list_open"];
@@ -6,7 +7,7 @@ export const LIST_ITEM_OPEN = "list_item_open";
 
 const detectTaskList: RuleCore = (state) => {
 	const tokens = state.tokens;
-	if (!tokens || !tokens.length) return;
+	if (!tokens?.length) return;
 
 	const Token = state.Token;
 
@@ -38,7 +39,20 @@ const detectTaskList: RuleCore = (state) => {
 	return true;
 };
 
+const ORDERED_ITEM_MARKER = /^\d{1,9}[.)](?:[ \t]|$)/;
+
+// CommonMark lets only a list starting at 1 interrupt a paragraph. Inside a list item a marker at the item's
+// content indent is its sublist whatever the number: files written before the blank line was added hold it so.
+const sublistInterruptsItemText: RuleBlock = (state, startLine, _endLine, silent) => {
+	if (!silent || state.parentType !== "paragraph" || state.listIndent < 0) return false;
+	const indent = state.sCount[startLine] - state.blkIndent;
+	if (indent < 0 || indent >= 4) return false;
+	const line = state.src.slice(state.bMarks[startLine] + state.tShift[startLine], state.eMarks[startLine]);
+	return ORDERED_ITEM_MARKER.test(line);
+};
+
 const listPlugin = (md: MarkdownIt) => {
+	md.block.ruler.before("list", "sublist-interrupts-item-text", sublistInterruptsItemText, { alt: ["paragraph"] });
 	md.core.ruler.after("cleanup-task-list-inline", "nested-list-sanitizer", detectTaskList);
 };
 

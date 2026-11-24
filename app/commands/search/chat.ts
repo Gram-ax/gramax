@@ -2,6 +2,7 @@ import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
+import isCatalogListed from "@core/FileStructue/Catalog/isCatalogListed";
 import { ContentLanguage } from "@ext/localization/core/model/Language";
 import { getAccessibleCatalogs } from "@ext/security/logic/getAccessibleCatalogs";
 import SecurityRules from "@ext/security/logic/SecurityRules";
@@ -50,7 +51,10 @@ const chat: Command<
 		let catalogNames: string[] | undefined;
 		if (catalogName) {
 			const catalog = await wm.getContextlessCatalog(catalogName);
-			const catalogAccessible = catalog && SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name);
+			const catalogAccessible =
+				catalog &&
+				isCatalogListed(catalog) &&
+				SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name);
 
 			if (catalogAccessible) {
 				propertyFilter = getCatalogPropertyFilter(catalog);
@@ -75,8 +79,8 @@ const chat: Command<
 			const allCatalogEntries = wm.getAllCatalogs();
 			const catalogEntries = initialCatalogNames
 				? initialCatalogNames.map((name) => allCatalogEntries.get(name))
-				: allCatalogEntries.values();
-			catalogNames = getAccessibleCatalogs(ctx.user, catalogEntries).map((x) => x.name);
+				: Array.from(allCatalogEntries.values());
+			catalogNames = getAccessibleCatalogs(ctx.user, catalogEntries.filter(isCatalogListed)).map((x) => x.name);
 			restrictedRefPaths = await getRestrictedArticleIds(wm, catalogNames, ctx);
 		}
 

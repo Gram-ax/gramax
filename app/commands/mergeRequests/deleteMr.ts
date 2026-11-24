@@ -1,5 +1,6 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import type GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
@@ -7,6 +8,8 @@ import assert from "assert";
 
 const deleteMr: Command<{ catalogName: string; ctx: Context }, void> = Command.create({
 	path: "mergeRequests/deleteMr",
+
+	middlewares: [new DesktopModeMiddleware()],
 
 	kind: ResponseKind.none,
 

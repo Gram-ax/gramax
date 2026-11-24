@@ -1,9 +1,11 @@
+import { useForceSaveHandle } from "@components/Article/useForceSaveHandle";
+import { useSaveArticle } from "@components/Article/useSaveArticle";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
-import { useDebounce } from "@core-ui/hooks/useDebounce";
+import { timing } from "@core-ui/timings";
 import { cn } from "@core-ui/utils/cn";
 // biome-ignore lint/style/noRestrictedImports: refactor in future releases
 import styled from "@emotion/styled";
@@ -141,7 +143,18 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 		[id, apiUrlCreator, props, articleType, updateCallback],
 	);
 
-	const debouncedUpdateContent = useDebounce(updateContent, 500);
+	// Same ownership as the article editor: one `save` hold from edit to durable write, and an
+	// unfired debounce is flushed on unmount rather than cancelled. The plain `useDebounce` that
+	// used to be here cancelled the write when the panel closed, dropping the last edits silently.
+	//
+	// Keyed by newApiUrlCreator: memoized by (apiUrlCreator, id, articleType), so it changes
+	// exactly when the edited item does.
+	const saves = useSaveArticle({
+		articleKey: newApiUrlCreator,
+		articlePath: newApiUrlCreator.articlePath,
+		catalogName: newApiUrlCreator.catalogName!,
+		delayMs: timing("saveDebounceMs"),
+	});
 
 	const onUpdateContent = useCallback(
 		({ editor }: { editor: Editor }) => {
@@ -152,11 +165,14 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 				updateCallback?.(id, json, title);
 				return;
 			}
-			debouncedUpdateContent.cancel();
-			debouncedUpdateContent.start(json, title);
+			// Content is captured at edit time, not read at write time: in between the user can close
+			// the panel or switch to another item.
+			saves.onContentChanged(() => updateContent(json, title));
 		},
-		[debouncedUpdateContent, id, manualSave, updateCallback],
+		[saves, updateContent, id, manualSave, updateCallback],
 	);
+
+	useForceSaveHandle(saves.flush);
 
 	const updateLinkExtansion = useCallback(() => {
 		if (!newApiUrlCreator) return;
@@ -206,9 +222,6 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 			],
 			editable: true,
 			editorProps: {
-				attributes: {
-					"data-testid": "article-editor",
-				},
 				handlePaste,
 			},
 			autofocus: content?.content?.length === 2,
@@ -239,6 +252,7 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 							className={"article-body"}
 							data-iseditable={true}
 							data-qa="article-editor"
+							data-testid="article-editor"
 							editor={editor}
 						/>
 						{!disableArticleMat && <ArticleMat editor={editor} />}

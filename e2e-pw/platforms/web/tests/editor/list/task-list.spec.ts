@@ -5,7 +5,7 @@ editorTest.describe("Task List", () => {
 	editorTest("create via hotkey Ctrl+Shift+9", async ({ editor }) => {
 		await editor.press("ControlOrMeta+Shift+9");
 		await editor.type("checkbox");
-		await editor.assertMarkdown("* [ ] checkbox");
+		await editor.assertMarkdown("- [ ] checkbox");
 	});
 
 	editorTest("create via [ ] prefix", async ({ editor }) => {
@@ -13,7 +13,7 @@ editorTest.describe("Task List", () => {
 		await editor.press("Space");
 		await editor.type("checkbox");
 		await editor.assertMarkdown(md`
-			* [ ]
+			- [ ]
 
 			checkbox
 		`);
@@ -23,7 +23,7 @@ editorTest.describe("Task List", () => {
 		await editor.clickToolbar("lists");
 		await sharedPage.locator('[data-list-type="task"]').click();
 		await editor.type("checkbox");
-		await editor.assertMarkdown("* [ ] checkbox");
+		await editor.assertMarkdown("- [ ] checkbox");
 	});
 
 	editorTest("add checked item after empty line", async ({ editor }) => {
@@ -36,9 +36,8 @@ editorTest.describe("Task List", () => {
 		await editor.press("Space");
 		await editor.type("text");
 		await editor.assertMarkdown(md`
-			* [ ] checkbox
-
-			* [x] text
+			- [ ] checkbox
+			- [x] text
 		`);
 	});
 
@@ -56,15 +55,11 @@ editorTest.describe("Task List", () => {
 		`);
 		await editor.press("ControlOrMeta+Shift+9");
 		await editor.assertMarkdown(md`
-			* [ ] parsley
-
-			* [ ] cucumber
-
-			   * [ ] orange
-
-			   * [ ] tangerine
-
-			   * [ ] grape
+			- [ ] parsley
+			- [ ] cucumber
+			  - [ ] orange
+			  - [ ] tangerine
+			  - [ ] grape
 		`);
 	});
 
@@ -76,9 +71,8 @@ editorTest.describe("Task List", () => {
 		`);
 		await editor.press("ControlOrMeta+Shift+9");
 		await editor.assertMarkdown(md`
-			* [ ] parsley
-
-			* [ ]${" "}
+			- [ ] parsley
+			- [ ]${" "}
 		`);
 	});
 
@@ -91,9 +85,8 @@ editorTest.describe("Task List", () => {
 		await editor.clickToolbar("lists");
 		await sharedPage.locator('[data-list-type="task"]').click();
 		await editor.assertMarkdown(md`
-			* [ ] parsley
-
-			* [ ]${" "}
+			- [ ] parsley
+			- [ ]${" "}
 		`);
 	});
 });

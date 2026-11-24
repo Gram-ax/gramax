@@ -27,14 +27,18 @@ const CHUNK_TIME_SPAN: Duration = Duration::from_secs(1);
 /// Where the LFS pointers of the requested paths are read from.
 #[derive(Clone, Copy)]
 pub enum PointerSource<'t> {
-	/// Working copy — in a bare repo, the HEAD tree. `checkout` re-checks the pulled paths out.
-	Workdir { checkout: bool },
+	/// Working copy — in a bare repo, the HEAD tree.
+	Workdir,
 	/// Tree of a specific commit, e.g. a historical version. The working copy is never touched.
 	Tree(&'t Tree<'t>),
 }
 
 pub trait Lfs {
 	fn push_lfs_objects(&self, remote: &git2::Remote<'_>, callback: OnProgress, cancel: CancelToken) -> Result<()>;
+
+	/// The pointers of `paths` in `source` whose objects are not in `.git/lfs/objects` yet. Reads the
+	/// repository only — the tree, its blobs, the working copy; the network is `pull_lfs_objects`.
+	fn missing_lfs_pointers(&self, paths: &[PathBuf], source: PointerSource) -> Vec<Pointer>;
 
 	/// Pulls the objects of exactly `paths`. Paths without a pointer in `source` are skipped.
 	fn pull_lfs_objects_exact(&self, paths: &[PathBuf], source: PointerSource, callback: OnProgress, cancel: CancelToken) -> Result<()>;
@@ -44,6 +48,10 @@ pub trait Lfs {
 	fn pull_lfs_objects_by_head(&self, callback: OnProgress, cancel: CancelToken) -> Result<()>;
 
 	fn pull_lfs_objects(&self, objects: &[Pointer], callback: OnProgress, cancel: CancelToken) -> Result<()>;
+
+	/// Re-checks `paths` out of HEAD so the pulled objects replace their pointers in the working copy.
+	/// Rewrites the index for those paths: a write, to run after the pull that read the repository.
+	fn checkout_lfs_paths(&self, paths: &[PathBuf]) -> Result<()>;
 
 	fn is_lazy_lfs_enabled(&self) -> Result<bool>;
 
@@ -56,6 +64,18 @@ pub(crate) fn lfs_init_once() {
 	ONCE.call_once(|| {
 		git2_lfs::LfsBuilder::default().install("filter=lfs").unwrap();
 	});
+}
+
+/// reqwest sends credentials found in the URL as an `Authorization` header of its own, and a token on
+/// top of them makes a second one, which the server rejects (GitLab behind nginx: 400 Bad Request). A
+/// URL with a password -- a CI clone, `https://gitlab-ci-token:<token>@host/...` -- authorizes the
+/// request itself; a bare username is dropped so that the token does.
+fn lfs_access_token(url: &mut Url, access_token: &str) -> Option<String> {
+	if url.password().is_some() {
+		return None;
+	}
+	_ = url.set_username("");
+	Some(access_token.to_string())
 }
 
 pub(crate) fn make_lfs_callback<'a>(callback: RemoteProgressCallback<'a>, cancel: CancelToken<'a>) -> OnProgress<'a> {
@@ -108,9 +128,11 @@ impl<C: ActualCreds> Repo<'_, C> {
 
 	fn retain_missing(&self, pointers: impl Iterator<Item = Pointer>) -> Vec<Pointer> {
 		let lfs_objects_path = self.0.path().join("lfs/objects");
-		pointers.filter(|pointer| !lfs_objects_path.join(pointer.path()).exists()).collect()
+		pointers.filter(|pointer| !pointer.is_object_present(&lfs_objects_path)).collect()
 	}
+}
 
+impl<C: ActualCreds> Lfs for Repo<'_, C> {
 	fn checkout_lfs_paths(&self, paths: &[PathBuf]) -> Result<()> {
 		let Some(workdir) = self.0.workdir() else {
 			warn!(target: TAG, "workdir not found; skipping checkout even if `checkout` is true");
@@ -129,9 +151,7 @@ impl<C: ActualCreds> Repo<'_, C> {
 			.checkout_tree(self.0.head()?.peel_to_tree()?.as_object(), Some(&mut checkout_opts))?;
 		Ok(())
 	}
-}
 
-impl<C: ActualCreds> Lfs for Repo<'_, C> {
 	fn is_lazy_lfs_enabled(&self) -> Result<bool> {
 		Ok(
 			self
@@ -164,7 +184,10 @@ impl<C: ActualCreds> Lfs for Repo<'_, C> {
 		let objects_to_push = match upstream {
 			Some(upstream) => self.0.find_lfs_objects_to_push(head, Some(upstream.get()), 100)?,
 			None => {
-				let default_branch = self.default_branch()?;
+				// What the server already holds; a clone keeps no local copy of the default branch until it is checked out.
+				let default_branch = self
+					.default_branch_name()?
+					.and_then(|name| self.branch_by_name(name, Some(BranchType::Remote)).ok());
 				self.0.find_lfs_objects_to_push(head, default_branch.as_ref().map(|b| b.get()), 50)?
 			}
 		};
@@ -204,21 +227,20 @@ impl<C: ActualCreds> Lfs for Repo<'_, C> {
 		Ok(())
 	}
 
-	fn pull_lfs_objects_exact(&self, paths: &[PathBuf], source: PointerSource, callback: OnProgress, cancel: CancelToken) -> Result<()> {
+	fn missing_lfs_pointers(&self, paths: &[PathBuf], source: PointerSource) -> Vec<Pointer> {
 		let missing = match source {
-			PointerSource::Workdir { .. } => self.missing_lfs_pointers_in_workdir(paths),
+			PointerSource::Workdir => self.missing_lfs_pointers_in_workdir(paths),
 			PointerSource::Tree(tree) => self.missing_lfs_pointers_in_tree(tree, paths),
 		};
 
 		info!(target: TAG, paths = ?paths, missing = ?missing, "resolved {} pointers needing pull of {} provided paths", missing.len(), paths.len());
 
-		self.pull_lfs_objects(&missing, callback, cancel)?;
+		missing
+	}
 
-		if let PointerSource::Workdir { checkout: true } = source {
-			self.checkout_lfs_paths(paths)?;
-		}
-
-		Ok(())
+	fn pull_lfs_objects_exact(&self, paths: &[PathBuf], source: PointerSource, callback: OnProgress, cancel: CancelToken) -> Result<()> {
+		let missing = self.missing_lfs_pointers(paths, source);
+		self.pull_lfs_objects(&missing, callback, cancel)
 	}
 
 	fn pull_lfs_objects_by_head(&self, callback: OnProgress, cancel: CancelToken) -> Result<()> {
@@ -267,11 +289,13 @@ impl<C: ActualCreds> Lfs for Repo<'_, C> {
 			.push("info")
 			.push("lfs");
 
+		let access_token = lfs_access_token(&mut url, self.1.access_token());
+
 		#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 		reqwest::pull(
 			&self.0,
 			url,
-			Some(self.1.access_token().to_string()),
+			access_token,
 			reqwest::make_proxy_batch_headers(&self.1),
 			&objects,
 			callback,
@@ -279,7 +303,7 @@ impl<C: ActualCreds> Lfs for Repo<'_, C> {
 		)?;
 
 		#[cfg(target_family = "wasm")]
-		wasm::pull(&self.0, url, Some(self.1.access_token().to_string()), objects, callback, cancel)?;
+		wasm::pull(&self.0, url, access_token, objects, callback, cancel)?;
 
 		Ok(())
 	}
@@ -678,5 +702,25 @@ pub mod wasm {
 		futures::executor::block_on(lfs_remote.push(objects)).map_err(git2_lfs::Error::from)?;
 
 		Ok(())
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::lfs_access_token;
+	use url::Url;
+
+	#[test]
+	fn lfs_request_has_one_authorization_source() {
+		let mut ci = Url::parse("https://gitlab-ci-token:job@host/group/repo.git/info/lfs").unwrap();
+		assert_eq!(lfs_access_token(&mut ci, "token"), None);
+		assert_eq!(ci.as_str(), "https://gitlab-ci-token:job@host/group/repo.git/info/lfs");
+
+		let mut user_only = Url::parse("https://pavel@host/group/repo.git/info/lfs").unwrap();
+		assert_eq!(lfs_access_token(&mut user_only, "token"), Some("token".to_string()));
+		assert_eq!(user_only.as_str(), "https://host/group/repo.git/info/lfs");
+
+		let mut plain = Url::parse("https://host/group/repo.git/info/lfs").unwrap();
+		assert_eq!(lfs_access_token(&mut plain, "token"), Some("token".to_string()));
 	}
 }

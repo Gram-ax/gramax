@@ -41,7 +41,7 @@ export function RepoForm({ state, showEnterpriseElements }: RepoFormProps) {
 					description={t("enterprise.admin.resources.select-repository-description")}
 					layout="vertical"
 					required
-					title={t("repository")}
+					title={t("enterprise.admin.resources.catalog.title")}
 				/>
 			)}
 			<Collapsible open={Boolean(data.repoId)}>
@@ -223,7 +223,6 @@ export function RepoForm({ state, showEnterpriseElements }: RepoFormProps) {
 				open={user.picker.isOpen}
 				preselected={user.preselected}
 				repoId={data.repoId}
-				showEnterpriseElements={showEnterpriseElements}
 			/>
 
 			{showEnterpriseElements && (

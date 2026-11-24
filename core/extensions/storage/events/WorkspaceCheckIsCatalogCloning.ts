@@ -33,6 +33,7 @@ export default class WorkspaceCheckIsCatalogCloning implements EventHandlerColle
 			if (mutableEntries.entries.some((e) => e.basePath.compare(path))) continue;
 
 			const entry = await fs.getCatalogEntryByPath(path, false);
+			if (this._isNameTaken(mutableEntries.entries, entry)) continue;
 			revive(entry);
 			// revive marks the entry as cloning only while the clone is still alive; anything else is a
 			// leftover from a previous run and must not resurrect a catalog that has no content.
@@ -45,5 +46,12 @@ export default class WorkspaceCheckIsCatalogCloning implements EventHandlerColle
 		);
 
 		for (const entry of mutableEntries.entries) revive(entry);
+	}
+
+	/** A registered catalog took the name, or it is reserved: the old clone must not come back under it. */
+	private _isNameTaken(entries: CatalogEntry[], entry: CatalogEntry): boolean {
+		const name = entry.name.toLowerCase();
+		const isHeld = entries.some((e) => e.name.toLowerCase() === name);
+		return isHeld || !!this._workspace.reservedCatalogNameError(entry.name, entry.basePath);
 	}
 }

@@ -48,7 +48,7 @@ const SyncableWorkspacesService = {
 
 					workspacesForFetch.forEach((w) => CatalogFetchTimersService.setTimer(`${w.name}_all`));
 
-					const response = await FetchService.fetch(
+					const response = await FetchService.fetchInBackground(
 						endpoint,
 						JSON.stringify(workspacesForFetch.map((w) => w.path)),
 					);
@@ -65,7 +65,7 @@ const SyncableWorkspacesService = {
 		);
 
 		useEffect(() => {
-			fetchSyncableWorkspaces(false);
+			void fetchSyncableWorkspaces(false);
 		}, [currentWorkspace?.path]);
 
 		const fetchWorkspacesBackground = useCallback(
@@ -75,7 +75,7 @@ const SyncableWorkspacesService = {
 				clearTimeout(fetchTimeoutRef.current);
 				return setTimeout(async () => {
 					await fetchSyncableWorkspaces(true);
-					fetchWorkspacesBackground(delay);
+					void fetchWorkspacesBackground(delay);
 				}, delay);
 			},
 			[fetchSyncableWorkspaces, fetchAllowed],

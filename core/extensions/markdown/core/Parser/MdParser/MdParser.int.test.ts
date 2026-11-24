@@ -1,4 +1,5 @@
 import { createPrivateParserContext } from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
+import { encodeCommentText } from "@ext/markdown/elements/sourceComment/logic/commentText";
 import getTagElementRenderModels from "../../render/logic/getRenderElements/getTagElementRenderModels";
 import { getParserTestData } from "../test/getParserTestData";
 import MdParser from "./MdParser";
@@ -56,6 +57,13 @@ describe("MdParser корректно парсит", () => {
 				const testParseStr = mdParser.preParse(str);
 
 				expect(testParseStr).toEqual(`{%video path="http://example/video/1.mp4" title="videoTitle" /%}`);
+			});
+
+			test("код в названии сохраняет слово undefined", async () => {
+				const mdParser = await getMdParser();
+				const testParseStr = mdParser.preParse("[video:http://example/video/1.mp4:`undefined`]");
+
+				expect(testParseStr).toEqual(`{%video path="http://example/video/1.mp4" title="\`undefined\`" /%}`);
 			});
 		});
 
@@ -362,20 +370,21 @@ describe("MdParser корректно парсит", () => {
 		});
 
 		describe("комментарии", () => {
-			test("строчные", async () => {
+			test("строчный становится тегом с его текстом", async () => {
 				const mdParser = await getMdParser();
 				const str = `текст <!-- комментарий --> текст`;
-				const parsedStr = `текст  текст`;
+				const parsedStr = `текст {%source-comment hex="${encodeCommentText(" комментарий ")}" /%} текст`;
 
 				const testParseStr = mdParser.preParse(str);
 
 				expect(testParseStr).toEqual(parsedStr);
 			});
 
-			test("блочные", async () => {
+			test("многострочный становится одним тегом со всеми строками", async () => {
 				const mdParser = await getMdParser();
 				const str = `текст <!-- комментарий\nкомментарий2\nкомментарий3\n--> текст`;
-				const parsedStr = `текст  текст`;
+				const text = " комментарий\nкомментарий2\nкомментарий3\n";
+				const parsedStr = `текст {%source-comment hex="${encodeCommentText(text)}" /%} текст`;
 
 				const testParseStr = mdParser.preParse(str);
 
@@ -709,6 +718,12 @@ describe("MdParser корректно парсит", () => {
 			const testParseStr = mdParser.preParse(str);
 
 			expect(testParseStr).toEqual(parsedStr);
+		});
+
+		test("an empty paragraph before an indented code block stays out of the code", async () => {
+			const mdParser = await getMdParser();
+
+			expect(mdParser.preParse("Paragraph\n\n\n\n    code")).toEqual("Paragraph\n\n&nbsp;\n\n    code");
 		});
 	});
 

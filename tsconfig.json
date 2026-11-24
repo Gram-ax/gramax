@@ -5,10 +5,11 @@
 		"declaration": true,
 		"declarationMap": true,
 
-		"target": "esnext",
+		// same feature level as build.target in vite.config.ts
+		"target": "es2023",
 		"experimentalDecorators": true,
 		"noEmit": true,
-		"lib": ["dom", "dom.iterable", "esnext"],
+		"lib": ["dom", "dom.iterable", "es2023"],
 
 		"strict": false,
 		"downlevelIteration": true,

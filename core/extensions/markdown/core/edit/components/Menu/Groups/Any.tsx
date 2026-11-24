@@ -10,9 +10,10 @@ interface AnyMenuGroupProps {
 	includeResources?: boolean;
 	fileName?: string;
 	isSmallEditor?: boolean;
+	isTemplate?: boolean;
 }
 
-const AnyMenuGroup = ({ editor, includeResources, fileName, isSmallEditor }: AnyMenuGroupProps) => {
+const AnyMenuGroup = ({ editor, includeResources, fileName, isSmallEditor, isTemplate }: AnyMenuGroupProps) => {
 	return (
 		<GlassToolbarGroup>
 			<CodeMenuButton editor={editor} />
@@ -23,6 +24,7 @@ const AnyMenuGroup = ({ editor, includeResources, fileName, isSmallEditor }: Any
 				fileName={fileName}
 				includeResources={includeResources}
 				isSmallEditor={isSmallEditor}
+				isTemplate={isTemplate}
 			/>
 		</GlassToolbarGroup>
 	);

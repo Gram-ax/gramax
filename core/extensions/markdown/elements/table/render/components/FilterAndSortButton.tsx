@@ -1,11 +1,11 @@
 import BoxResizeWrapper from "@components/Atoms/BoxResizeWrapper";
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
-import ActionButton from "@components/controls/HoverController/ActionButton";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import { SortState } from "@ext/markdown/elements/table/edit/model/tableTypes";
 import compareCellValues from "@ext/markdown/elements/table/render/logic/compareCellValues";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { IconButton } from "@ui-kit/Button";
 import { CheckboxField, type CheckedState } from "@ui-kit/Checkbox";
 import { Command, CommandItem, CommandList } from "@ui-kit/Command";
 import {
@@ -176,16 +176,18 @@ const FilterAndSortButton = (props: FilterButtonProps) => {
 	return (
 		<DropdownMenu onOpenChange={setIsOpen} open={isOpen}>
 			<DropdownMenuTrigger asChild>
-				<div
+				<IconButton
+					aria-label={t("properties.view.filter")}
 					className={cn(
 						"button-container",
 						"absolute right-0 bottom-0 z-[1] opacity-0 transition-opacity duration-200 ease-in-out",
 						(isOpen || filtered) && "opacity-100",
 						"hover:opacity-100",
 					)}
-				>
-					<ActionButton icon={icon} tooltipText={""} />
-				</div>
+					icon={icon}
+					size="sm"
+					variant="text"
+				/>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start">
 				<BoxResizeWrapper

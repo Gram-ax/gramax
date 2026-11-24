@@ -219,3 +219,110 @@ fn commit_purges_already_tracked_ds_store(_sandbox: TempDir, #[with(&_sandbox)] 
 
 	Ok(())
 }
+
+/// WasmFS does not move a file's mtime on write. A commit of named files resets the index to HEAD first,
+/// and libgit2 keeps the cached stat of every entry whose id did not change: a same-size edit that kept
+/// its mtime then looks untouched to `add_all`, and the commit carries the old content.
+#[rstest]
+fn commit_with_specific_files_takes_an_edit_that_kept_size_and_mtime(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	// ctime moves on this filesystem and cannot be put back; the WasmFS case has nothing to trust in it.
+	repo.repo().config()?.set_bool("core.trustctime", false)?;
+
+	let path = sandbox.path().join("file");
+	// Older than the index about to be written, so libgit2 does not treat the entry as racily clean.
+	let mtime = std::time::SystemTime::now() - std::time::Duration::from_secs(10);
+
+	fs::write(&path, "aaaa")?;
+	fs::File::options().write(true).open(&path)?.set_modified(mtime)?;
+	repo.add_glob(vec!["file"])?;
+	repo.commit_debug()?;
+
+	fs::write(&path, "bbbb")?;
+	fs::File::options().write(true).open(&path)?.set_modified(mtime)?;
+
+	let oid = repo.commit(CommitOptions {
+		message: "service commit".to_string(),
+		parent_refs: None,
+		files: Some(vec![PathBuf::from("file")]),
+	})?;
+
+	let tree = repo.repo().find_commit(oid)?.tree()?;
+	let blob = repo.repo().find_blob(tree.get_path(Path::new("file"))?.id())?;
+	assert_eq!(std::str::from_utf8(blob.content()).unwrap(), "bbbb");
+
+	Ok(())
+}
+
+/// The LFS case needs no filesystem quirk: the file does not change at all, only `.gitattributes` does.
+/// Its cached stat still matches, so `add_all` never runs it through the new filter.
+#[rstest]
+fn commit_with_specific_files_stores_a_file_that_became_lfs_as_a_pointer(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path().join("img.bin");
+	// Older than the index about to be written, as a file long in the catalog is.
+	let mtime = std::time::SystemTime::now() - std::time::Duration::from_secs(10);
+	fs::write(&path, [0u8, 1, 2, 3, 255, 254, 253, 252])?;
+	fs::File::options().write(true).open(&path)?.set_modified(mtime)?;
+	repo.add_glob(vec!["img.bin"])?;
+	repo.commit_debug()?;
+
+	fs::write(sandbox.path().join(".gitattributes"), "*.bin filter=lfs diff=lfs merge=lfs -text\n")?;
+
+	let oid = repo.commit(CommitOptions {
+		message: "service commit".to_string(),
+		parent_refs: None,
+		files: Some(vec![PathBuf::from(".gitattributes"), PathBuf::from("img.bin")]),
+	})?;
+	let tree = repo.repo().find_commit(oid)?.tree()?;
+	let blob = repo.repo().find_blob(tree.get_path(Path::new("img.bin"))?.id())?;
+	assert!(
+		blob.content().starts_with(b"version https://git-lfs.github.com/spec/v1"),
+		"img.bin was committed as {} raw bytes",
+		blob.content().len()
+	);
+	Ok(())
+}
+
+/// Git keeps a symlink as a link, not as the files behind it: a named path that is a link to a folder
+/// goes into the commit as one entry.
+#[cfg(unix)]
+#[rstest]
+fn commit_with_specific_files_keeps_a_symlink_to_a_folder_as_a_link(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	fs::create_dir(sandbox.path().join("sub"))?;
+	fs::write(sandbox.path().join("sub/a.md"), "a")?;
+	std::os::unix::fs::symlink("sub", sandbox.path().join("link"))?;
+
+	let oid = repo.commit(CommitOptions {
+		message: "commit the link".to_string(),
+		parent_refs: None,
+		files: Some(vec![PathBuf::from("link")]),
+	})?;
+
+	let tree = repo.repo().find_commit(oid)?.tree()?;
+	assert_eq!(tree.get_path(Path::new("link"))?.filemode(), 0o120000);
+	assert!(tree.get_path(Path::new("link/a.md")).is_err());
+
+	Ok(())
+}
+
+#[rstest]
+fn commit_with_specific_files_leaves_out_an_ignored_file_no_parent_has(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let root = sandbox.path();
+	fs::write(root.join(".gitignore"), "*.log\n")?;
+	repo.add(".gitignore")?;
+	repo.commit_debug()?;
+
+	fs::write(root.join("file"), "content")?;
+	fs::write(root.join("local.log"), "never committed")?;
+	repo.add("local.log")?; // staged without asking .gitignore, as earlier versions did
+
+	let oid = repo.commit(CommitOptions {
+		message: "message".to_string(),
+		parent_refs: None,
+		files: Some(vec![PathBuf::from("file"), PathBuf::from("local.log")]),
+	})?;
+
+	let tree = repo.repo().find_commit(oid)?.tree()?;
+	assert!(tree.get_path(Path::new("file")).is_ok());
+	assert!(tree.get_path(Path::new("local.log")).is_err());
+	Ok(())
+}

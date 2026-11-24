@@ -10,7 +10,7 @@ import { useSessionPolling } from "./useSessionPolling";
 export const useAgentChat = (sessionId: string | null) => {
 	const { openCatalogName, openItemPath } = useAgentOpenCatalogPaths();
 
-	const { timeline, applyEvents, replaceEvents, appendError, reset } = useAgentTimeline();
+	const { timeline, applyEvents, replaceEvents, appendError, dismissErrors, reset } = useAgentTimeline();
 
 	const { start: startPolling, stop: stopPolling } = useSessionPolling();
 
@@ -34,6 +34,7 @@ export const useAgentChat = (sessionId: string | null) => {
 		browserAllowed,
 		setBrowserAllowed,
 		send,
+		retry,
 		cancel,
 		sending,
 		hydrating,
@@ -52,10 +53,10 @@ export const useAgentChat = (sessionId: string | null) => {
 
 	const vm = useMemo(() => mapAgentTimelineToViewModel(timeline), [timeline]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: clear stale chat before paint
 	useLayoutEffect(() => {
 		setChatState({
 			messages: [],
+			messagesSessionId: sessionId,
 			streamingMessageId: null,
 			streamText: "",
 			showAgentThinking: false,
@@ -64,8 +65,12 @@ export const useAgentChat = (sessionId: string | null) => {
 
 	const sendRef = useRef(send);
 	sendRef.current = send;
+	const retryRef = useRef(retry);
+	retryRef.current = retry;
 	const cancelRef = useRef(cancel);
 	cancelRef.current = cancel;
+	const setBrowserAllowedRef = useRef(setBrowserAllowed);
+	setBrowserAllowedRef.current = setBrowserAllowed;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
 	useEffect(() => {
@@ -73,9 +78,14 @@ export const useAgentChat = (sessionId: string | null) => {
 			onDraftChange: setDraft,
 			onAttachmentsChange: setAttachments,
 			onSkillChange: setSelectedSkillName,
-			onBrowserAllowedChange: setBrowserAllowed,
+			onBrowserAllowedChange: (allowed) => setBrowserAllowedRef.current(allowed),
 			onSubmit: () => void sendRef.current(),
 			onCancel: () => void cancelRef.current(),
+			onRetry: (retryWith) => {
+				if (retryWith === "retry") return void retryRef.current();
+				dismissErrors();
+				void sendRef.current();
+			},
 		});
 	}, []);
 

@@ -4,6 +4,7 @@ import { ApplyPageMiddleware } from "../logic/Api/ApplyMiddleware";
 import { getAliasRedirect } from "../logic/aliasRedirect";
 import { withContext } from "../logic/Context/ContextHook";
 import { getNodeQuery } from "../logic/pageQueryUtils";
+import { toSerializableProps } from "../logic/serializableProps";
 
 export default function Home(data: PageProps) {
 	return <DocportalPage data={data} />;
@@ -43,7 +44,7 @@ export function getServerSideProps({ req, res, query }) {
 			if (errorCode) res.statusCode = errorCode;
 
 			return {
-				props,
+				props: toSerializableProps(props),
 			};
 		},
 		{ plugins: { getRoute: () => articlePath } },

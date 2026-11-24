@@ -1,9 +1,15 @@
 {
-	"name": "next-gramax-core",
+	"name": "gramax-core-native",
 	"version": "0.0.0",
-	"description": "",
+	"description": "Node-API bindings of Gramax core: git and file system",
 	"types": "index.d.ts",
 	"main": "index.node",
+	"files": ["gramax-core.node", "index.d.ts"],
+	"license": "GPL-3.0",
+	"publishConfig": {
+		"registry": "https://registry.npmjs.org/",
+		"access": "public"
+	},
 	"scripts": {
 		"build": "napi build --release --strip && mv index.node gramax-core.node"
 	}

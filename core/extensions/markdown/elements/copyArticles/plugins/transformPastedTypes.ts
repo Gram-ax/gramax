@@ -28,6 +28,11 @@ export const transformPastedHTML = (html: string): string => {
 	const blockElementSelector =
 		"address, article, aside, blockquote, canvas, dd, div, dl, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup, hr, li, noscript, ol, output, p, pre, section, table, tfoot, ul";
 
+	// Editor nodes (`<image-react-component src>` from a Word paste, video, drawio…) carry their
+	// content in attributes, not text — they are never empty.
+	const isEmbedded = (element: Element) =>
+		element.matches(contentElementSelector) || element.localName.endsWith("-react-component");
+
 	const removeEmptyElements = (parent: Element) => {
 		for (const child of Array.from(parent.childNodes)) {
 			if (!(child instanceof Element)) continue;
@@ -35,8 +40,7 @@ export const transformPastedHTML = (html: string): string => {
 			removeEmptyElements(child);
 
 			const textContent = child.textContent ?? "";
-			const hasEmbeddedContent =
-				child.matches(contentElementSelector) || child.querySelector(contentElementSelector);
+			const hasEmbeddedContent = isEmbedded(child) || Array.from(child.querySelectorAll("*")).some(isEmbedded);
 			const isEmpty =
 				!hasEmbeddedContent && (!textContent || (!textContent.trim() && child.matches(blockElementSelector)));
 			if (isEmpty) child.remove();

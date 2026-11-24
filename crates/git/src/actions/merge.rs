@@ -307,7 +307,7 @@ impl<C: ActualCreds> Repo<'_, C> {
 
 		let msg = self.format_merge_message(MergeMessageFormatOptions {
 			theirs: theirs.to_string(),
-			ours: Some(ours.replace("refs/heads", "")),
+			ours: Some(ours.strip_prefix("refs/heads/").unwrap_or(ours).to_owned()),
 			squash,
 			max_commits: Some(50),
 			is_merge_request,

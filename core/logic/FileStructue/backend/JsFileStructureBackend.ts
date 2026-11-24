@@ -153,13 +153,15 @@ export default class JsFileStructureBackend implements FileStructureBackend {
 		if (!entries.index && !children.length) return null;
 
 		const indexPath = entries.index ? dir.join(new Path(entries.index.name)) : null;
+		const index = indexPath ? await this._readFrontMatter(indexPath) : null;
 
 		return {
 			kind: "category",
 			relPath: basePath.subDirectory(indexPath ?? dir).value,
 			directory: basePath.subDirectory(dir).value,
 			hasIndex: !!indexPath,
-			frontMatter: indexPath ? (await this._readFrontMatter(indexPath)).frontMatter : {},
+			frontMatter: index?.frontMatter ?? {},
+			parseError: index?.parseError ?? null,
 			children,
 		};
 	}

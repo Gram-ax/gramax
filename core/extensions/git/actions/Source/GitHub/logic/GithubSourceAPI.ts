@@ -184,25 +184,30 @@ export default class GithubSourceAPI extends GitSourceApi {
 	}
 
 	protected async _api(url: string, init?: RequestInit): Promise<Response> {
-		const res = await fetch(`https://api.github.com/${url}`, {
-			...init,
-			headers: { ...(init?.headers ?? {}), Authorization: `token ${this._data.token}` },
-		});
-		if (res.headers.get("x-ratelimit-remaining") === "0") {
-			const error = new NetworkApiError(
-				"Github request limit has been exceeded",
-				{
-					url: res.url,
-					errorJson: await res.json(),
-					status: res.status,
-				},
-				t("git.error.http.title"),
-			);
+		try {
+			const res = await fetch(`https://api.github.com/${url}`, {
+				...init,
+				headers: { ...(init?.headers ?? {}), Authorization: `token ${this._data.token}` },
+			});
+			if ((res.status === 403 || res.status === 429) && res.headers.get("x-ratelimit-remaining") === "0") {
+				const error = new NetworkApiError(
+					"Github request limit has been exceeded",
+					{
+						url: res.url,
+						errorJson: await res.json(),
+						status: res.status,
+					},
+					t("git.error.http.title"),
+				);
 
-			this._onError?.(error);
-			throw error;
+				this._onError?.(error);
+				throw error;
+			}
+			await this._validateResponse(res);
+			return res;
+		} catch (e) {
+			if (e instanceof NetworkApiError) throw e;
+			await this._validateResponse(null);
 		}
-		await this._validateResponse(res);
-		return res;
 	}
 }

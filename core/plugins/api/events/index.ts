@@ -1,4 +1,5 @@
 import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
+import type { CategoryLink, ItemLink } from "@ext/navigation/NavigationLinks";
 import type {
 	BranchBeforeCheckoutPayload,
 	PluginEventMap,
@@ -78,16 +79,44 @@ type EventHandlers = {
 	[K in PluginEventName]: EventHandler<EventInput<K>, EventPayload<K>>;
 };
 
+// The only place that decides parentArticle: plugins get it ready in app:open and article:open.
+const findParentArticleTitle = (itemLinks: ItemLink[], parentTitle: string): string | undefined => {
+	for (const link of itemLinks) {
+		if (link.isCurrentLink) return parentTitle;
+		const items = (link as CategoryLink).items;
+		if (!items) continue;
+		const found = findParentArticleTitle(items, link.title);
+		if (found !== undefined) return found;
+	}
+};
+
+export const buildArticleOpenPayload = (articleData: ArticlePageData): EventPayload<"article:open"> => ({
+	context: {
+		catalogName: articleData.catalogProps?.title,
+		parentArticle: findParentArticleTitle(articleData.itemLinks ?? [], "") ?? "",
+		articleName: articleData.articleProps?.title,
+		path: articleData.articleProps?.pathname,
+		errorCode: articleData.articleProps?.errorCode,
+		fileName: articleData.articleProps?.fileName,
+	},
+});
+
+export const buildAppOpenPayload = (rawData: GramaxData): EventPayload<"app:open"> => {
+	const itemLinks = (rawData.data as Partial<ArticlePageData>)?.itemLinks;
+	return {
+		data: rawData.data,
+		context: rawData.context,
+		path: rawData.path,
+		parentArticle: itemLinks ? findParentArticleTitle(itemLinks, "") : undefined,
+	};
+};
+
 const eventHandlers: Partial<EventHandlers> = {
 	"app:open": {
 		setup: (emit, rawData, firedRef) => {
 			if (!rawData || firedRef?.current) return;
 
-			const payload = {
-				data: rawData.data,
-				context: rawData.context,
-				path: rawData.path,
-			};
+			const payload = buildAppOpenPayload(rawData);
 
 			const checkAndEmit = () => {
 				if (getPluginIsReady() && !firedRef.current) {
@@ -119,17 +148,7 @@ const eventHandlers: Partial<EventHandlers> = {
 
 			firedRef.current = false;
 
-			const articleData = rawData;
-			const payload = {
-				context: {
-					catalogName: articleData.catalogProps?.title,
-					parentArticle: articleData.catalogProps?.title,
-					articleName: articleData.articleProps?.title,
-					path: articleData.articleProps?.pathname,
-					errorCode: articleData.articleProps?.errorCode,
-					fileName: articleData.articleProps?.fileName,
-				},
-			};
+			const payload = buildArticleOpenPayload(rawData);
 
 			if (getPluginIsReady()) {
 				firedRef.current = true;

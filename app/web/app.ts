@@ -1,4 +1,5 @@
 import resolveBackendModule, { initBackendModules } from "@app/resolveModule/backend";
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { ContextFactory } from "@core/Context/ContextFactory";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
@@ -35,13 +36,15 @@ import { YamlSettingsStore } from "@ext/settings/logic/SettingsStore";
 import { SourceDataProvider } from "@ext/storage/logic/SourceDataProvider/logic/SourceDataProvider";
 import { TableDB } from "@ext/tableDB/table";
 import FSTemplateEvents from "@ext/templates/logic/FSTemplateEvents";
+import { listenBroadcastFsEvents } from "@ext/Watchers/FsEventBroadcastListener";
 import { PdfTemplateManager } from "@ext/wordExport/PdfTemplateManager";
 import { WordTemplateManager } from "@ext/wordExport/WordTemplateManager";
 import WorkspaceManager from "@ext/workspace/WorkspaceManager";
-import setWorkerProxy from "../../apps/web/src/logic/setWorkerProxy";
 import { ClientAuthManagerProvider } from "../../core/extensions/security/logic/AuthManagerProvider";
+import ApplicationCache from "../cache/ApplicationCache";
 import { type AppConfig, type AppGlobalConfig, getConfig } from "../config/AppConfig";
 import type Application from "../types/Application";
+import applyWorkspaceServices from "../utils/applyWorkspaceServices";
 import resolveWorkspaceServices from "../utils/resolveWorkspaceServices";
 
 const init = async (config: AppConfig): Promise<Application> => {
@@ -59,23 +62,13 @@ const init = async (config: AppConfig): Promise<Application> => {
 		new Path("config.yaml"),
 	);
 
-	// TODO: remove this compatibility block after the next release.
-	const enterpriseSettings = fileConfig.get("settings")?.enterprise;
-	if (fileConfig.get("gesUrl") === undefined && enterpriseSettings?.endpoint) {
-		fileConfig.set("gesUrl", enterpriseSettings.endpoint);
-	}
-	if (
-		fileConfig.get("refreshInterval") === undefined &&
-		typeof enterpriseSettings?.["refresh-interval"] === "number"
-	) {
-		fileConfig.set("refreshInterval", enterpriseSettings["refresh-interval"] * 1000);
-	}
-	await fileConfig.saveIfDirty();
+	const isUserInGramaxForFirstTime = fileConfig.get("workspaces") === undefined;
 
 	const appStore = new YamlSettingsStore(fileConfig);
 	const settings = new SettingsResolver(config, appStore);
 
-	const rp = new RepositoryProvider(config);
+	const cache = new ApplicationCache();
+	const rp = new RepositoryProvider(config, cache);
 	const em = new EnterpriseManager(config.enterprise, fileConfig);
 	const templateEventHandlers = new FSTemplateEvents();
 
@@ -104,7 +97,14 @@ const init = async (config: AppConfig): Promise<Application> => {
 		config,
 		fileConfig,
 	);
-	new EnterpriseRouterPathEvents(wm).mount();
+	cache.mountWorkspace(wm);
+	if (getExecutingEnvironment() === "web") listenBroadcastFsEvents(wm);
+	const enterpriseCloudManager = new GesCloudManager(config.enterpriseCloud, fileConfig);
+
+	if (getExecutingEnvironment() === "web")
+		await enterpriseCloudManager.initEnabled(config.enterpriseCloud.enabled ?? isUserInGramaxForFirstTime);
+
+	new EnterpriseRouterPathEvents(wm, enterpriseCloudManager).mount();
 	tablesManager.mountWorkspaceManager(wm); // TODO: remove
 	parserContextFactory.mount(
 		wm,
@@ -119,7 +119,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 	await wm.readWorkspaces();
 	const workspaceConfig = await wm.maybeCurrent()?.config();
 	const services = resolveWorkspaceServices(config.services, workspaceConfig?.services);
-	setWorkerProxy(services.gitProxy.url || null);
+	applyWorkspaceServices(settings, wm.maybeCurrent());
 
 	const hashes = new HashItemProvider();
 	const ticketManager = new TicketManager(config.tokens.share);
@@ -132,9 +132,8 @@ const init = async (config: AppConfig): Promise<Application> => {
 		rp,
 		customArticlePresenter,
 		config.isReadOnly,
+		cache,
 	);
-
-	const enterpriseCloudManager = new GesCloudManager(config.enterpriseCloud, fileConfig);
 
 	const amp = new ClientAuthManagerProvider(enterpriseCloudManager, em, wm);
 
@@ -154,6 +153,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 	templateEventHandlers.withParser(parser, formatter, parserContextFactory);
 
 	return {
+		cache,
 		amp,
 		wm,
 		em,

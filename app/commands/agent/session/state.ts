@@ -1,29 +1,33 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
+import Path from "@core/FileProvider/Path/Path";
 import type { AgentBrowserSessionMeta } from "@ext/agent/browser/browserHost";
 import type { AgentEvent } from "@ext/agent/core/events";
 import type { AgentUsage } from "@ext/agent/core/session";
+import type { SelectedModel } from "@ext/agent/llm/agentLlmModel";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
-import assert from "assert";
 import { Command } from "../../../types/Command";
 
 const sessionState: Command<
 	{ ctx: Context; sessionId: string; openCatalogName: string | null; openItemPath: string | null },
-	{
-		id: string;
-		title: string;
-		openCatalogName: string | null;
-		openItemPath: string | null;
-		cancelled: boolean;
-		processing: boolean;
-		lastError: string | null;
-		events: AgentEvent[];
-		usage: AgentUsage;
-		itemLinks: ItemLink[] | null;
-		skills: ProviderItemProps[] | null;
-		browser: AgentBrowserSessionMeta;
-	}
+	| {
+			id: string;
+			title: string;
+			openCatalogName: string | null;
+			openItemPath: string | null;
+			cancelled: boolean;
+			processing: boolean;
+			lastError: string | null;
+			lastUsedModel: SelectedModel | null;
+			browserAllowed: boolean;
+			events: AgentEvent[];
+			usage: AgentUsage;
+			itemLinks: ItemLink[] | null;
+			skills: ProviderItemProps[] | null;
+			browser: AgentBrowserSessionMeta;
+	  }
+	| { id: string; error: "session_not_found" }
 > = Command.create({
 	path: "agent/session/state",
 
@@ -31,7 +35,8 @@ const sessionState: Command<
 
 	async do({ ctx, sessionId, openItemPath, openCatalogName }) {
 		const s = this._app.agentManager.sessions.get(sessionId);
-		assert(s, "agent/session/state: session_not_found");
+		// Sessions live in memory, so one that is gone is an expected answer for a client that still polls it.
+		if (!s) return { id: sessionId, error: "session_not_found" };
 		s.openCatalogName = openCatalogName;
 		s.openItemPath = openItemPath;
 
@@ -42,7 +47,7 @@ const sessionState: Command<
 			if (catalog) {
 				itemLinks = await this._app.sitePresenterFactory
 					.fromContext(ctx)
-					.getCatalogNav(catalog, openItemPath ?? "");
+					.getCatalogNav(catalog, openItemPath ? catalog.basePath.join(new Path(openItemPath)).value : "");
 				skills = await catalog.customProviders.agentResourcesProvider.getItems<ProviderItemProps>();
 				s.catalogMutated = false;
 			}
@@ -56,8 +61,10 @@ const sessionState: Command<
 			cancelled: s.cancelled,
 			processing: s.processing,
 			lastError: s.lastError,
-			events: s.events,
-			usage: s.usage,
+			lastUsedModel: s.lastUsedModel,
+			browserAllowed: this._app.agentManager.sessions.resolveBrowserAllowed(s),
+			events: [...s.events],
+			usage: { ...s.usage },
 			itemLinks,
 			skills,
 			browser: s.browser,

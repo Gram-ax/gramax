@@ -6,6 +6,7 @@ interface ConfluenceImportData {
 	fs: FileStructure;
 	catalogPath: Path;
 	data?: ConfluenceStorageData;
+	authServiceUrl?: string;
 }
 
 export default ConfluenceImportData;

@@ -7,6 +7,9 @@
 			},
 			"renderTree": {
 				"attrs": {
+					"comment": {
+						"id": null
+					},
 					"gitConflict": false,
 					"language": "ts"
 				},
@@ -46,6 +49,9 @@
 			},
 			"renderTree": {
 				"attrs": {
+					"comment": {
+						"id": null
+					},
 					"gitConflict": true,
 					"language": ""
 				},
@@ -93,7 +99,7 @@
 				"content": [],
 				"type": "diagrams"
 			},
-			"html": "<plant-uml content=\"@startuml\nBob -> Alice : hello\n@enduml\"></plant-uml>"
+			"html": "<plant-uml content=\"@startuml\nBob -&gt; Alice : hello\n@enduml\"></plant-uml>"
 		}
 	],
 	"Cmd": [
@@ -157,7 +163,7 @@
 				"content": [],
 				"type": "icon"
 			},
-			"html": "<i data-component=\"icon\" style=\"color: green;\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-code\" aria-hidden=\"true\"><path d=\"m16 18 6-6-6-6\"></path><path d=\"m8 6-6 6 6 6\"></path></svg></i>"
+			"html": "<i data-component=\"icon\" style=\"color:green\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-code\" aria-hidden=\"true\"><path d=\"m16 18 6-6-6-6\"></path><path d=\"m8 6-6 6 6 6\"></path></svg></i>"
 		}
 	],
 	"Issue": [
@@ -273,10 +279,10 @@
 					"id": "my-id",
 					"isCustomId": true
 				},
-				"children": ["Header "],
+				"children": ["Header"],
 				"name": "Heading"
 			},
-			"html": "<h2 id=\"my-id\" data-component=\"header\">Header <a class=\"anchor\" contenteditable=\"false\" data-mdignore=\"true\" href=\"#my-id\"><i class=\"link-icon chain-icon\"></i></a></h2>"
+			"html": "<h2 id=\"my-id\" data-component=\"header\">Header<a class=\"anchor\" contenteditable=\"false\" data-mdignore=\"true\" href=\"#my-id\"><i class=\"link-icon chain-icon\"></i></a></h2>"
 		}
 	],
 	"Image": [
@@ -294,6 +300,7 @@
 					},
 					"src": "./image.png",
 					"title": "someTitle",
+					"href": null,
 					"crop": {
 						"h": 100,
 						"w": 100,
@@ -310,7 +317,7 @@
 				"children": [],
 				"name": "Image"
 			},
-			"html": "<div><img data-component=\"image\" src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2Fimage.png\"><em>someTitle</em></div>"
+			"html": "<div><img data-component=\"image\" src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2Fimage.png\"/><em>someTitle</em></div>"
 		},
 		{
 			"text": {
@@ -329,6 +336,7 @@
 								"x": 0,
 								"y": 0
 							},
+							"href": null,
 							"objects": [],
 							"renderSrc": "/testBasePath/api/article/resource/get?catalogName=MarkdownCatalog&articlePath=MarkdownCatalog%2Fcategory%2FemptyArticle.md&src=.%2Fimage.png",
 							"scale": null,
@@ -340,7 +348,7 @@
 				],
 				"name": "p"
 			},
-			"html": "<p><div><img data-component=\"image\" src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2Fimage.png\"></div></p>",
+			"html": "<p><div><img data-component=\"image\" src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2Fimage.png\"/></div></p>",
 			"resources": ["./image.png"]
 		}
 	],
@@ -482,7 +490,7 @@
 				],
 				"name": "p"
 			},
-			"html": "<p><span data-color=\"red\" data-component=\"color\" style=\"color: red;\">123</span></p>"
+			"html": "<p><span data-color=\"red\" data-component=\"color\" style=\"color:red\">123</span></p>"
 		}
 	],
 	"Hr": [
@@ -520,7 +528,7 @@
 				"content": [],
 				"type": "drawio"
 			},
-			"html": "<div><img data-component=\"image\" src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2Fdrawio.svg\"><em>someTitle</em></div>"
+			"html": "<div><img data-component=\"image\" src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2Fdrawio.svg\"/><em>someTitle</em></div>"
 		}
 	],
 	"Formula": [
@@ -1042,6 +1050,9 @@
 			"renderTree": {
 				"attrs": {
 					"collapsed": false,
+					"comment": {
+						"id": null
+					},
 					"title": "Цитата",
 					"type": "quote"
 				},
@@ -1065,6 +1076,9 @@
 			"renderTree": {
 				"attrs": {
 					"collapsed": true,
+					"comment": {
+						"id": null
+					},
 					"title": "Предупреждение",
 					"type": "danger"
 				},
@@ -1088,6 +1102,9 @@
 			"renderTree": {
 				"attrs": {
 					"collapsed": false,
+					"comment": {
+						"id": null
+					},
 					"title": "Внешняя заметка",
 					"type": "info"
 				},
@@ -1101,6 +1118,9 @@
 					{
 						"attrs": {
 							"collapsed": false,
+							"comment": {
+								"id": null
+							},
 							"title": "Вложенная заметка",
 							"type": "note"
 						},
@@ -1142,7 +1162,8 @@
 							"hash": "",
 							"href": "https://ics-it.gram.ax/",
 							"isFile": false,
-							"resourcePath": ""
+							"resourcePath": "",
+							"title": null
 						},
 						"children": ["Gramax"],
 						"name": "Link"
@@ -1167,7 +1188,8 @@
 							"hash": "",
 							"href": "/testBasePath/api/article/resource/get?catalogName=MarkdownCatalog&articlePath=MarkdownCatalog%2Fcategory%2FemptyArticle.md&src=.%2F1718261246743-2.log",
 							"isFile": true,
-							"resourcePath": "./1718261246743-2.log"
+							"resourcePath": "./1718261246743-2.log",
+							"title": null
 						},
 						"children": ["Очень важный файл"],
 						"name": "Link"
@@ -1179,8 +1201,8 @@
 		},
 		{
 			"text": {
-				"legacy": "[Ссылка](./some-article#какой-то-там-заголовок)",
-				"xml": "[Ссылка](./some-article#какой-то-там-заголовок)"
+				"legacy": "[Ссылка](./emptyArticle#какой-то-там-заголовок)",
+				"xml": "[Ссылка](./emptyArticle#какой-то-там-заголовок)"
 			},
 			"renderTree": {
 				"$$mdtype": "Tag",
@@ -1192,7 +1214,8 @@
 							"hash": "#какой-то-там-заголовок",
 							"href": "/MarkdownCatalog/category/emptyArticle",
 							"isFile": false,
-							"resourcePath": "./emptyArticle.md"
+							"resourcePath": "./emptyArticle.md",
+							"title": null
 						},
 						"children": ["Ссылка"],
 						"name": "Link"

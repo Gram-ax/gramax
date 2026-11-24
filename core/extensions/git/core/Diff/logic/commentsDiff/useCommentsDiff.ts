@@ -1,7 +1,7 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type { CommentBlock } from "@core-ui/CommentBlock";
-import type { AstComment } from "@ext/git/core/Diff/logic/astTransformer/AstDiffTransofrmer";
+import type { AstComment } from "@ext/git/core/Diff/logic/commentsDiff/CommentsDiff";
 import CommentsDiff, { type HaveDiffFunction } from "@ext/git/core/Diff/logic/commentsDiff/CommentsDiff";
 import isCommentBlocksEqual from "@ext/git/core/Diff/logic/commentsDiff/isCommentBlocksEqual";
 import { useCallback } from "react";

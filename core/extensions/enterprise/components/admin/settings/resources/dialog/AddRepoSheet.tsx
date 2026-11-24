@@ -49,7 +49,7 @@ export const AddRepoSheet = (props: AddRepoSheetProps) => {
 						description={t("enterprise.admin.resources.select-repository-description")}
 						layout="vertical"
 						required
-						title={t("repository")}
+						title={t("enterprise.admin.resources.catalog.title")}
 					/>
 				</form>
 			}

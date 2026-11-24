@@ -3,9 +3,9 @@ import getMdComponents from "@ext/markdown/elements/md/render/getComponents/getM
 
 const RenderInline = ({ tag }) => {
 	return (
-		<div className="focus-pointer-events inline rounded-sm" data-focusable="true">
+		<span className="focus-pointer-events inline rounded-sm" data-focusable="true">
 			{Renderer(tag, { components: getMdComponents() })}
-		</div>
+		</span>
 	);
 };
 

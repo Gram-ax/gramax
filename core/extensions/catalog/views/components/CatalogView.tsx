@@ -1,187 +1,46 @@
-import type ActionConfirm from "@components/Atoms/ActionConfirm";
 import { RightNavigationButton } from "@components/Layouts/CatalogLayout/RightNavigation/RightNavigationButton";
-import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
-import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
-import Workspace from "@core-ui/ContextServices/Workspace";
-import { useDeferApi } from "@core-ui/hooks/useApi";
-import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import { CatalogViewSettingsContent } from "@ext/catalog/views/components/Sections/CatalogViewSettingsContent";
-import type { CatalogView as CatalogViewType } from "@ext/catalog/views/models/CatalogViews";
+import { useCatalogViewsAccess } from "@ext/catalog/views/logic/hooks/useCatalogViews";
+import { CATALOG_VIEW_PANEL_ID } from "@ext/catalog/views/models/consts";
 import t from "@ext/localization/locale/translate";
-import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
-import { editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
-import { Popover, PopoverTrigger } from "@ui-kit/Popover";
-import { ComponentVariantProvider } from "@ui-kit/Providers";
+import { usePanelToggle } from "@ui-kit/FloatingPanel";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
-import { type ComponentProps, memo, type ReactElement, useCallback, useRef, useState } from "react";
+import { cloneElement, memo, type ReactElement, useRef } from "react";
 
-type CatalogViewsResponse = { views: CatalogViewType[]; hasMore: boolean };
+const VIEW_TRIGGER_TEST_ID = "catalog-view-trigger";
 
 interface CatalogViewProps {
 	trigger?: ReactElement;
 }
 
 export const CatalogView = memo(({ trigger }: CatalogViewProps) => {
-	const [items, setItems] = useState<CatalogViewType[]>([]);
-	const [isLoading, setIsLoading] = useState(true);
+	const triggerRef = useRef<HTMLButtonElement>(null);
+	const { isOpen, toggle } = usePanelToggle(CATALOG_VIEW_PANEL_ID, triggerRef);
+	const { canSeeCatalogViews } = useCatalogViewsAccess();
+	const appliedView = useCatalogPropsStore((state) => state.data?.resolvedView);
 
-	const { isTauri, isWeb } = usePlatform();
-	const workspace = Workspace.current();
-	const { catalogName, isReadOnly, hasViews, updateProps } = useCatalogPropsStore((state) => {
-		return {
-			catalogName: state?.data?.name,
-			isReadOnly: !!state.data.resolvedVersion,
-			hasViews: state.data?.hasViews,
-			updateProps: state.update,
-		};
-	});
-	const isCatalogExist = !!catalogName;
+	if (!canSeeCatalogViews) return null;
 
-	const offsetRef = useRef(0);
-	const hasMoreRef = useRef(true);
-	const openRef = useRef(false);
-
-	const catalogView = useCatalogPropsStore((state) => state.data?.resolvedView);
-
-	const { call: fetchCatalogViews } = useDeferApi<CatalogViewsResponse, CatalogViewsResponse>({
-		parse: "json",
-		map: (data) => ({ views: data.views ?? [], hasMore: data.hasMore ?? false }),
-	});
-
-	const { call: mutateCatalogView } = useDeferApi<unknown>({
-		parse: "json",
-		opts: { failOnParse: false },
-	});
-
-	const handleOpenChange = useCallback((open: boolean) => {
-		openRef.current = open;
-		if (open) return;
-
-		offsetRef.current = 0;
-		hasMoreRef.current = true;
-		setIsLoading(true);
-		setItems([]);
-	}, []);
-
-	const getViews = useCallback(
-		async ({ offset = 0, limit = 10 }: { offset: number; limit: number }) => {
-			await fetchCatalogViews({
-				url: (api) => api.getCatalogViews(offset, limit, null),
-				onStart: () => setIsLoading(true),
-				onDone: (data) => {
-					setItems(data.views);
-					hasMoreRef.current = data.hasMore;
-					offsetRef.current = offset + limit;
-				},
-				onFinally: () => setIsLoading(false),
-			});
-		},
-		[fetchCatalogViews],
-	);
-
-	const createView = useCallback(
-		async (view: CatalogViewType) => {
-			await mutateCatalogView({
-				url: (api) => api.createCatalogView(),
-				opts: { body: view, parse: "json", mime: MimeTypes.json },
-				onDone: () => {
-					setItems((prev) => [...prev, view].sort((a, b) => a.name.localeCompare(b.name)));
-					updateProps({ hasViews: true });
-				},
-			});
-		},
-		[mutateCatalogView, updateProps],
-	);
-
-	const updateView = useCallback(
-		async (view: CatalogViewType) => {
-			await mutateCatalogView({
-				url: (api) => api.updateCatalogView(),
-				opts: { body: view, parse: "json", mime: MimeTypes.json },
-				onDone: () =>
-					setItems((prev) =>
-						prev.map((v) => (v.id === view.id ? view : v)).sort((a, b) => a.name.localeCompare(b.name)),
-					),
-			});
-		},
-		[mutateCatalogView],
-	);
-
-	const onUpdateDocportalVisible = useCallback(
-		async (view: CatalogViewType, docportalVisible: boolean) => {
-			await updateView({ ...view, options: { ...view.options, docportalVisible } });
-		},
-		[updateView],
-	);
-
-	const deleteView = useCallback(
-		async (viewId: string) => {
-			await mutateCatalogView({
-				url: (api) => api.deleteCatalogView(viewId),
-				onDone: () => {
-					setItems((prev) => {
-						const next = prev.filter((v) => v.id !== viewId);
-						if (next.length === 0) updateProps({ hasViews: false });
-						return next;
-					});
-				},
-			});
-		},
-		[mutateCatalogView, updateProps],
-	);
-
-	const onLoadMore = useCallback(() => {
-		void getViews({ offset: offsetRef.current, limit: 10 });
-	}, [getViews]);
-
-	const onDeleteClick = useCallback(
-		(view: CatalogViewType) => {
-			ModalToOpenService.setValue<ComponentProps<typeof ActionConfirm>>(ModalToOpen.ActionConfirm, {
-				confirmTitle: t("confirmation.delete.title"),
-				confirmBody: t("catalog.views.edit.deleteDescription"),
-				initialIsOpen: true,
-				onConfirm: () => deleteView(view.id),
-				onClose: () => ModalToOpenService.resetValue(),
-			});
-		},
-		[deleteView],
-	);
-
-	const canEditCatalog = PermissionService.useCheckPermission(editCatalogPermission, workspace.path, catalogName);
-	const isEditInstant = isTauri || isWeb;
-	const canEditCatalogViews = canEditCatalog && isEditInstant && !isReadOnly;
-	if (!isCatalogExist || (!isEditInstant && !hasViews)) return;
+	if (trigger)
+		return cloneElement(trigger, {
+			ref: triggerRef,
+			onClick: toggle,
+			active: isOpen,
+			"data-testid": VIEW_TRIGGER_TEST_ID,
+		} as never);
 
 	return (
-		<ComponentVariantProvider variant="glass">
-			<Popover onOpenChange={handleOpenChange}>
-				<PopoverTrigger asChild data-testid="catalog-view-trigger">
-					{trigger ?? (
-						<RightNavigationButton
-							asTrigger
-							disabled={!isEditInstant && !hasViews}
-							startIcon="eye"
-							trailingIcon="chevron-down"
-						>
-							<TextOverflowTooltip>{catalogView?.name || t("catalog.views.trigger")}</TextOverflowTooltip>
-						</RightNavigationButton>
-					)}
-				</PopoverTrigger>
-				<CatalogViewSettingsContent
-					editable={canEditCatalogViews}
-					hasMoreRef={hasMoreRef}
-					hasViews={hasViews}
-					isLoading={isLoading}
-					items={items}
-					onDeleteClick={onDeleteClick}
-					onLoadMore={onLoadMore}
-					onSaveClick={canEditCatalogViews ? createView : undefined}
-					onUpdateClick={canEditCatalogViews ? updateView : undefined}
-					onUpdateDocportalVisible={canEditCatalogViews ? onUpdateDocportalVisible : undefined}
-				/>
-			</Popover>
-		</ComponentVariantProvider>
+		<RightNavigationButton
+			data-state={isOpen ? "open" : "closed"}
+			data-testid={VIEW_TRIGGER_TEST_ID}
+			onClick={toggle}
+			ref={triggerRef}
+			startIcon="eye"
+			trailingIcon="chevron-down"
+		>
+			<TextOverflowTooltip>{appliedView?.name || t("catalog.views.trigger")}</TextOverflowTooltip>
+		</RightNavigationButton>
 	);
 });
+
+CatalogView.displayName = "CatalogView";

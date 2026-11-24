@@ -165,13 +165,15 @@ describe("line visibility", () => {
 		expect(below.result.current.showsLine).toBe(false);
 	});
 
-	test("hovering a root group draws no line — the group has no vertical rail", () => {
+	test("a top-level parent draws the line along its children too", () => {
 		seedNestedTree();
-		const { result } = renderHook(() => useInsertionLineState("a", 2, false, false));
+		const anchor = renderHook(() => useInsertionLineState("b", 2, true, false));
+		const above = renderHook(() => useInsertionLineState("a", 2, false, false));
 
-		act(() => navigationTreeStore.getState().setHover("root", "a"));
+		act(() => navigationTreeStore.getState().setHover("root", "b"));
 
-		expect(result.current.showsLine).toBe(false);
+		expect(anchor.result.current.showsLine).toBe(true);
+		expect(above.result.current.showsLine).toBe(true);
 	});
 
 	test("items outside the hovered parent draw nothing", () => {

@@ -34,7 +34,6 @@ editorTest.describe("Multilanguage", () => {
 			const russianItem = await languageSelect.findItemByTitle("Русский");
 			await russianItem.click();
 			await catalogPage.modal.getByRole("button", { name: "Save" }).click();
-			await catalogPage.waitForLoad();
 		});
 
 		await editorTest.step("language switcher shows Russian", async () => {
@@ -48,15 +47,12 @@ editorTest.describe("Multilanguage", () => {
 		await sharedPage.locator('[data-qa="switch-content-language"]:visible').click();
 		await sharedPage.getByText("Add language").click();
 		await sharedPage.getByText("English").click();
-		await catalogPage.waitForLoad();
-		catalogPage.assertUrl("/-/-/-/-/untitled/en/untitled");
+		await catalogPage.assertUrl("/-/-/-/-/untitled/en/untitled");
 	});
 
 	editorTest("Edits English article title and content", async ({ catalogPage, editor }) => {
 		await catalogPage.goto("/-/-/-/-/untitled/en/untitled");
-		await catalogPage.waitForLoad();
 		await editor.setMarkdown("# test\n\nen");
-		await catalogPage.waitForLoad();
 		await editor.assertMarkdownContains("en");
 	});
 
@@ -64,8 +60,7 @@ editorTest.describe("Multilanguage", () => {
 		await editorTest.step("Russian article is open and editable", async () => {
 			await sharedPage.locator('[data-qa="switch-content-language"]:visible').click();
 			await sharedPage.getByTestId("dropdown-content").getByText("Русский").click();
-			await catalogPage.waitForLoad();
-			catalogPage.assertUrl("/-/-/-/-/untitled/untitled");
+			await catalogPage.assertUrl("/-/-/-/-/untitled/untitled");
 
 			await editor.setMarkdown("# test\n\nru");
 			await editor.assertMarkdownContains("ru");

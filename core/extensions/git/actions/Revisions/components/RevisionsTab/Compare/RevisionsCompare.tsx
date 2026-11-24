@@ -245,20 +245,23 @@ export const RevisionsCompare = ({
 						<div className="flex items-center gap-2">
 							<TooltipIconButton
 								disabled={!hasFrom || !hasTo}
+								disabledReason={t("disabled-reason.revisions-pick-two")}
 								icon="git-compare-arrows"
 								onClick={onOpenCatalogCompare}
 								size="xs"
 								tooltip={t("git.revisions.open-catalog-compare")}
 								variant="text"
 							/>
-							<TooltipIconButton
-								disabled={!hasAny}
-								icon="rotate-ccw"
-								onClick={onReset}
-								size="xs"
-								tooltip={t("git.history.revisions.reset")}
-								variant="text"
-							/>
+							{/* Nothing selected -- nothing to reset: the button appears when it has work to do. */}
+							{hasAny && (
+								<TooltipIconButton
+									icon="rotate-ccw"
+									onClick={onReset}
+									size="xs"
+									tooltip={t("git.history.revisions.reset")}
+									variant="text"
+								/>
+							)}
 						</div>
 					</div>
 					<Divider />

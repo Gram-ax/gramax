@@ -4,14 +4,11 @@ import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import { getStorageDataByForm } from "@ext/git/actions/Clone/logic/getStorageDataByForm";
-import SelectGitStorageDataFields from "@ext/git/actions/Source/Git/components/SelectGitStorageDataFields";
-import SelectGiteaStorageDataFields from "@ext/git/actions/Source/Gitea/components/SelectGiteaStorageDataFields";
 import type GiteaSourceData from "@ext/git/actions/Source/Gitea/logic/GiteaSourceData";
 import type GitHubSourceData from "@ext/git/actions/Source/GitHub/logic/GitHubSourceData";
 import type GitlabSourceData from "@ext/git/actions/Source/GitLab/logic/GitlabSourceData";
-import SelectGitVerseStorageDataFields from "@ext/git/actions/Source/GitVerse/components/SelectGitVerseStorageDataFields";
 import type GitVerseSourceData from "@ext/git/actions/Source/GitVerse/model/GitVerseSourceData.schema";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
@@ -40,12 +37,10 @@ import {
 } from "@ui-kit/Select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { forwardRef, type ReactNode, useCallback, useMemo, useState } from "react";
-import { type UseFormReturn, useForm } from "react-hook-form";
-import SelectGitHubStorageDataFields from "../../git/actions/Source/GitHub/components/SelectGitHubStorageDataFields";
-import SelectGitLabStorageDataFields from "../../git/actions/Source/GitLab/components/SelectGitLabStorageDataFields";
+import { useForm } from "react-hook-form";
 import type SourceData from "../logic/SourceDataProvider/model/SourceData";
-import SourceType from "../logic/SourceDataProvider/model/SourceType";
 import getStorageNameByData from "../logic/utils/getStorageNameByData";
+import { SelectRepoFromStorageFields } from "./SelectRepoFromStorageFields";
 
 interface SelectStorageDataFormProps {
 	mode?: "init" | "clone";
@@ -57,6 +52,8 @@ interface SelectStorageDataFormProps {
 }
 
 type GitSourceDatas = GitSourceData | GitlabSourceData | GitHubSourceData | GitVerseSourceData | GiteaSourceData;
+
+const ADD_NEW_STORAGE = "add-new-storage";
 
 export type SelectStorageDataFormData = SelectFormSchemaType;
 
@@ -130,10 +127,7 @@ const SelectStorageDataForm = (props: SelectStorageDataFormProps) => {
 	const { watch } = form;
 	const sourceKey = watch("sourceKey");
 	const sourceData: GitSourceDatas = useMemo(
-		() =>
-			sourceKey && sourceKey !== "add-new-storage"
-				? (getSourceDataByStorageName(sourceKey, filteredSourceDatas) as GitSourceDatas)
-				: null,
+		() => (sourceKey ? (getSourceDataByStorageName(sourceKey, filteredSourceDatas) as GitSourceDatas) : null),
 		[sourceKey, filteredSourceDatas],
 	);
 
@@ -174,32 +168,6 @@ const SelectStorageDataForm = (props: SelectStorageDataFormProps) => {
 		setIsCreateStorageOpen(true);
 	};
 
-	const getFormLowerPart = (form: UseFormReturn<SelectFormSchemaType>, sourceData: SourceData) => {
-		return (
-			<>
-				{sourceData?.sourceType === SourceType.git && (
-					<SelectGitStorageDataFields form={form} mode={mode} source={sourceData as GitSourceData} />
-				)}
-				{sourceData?.sourceType === SourceType.gitLab && (
-					<SelectGitLabStorageDataFields form={form} mode={mode} source={sourceData as GitlabSourceData} />
-				)}
-				{sourceData?.sourceType === SourceType.gitHub && (
-					<SelectGitHubStorageDataFields form={form} mode={mode} source={sourceData as GitHubSourceData} />
-				)}
-				{sourceData?.sourceType === SourceType.gitVerse && (
-					<SelectGitVerseStorageDataFields
-						form={form}
-						mode={mode}
-						source={sourceData as GitVerseSourceData}
-					/>
-				)}
-				{sourceData?.sourceType === SourceType.gitea && (
-					<SelectGiteaStorageDataFields form={form} mode={mode} source={sourceData as GiteaSourceData} />
-				)}
-			</>
-		);
-	};
-
 	return (
 		<>
 			<Form asChild {...form}>
@@ -232,7 +200,10 @@ const SelectStorageDataForm = (props: SelectStorageDataFormProps) => {
 											<Select
 												{...field}
 												disabled={shouldDisableStorageSelect}
-												onValueChange={(val) => val && field.onChange(val)}
+												onValueChange={(val) => {
+													if (val === ADD_NEW_STORAGE) setIsCreateStorageOpen(true);
+													else if (val) field.onChange(val);
+												}}
 											>
 												<SelectTrigger {...controlProps}>
 													<SelectValue
@@ -274,12 +245,7 @@ const SelectStorageDataForm = (props: SelectStorageDataFormProps) => {
 														<SelectSeparator />
 													)}
 													{!isEnterprise && (
-														<SelectOption
-															asChild
-															onPointerDown={() => setIsCreateStorageOpen(true)}
-															role="button"
-															value="add-new-storage"
-														>
+														<SelectOption asChild value={ADD_NEW_STORAGE}>
 															<MenuItem>
 																<MenuItemAction icon="plus" text={t("add-storage")} />
 															</MenuItem>
@@ -293,7 +259,9 @@ const SelectStorageDataForm = (props: SelectStorageDataFormProps) => {
 								name="sourceKey"
 								title={t("forms.clone-repo.props.storage.name")}
 							/>
-							{sourceKey && getFormLowerPart(form, sourceData)}
+							{sourceKey && (
+								<SelectRepoFromStorageFields form={form} mode={mode} sourceData={sourceData} />
+							)}
 						</FormStack>
 					</DialogBody>
 					<FormFooter

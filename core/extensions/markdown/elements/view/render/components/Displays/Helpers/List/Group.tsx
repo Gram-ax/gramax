@@ -1,15 +1,20 @@
-import t from "@ext/localization/locale/translate";
 import { ViewListItem } from "@ext/markdown/elements/view/render/components/Displays/Helpers/List/ListItem";
-import type { ViewRenderData, ViewRenderGroup } from "@ext/properties/models";
+import getGroupTitle from "@ext/properties/logic/grouping/getGroupTitle";
+import type { Property, PropertyID, ViewRenderData, ViewRenderGroup } from "@ext/properties/models";
 import { Fragment, type ReactNode } from "react";
 
-const renderGroup = (
-	group: ViewRenderGroup,
-	disabled?: boolean,
-	onSubmit?: (article: string, groups: string[], propertyName: string, value: string, isDelete?: boolean) => void,
-	isPrint?: boolean,
-	parentGroups: string[] = [],
-): ReactNode => {
+interface RenderGroupProps {
+	group: ViewRenderGroup;
+	catalogProperties: Map<PropertyID, Property>;
+	disabled?: boolean;
+	onSubmit?: (article: string, groups: string[], propertyName: string, value: string, isDelete?: boolean) => void;
+	isPrint?: boolean;
+	parentGroups?: string[];
+}
+
+const renderGroup = (props: RenderGroupProps): ReactNode => {
+	const { group, catalogProperties, disabled, onSubmit, isPrint, parentGroups = [] } = props;
+
 	const listItems = group.articles.map((article: ViewRenderData) => (
 		<ViewListItem
 			article={article}
@@ -21,31 +26,30 @@ const renderGroup = (
 		/>
 	));
 
+	const renderSubgroups = () =>
+		group.subgroups?.map((subgroup) => (
+			<Fragment key={`${subgroup.group?.[0]}-list-item`}>
+				{renderGroup({
+					...props,
+					group: subgroup,
+					parentGroups: [...parentGroups, group.group?.[0]],
+				})}
+			</Fragment>
+		));
+
 	if (!group.group?.length)
 		return (
 			<>
 				{listItems}
-				{group.subgroups?.map((subgroup) => (
-					<Fragment key={`${subgroup.group?.[0]}-list-item`}>
-						{renderGroup(subgroup, disabled, onSubmit, isPrint, [...parentGroups, group.group?.[0]])}
-					</Fragment>
-				))}
+				{renderSubgroups()}
 			</>
 		);
 
 	return (
 		<li>
-			<div>{group.group?.[0] !== null ? group.group?.[0] : t("properties.empty")}</div>
+			<div>{getGroupTitle(group, catalogProperties)}</div>
 			{listItems.length > 0 && <ul>{listItems}</ul>}
-			{group.subgroups?.length > 0 && (
-				<ul>
-					{group.subgroups.map((subgroup) => (
-						<Fragment key={`${subgroup.group?.[0]}-list-item`}>
-							{renderGroup(subgroup, disabled, onSubmit, isPrint, [...parentGroups, group.group?.[0]])}
-						</Fragment>
-					))}
-				</ul>
-			)}
+			{group.subgroups?.length > 0 && <ul>{renderSubgroups()}</ul>}
 		</li>
 	);
 };

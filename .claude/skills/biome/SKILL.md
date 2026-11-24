@@ -13,11 +13,11 @@ Biome v2.5.12. Config: `gramax/biome.jsonc` (`defaultBranch: develop`).
 "lint:ref": "bun run biome ci --no-errors-on-unmatched --error-on-warnings --files-ignore-unknown=true --changed --since=origin/develop"
 ```
 
-Lints **only files changed vs `origin/develop`** and treats warnings as errors (exit non-zero). This is the MR lint gate — same check CI runs. Use it to see only the lint debt **your branch introduces**, not the whole repo.
+Lints **only files changed vs `origin/develop`** and treats warnings as errors (exit non-zero). For an MR into `develop` this is the CI lint gate. CI compares with the MR's target branch (`--since=origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME`), so for an MR into `release/*` run the same flags with `--since=origin/<target>` instead of `lint:ref`. Use it to see only the lint debt **your branch introduces**, not the whole repo.
 
 Other scripts:
 - `bun run lint` = `tsc --incremental false && biome ci` — full repo gate (slow).
-- `bunx biome check --write <file>` — autofix one file (use after editing any TS/JS/JSON).
+- `bunx biome check --write <file>` — autofix one file once its edits are done (between edits the workspace hook already formats it and keeps pending imports).
 
 ## The output problem
 

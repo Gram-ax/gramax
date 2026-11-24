@@ -6,13 +6,12 @@ import type {
 	ModifiedDiffLine,
 } from "@ext/git/core/Diff/logic/model/DiffLine";
 import type { JSONContent } from "@tiptap/core";
-import type { Decoration } from "prosemirror-view";
+import type { Node } from "prosemirror-model";
 
 type ChangedContent = {
-	oldContent: JSONContent;
-	newContent: JSONContent;
-	/** @deprecated used only by the legacy diff renderer (feature flag `new-diffs` off) */
-	oldDecorations: Decoration[];
+	oldContent?: JSONContent;
+	newContent?: JSONContent;
+	oldNode?: Node;
 };
 
 export type ProseMirrorModifiedDiffLine = ModifiedDiffLine & ChangedContent;

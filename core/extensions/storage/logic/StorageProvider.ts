@@ -15,6 +15,7 @@ import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
 import type BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import t from "@ext/localization/locale/translate";
+import { Level, trace, traced } from "@ext/loggers/opentelemetry";
 import NotionStorage from "@ext/notion/logic/NotionStorage";
 import type NotionStorageData from "@ext/notion/model/NotionStorageData";
 import SharedCloneProgressManager, { type SharedCloneProgress } from "@ext/storage/logic/SharedCloneProgress";
@@ -35,6 +36,7 @@ export type CloneOptions = {
 	isBare?: boolean;
 	allowNonEmptyDir?: boolean;
 	skipLfsPull?: boolean;
+	authServiceUrl?: string;
 };
 
 export type GitStorageCloneResult = {
@@ -44,6 +46,13 @@ export type GitStorageCloneResult = {
 type StorageCloneResult = {
 	isCancelledByUser: boolean;
 } | null;
+
+/** Relative to the workspace root, not the root itself, and never stepping through `.` or `..`. */
+const isInsideWorkspace = (path: Path): boolean => {
+	const { value } = path;
+	if (!value || value.startsWith("/") || /^[a-zA-Z]:/.test(value)) return false;
+	return value.split("/").every((segment) => segment && segment !== "." && segment !== "..");
+};
 
 export default class StorageProvider {
 	private _currentClonePromises = new Set<Promise<unknown>>();
@@ -62,14 +71,17 @@ export default class StorageProvider {
 		return await this.getStorageByPath(path, fp, config);
 	}
 
-	async clone(fs: FileStructure, opts: CloneOptions) {
+	async clone(fs: FileStructure, opts: CloneOptions): Promise<RemoteProgress> {
 		assert(opts, "clone options are required but not provided");
 		assert(opts.out, "out path is required for clone");
+		assert(isInsideWorkspace(opts.out), `clone target must lie inside the workspace; got "${opts.out.value}"`);
 
 		const sharedProgressId = fs.fp.default().rootPath.join(opts.out).toString();
 		const progress = SharedCloneProgressManager.instance.createProgress(sharedProgressId, true);
+		let removableOut: Path | null = null;
 
 		try {
+			if (!(await hasContent(fs.fp, opts.out))) removableOut = opts.out;
 			const result = await this._takeSlot(async () => {
 				progress.setStarted();
 				return await this._cloneStorageBasedOnType(fs, progress, opts);
@@ -78,10 +90,11 @@ export default class StorageProvider {
 			const isCancelledByCallback = await opts.onFinish?.(opts.out, isCancelled);
 			progress.setFinish(isCancelled || isCancelledByCallback);
 		} catch (e) {
-			await this._cleanupOnError(fs, progress, opts.out, e);
+			await this._cleanupOnError(fs, progress, removableOut, e);
 		} finally {
 			SharedCloneProgressManager.instance.removeAsInProgress(sharedProgressId);
 		}
+		return progress.progress;
 	}
 
 	async recover(repo: BrokenRepository, data: StorageData, onFinish?: OnCloneFinish) {
@@ -135,6 +148,12 @@ export default class StorageProvider {
 		return { ...shared.progress, cancellable: shared.cancelToken > 0 };
 	}
 
+	onCloneDone(absolutePath: Path, onDone: () => void) {
+		const shared = SharedCloneProgressManager.instance.getProgress(absolutePath.toString());
+		assert(shared, `no clone is running into ${absolutePath.value}`);
+		shared.onDone(onDone);
+	}
+
 	tryReviveCloneProgress(workspace: Workspace, path: Path, initProps: CatalogProps, cancelTokens: number[]) {
 		assert(initProps);
 		assert(path);
@@ -159,6 +178,13 @@ export default class StorageProvider {
 			delete initProps.redirectOnClone;
 		};
 
+		// `traced` records a refused or failed removal; the progress callback has no caller to hand it to.
+		const forgetCatalog = (deleteFromFs: boolean) => {
+			void traced("clone-revive-remove-catalog", { level: Level.Internal }, () =>
+				workspace.removeCatalogByPath(path, deleteFromFs),
+			).catch(() => undefined);
+		};
+
 		const existingProgress = SharedCloneProgressManager.instance.getProgress(possibleId);
 		if (existingProgress) {
 			initProps.isCloning = true;
@@ -166,8 +192,8 @@ export default class StorageProvider {
 			existingProgress.onDone((p) => {
 				SharedCloneProgressManager.instance.removeAsInProgress(possibleId);
 				resetCloningFlags();
-				if (p.type === "error") void workspace.removeCatalog(path.toString(), true);
-				if (p.type === "finish" && p.data.isCancelled) void workspace.removeCatalog(path.toString(), false);
+				if (p.type === "error") forgetCatalog(true);
+				if (p.type === "finish" && p.data.isCancelled) forgetCatalog(false);
 			});
 			return;
 		}
@@ -177,8 +203,8 @@ export default class StorageProvider {
 		progress.onDone((p) => {
 			SharedCloneProgressManager.instance.removeAsInProgress(possibleId);
 			resetCloningFlags();
-			if (p.type === "error") void workspace.removeCatalog(path.toString(), true);
-			if (p.type === "finish" && p.data.isCancelled) void workspace.removeCatalog(path.toString(), false);
+			if (p.type === "error") forgetCatalog(true);
+			if (p.type === "finish" && p.data.isCancelled) forgetCatalog(false);
 		});
 
 		if (isWeb) {
@@ -278,12 +304,13 @@ export default class StorageProvider {
 	}
 
 	private async _cloneConfluenceStorage(fs: FileStructure, opts: CloneOptions) {
-		const { data, out } = opts;
+		const { data, out, authServiceUrl } = opts;
 
 		await ConfluenceStorage.clone({
 			fs,
 			data: data as ConfluenceStorageData,
 			catalogPath: out,
+			authServiceUrl,
 		});
 
 		return null;
@@ -301,13 +328,14 @@ export default class StorageProvider {
 		return null;
 	}
 
+	/** `removablePath` is `null` when the clone went into a folder that already had files: they are not its own. */
 	private async _cleanupOnError(
 		fs: FileStructure,
 		progress: SharedCloneProgress,
-		path: Path,
+		removablePath: Path | null,
 		e: Error | DefaultError,
 	) {
-		if (await fs.fp.exists(path)) await fs.fp.delete(path);
+		if (removablePath) await this._removeFailedClone(fs, removablePath).catch(() => null);
 
 		if (e instanceof DefaultError) {
 			progress.setError(e);
@@ -317,6 +345,13 @@ export default class StorageProvider {
 		const message = t("git.clone.error.generic");
 		const title = t("git.clone.error.cannot-clone");
 		progress.setError(new DefaultError(message, e, { showCause: true }, null, title));
+	}
+
+	// A folder left behind is recorded by this span and must not keep the progress from ending: everyone
+	// waiting on it (the UI, re-read workspaces) would wait for the life of the process.
+	@trace({ level: Level.Internal })
+	private async _removeFailedClone(fs: FileStructure, path: Path) {
+		if (await fs.fp.exists(path)) await fs.fp.delete(path);
 	}
 
 	// Waiting and taking the slot have to happen in one method: with a separate wait step every caller
@@ -338,3 +373,6 @@ export default class StorageProvider {
 		}
 	}
 }
+
+const hasContent = async (fp: FileProvider, path: Path): Promise<boolean> =>
+	(await fp.exists(path)) && (await fp.readdir(path)).length > 0;

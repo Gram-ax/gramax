@@ -11,6 +11,7 @@ ARG BUGSNAG_API_KEY \
   PRODUCTION \
   BASE_PATH \
   BRANCH \
+  CI_COMMIT_BRANCH \
   UPLOAD_SOURCE_MAPS_TO_BUGSNAG=false
 
 ENV BUGSNAG_API_KEY=${BUGSNAG_API_KEY} \
@@ -23,11 +24,14 @@ ENV BUGSNAG_API_KEY=${BUGSNAG_API_KEY} \
 RUN n install 23
 
 COPY . .
+COPY --chmod=755 apps/next/git-mirror-fallback.sh /usr/local/bin/git
 
 ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
 
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
   --mount=type=secret,id=github-token \
+  --mount=type=secret,id=ci-job-token \
+  export CI_JOB_TOKEN="$(cat /run/secrets/ci-job-token 2>/dev/null || true)" && \
   if [ -s /run/secrets/github-token ]; then git config --global credential."https://github.com".helper '!f() { echo username=x-access-token; echo "password=$(cat /run/secrets/github-token)"; }; f'; fi && \
   ./install-deps.sh --ci --node && \
   npm rebuild better-sqlite3 --build-from-source && \
@@ -39,6 +43,9 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
 FROM --platform=$TARGETPLATFORM ${NEXUS_DOCKERHUB}/node:23-bookworm-slim AS run
 
 WORKDIR /app
+
+ARG NEXUS_APT_MIRROR
+COPY --chmod=755 .ci/scripts/apt-get-mirror.sh /usr/local/bin/apt-get
 
 RUN apt-get update && apt-get upgrade -y && \
   apt-get install -y --no-install-recommends git bash fontconfig ca-certificates && \
@@ -74,4 +81,5 @@ STOPSIGNAL SIGTERM
 
 WORKDIR /app/apps/next
 
-ENTRYPOINT ["npm", "run", "start"]
+# LOG_FILE_PATH set → stdout/stderr are also written to a rotated file, see scripts/logToFile
+ENTRYPOINT ["/app/scripts/logToFile/with-log-file.sh", "npm", "run", "start"]

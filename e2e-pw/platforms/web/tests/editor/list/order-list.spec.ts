@@ -33,7 +33,6 @@ editorTest.describe("Ordered List", () => {
 		await editor.type("text");
 		await editor.assertMarkdown(md`
 			1. text
-
 			2. text
 		`);
 	});
@@ -49,10 +48,8 @@ editorTest.describe("Ordered List", () => {
 		await editor.press("ControlOrMeta+Shift+7");
 		await editor.assertMarkdown(md`
 			1. text
-
 			2. text
-
-			   -  text
+			   - text
 		`);
 	});
 
@@ -108,13 +105,9 @@ editorTest.describe("Ordered List", () => {
 		await editor.press("ControlOrMeta+Shift+7");
 		await editor.assertMarkdown(md`
 			1. parsley
-
 			2. cucumber
-
 			   1. orange
-
 			   2. tangerine
-
 			   3. grape
 		`);
 	});

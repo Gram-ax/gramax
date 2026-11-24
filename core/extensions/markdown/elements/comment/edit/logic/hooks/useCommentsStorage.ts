@@ -17,6 +17,9 @@ const useCommentsStorage = (editor: Editor, articlePath?: string) => {
 			abortControllerRef.current?.abort();
 			const abortController = new AbortController();
 			abortControllerRef.current = abortController;
+			// Clear before the request, or the previous article or revision cache answers for the new one.
+			editor.storage.comment.comments = new Map();
+			editor.storage.comment.deleted = new Map();
 
 			try {
 				const res = await FetchService.fetch<Record<string, CommentBlock>>(

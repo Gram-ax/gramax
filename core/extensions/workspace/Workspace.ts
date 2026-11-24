@@ -1,3 +1,6 @@
+import type { AppConfig } from "@app/config/AppConfig";
+import { getWebhookSourceData } from "@core/AutoPull/AutoPull";
+import { withoutPulls } from "@core/AutoPull/PullDebounce";
 import type Context from "@core/Context/Context";
 import { createEventEmitter, type Event, type EventArgs } from "@core/Event/EventEmitter";
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
@@ -8,18 +11,34 @@ import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type CatalogEntry from "@core/FileStructue/Catalog/CatalogEntry";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
 import type { CatalogFilesUpdated } from "@core/FileStructue/Catalog/CatalogEvents";
+import {
+	type CatalogRegistration,
+	normalizeCatalogFolder,
+	type ReservedCatalogName,
+} from "@core/FileStructue/Catalog/CatalogRegistry";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import FileStructure from "@core/FileStructue/FileStructure";
 import ItemExtensions from "@core/FileStructue/Item/ItemExtensions";
+import isCatalogDirName from "@core/FileStructue/isCatalogDirName";
 import type YamlFileConfig from "@core/utils/YamlFileConfig";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import { getGitErrorCode, getReadableErrorText } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
+import type GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
+import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type Repository from "@ext/git/core/Repository/Repository";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
+import t from "@ext/localization/locale/translate";
 import { addEvent, Level, trace, traced } from "@ext/loggers/opentelemetry";
+import type SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
+import type { FsEventDto } from "@ext/Watchers/FsEvent";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import type { ItemRefStatus } from "@ext/Watchers/model/ItemStatus";
 import WorkspaceEventHandlers from "@ext/workspace/events/WorkspaceEventHandlers";
 import type WorkspaceAssets from "@ext/workspace/WorkspaceAssets";
 import type { WorkspaceConfig, WorkspacePath } from "@ext/workspace/WorkspaceConfig";
+import assert from "assert";
+
+export type CatalogFsChanged = { catalogName: string; events: FsEventDto[] };
 
 export type WorkspaceEvents = Event<"add-catalog", { catalog: Catalog }> &
 	Event<"remove-catalog", { name: string }> &
@@ -31,12 +50,31 @@ export type WorkspaceEvents = Event<"add-catalog", { catalog: Catalog }> &
 	Event<"repository-set", EventArgs<CatalogEvents, "repository-set">> &
 	Event<"resolve-category", EventArgs<CatalogEvents, "resolve-category">> &
 	Event<"catalog-changed", CatalogFilesUpdated> &
+	Event<"catalog-fs-changed", CatalogFsChanged> &
 	Event<"on-catalog-resolve", { mutableCatalog: { catalog: Catalog }; metadata: string }> &
 	Event<"on-catalog-entry-resolve", { mutableEntry: { entry: BaseCatalog }; name: string; metadata: string }> &
 	Event<"on-entries-read", { mutableEntries: { entries: CatalogEntry[] } }> &
+	/** The catalogs are in the workspace, each with its repository. */
+	Event<"initialized"> &
 	Event<"config-updated">;
 
 export type WorkspaceInitCallback = (workspace: Workspace) => EventHandlerCollection[];
+
+/** With server credentials `sourceName` receives the server's token: it must come from server configuration. */
+export type CatalogSource = {
+	sourceName: string;
+	sourceType: SourceType;
+	group: string;
+	repositoryName: string;
+	branch?: string;
+};
+
+/** `server`: the server's own token (`WEBHOOK_TOKEN`, else `AUTO_PULL_TOKEN`), which no command may ask for. */
+export type CloneCredentials = { ctx: Context } | { server: true };
+
+export type CloneCatalogArgs = { path: Path; name: string; source: CatalogSource; credentials: CloneCredentials };
+
+export type CloneCatalogResult = { ok: true } | { ok: false; error: string; code?: GitErrorCode };
 
 export type WorkspaceInitProps = {
 	fs: FileStructure;
@@ -44,13 +82,18 @@ export type WorkspaceInitProps = {
 	path: WorkspacePath;
 	config: YamlFileConfig<WorkspaceConfig>;
 	assets: WorkspaceAssets;
+	appConfig: AppConfig;
 	onInit?: WorkspaceInitCallback;
 };
 
 export class Workspace {
 	private _entries = new Map<string, BaseCatalog>();
+	private _entriesByFolder: Map<string, BaseCatalog> = null;
+	private _unwatchFolders = new Map<string, () => void>();
 	private _events = createEventEmitter<WorkspaceEvents>();
 	private _catalogReloads = new Map<string, Promise<Catalog>>();
+	private _clones = new Map<string, { source: string; result: Promise<CloneCatalogResult> }>();
+	private _initialized = false;
 
 	protected constructor(
 		private _path: WorkspacePath,
@@ -60,18 +103,20 @@ export class Workspace {
 		protected _assets: WorkspaceAssets,
 	) {}
 
-	static async init({ fs, rp, path, config, assets, onInit }: WorkspaceInitProps) {
+	static async init({ fs, rp, path, config, assets, onInit, appConfig }: WorkspaceInitProps) {
 		return await traced("Workspace.init", { level: Level.Commands, args: [path], omitResult: true }, async () => {
 			const entries = await fs.getCatalogEntries();
 			const workspace = new this(path, config, fs, rp, assets);
 			const events = onInit?.(workspace);
-			new WorkspaceEventHandlers(workspace, rp, events).mount();
+			new WorkspaceEventHandlers(workspace, rp, events, appConfig).mount();
 
 			const mutableEntries = { entries };
-			await workspace._events.emit("on-entries-read", { mutableEntries });
+			await workspace._events.emitInOrder("on-entries-read", { mutableEntries });
 
 			fs.fp.watch(workspace._onItemChanged.bind(workspace));
 			await workspace._initRepositories(mutableEntries.entries, fs.fp);
+			workspace._initialized = true;
+			await workspace._events.emit("initialized", {});
 
 			addEvent("read-workspaces", Level.Full, { count: mutableEntries.entries.length });
 
@@ -124,11 +169,12 @@ export class Workspace {
 	@trace({ level: Level.Internal })
 	async reconcileCatalogFromDisk(name: string): Promise<"refreshed" | "added" | "removed" | "not-found"> {
 		const { name: n } = BaseCatalog.parseName(name);
-		// A catalog name is a single directory segment under the workspace root. The name arrives from an
-		// untrusted peer-refresh request, so reject path separators / traversal before touching disk.
+		// The name comes from an untrusted peer-refresh request: reject separators / traversal before touching disk.
 		if (!n || n.includes("/") || n.includes("\\") || n === "." || n === "..") return "not-found";
-		const entry = await this._fs.getCatalogEntryByPath(new Path(n));
-		const inMemory = this._entries.has(n);
+		const known = this._entries.get(n);
+		const path = known ? known.basePath : (this._fs.catalogRegistry.pathOf(n) ?? new Path(n));
+		const entry = await this._fs.getCatalogEntryByPath(path);
+		const inMemory = !!known;
 
 		if (entry) {
 			if (inMemory) {
@@ -163,6 +209,20 @@ export class Workspace {
 		return this._entries;
 	}
 
+	/** The loaded catalog whose folder holds the workspace-relative `path`; the deepest folder wins. */
+	getBaseCatalogByPath(path: Path): BaseCatalog | undefined {
+		this._entriesByFolder ??= new Map(
+			Array.from(this._entries.values(), (entry): [string, BaseCatalog] => [
+				entry.basePath.removeExtraSymbols.value,
+				entry,
+			]),
+		);
+		for (let folder = path.removeExtraSymbols; ; folder = folder.parentDirectoryPath) {
+			const entry = this._entriesByFolder.get(folder.value);
+			if (entry || !folder.value) return entry;
+		}
+	}
+
 	getFileStructure(): FileStructure {
 		return this._fs;
 	}
@@ -180,40 +240,190 @@ export class Workspace {
 		await RepositoryProvider.resetRepo();
 		const catalog = await this.getBaseCatalog(name);
 		if (!catalog) return;
+		const folder = deleteFromFs ? this._getOwnFolder(catalog) : null;
 
 		catalog.repo.unsubscribeEvents();
 
-		if (deleteFromFs) {
-			const fp = this.getFileProvider();
-			const path = FileStructure.getCatalogPath(catalog);
-			await fp.delete(path, false);
-		}
+		// A fetch that runs on in the deleted folder writes into the clone that replaces it.
+		if (folder)
+			await withoutPulls(name, async () => {
+				await this.getFileProvider().delete(folder, false);
+				this._deleteEntry(name);
+			});
+		else this._deleteEntry(name);
 
-		this._entries.delete(name);
 		await this._events.emit("remove-catalog", { name });
 	}
 
 	@trace({ level: Level.Internal })
+	async removeCatalogByPath(path: Path, deleteFromFs = true): Promise<void> {
+		const folder = normalizeCatalogFolder(path);
+		const entries = Array.from(this._entries.values());
+		const entry = entries.find((e) => e.basePath.compare(folder));
+		const lowerFolder = new Path(folder.value.toLowerCase());
+		// `Docs` and `docs` are siblings where case matters and one folder where it does not, so only deeper counts.
+		const holds = (other: Path) =>
+			other.compare(folder) || !!lowerFolder.subDirectory(new Path(other.value.toLowerCase()))?.value;
+		const holdsAnother = entries.some((other) => other !== entry && holds(other.basePath));
+		assert(!(deleteFromFs && holdsAnother), `'${folder.value}' holds another catalog and is not deleted`);
+
+		await RepositoryProvider.resetRepo();
+		entry?.repo.unsubscribeEvents();
+
+		const fp = this.getFileProvider();
+		if (deleteFromFs && (await fp.exists(folder))) await fp.delete(folder, false);
+
+		if (!entry) return;
+		this._deleteEntry(entry.name);
+		await this._events.emit("remove-catalog", { name: entry.name });
+	}
+
+	/** Call from an `on-entries-read` handler: a registration lasts until the next workspace init. */
+	@trace({ level: Level.Internal, omitArgs: true })
+	async registerCatalog(
+		mutableEntries: { entries: CatalogEntry[] },
+		registration: CatalogRegistration,
+	): Promise<void> {
+		const folder = this._fs.catalogRegistry.register(registration);
+		const entry = await this._fs.getCatalogEntryByPath(folder, false);
+		const isDisplaced = (other: BaseCatalog) =>
+			other.name.toLowerCase() === entry.name.toLowerCase() ||
+			other.basePath.removeExtraSymbols.value.toLowerCase() === folder.value.toLowerCase();
+
+		const { entries } = mutableEntries;
+		for (let i = entries.length - 1; i >= 0; i--) if (isDisplaced(entries[i])) entries.splice(i, 1);
+		entries.push(entry);
+		if (!this._initialized) return;
+
+		for (const displaced of Array.from(this._entries.values()).filter(isDisplaced))
+			await this.removeCatalogByPath(displaced.basePath, false);
+		await this._initEntry(entry, this.getFileProvider());
+	}
+
+	/** The catalog leaves the workspace and its files stay; a catalog it displaced returns at the next init. */
+	async unregisterCatalog(path: Path): Promise<void> {
+		const folder = normalizeCatalogFolder(path);
+		this._fs.catalogRegistry.unregister(folder);
+		await this.removeCatalogByPath(folder, false);
+	}
+
+	reserveCatalogName(name: string, error: () => string): void {
+		this._fs.catalogRegistry.reserve(name, error);
+	}
+
+	isRegisteredCatalog(catalog: BaseCatalog): boolean {
+		return !!this._fs.catalogRegistry.resolve(catalog.basePath);
+	}
+
+	unreserveCatalogName(name: string): void {
+		this._fs.catalogRegistry.unreserve(name);
+	}
+
+	/** The folder of the catalog named `name`, which may differ from the name. */
+	folderOf(name: string): Path | undefined {
+		return this._entries.get(name)?.basePath ?? this._fs.catalogRegistry.pathOf(name);
+	}
+
+	/** A user names a first-level folder, and one the scan skips could not be read back. */
+	userCatalogNameError(name: string, current?: Path): string | null {
+		if (!isCatalogDirName(name)) return t("catalog.error.unreadable-name");
+		return this.catalogNameError(name, current ? current.getNewName(name) : new Path(name), current);
+	}
+
+	cloneFolderError(name: string, folder: Path): string | null {
+		if (!isCatalogDirName(folder.value)) return t("catalog.error.unreadable-name");
+		const reserved = this.reservedCatalogNameError(name, folder);
+		if (reserved) return reserved;
+		return this._clashesWithRegistration(name, folder) ? t("catalog.error.already-exist") : null;
+	}
+
+	reservedCatalogNames(): ReservedCatalogName[] {
+		return this._fs.catalogRegistry.reservedNames;
+	}
+
+	reservedCatalogNameError(name: string, folder: Path): string | null {
+		const registry = this._fs.catalogRegistry;
+		const error = registry.reservedNameError(name);
+		if (!error || registry.pathOf(name)?.compare(folder)) return null;
+		return error;
+	}
+
+	catalogNameError(name: string, folder: Path, current?: Path): string | null {
+		const reserved = this.reservedCatalogNameError(name, folder);
+		if (reserved) return reserved;
+
+		const lowerName = name.toLowerCase();
+		const lowerFolder = folder.removeExtraSymbols.value.toLowerCase();
+		const isTaken = Array.from(this._entries.values()).some(
+			(e) =>
+				!(current && e.basePath.compare(current)) &&
+				(e.name.toLowerCase() === lowerName ||
+					e.basePath.removeExtraSymbols.value.toLowerCase() === lowerFolder),
+		);
+		return isTaken || this._clashesWithRegistration(name, folder) ? t("catalog.error.already-exist") : null;
+	}
+
+	private _clashesWithRegistration(name: string, folder: Path): boolean {
+		const lowerName = name.toLowerCase();
+		const lowerFolder = folder.removeExtraSymbols.value.toLowerCase();
+		const registry = this._fs.catalogRegistry;
+		return registry.folders.some((registered) => {
+			const lowerRegistered = registered.value.toLowerCase();
+			if (lowerRegistered === lowerFolder) return registry.nameAt(registered).toLowerCase() !== lowerName;
+			return lowerRegistered.startsWith(`${lowerFolder}/`) || lowerFolder.startsWith(`${lowerRegistered}/`);
+		});
+	}
+
+	/** Resolves once the catalog is in the workspace. */
+	@trace({ level: Level.Important, omitArgs: true })
+	async cloneCatalog({ path, name, source, credentials }: CloneCatalogArgs): Promise<CloneCatalogResult> {
+		const folder = normalizeCatalogFolder(path);
+		const folderName = this._fs.catalogRegistry.resolve(folder)?.name ?? folder.nameWithExtension;
+		assert(folderName === name, `the catalog in '${folder.value}' is named '${folderName}', not '${name}'`);
+
+		const sourceKey = JSON.stringify(source);
+		const running = this._clones.get(folder.value);
+		if (running && running.source !== sourceKey) return { ok: false, error: t("catalog.error.clone-in-progress") };
+		if (running) return await running.result;
+
+		const result = this._clone(folder, name, source, credentials);
+		this._clones.set(folder.value, { source: sourceKey, result });
+		try {
+			return await result;
+		} finally {
+			this._clones.delete(folder.value);
+		}
+	}
+
+	@trace({ level: Level.Internal })
 	addCatalogEntry(catalogEntry: CatalogEntry): void {
-		this._entries.set(catalogEntry.name, catalogEntry);
+		this._setEntry(catalogEntry);
 	}
 
 	@trace({ level: Level.Internal })
 	async addCatalog(catalog: Catalog, existingRepo?: Repository): Promise<void> {
-		this._entries.set(catalog.name, catalog);
 		const basePath = catalog.basePath;
 		const fp = this.getFileProvider();
+		const listed = this._entries.get(catalog.name);
+		// Published only with its repository: a caller in between would get a catalog whose storage is null, and a
+		// sync on it would answer without fetching.
+		const repo = existingRepo?.gvc ? existingRepo : await this._rp.getRepositoryByPath(basePath, fp);
+		if (listed && this._entries.get(catalog.name) !== listed) return;
+		this._setEntry(catalog);
 
 		catalog.events.on("files-changed", (update) => this.events.emit("catalog-changed", update));
 
 		catalog.events.on("set-name", async ({ catalog, prev }) => {
-			this._entries.delete(prev);
+			this._deleteEntry(prev);
 			await this.addCatalog(catalog);
 		});
 
+		catalog.events.on("before-set-name", ({ catalog, mutableName }) =>
+			this._assertCanRename(catalog, mutableName.name),
+		);
 		catalog.events.on("resolve-category", (args) => this.events.emitSync("resolve-category", args));
 		catalog.events.on("update", async (arg) => {
-			const entry = await this._reloadCatalog(catalog, catalog.repo);
+			const entry = await this._reloadCatalog(catalog, true);
 			arg.catalog = entry;
 		});
 		catalog.events.on("merge", (args) => this._events.emit("merge", args));
@@ -221,13 +431,59 @@ export class Workspace {
 		catalog.events.on("checkout", (args) => this._events.emit("checkout", args));
 		catalog.events.on("reset", (args) => this._events.emit("reset", args));
 
-		catalog.setRepository(existingRepo?.gvc ? existingRepo : await this._rp.getRepositoryByPath(basePath, fp));
+		catalog.setRepository(repo);
 
 		await this._events.emit("add-catalog", { catalog });
 	}
 
+	private _assertCanRename(catalog: Catalog, name: string) {
+		if (this.isRegisteredCatalog(catalog)) throw new DefaultError(t("catalog.error.registered-name"));
+		const error = this.userCatalogNameError(name, catalog.basePath);
+		if (error) throw new DefaultError(error);
+	}
+
+	private async _clone(
+		path: Path,
+		name: string,
+		source: CatalogSource,
+		credentials: CloneCredentials,
+	): Promise<CloneCatalogResult> {
+		const nameError = this.catalogNameError(name, path, path);
+		if (nameError) return { ok: false, error: nameError };
+
+		const fp = this.getFileProvider();
+		if ((await fp.exists(path)) && (await fp.readdir(path)).length)
+			return { ok: false, error: t("catalog.error.folder-taken").replace("{{path}}", path.value) };
+
+		const sourceData =
+			"ctx" in credentials
+				? this._rp.getSourceData<GitSourceData>(credentials.ctx, source.sourceName)
+				: getWebhookSourceData(source.sourceName, source.sourceType);
+		if (!sourceData)
+			return { ok: false, error: t("catalog.error.no-source-data").replace("{{source}}", source.sourceName) };
+
+		const data = { name: source.repositoryName, group: source.group, source: sourceData };
+		const progress = await this._rp.clone(
+			this._fs,
+			path,
+			data,
+			false,
+			source.branch,
+			false,
+			async (_, cancelled) => {
+				if (!cancelled) await this.addCatalog(await this._fs.getCatalogByPath(path));
+				return false;
+			},
+		);
+
+		if (progress.type === "error") return cloneFailure(progress.data.error);
+		if (progress.type !== "finish" || progress.data.isCancelled)
+			return { ok: false, error: t("git.clone.error.cannot-clone") };
+		return { ok: true };
+	}
+
 	@trace({ level: Level.Internal })
-	private async _reloadCatalog(catalog: Catalog, existingRepo?: Repository): Promise<Catalog> {
+	private async _reloadCatalog(catalog: Catalog, keepRepo = false): Promise<Catalog> {
 		const key = catalog.basePath.value;
 		const current = this._catalogReloads.get(key);
 		if (current) {
@@ -237,7 +493,7 @@ export class Workspace {
 
 		const reload = (async () => {
 			const entry = await this._fs.getCatalogByPath(catalog.basePath);
-			await this.addCatalog(entry, existingRepo);
+			await this.addCatalog(entry, keepRepo ? catalog.repo : undefined);
 			return entry;
 		})();
 
@@ -252,15 +508,36 @@ export class Workspace {
 
 	@trace({ level: Level.Commands, omitArgs: true, omitResult: true })
 	private async _initRepositories(entries: BaseCatalog[], fp: FileProvider): Promise<void> {
-		await Promise.all(
-			entries.map(async (entry) => {
-				const maybeEntry = entry.upgrade("entry");
-				if (maybeEntry) maybeEntry.setLoadCallback((catalog) => this.addCatalog(catalog));
-				entry.setRepository(await this._rp.getRepositoryByPath(new Path(entry.name), fp));
-				this._rp.tryInitEntryCloningStatus(this._path, entry);
-				this._entries.set(entry.name, entry);
-			}),
-		);
+		await Promise.all(entries.map((entry) => this._initEntry(entry, fp)));
+	}
+
+	private async _initEntry(entry: BaseCatalog, fp: FileProvider): Promise<void> {
+		await this._connectEntry(entry, fp);
+		this._rp.tryInitEntryCloningStatus(this._path, entry, () => {
+			void this._rereadClonedEntry(entry).catch(() => null);
+		});
+		this._setEntry(entry);
+	}
+
+	private async _connectEntry(entry: BaseCatalog, fp: FileProvider): Promise<void> {
+		const maybeEntry = entry.upgrade("entry");
+		if (maybeEntry) maybeEntry.setLoadCallback((catalog) => this.addCatalog(catalog));
+		entry.setRepository(await this._rp.getRepositoryByPath(entry.basePath, fp));
+	}
+
+	// A clone reports its result to one workspace instance, not necessarily this one, and this one read the
+	// folder while the clone was still writing it.
+	@trace({ level: Level.Internal })
+	private async _rereadClonedEntry(cloning: BaseCatalog): Promise<void> {
+		const isStillHeld = () => this._entries.get(cloning.name) === cloning;
+		if (!isStillHeld()) return;
+
+		const entry = await this._fs.getCatalogEntryByPath(cloning.basePath);
+		if (entry) await this._connectEntry(entry, this.getFileProvider());
+
+		if (!isStillHeld()) return;
+		if (entry) this._setEntry(entry);
+		else this._deleteEntry(cloning.name);
 	}
 
 	@trace({ level: Level.Internal })
@@ -270,12 +547,11 @@ export class Workspace {
 		const updated = new Map<Catalog, ItemRefStatus[]>();
 
 		for (const item of items) {
-			const name = item.ref.path.rootDirectory.removeExtraSymbols.value;
-			const isCatalogRemoved = this._isCatalogWasRemoved(name, item);
+			const isCatalogRemoved = this._isCatalogWasRemoved(this.getBaseCatalogByPath(item.ref.path), item);
 			if (isCatalogRemoved || !catalogs.size) await this._addCatalogIfNeed(item);
 			if (isCatalogRemoved) continue;
 
-			const catalog = await catalogs.get(name).upgrade("catalog", true);
+			const catalog = await this.getBaseCatalogByPath(item.ref.path)?.upgrade("catalog", true);
 
 			if (!(catalog && ItemExtensions.includes(item.ref.path.extension))) continue;
 
@@ -288,18 +564,83 @@ export class Workspace {
 
 	private async _addCatalogIfNeed({ ref, status }: ItemRefStatus) {
 		if (!FileStructure.isCatalog(ref.path) || (status !== FileStatus.new && status !== FileStatus.modified)) return;
-		const fs = this.getFileStructure();
-		const catalog = await fs.getCatalogEntryByPath(ref.path.rootDirectory);
+		const registered = this._fs.catalogRegistry.folderHolding(ref.path);
+		const folder = registered ?? ref.path.removeExtraSymbols.rootDirectory;
+		if (!registered) {
+			const catalogDirs = await FileStructure.getCatalogDirs(this.getFileProvider());
+			if (!catalogDirs.some((dir) => dir.name === folder.value)) return;
+		}
+
+		const catalog = await this.getFileStructure().getCatalogEntryByPath(folder);
 		if (!catalog || this._entries.has(catalog.name)) return;
 		await this.addCatalog(await catalog.load());
 	}
 
-	private _isCatalogWasRemoved(catalogName: string, { ref, status }: ItemRefStatus) {
-		const catalogDirIsRemoved = ref.path.compare(new Path(catalogName));
+	private _isCatalogWasRemoved(entry: BaseCatalog | undefined, { ref, status }: ItemRefStatus) {
+		const catalogDirIsRemoved = entry && ref.path.compare(entry.basePath);
 		const catalogRootFileIsRemoved = FileStructure.isCatalog(ref.path);
 
 		const catalogIsRemoved = (catalogDirIsRemoved || catalogRootFileIsRemoved) && status === FileStatus.delete;
-		if (catalogIsRemoved && this._entries.has(catalogName)) this._entries.delete(catalogName);
+		if (catalogIsRemoved && entry) this._deleteEntry(entry.name);
 		return catalogIsRemoved;
 	}
+
+	/** The catalog's folder, which it alone owns: never the workspace, a place outside it or another catalog. */
+	private _getOwnFolder(catalog: BaseCatalog): Path {
+		const folder = FileStructure.getCatalogPath(catalog);
+		const inside = folder.removeExtraSymbols.value;
+		const outsideWorkspace =
+			!inside || inside === "." || inside.split("/").includes("..") || /^([a-zA-Z]:)?\//.test(folder.value);
+		// Deeper folders compare case-insensitively, the same folder exactly: `Docs` and `docs` may be two siblings.
+		const lowerFolder = new Path(folder.value.toLowerCase());
+		const holdsAnother = Array.from(this._entries.values()).some(
+			(other) =>
+				other !== catalog &&
+				(other.basePath.removeExtraSymbols.value === inside ||
+					!!lowerFolder.subDirectory(new Path(other.basePath.value.toLowerCase()))?.value),
+		);
+		if (outsideWorkspace || holdsAnother)
+			throw new Error(
+				`Catalog '${catalog.name}' cannot be deleted from disk: its folder '${folder.value}' is not its own`,
+			);
+		return folder;
+	}
+
+	// A replaced catalog keeps its key's place in `_entries`: deleting it first would move it to the end, and
+	// code that reloads catalogs while iterating them (`syncBackgroundCatalogs`) would then never finish.
+	private _setEntry(entry: BaseCatalog) {
+		this._unwatchFolder(entry.name);
+		this._entries.set(entry.name, entry);
+		this._unwatchFolders.set(
+			entry.name,
+			entry.onBasePathChange(() => {
+				this._entriesByFolder = null;
+			}),
+		);
+		this._entriesByFolder = null;
+	}
+
+	private _deleteEntry(name: string) {
+		this._unwatchFolder(name);
+		this._entries.delete(name);
+		this._entriesByFolder = null;
+	}
+
+	private _unwatchFolder(name: string) {
+		this._unwatchFolders.get(name)?.();
+		this._unwatchFolders.delete(name);
+	}
 }
+
+type CloneError = { message?: string; props?: { showCause?: boolean }; cause?: unknown };
+
+/** A progress set from native code carries the error as plain data, not a `DefaultError`. */
+const cloneErrorReason = (error: CloneError | null): string => {
+	const shown = error?.props?.showCause && error.cause ? error.cause : error;
+	return getReadableErrorText(shown, t("git.clone.error.cannot-clone"));
+};
+
+const cloneFailure = (error: CloneError | null): CloneCatalogResult => {
+	const code = getGitErrorCode(error);
+	return { ok: false, error: cloneErrorReason(error), ...(code ? { code } : {}) };
+};

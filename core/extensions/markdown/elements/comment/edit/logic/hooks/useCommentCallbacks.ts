@@ -2,19 +2,32 @@ import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type { CommentBlock } from "@core-ui/CommentBlock";
 import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
-import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { getEditorStore } from "@core-ui/stores/EditorStore";
+import useCurrentAuthor from "@ext/markdown/elements/comment/edit/logic/hooks/useCurrentAuthor";
 import { addComment, deleteComment } from "@ext/markdown/elements/comment/edit/logic/stores/CommentsStore";
 import { addReviewItem, deleteReviewItem } from "@ext/review/logic/store/ReviewStore";
 import { resolveCommentDOMSelector } from "@ext/review/logic/utils/resolveCommentDOMSelector";
 import type { CommentReviewListItem } from "@ext/review/models/ReviewList";
-import type UserInfo from "@ext/security/logic/User/UserInfo";
 import type { Range } from "@tiptap/core";
-import { type RefObject, useCallback } from "react";
+import { type RefObject, useCallback, useRef } from "react";
 
 const useCommentCallbacks = (articlePropsRef: RefObject<ClientArticleProps>) => {
-	const pageData = PageDataContextService.value;
+	const author = useCurrentAuthor();
 	const apiUrlCreator = ApiUrlCreator.value;
+	const pendingPersistenceRef = useRef(new Map<string, Promise<unknown>>());
+
+	const enqueueCommentPersistence = useCallback(<T>(id: string, operation: () => Promise<T>) => {
+		const pendingPersistence = pendingPersistenceRef.current;
+		const previous = pendingPersistence.get(id);
+		const current = previous ? previous.catch(() => undefined).then(operation) : operation();
+		const clear = () => {
+			if (pendingPersistence.get(id) === current) pendingPersistence.delete(id);
+		};
+
+		pendingPersistence.set(id, current);
+		void current.then(clear, clear);
+		return current;
+	}, []);
 
 	const loadComment = useCallback(
 		async (id: string) => {
@@ -36,20 +49,20 @@ const useCommentCallbacks = (articlePropsRef: RefObject<ClientArticleProps>) => 
 			selector: resolveCommentDOMSelector(id),
 			date: comment?.comment?.dateTime ?? new Date().toISOString(),
 			author: {
-				email: comment?.comment?.user?.mail ?? pageData.user.info.mail,
-				name: comment?.comment?.user?.name ?? pageData.user.info.name,
+				email: comment?.comment?.user?.mail ?? author.mail,
+				name: comment?.comment?.user?.name ?? author.name,
 			},
 			commentBlock: comment,
 		}),
-		[articlePropsRef],
+		[articlePropsRef, author],
 	);
 
 	const onCommentSaved = useCallback(
 		(id: string, comment: CommentBlock) => {
-			addComment(articlePropsRef.current.pathname, pageData.user.info, id, articlePropsRef.current.title);
+			addComment(articlePropsRef.current.pathname, author, id, articlePropsRef.current.title);
 			addReviewItem(toReviewItem(id, comment));
 		},
-		[articlePropsRef, toReviewItem],
+		[articlePropsRef, toReviewItem, author],
 	);
 
 	const onMarkAdded = useCallback(
@@ -66,20 +79,18 @@ const useCommentCallbacks = (articlePropsRef: RefObject<ClientArticleProps>) => 
 			storage.comments.set(id, data);
 			storage.deleted.delete(id);
 
-			addComment(
-				articlePropsRef.current.pathname,
-				data.comment.user as UserInfo,
-				id,
-				articlePropsRef.current.title,
-			);
+			addComment(articlePropsRef.current.pathname, data.comment.user, id, articlePropsRef.current.title);
 			addReviewItem(toReviewItem(id, data));
 
-			await FetchService.fetch(
-				apiUrlCreator.updateComment(id, articlePropsRef.current?.ref?.path),
-				JSON.stringify(data),
-			);
+			const url = apiUrlCreator.updateComment(id, articlePropsRef.current?.ref?.path);
+			const body = JSON.stringify(data);
+			const res = await enqueueCommentPersistence(id, () => FetchService.fetch(url, body));
+			if (res.ok) return;
+
+			deleteComment(articlePropsRef.current.pathname, data.comment.user, id);
+			deleteReviewItem(id);
 		},
-		[articlePropsRef, toReviewItem],
+		[articlePropsRef, enqueueCommentPersistence, toReviewItem],
 	);
 
 	const onMarkDeleted = useCallback(
@@ -96,15 +107,15 @@ const useCommentCallbacks = (articlePropsRef: RefObject<ClientArticleProps>) => 
 
 			if (positions.length) return;
 
-			const user = (data?.comment?.user as UserInfo) || pageData.user.info;
+			const user = data?.comment?.user ?? author;
 			const url = apiUrlCreator.deleteComment(id, articlePropsRef.current?.ref?.path);
-			const res = await FetchService.fetch(url);
-			if (!res.ok) return;
+			const res = await enqueueCommentPersistence(id, () => FetchService.fetch(url));
+			if (!res.ok || storage.comments.has(id)) return;
 
 			deleteComment(articlePropsRef.current.pathname, user, id);
 			deleteReviewItem(id);
 		},
-		[loadComment, articlePropsRef],
+		[loadComment, articlePropsRef, author, enqueueCommentPersistence],
 	);
 
 	return {

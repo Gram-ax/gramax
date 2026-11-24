@@ -30,11 +30,11 @@ editorTest.describe("List item to heading", () => {
 		`);
 		await editor.press("ControlOrMeta+Alt+2");
 		await editor.assertMarkdown(md`
-			-  first
+			- first
 
 			## second
 
-			-  third
+			- third
 		`);
 	});
 
@@ -50,9 +50,8 @@ editorTest.describe("List item to heading", () => {
 		await editor.assertMarkdown(md`
 			## first
 
-			-  second
-
-			-  third
+			- second
+			- third
 		`);
 	});
 
@@ -66,9 +65,8 @@ editorTest.describe("List item to heading", () => {
 		`);
 		await editor.press("ControlOrMeta+Alt+2");
 		await editor.assertMarkdown(md`
-			-  first
-
-			-  second
+			- first
+			- second
 
 			## last
 		`);
@@ -84,7 +82,7 @@ editorTest.describe("List item to heading", () => {
 		await editor.assertMarkdown(md`
 			## parent
 
-			-  child
+			- child
 		`);
 	});
 
@@ -103,7 +101,7 @@ editorTest.describe("List item to heading", () => {
 
 			## second
 
-			-  third
+			- third
 		`);
 	});
 });

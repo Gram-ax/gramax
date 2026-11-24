@@ -1,26 +1,34 @@
+import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { ChangeRoleButton } from "@ext/enterprise/components/admin/settings/members/components/ChangeRoleButton";
 import { PickerDialog } from "@ext/enterprise/components/admin/settings/members/dialogs/PickerDialog";
+import { emailKey, type UserMember } from "@ext/enterprise/components/admin/settings/members/model/Member";
+import { AddUserSheet } from "@ext/enterprise/components/admin/settings/users/dialog/AddUserSheet";
 import {
 	type UseUserAccessPickerDialogArgs,
 	useUserAccessPickerDialog,
 } from "@ext/enterprise/components/admin/settings/users/hooks/useUserAccessPickerDialog";
+import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
+import { GesCloudUserAccessPickerDialogContent } from "@ext/enterprise-cloud/components/userAccessPicker/GesCloudUserAccessPickerDialogContent";
+import type { UserAccessPickerDialogContentProps } from "@ext/enterpriseCommon/components/userAccessPicker/types/userAccessPickerDialogContentTypes";
+import { UserAccessPickerDialogTable } from "@ext/enterpriseCommon/components/userAccessPicker/UserAccessPickerDialogTable";
 import {
 	type UseUserAccessPickerDialogContentArgs,
 	useUserAccessPickerDialogContent,
-} from "@ext/enterprise/components/admin/settings/users/hooks/useUserAccessPickerDialogContent";
-import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
+} from "@ext/enterpriseCommon/hooks/useUserAccessPickerDialogContent";
 import t from "@ext/localization/locale/translate";
-import type { RowSelectionState } from "@ui-kit/DataTable";
+import { useMemo, useState } from "react";
 
 type UserAccessPickerDialogProps = UseUserAccessPickerDialogArgs &
 	Pick<UseUserAccessPickerDialogContentArgs, "aggregate" | "preselected" | "repoId"> & {
 		open: boolean;
 		onClose: () => void;
-		showEnterpriseElements: boolean;
 	};
 
 export const UserAccessPickerDialog = (props: UserAccessPickerDialogProps) => {
 	const { rowsMap, setRowsMap, selection, setSelection, selectedIds, picked } = useUserAccessPickerDialog(props);
-	const { showEnterpriseElements } = props;
+	const isCloud = !!PageDataContextService.value?.conf?.enterpriseCloud?.url;
+	const Content = isCloud ? GesCloudUserAccessPickerDialogContent : EnterpriseUserAccessPickerDialogContent;
+
 	return (
 		<PickerDialog
 			count={selectedIds.length}
@@ -29,7 +37,7 @@ export const UserAccessPickerDialog = (props: UserAccessPickerDialogProps) => {
 			open={props.open}
 			title={t("enterprise.admin.resources.adding-user-accesses")}
 		>
-			<UserAccessPickerDialogContent
+			<Content
 				aggregate={props.aggregate}
 				preselected={props.preselected}
 				repoId={props.repoId}
@@ -38,41 +46,69 @@ export const UserAccessPickerDialog = (props: UserAccessPickerDialogProps) => {
 				selection={selection}
 				setRowsMap={setRowsMap}
 				setSelection={setSelection}
-				showEnterpriseElements={showEnterpriseElements}
 			/>
 		</PickerDialog>
 	);
 };
 
-type UserAccessPickerDialogContentProps = UseUserAccessPickerDialogContentArgs & {
-	selection: RowSelectionState;
-	showEnterpriseElements: boolean;
-};
+const EnterpriseUserAccessPickerDialogContent = (props: UserAccessPickerDialogContentProps) => {
+	const [addNewOpen, setAddNewOpen] = useState(false);
+	const [createdUsers, setCreatedUsers] = useState<UserMember[]>([]);
+	const { data, headerLeftControls, actions } = useUserAccessPickerDialogContent({
+		...props,
+		extraUsers: createdUsers,
+	});
 
-const UserAccessPickerDialogContent = (props: UserAccessPickerDialogContentProps) => {
-	const { data, headerLeftControls, headerControls } = useUserAccessPickerDialogContent(props);
+	const existingIds = useMemo(
+		() => new Set(props.aggregate.users.map((x) => emailKey(x.value))),
+		[props.aggregate.users],
+	);
+
+	const toolbarActions = (
+		<>
+			<ChangeRoleButton
+				count={props.selectedIds.length}
+				onChange={actions.bulkRoleChange}
+				rules={data.roleRules}
+			/>
+			{!data.ssoEnabled && (
+				<>
+					<Button
+						className="pl-2.5 pr-3"
+						onClick={() => setAddNewOpen(true)}
+						startIcon="plus"
+						variant="outline"
+					>
+						{t("enterprise.admin.users.add")}
+					</Button>
+					<AddUserSheet
+						existingKeys={existingIds}
+						onCreate={(id: string) => {
+							actions.createNew(id);
+							setCreatedUsers((prev) => [
+								...prev,
+								{
+									value: id,
+									isEditor: false,
+									isWorkspaceOwner: false,
+								},
+							]);
+						}}
+						onOpenChange={setAddNewOpen}
+						open={addNewOpen}
+					/>
+				</>
+			)}
+		</>
+	);
 
 	return (
-		<div className="flex h-full flex-col gap-2">
-			{data.ssoEnabled && (
-				<span className="text-sm text-muted">{t("enterprise.admin.users.use-search-for-sso")}</span>
-			)}
-			<SelectableTable
-				className="flex flex-col min-h-0"
-				columns={data.columns}
-				data={data.rows}
-				getRowId={data.getRowId}
-				isLoading={data.isLoading}
-				onRowSelectionChange={props.setSelection}
-				onSearchChange={data.filter.query.set}
-				rowSelection={props.selection}
-				rowVersions={data.rowVersions}
-				searchPlaceholder={
-					data.ssoEnabled ? t("enterprise.admin.users.find") : t("enterprise.admin.users.find-by-email")
-				}
-				toolbarActions={headerControls}
-				toolbarLeftActions={headerLeftControls}
-			/>
-		</div>
+		<UserAccessPickerDialogTable
+			data={data}
+			headerLeftControls={headerLeftControls}
+			selection={props.selection}
+			setSelection={props.setSelection}
+			toolbarActions={toolbarActions}
+		/>
 	);
 };

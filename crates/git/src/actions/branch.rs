@@ -31,6 +31,8 @@ pub trait RemoteBranch {
 	fn delete_branch_remote<S: AsRef<str>>(&self, shorthand: S) -> Result<()>;
 	fn create_branch_remote<S: AsRef<str>>(&self, shorthand: S) -> Result<()>;
 	fn default_branch(&self) -> Result<Option<BranchEntry<'_>>>;
+	/// The shorthand of the remote's default branch. Asks the remote only: reads no ref and no object.
+	fn default_branch_name(&self) -> Result<Option<String>>;
 	fn ensure_branch_exists(&self, shorthand: &str) -> Result<()>;
 }
 
@@ -203,6 +205,15 @@ impl<C: ActualCreds> RemoteBranch for Repo<'_, C> {
 	}
 
 	fn default_branch(&self) -> Result<Option<BranchEntry<'_>>> {
+		let Some(shorthand) = self.default_branch_name()? else {
+			return Ok(None);
+		};
+
+		let branch = self.branch_by_name(shorthand, Some(BranchType::Local))?;
+		Ok(Some(branch))
+	}
+
+	fn default_branch_name(&self) -> Result<Option<String>> {
 		let Ok(mut remote) = self.0.find_remote("origin") else { return Ok(None) };
 		let Ok(()) = self.ensure_remote_connected(&mut remote, Direction::Fetch) else {
 			warn!(target: TAG, "failed to connect to remote & get default branch");
@@ -221,9 +232,7 @@ impl<C: ActualCreds> RemoteBranch for Repo<'_, C> {
 			return Ok(None);
 		};
 
-		let shorthand = branch.strip_prefix("refs/heads/").unwrap_or(branch);
-		let branch = self.branch_by_name(shorthand, Some(BranchType::Local))?;
-		Ok(Some(branch))
+		Ok(Some(branch.strip_prefix("refs/heads/").unwrap_or(branch).to_string()))
 	}
 
 	fn create_branch_remote<S: AsRef<str>>(&self, shorthand: S) -> Result<()> {

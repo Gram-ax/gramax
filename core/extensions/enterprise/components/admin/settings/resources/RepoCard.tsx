@@ -1,6 +1,7 @@
 import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
 import type { GesRepo, MemberAggregate } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import { useRepoCard } from "@ext/enterprise/components/admin/settings/resources/hooks/useRepoCard";
+import { useCatalogTitle } from "@ext/enterprise/components/admin/settings/resources/hooks/useResourceCatalogs";
 import { RepoForm } from "@ext/enterprise/components/admin/settings/resources/RepoForm";
 import { CancelButton } from "@ext/enterprise/components/admin/ui-kit/CancelButton";
 import { CloseConfirmationDialog } from "@ext/enterprise/components/admin/ui-kit/CloseConfirmationDialog";
@@ -8,6 +9,7 @@ import { SaveButton } from "@ext/enterprise/components/admin/ui-kit/SaveButton";
 import { SheetComponent } from "@ext/enterprise/components/admin/ui-kit/SheetComponent";
 import { SheetTitleValue } from "@ext/enterprise/components/admin/ui-kit/SheetTitleValue";
 import t from "@ext/localization/locale/translate";
+import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 
 interface RepoCardProps {
 	open: boolean;
@@ -19,9 +21,19 @@ interface RepoCardProps {
 	showEnterpriseElements: boolean;
 }
 
+const EditingCatalogTitle = ({ repoId }: { repoId: string }) => {
+	const catalogTitle = useCatalogTitle(repoId);
+	return (
+		<span className="flex min-w-0 flex-col">
+			<SheetTitleValue label={t("enterprise.admin.resources.editing")} value={catalogTitle} />
+			<TextOverflowTooltip className="text-sm font-normal text-muted">{repoId}</TextOverflowTooltip>
+		</span>
+	);
+};
+
 export function RepoCard(props: RepoCardProps) {
-	const { open, showEnterpriseElements } = props;
-	const { isAdd, form, repoFormState } = useRepoCard(props);
+	const { open, repo, showEnterpriseElements } = props;
+	const { form, repoFormState } = useRepoCard(props);
 
 	return (
 		<>
@@ -38,9 +50,9 @@ export function RepoCard(props: RepoCardProps) {
 					<SaveButton
 						disabled={!repoFormState.data.repoId}
 						isSaving={form.saving}
-						onClick={(e) => {
+						onClick={async (e) => {
 							e.preventDefault();
-							form.submit();
+							await form.submit();
 						}}
 					/>
 				}
@@ -48,16 +60,7 @@ export function RepoCard(props: RepoCardProps) {
 				isOpen={open}
 				onOpenChange={(next) => !next && form.requestClose()}
 				sheetContent={<RepoForm showEnterpriseElements={showEnterpriseElements} state={repoFormState} />}
-				title={
-					isAdd ? (
-						t("enterprise.admin.resources.adding")
-					) : (
-						<SheetTitleValue
-							label={t("enterprise.admin.resources.editing")}
-							value={repoFormState.data.repoId}
-						/>
-					)
-				}
+				title={repo ? <EditingCatalogTitle repoId={repo.id} /> : t("enterprise.admin.resources.adding")}
 			/>
 			<CloseConfirmationDialog
 				isOpen={form.showUnsaved}

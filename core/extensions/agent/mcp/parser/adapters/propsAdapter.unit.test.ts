@@ -14,6 +14,7 @@ function createContext(props: Record<string, unknown> = {}) {
 		app: { resourceUpdaterFactory: { withContext: jest.fn().mockReturnValue(() => ru) } },
 		ctx: {},
 		commands: {},
+		propsChanged: false,
 	} as never;
 	return { context, ru, catalog, updateProps, setOrder, sortItems };
 }
@@ -107,6 +108,40 @@ describe("PropsAdapter", () => {
 			expect.anything(),
 			expect.anything(),
 		);
+	});
+
+	test("marks props changed when the agent assigns an article property", async () => {
+		const props: Record<string, unknown> = { title: "Title" };
+		const { context, updateProps } = createContext(props);
+		updateProps.mockImplementation(async (next: Record<string, unknown>) => Object.assign(props, next));
+
+		await propsAdapter.applyAgentViewToStorage(
+			"---\ntitle: Title\nproperties:\n  - id: owner\n    value:\n      - Pyotr\n---\nBody",
+			context,
+		);
+
+		expect((context as { propsChanged: boolean }).propsChanged).toBe(true);
+	});
+
+	test("leaves props unchanged when the frontmatter is rewritten as is", async () => {
+		const props: Record<string, unknown> = { title: "Title", properties: [{ id: "owner", value: ["Pyotr"] }] };
+		const { context, updateProps } = createContext(props);
+		updateProps.mockImplementation(async (next: Record<string, unknown>) => Object.assign(props, next));
+
+		await propsAdapter.applyAgentViewToStorage(await propsAdapter.expandToAgentView("Body", context), context);
+
+		expect((context as { propsChanged: boolean }).propsChanged).toBe(false);
+	});
+
+	test("leaves props unchanged when the agent only reorders the article", async () => {
+		const props: Record<string, unknown> = { title: "Title", order: 9 };
+		const { context, updateProps, setOrder } = createContext(props);
+		setOrder.mockImplementation(async (order: number) => Object.assign(props, { order }));
+		updateProps.mockImplementation(async (next: Record<string, unknown>) => Object.assign(props, next));
+
+		await propsAdapter.applyAgentViewToStorage("---\ntitle: Title\norder: 5\n---\nBody", context);
+
+		expect((context as { propsChanged: boolean }).propsChanged).toBe(false);
 	});
 
 	test("applyAgentViewToStorage rejects invalid frontmatter", async () => {

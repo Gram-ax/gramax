@@ -1,10 +1,11 @@
-import FetchService from "@core-ui/ApiServices/FetchService";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
 import InlineProperty from "@ext/markdown/elements/inlineProperty/edit/components/InlineProperty";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
 import { deleteProperty, updateProperty } from "@ext/properties/logic/changeProperty";
 import combineProperties from "@ext/properties/logic/combineProperties";
+import { saveArticleProps } from "@ext/properties/logic/saveArticleProperties";
 import type { Property } from "@ext/properties/models";
 import { NodeSelection } from "@tiptap/pm/state";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
@@ -31,10 +32,8 @@ const InlinePropertyComponent = ({ node, updateAttributes, extension, editor, se
 				const newProps = deleteProperty(id, prevProps);
 				if (!newProps) return prevProps;
 
-				FetchService.fetch(
-					apiUrlCreator.updateItemProps(),
-					JSON.stringify({ ...articleProps, properties: newProps }),
-				);
+				if (!getEditorContext(editor).noWrite)
+					void saveArticleProps(apiUrlCreator, { ...articleProps, properties: newProps });
 
 				return combineProperties(newProps, properties);
 			});
@@ -49,10 +48,8 @@ const InlinePropertyComponent = ({ node, updateAttributes, extension, editor, se
 				const newProps = updateProperty(id, value, properties, prevProps);
 				if (!newProps) return prevProps;
 
-				FetchService.fetch(
-					apiUrlCreator.updateItemProps(),
-					JSON.stringify({ ...articleProps, properties: newProps }),
-				);
+				if (!getEditorContext(editor).noWrite)
+					void saveArticleProps(apiUrlCreator, { ...articleProps, properties: newProps });
 
 				return combineProperties(newProps, properties);
 			});

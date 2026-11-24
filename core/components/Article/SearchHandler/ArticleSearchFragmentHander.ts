@@ -390,7 +390,8 @@ function highlightSearchFragment(
 
 			highlightElements([foundEl, ...additionalElementsToHighlight], setAnimation);
 
-			scrollToElement(foundEl);
+			// A handler may have expanded a collapsed note or switched a tab: React lays it out after this tick.
+			requestAnimationFrame(() => scrollToElement(foundEl));
 		}
 	}
 }

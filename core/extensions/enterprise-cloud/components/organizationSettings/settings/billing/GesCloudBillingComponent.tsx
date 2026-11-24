@@ -3,7 +3,6 @@ import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/Moda
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { FloatingAlert } from "@ext/enterprise/components/admin/ui-kit/FloatingAlert";
-import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import { TableComponent } from "@ext/enterprise/components/admin/ui-kit/table/TableComponent";
 import { GesCloudApi, type GesCloudPayment, type GesCloudSubscription } from "@ext/enterprise-cloud/GesCloudApi";
 import { formatCurrency } from "@ext/enterprise-cloud/utils/formatCurrency";
@@ -12,6 +11,7 @@ import { Button } from "@ui-kit/Button";
 import { getCoreRowModel, useReactTable } from "@ui-kit/DataTable";
 import { Divider } from "@ui-kit/Divider";
 import { IconTooltip } from "@ui-kit/IconTooltip";
+import { Skeleton } from "@ui-kit/Skeleton";
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import type { ChangePeriodPayModal } from "../../../payModals/ChangePeriodPayModal";
 import { SubscriptionInactiveAlert } from "../../../SubscriptionInactiveAlert/SubscriptionInactiveAlert";
@@ -118,10 +118,8 @@ const GesCloudBillingComponent = ({ subscription, refreshSubscription }: GesClou
 		return "";
 	}, [subscription]);
 
-	if (isLoading) return <TabInitialLoader />;
-
 	return (
-		<div className="p-6">
+		<>
 			<StickyHeader
 				actions={
 					<div className="flex flex-wrap gap-2">
@@ -140,22 +138,34 @@ const GesCloudBillingComponent = ({ subscription, refreshSubscription }: GesClou
 				title={t("enterprise-cloud.org-settings.billing.title")}
 			/>
 
-			{subscription && <SubscriptionInactiveAlert subscriptionInfo={subscription} />}
+			{subscription && (
+				<SubscriptionInactiveAlert onRecovered={refreshSubscription} subscriptionInfo={subscription} />
+			)}
 			<FloatingAlert message={loadError} show={Boolean(loadError)} />
 
 			{subscription && (
-				<div className="mt-6">
+				<div>
 					<div className="mb-4 font-semibold text-lg">
 						{t("enterprise-cloud.org-settings.billing.your-plan")}
 					</div>
-					<div className="flex flex-wrap gap-x-16 gap-y-6 justify-between">
-						<StatBlock label={t("enterprise-cloud.org-settings.billing.current-plan")} value={planLabel} />
-						<StatBlock label={t("enterprise-cloud.org-settings.billing.type.name")} value={typeLabel} />
+					<div className="grid gap-x-16 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
 						<StatBlock
+							isLoading={isLoading}
+							label={t("enterprise-cloud.org-settings.billing.current-plan")}
+							value={planLabel}
+						/>
+						<StatBlock
+							isLoading={isLoading}
+							label={t("enterprise-cloud.org-settings.billing.type.name")}
+							value={typeLabel}
+						/>
+						<StatBlock
+							isLoading={isLoading}
 							label={t("enterprise-cloud.org-settings.billing.available-seats")}
 							value={String(subscription.seatsInfo.maxSeats)}
 						/>
 						<StatBlock
+							isLoading={isLoading}
 							label={t("enterprise-cloud.org-settings.billing.next-charge-date")}
 							value={
 								isPaid && subscription.nextChargeAt ? (
@@ -166,6 +176,7 @@ const GesCloudBillingComponent = ({ subscription, refreshSubscription }: GesClou
 							}
 						/>
 						<StatBlock
+							isLoading={isLoading}
 							label={t("enterprise-cloud.org-settings.billing.next-charge-amount")}
 							value={
 								isPaid ? (
@@ -201,26 +212,23 @@ const GesCloudBillingComponent = ({ subscription, refreshSubscription }: GesClou
 				<RefreshDataButton handleRefresh={refreshData} />
 			</div>
 
-			{payments.length === 0 ? (
-				<div className="text-muted-foreground text-sm">
-					{t("enterprise-cloud.org-settings.billing.payments.empty")}
-				</div>
-			) : (
-				<TableComponent<GesCloudPayment> columns={columns} table={table} />
-			)}
-		</div>
+			<TableComponent<GesCloudPayment> columns={columns} isLoading={isLoading} table={table} />
+		</>
 	);
 };
 
 interface StatBlockProps {
 	label: string;
 	value: ReactNode;
+	isLoading?: boolean;
 }
 
-const StatBlock = ({ label, value }: StatBlockProps) => (
-	<div className="flex flex-col gap-1">
+const StatBlock = ({ label, value, isLoading }: StatBlockProps) => (
+	<div className="min-w-0">
 		<span className="text-muted-foreground text-sm">{label}</span>
-		<span className="text-lg">{value}</span>
+		<div className="mt-1 flex h-6 items-center text-lg">
+			{isLoading ? <Skeleton className="h-6 w-20" /> : value}
+		</div>
 	</div>
 );
 

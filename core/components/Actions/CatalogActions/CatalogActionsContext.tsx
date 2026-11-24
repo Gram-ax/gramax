@@ -3,10 +3,14 @@ import IsMacService from "@core-ui/ContextServices/IsMac";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import { useAgentChatVisibility } from "@ext/agent/components/hooks/useAgentChatVisibility";
+import { useLegacyAiAvailable } from "@ext/ai/components/useLegacyAiAvailable";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
-import { configureCatalogPermission, editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
+import {
+	configureCatalogPermission,
+	editCatalogContentPermission,
+	editCatalogPermission,
+} from "@ext/security/logic/Permission/Permissions";
 import { useIsStorageConnected } from "@ext/storage/logic/utils/useStorage";
 import type { MenuContext } from "@gramax/sdk/ui";
 import assert from "assert";
@@ -19,14 +23,20 @@ export interface CatalogActionsContextValue {
 	workspaceGesUrl?: string;
 
 	canConfigure: boolean;
+	canConfigureCatalog: boolean;
+	/** Known in a read-only app too, where the server may still act on the catalog for its editors. */
+	canEditContent: boolean;
 	hasSource: boolean;
 	hasWorkspaceGesUrl: boolean;
+	gesCloudEnabled: boolean;
+	isStorageConnected: boolean;
 	isArticleExist: boolean;
 	isAiEnabled: boolean;
-	isAgentAvailable: boolean;
+	isLegacyAiAvailable: boolean;
 	renderDeleteCatalog: boolean;
 	isMac: boolean;
 	isReadOnly: boolean;
+	limitedActions: boolean;
 	cloudServiceUrl?: string;
 	itemLinks: ItemLink[];
 	onToggleTab: (tab: LeftNavigationTab) => void;
@@ -60,11 +70,12 @@ export function CatalogActionsProvider({
 	const pageData = PageDataContextService.value;
 	const workspacePath = WorkspaceService.current()?.path;
 
-	const { catalogName, sourceName, pathName } = useCatalogPropsStore(
+	const { catalogName, sourceName, pathName, limitedActions } = useCatalogPropsStore(
 		(state) => ({
 			catalogName: state.data.name,
 			sourceName: state.data.sourceName,
 			pathName: state.data?.link?.pathname,
+			limitedActions: state.data.behavior.limitedActions,
 		}),
 		"shallow",
 	);
@@ -78,14 +89,20 @@ export function CatalogActionsProvider({
 		catalogName,
 	);
 	const canConfigure = canConfigureCatalog || canConfigureNewCatalog;
+	const canEditContent = PermissionService.useCheckPermission(
+		editCatalogContentPermission,
+		workspacePath,
+		catalogName,
+	);
 
 	const currentWorkspace = WorkspaceService.current();
 	const workspaceGesUrl = currentWorkspace?.enterprise?.gesUrl;
 	const hasSource = !!sourceName;
 	const hasWorkspaceGesUrl = !!workspaceGesUrl;
+	const gesCloudEnabled = !!pageData.conf.enterpriseCloud.url && pageData.conf.enterpriseCloud.enabled;
 	const isArticleExist = !!itemLinks.length;
 	const isAiEnabled = pageData.conf.ai.enabled;
-	const { showToggle: isAgentAvailable } = useAgentChatVisibility();
+	const isLegacyAiAvailable = useLegacyAiAvailable();
 	const isMac = IsMacService.value;
 	const isReadOnly = pageData.conf.isReadOnly;
 	const cloudServiceUrl = pageData.conf.cloudServiceUrl;
@@ -128,14 +145,19 @@ export function CatalogActionsProvider({
 		pathName,
 		workspaceGesUrl,
 		canConfigure,
+		canConfigureCatalog,
+		canEditContent,
 		hasSource,
 		hasWorkspaceGesUrl,
+		gesCloudEnabled,
+		isStorageConnected,
 		isArticleExist,
 		isAiEnabled,
-		isAgentAvailable,
+		isLegacyAiAvailable,
 		renderDeleteCatalog,
 		isMac,
 		isReadOnly,
+		limitedActions,
 		cloudServiceUrl,
 		itemLinks,
 		onToggleTab,

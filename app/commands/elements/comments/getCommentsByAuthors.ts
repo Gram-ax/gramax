@@ -23,10 +23,9 @@ const getCommentsByAuthors: Command<{ ctx: Context; catalogName: string }, Autho
 		const catalog = await workspace.getCatalog(catalogName, ctx);
 		assert(catalog, "Catalog not found");
 
+		const user = this._app.rp.getSourceUserInfo(ctx, await catalog.repo?.storage?.getSourceName());
 		const commentProvider = catalog.customProviders.commentProvider;
-		const result = commentProvider.getCommentsByAuthors(parser, parserContextFactory, ctx);
-
-		return result;
+		return await commentProvider.getCommentsByAuthors(parser, parserContextFactory, ctx, user);
 	},
 
 	params(ctx, q) {

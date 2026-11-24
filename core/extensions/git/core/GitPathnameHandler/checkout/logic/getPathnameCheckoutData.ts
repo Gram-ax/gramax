@@ -1,21 +1,9 @@
-import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import FetchService from "@core-ui/ApiServices/FetchService";
-import type BranchData from "@ext/VersionControl/model/branch/BranchData";
-
-const getPathnameCheckoutData = async (
-	apiUrlCreator: ApiUrlCreator,
+const getPathnameCheckoutData = (
 	branchToCheckout: string,
-): Promise<{ haveToCheckout: true; currentBranch: string; branchToCheckout: string } | { haveToCheckout: false }> => {
-	if (!branchToCheckout) return { haveToCheckout: false };
-
-	const res = await FetchService.fetch<BranchData>(apiUrlCreator.getCurrentBranch());
-	if (!res.ok) return { haveToCheckout: false };
-
-	const currentBranchName = (await res.json())?.name;
-	if (!currentBranchName) return { haveToCheckout: false };
-
-	if (branchToCheckout == currentBranchName) return { haveToCheckout: false };
-	return { haveToCheckout: true, currentBranch: currentBranchName, branchToCheckout };
+	currentBranch: string | null | undefined,
+): { haveToCheckout: true; currentBranch: string; branchToCheckout: string } | { haveToCheckout: false } => {
+	if (!branchToCheckout || !currentBranch || branchToCheckout === currentBranch) return { haveToCheckout: false };
+	return { haveToCheckout: true, currentBranch, branchToCheckout };
 };
 
 export default getPathnameCheckoutData;

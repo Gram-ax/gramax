@@ -161,7 +161,7 @@ export default class ConfluenceServerAPI implements ConfluenceAPI {
 		const firstPageUrl = `${url}${limit ? `&limit=${limit}` : ""}`;
 
 		const res = await this._api(firstPageUrl);
-		if (res.status !== 200) return [];
+		if (res.status !== 200) throw new Error(`${t("confluence.error.http")} ${res.status}`);
 
 		const json = res.body;
 
@@ -171,7 +171,7 @@ export default class ConfluenceServerAPI implements ConfluenceAPI {
 
 		while (nextPageUrl) {
 			const res = await this._api(nextPageUrl);
-			if (res.status !== 200) break;
+			if (res.status !== 200) throw new Error(`${t("confluence.error.http")} ${res.status}`);
 			const pageJson = res.body;
 
 			result.push(...pageJson.results);

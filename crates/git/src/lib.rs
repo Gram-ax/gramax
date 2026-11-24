@@ -22,9 +22,12 @@ pub mod file_lock;
 pub mod prelude;
 mod refmut;
 mod remote_callback;
+mod remote_message;
 pub mod remote_progress;
 pub mod repo;
 pub mod repo_ext;
+#[cfg(target_os = "macos")]
+pub mod tls;
 
 pub mod utils;
 

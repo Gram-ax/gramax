@@ -36,7 +36,9 @@ Object.defineProperty(window, "matchMedia", {
 	})),
 });
 
-global.VITE_ENVIRONMENT = "test";
+// GX_TEST_ENV=cli takes the JS scan where the prebuilt native module is older than the code.
+// `cli` resolves resource paths differently: a few image and drawio expectations fail under it on develop too.
+global.VITE_ENVIRONMENT = process.env.GX_TEST_ENV || "test";
 
 if (!process.env.DEBUG_JEST) {
 	global.console = {
@@ -48,6 +50,20 @@ if (!process.env.DEBUG_JEST) {
 		error: jest.fn(),
 		disabled: true,
 	};
+}
+
+// OTel spans go to stderr past the console mock above; an app started in an int test would flood the CI job log (4 MB limit).
+if (!process.env.DEBUG_JEST) {
+	jest.mock("./core/extensions/loggers/opentelemetry/exporters/stderr-json", () => ({
+		StderrJsonExporter: class {
+			export(_spans, resultCallback) {
+				resultCallback({ code: 0 });
+			}
+			shutdown() {
+				return Promise.resolve();
+			}
+		},
+	}));
 }
 
 delete process.env.GIT_PROXY_SERVICE_URL;
@@ -76,15 +92,26 @@ jest.mock("ics-ui-kit/components/textarea", () => ({
 	AutogrowTextarea: "textarea",
 }));
 
+// Real DialogTitle/DialogDescription need Dialog context and crash in jsdom; `SectionHeader` renders them outside a dialog.
 jest.mock("ics-ui-kit/components/dialog", () => ({
 	Dialog: "div",
 	DialogContent: "div",
 	DialogBody: "div",
+	DialogTitle: "div",
+	DialogDescription: "div",
 }));
 
 // https://github.com/jsdom/jsdom/pull/3556
 if (!AbortSignal.prototype.throwIfAborted) {
 	AbortSignal.prototype.throwIfAborted = function () {
 		if (this.aborted) throw this.reason;
+	};
+}
+
+// jsdom has no pointer, yet nwsapi matches `:hover` on every element.
+if (typeof Element !== "undefined") {
+	const matchesSelector = Element.prototype.matches;
+	Element.prototype.matches = function (selectors) {
+		return selectors === ":hover" ? false : matchesSelector.call(this, selectors);
 	};
 }

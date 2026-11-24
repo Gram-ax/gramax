@@ -1,15 +1,20 @@
 import { GRAMAX_DIRECTORY } from "@app/config/const";
 import type Context from "@core/Context/Context";
+import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import { Article, type ArticleProps } from "@core/FileStructue/Article/Article";
+import { type FrontmatterFailure, frontmatterFailure } from "@core/FileStructue/Article/ArticleError";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
+import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import type ResourceUpdaterFactory from "@core/Resource/ResourceUpdaterFactory";
 import DateUtils from "@core-ui/utils/dateUtils";
+import type { ResolvedArticle, ScopedArticleType } from "@ext/articleProvider/logic/ArticleScopes";
 import type { ItemID } from "@ext/articleProvider/models/types";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
+import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import type MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
@@ -17,13 +22,16 @@ import type { JSONContent } from "@tiptap/core";
 import assert from "assert";
 
 export enum ArticleProviders {}
+export type ArticleLookup = { resolved: ResolvedArticle | null; unavailable: string[] };
 export type ArticleProviderType = keyof typeof ArticleProviders;
 
 export default class ArticleProvider {
 	private _articles = new Map<ItemID, Article<ArticleProps>>();
 	private _rootPath: Path;
+	private _catalogReadToken: UnsubscribeToken;
 
 	constructor(
+		readonly type: ArticleProviderType,
 		protected _fp: FileProvider,
 		protected _fs: FileStructure,
 		protected _catalog: Catalog,
@@ -32,21 +40,66 @@ export default class ArticleProvider {
 		this._rootPath = new Path([this._catalog.basePath.value, GRAMAX_DIRECTORY, directory.value]);
 	}
 
+	// The emitter holds the token weakly: a provider that drops it stops hearing its catalog after the next GC.
+	protected _readOnCatalogRead(read: () => Promise<void> = () => this.readArticles()) {
+		this._catalogReadToken = this._catalog.events.on("catalog-read", read);
+	}
+
 	public static getProvider(catalog: ContextualCatalog, type: ArticleProviderType) {
-		switch (type) {
-			case "fragment":
-				return catalog.customProviders.fragmentProvider;
-			case "inbox":
-				return catalog.customProviders.inboxProvider;
-			case "template":
-				return catalog.customProviders.templateProvider;
-			case "prompt":
-				return catalog.customProviders.promptProvider;
-			case "agentSkill":
-				return catalog.customProviders.agentResourcesProvider;
-			default:
-				throw new Error(`Unknown article provider type: ${type}`);
+		const provider = Object.values(catalog.customProviders).find(
+			(p): p is ArticleProvider => p instanceof ArticleProvider && p.type === type,
+		);
+		if (!provider) throw new Error(`Unknown article provider type: ${type}`);
+		return provider;
+	}
+
+	public static async resolve(
+		catalog: ReadonlyCatalog,
+		type: ScopedArticleType,
+		id: ItemID,
+		scope?: string,
+		asking?: (scope: string) => void,
+	): Promise<ResolvedArticle | null> {
+		return (await ArticleProvider.lookup(catalog, type, id, scope, asking)).resolved;
+	}
+
+	/**
+	 * Like `resolve`, and names the scopes whose reader failed: a failing scope counts as not having the id. `asking`
+	 * hears the name of each scope right before it is asked, whatever it answers.
+	 */
+	public static async lookup(
+		catalog: ReadonlyCatalog,
+		type: ScopedArticleType,
+		id: ItemID,
+		scope?: string,
+		asking?: (scope: string) => void,
+	): Promise<ArticleLookup> {
+		const scopes = catalog.articleScopes;
+		const unavailable: string[] = [];
+		const ask = async (name: string) => {
+			asking?.(name);
+			try {
+				return (await scopes.get(name)?.resolve(type, id)) ?? null;
+			} catch (error) {
+				unavailable.push(name);
+				addEvent("scope-resolve-failed", Level.Commands, { scope: name, type, id, error: String(error) });
+				return null;
+			}
+		};
+
+		if (scope) return { resolved: await ask(scope), unavailable };
+
+		const provider =
+			type === "fragment" ? catalog.customProviders.fragmentProvider : catalog.customProviders.templateProvider;
+		const own = provider.getArticle(id);
+		if (own) return { resolved: { article: own, owner: catalog }, unavailable };
+
+		for (const name of scopes.names()) {
+			const found = await ask(name);
+			if (found) return { resolved: found, unavailable };
 		}
+
+		return { resolved: null, unavailable };
 	}
 
 	public async create(
@@ -181,6 +234,12 @@ export default class ArticleProvider {
 		await article.parsedContent.write(() => parser.parse(content, context));
 	}
 
+	// Not `getItems`: subclasses reshape that for a list in the interface, `InboxProvider` whatever `simple` says.
+	public async getArticleList(): Promise<Article<ArticleProps>[]> {
+		if (!this._articles.size) await this.readArticles();
+		return Array.from(this._articles.values());
+	}
+
 	public async getItems<T = unknown>(simple?: boolean): Promise<T[]> {
 		if (!this._articles.size) await this.readArticles();
 		if (simple) return Array.from(this._articles.values()).map((item) => item as T);
@@ -210,9 +269,15 @@ export default class ArticleProvider {
 			} else {
 				if (!item.name.endsWith(".md")) continue;
 
-				const { props, content } = this._fs.parseMarkdown(await this._fp.read(newPath));
+				const { props, content, error, errorLine } = this._fs.parseMarkdown(await this._fp.read(newPath));
 				const lastModified = (await this._fp.getStat(newPath)).mtimeMs;
-				const article = this._createArticle(newPath, props, lastModified, content);
+				const article = this._createArticle(
+					newPath,
+					props,
+					lastModified,
+					content,
+					frontmatterFailure(error?.message, errorLine),
+				);
 				this._setArticle(article);
 			}
 		}
@@ -226,7 +291,13 @@ export default class ArticleProvider {
 		this._articles.set(article.ref.path.name, article);
 	}
 
-	private _createArticle(path: Path, props: ArticleProps, lastModified: number = Date.now(), content?: string) {
+	private _createArticle(
+		path: Path,
+		props: ArticleProps,
+		lastModified: number = Date.now(),
+		content?: string,
+		error?: FrontmatterFailure,
+	) {
 		return new Article({
 			ref: this._fs.fp.getItemRef(path),
 			parent: null,
@@ -235,6 +306,7 @@ export default class ArticleProvider {
 			logicPath: path.stripExtension,
 			fs: this._fs,
 			lastModified,
+			error,
 		});
 	}
 

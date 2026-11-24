@@ -7,7 +7,6 @@ import PropertyServiceProvider from "@ext/properties/components/PropertyService"
 import { useUpdateCatalogProperty } from "@ext/properties/logic/hooks/useUpdateCatalogProperty";
 import { filterPropertyList } from "@ext/properties/logic/utils/filterPropertyList";
 import type { Property, PropertyTypes } from "@ext/properties/models";
-import TemplateService from "@ext/templates/components/TemplateService";
 import { isComplexProperty } from "@ext/templates/models/properties";
 import type { TemplateCustomProperty } from "@ext/templates/models/types";
 import type { Editor } from "@tiptap/core";
@@ -23,6 +22,7 @@ import {
 } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
 import { MenuItemIconButton, MenuItemText } from "@ui-kit/MenuItem";
+import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { useCallback, useMemo } from "react";
 
 interface ButtonProps {
@@ -88,7 +88,7 @@ const Button = (props: ButtonProps) => {
 				{t("editor.property")}
 			</DropdownMenuSubTrigger>
 			<DropdownMenuSubContent
-				className="w-[min(90dvw,12rem)] max-h-[min(45dvh,20rem)] overflow-y-auto"
+				className="flex w-[min(90dvw,12rem)] flex-col"
 				onKeyDown={handleContentKeyDown}
 				ref={contentRef}
 				sideOffset={8}
@@ -102,7 +102,7 @@ const Button = (props: ButtonProps) => {
 					value={search}
 				/>
 				<DropdownMenuSeparator />
-				<div className="flex-1" style={{ maxHeight: "11rem", overflowY: "auto" }}>
+				<ScrollShadowContainer className="max-h-[min(60dvh,24rem)] min-h-0">
 					{filteredProperties.length === 0 ? (
 						<DropdownEmpty>{t("properties.no-properties")}</DropdownEmpty>
 					) : (
@@ -126,8 +126,8 @@ const Button = (props: ButtonProps) => {
 							</DropdownMenuItem>
 						))
 					)}
-				</div>
-				<div style={{ marginTop: "auto" }}>
+				</ScrollShadowContainer>
+				<div className="mt-auto">
 					<DropdownMenuSeparator />
 					<DropdownMenuItem onSelect={onClickAddNewProperty} textValue="add-property">
 						<Icon icon="plus" />
@@ -139,9 +139,8 @@ const Button = (props: ButtonProps) => {
 	);
 };
 
-const PropertyMenuGroup = ({ editor }: PropertyMenuGroupProps) => {
+const PropertyMenuGroup = ({ editor, isTemplate = false }: PropertyMenuGroupProps) => {
 	const { properties } = PropertyServiceProvider.value;
-	const isInTemplate = !!TemplateService.value.selectedID;
 
 	const onItemClick = useCallback(
 		(item: string) => {
@@ -178,14 +177,14 @@ const PropertyMenuGroup = ({ editor }: PropertyMenuGroupProps) => {
 		(property: TemplateCustomProperty) => {
 			ModalToOpenService.setValue<PropertyEditorProps>(ModalToOpen.PropertySettings, {
 				properties: Array.from(properties.values()),
-				onlyArticlePropertyTypes: !isInTemplate,
+				onlyArticlePropertyTypes: !isTemplate,
 				data: property,
 				onDelete: (isArchive: boolean) => {
-					saveCatalogProperties(property, true, isArchive);
+					void saveCatalogProperties(property, true, isArchive);
 					ModalToOpenService.resetValue();
 				},
 				onSubmit: (property) => {
-					saveCatalogProperties(property);
+					void saveCatalogProperties(property);
 					ModalToOpenService.resetValue();
 				},
 				onClose: () => {
@@ -193,14 +192,14 @@ const PropertyMenuGroup = ({ editor }: PropertyMenuGroupProps) => {
 				},
 			});
 		},
-		[properties, saveCatalogProperties, isInTemplate],
+		[properties, saveCatalogProperties, isTemplate],
 	);
 
 	const allProperties = useMemo(() => {
 		const allProps = Array.from(properties.values());
-		if (isInTemplate) return allProps;
+		if (isTemplate) return allProps;
 		return allProps.filter((prop) => filterPropertyList(prop));
-	}, [properties, isInTemplate]);
+	}, [properties, isTemplate]);
 
 	return (
 		<Button
@@ -208,7 +207,7 @@ const PropertyMenuGroup = ({ editor }: PropertyMenuGroupProps) => {
 			onAddNewProperty={onAddNewProperty}
 			onEditClick={onEditClickHandler}
 			onItemClick={onItemClick}
-			onlyArticlePropertyTypes={!isInTemplate}
+			onlyArticlePropertyTypes={!isTemplate}
 			properties={allProperties}
 			updateProperty={saveCatalogProperties}
 		/>

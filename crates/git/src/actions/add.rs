@@ -58,28 +58,13 @@ impl<C: Creds> Add for Repo<'_, C> {
 		if use_add_all {
 			info!(target: TAG, "using add_all since `.` or '*' was provided");
 			index.add_all(patterns.into_iter(), IndexAddOption::DEFAULT, Some(&mut cb))?;
+			unstage_new_ignored(self.repo(), &mut index)?;
 			index.write()?;
 			return Ok(());
 		}
 
-		let workdir_path = self.0.workdir().ok_or(crate::error::Error::NoWorkdir)?;
-
-		let mut del_pathspecs = vec![];
-		for path in patterns.iter().filter(|p| !is_conflict(p.as_ref())) {
-			let absolute_path = workdir_path.join(path.as_ref());
-
-			// Asked about the path itself, not about what it points at — same reason as in
-			// `add_glob_force` below.
-			if absolute_path.symlink_metadata().is_ok() {
-				add_all(&mut index, workdir_path, &absolute_path)?;
-			} else {
-				del_pathspecs.push(path.as_ref());
-			}
-		}
-
-		if !del_pathspecs.is_empty() {
-			index.remove_all(del_pathspecs, None)?;
-		}
+		let paths = patterns.iter().filter(|p| !is_conflict(p.as_ref())).collect::<Vec<_>>();
+		stage_paths(self.repo(), &mut index, &paths, &[])?;
 
 		index.write()?;
 		Ok(())
@@ -93,33 +78,51 @@ impl<C: Creds> Add for Repo<'_, C> {
 		if is_whole_workdir(&patterns) {
 			info!(target: TAG, "using add_all since `.` or `*` was provided");
 			index.add_all(patterns.into_iter(), IndexAddOption::DEFAULT, None)?;
+			unstage_new_ignored(self.repo(), &mut index)?;
 			index.write()?;
 			return Ok(());
 		}
 
-		let workdir_path = self.0.workdir().ok_or(crate::error::Error::NoWorkdir)?;
-
-		let mut del_pathspecs = vec![];
-		for path in patterns.iter() {
-			let absolute_path = workdir_path.join(path.as_ref());
-
-			// `exists` follows the link and asks about its target, so a symlink whose target is gone
-			// reads as "no such path" and would be staged as a deletion — while git tracks the link
-			// itself, which is still there. `symlink_metadata` asks about the path as it is.
-			if absolute_path.symlink_metadata().is_ok() {
-				add_all_not_ignored(self.repo(), &mut index, workdir_path, &absolute_path)?;
-			} else {
-				del_pathspecs.push(path.as_ref());
-			}
-		}
-
-		if !del_pathspecs.is_empty() {
-			index.remove_all(del_pathspecs, None)?;
-		}
+		stage_paths(self.repo(), &mut index, &patterns, &[])?;
 
 		index.write()?;
 		Ok(())
 	}
+}
+
+/// Stages every path by hashing the file itself, never by trusting a cached stat, and a path that is
+/// gone as a deletion. Ignored untracked paths are skipped, as `IndexAddOption::DEFAULT` skips them.
+///
+/// A path in one of the `committed` trees counts as tracked whatever the index holds: a commit that resets
+/// the index to `HEAD` passes its parents here, so a merge keeps an ignored file the other branch committed.
+pub(crate) fn stage_paths<S: AsRef<Path>>(repo: &Repository, index: &mut Index, paths: &[S], committed: &[Tree]) -> Result<()> {
+	let workdir_path = repo.workdir().ok_or(crate::error::Error::NoWorkdir)?;
+	let head = head_tree(repo);
+	let tracking = Tracking {
+		head: head.as_ref(),
+		committed,
+		merging: index.has_conflicts(),
+	};
+
+	let mut del_pathspecs = vec![];
+	for path in paths {
+		let absolute_path = workdir_path.join(path.as_ref());
+
+		// `exists` follows the link and asks about its target, so a symlink whose target is gone
+		// reads as "no such path" and would be staged as a deletion — while git tracks the link
+		// itself, which is still there. `symlink_metadata` asks about the path as it is.
+		if absolute_path.symlink_metadata().is_ok() {
+			add_all_not_ignored(repo, index, &tracking, workdir_path, &absolute_path)?;
+		} else {
+			del_pathspecs.push(path.as_ref());
+		}
+	}
+
+	if !del_pathspecs.is_empty() {
+		index.remove_all(del_pathspecs, None)?;
+	}
+
+	Ok(())
 }
 
 /// `.` and `*` mean "everything in the working copy" — the only case where a full
@@ -129,29 +132,17 @@ fn is_whole_workdir<S: AsRef<Path>>(patterns: &[S]) -> bool {
 	pattern.as_ref() == Path::new(".") || pattern.as_ref() == Path::new("*")
 }
 
-fn add_all(index: &mut Index, workdir_path: &Path, path: &Path) -> Result<()> {
-	if !path.is_dir() {
-		let Ok(relative_path) = path.strip_prefix(workdir_path) else {
-			return Ok(());
-		};
-
-		index.add_path(relative_path)?;
-		return Ok(());
-	}
-
-	for entry in std::fs::read_dir(path)? {
-		let path = entry?.path();
-
-		add_all(index, workdir_path, &path)?;
-	}
-
-	Ok(())
+/// A directory to walk, as git sees it: a symlink is an entry of its own even when it points at a folder,
+/// and `Path::is_dir` follows the link.
+fn is_walkable_dir(path: &Path) -> bool {
+	path.symlink_metadata().is_ok_and(|meta| meta.is_dir())
 }
 
-/// Same as [`add_all`], but keeps the `.gitignore` behaviour of `index.add_all` with
-/// [`IndexAddOption::DEFAULT`]: an ignored path is skipped unless it is already tracked.
-fn add_all_not_ignored(repo: &Repository, index: &mut Index, workdir_path: &Path, path: &Path) -> Result<()> {
-	if !path.is_dir() {
+/// Stages a path, walking a directory recursively, with the `.gitignore` behaviour of `index.add_all` with
+/// [`IndexAddOption::DEFAULT`]: an ignored path is skipped unless it is already tracked. An ignored path
+/// staged as new — absent from HEAD — is unstaged instead, see [`unstage_new_ignored`].
+fn add_all_not_ignored(repo: &Repository, index: &mut Index, tracking: &Tracking, workdir_path: &Path, path: &Path) -> Result<()> {
+	if !is_walkable_dir(path) {
 		let Ok(relative_path) = path.strip_prefix(workdir_path) else {
 			return Ok(());
 		};
@@ -159,11 +150,19 @@ fn add_all_not_ignored(repo: &Repository, index: &mut Index, workdir_path: &Path
 		// Every stage, not only 0: a conflicted entry lives in stages 1-3 and has no stage 0 at all, so
 		// asking about 0 alone would call a conflicted file untracked — and an ignored one would then be
 		// skipped, losing the resolution the caller just wrote.
-		let tracked = (0..=3).any(|stage| index.get_path(relative_path, stage).is_some());
+		let tracked = (0..=3).any(|stage| index.get_path(relative_path, stage).is_some()) || tracking.is_committed(relative_path);
 
-		if repo.is_path_ignored(relative_path)? && !tracked {
-			info!(target: TAG, "skipping ignored path '{}'", relative_path.display());
-			return Ok(());
+		if repo.is_path_ignored(relative_path)? {
+			if !tracked {
+				info!(target: TAG, "skipping ignored path '{}'", relative_path.display());
+				return Ok(());
+			}
+
+			if tracking.is_staged_as_new(index, relative_path) {
+				info!(target: TAG, "unstaging new ignored path '{}'", relative_path.display());
+				index.remove_path(relative_path)?;
+				return Ok(());
+			}
 		}
 
 		index.add_path(relative_path)?;
@@ -173,7 +172,62 @@ fn add_all_not_ignored(repo: &Repository, index: &mut Index, workdir_path: &Path
 	for entry in std::fs::read_dir(path)? {
 		let path = entry?.path();
 
-		add_all_not_ignored(repo, index, workdir_path, &path)?;
+		add_all_not_ignored(repo, index, tracking, workdir_path, &path)?;
+	}
+
+	Ok(())
+}
+
+fn head_tree(repo: &Repository) -> Option<Tree<'_>> {
+	repo.head().and_then(|head| head.peel_to_tree()).ok()
+}
+
+/// What staging asks about a path besides the index, worked out once per call.
+struct Tracking<'a, 'r> {
+	head: Option<&'a Tree<'r>>,
+	/// Paths in these trees count as tracked, see [`stage_paths`].
+	committed: &'a [Tree<'r>],
+	/// A merge stopped on a conflict, see [`unstage_new_ignored`]: nothing is unstaged until it is resolved.
+	merging: bool,
+}
+
+impl Tracking<'_, '_> {
+	fn is_committed(&self, path: &Path) -> bool {
+		self.committed.iter().any(|tree| tree.get_path(path).is_ok())
+	}
+
+	/// Stage 0 only: a conflicted entry has no stage 0, and keeps being staged as before.
+	fn is_staged_as_new(&self, index: &Index, path: &Path) -> bool {
+		!self.merging && index.get_path(path, 0).is_some() && !self.head.is_some_and(|tree| tree.get_path(path).is_ok())
+	}
+}
+
+/// Takes out of the index the ignored files that are staged but were never committed, leaving them on
+/// disk. Explicit-path staging used to skip the `.gitignore` check, so such files sit in users' indexes
+/// and would be published; `index.add_all` treats them as tracked and keeps them.
+///
+/// Not while a merge holds conflicts. The merge runs in memory and writes no `MERGE_HEAD`, so its checkout
+/// leaves the other branch's files in the index as absent from `HEAD` — committed there, not new. Taken out,
+/// such a file is missing from the paths the resolution commits, and the merge commit deletes it.
+fn unstage_new_ignored(repo: &Repository, index: &mut Index) -> Result<()> {
+	if index.has_conflicts() {
+		return Ok(());
+	}
+
+	let head = head_tree(repo);
+
+	let added = repo
+		.diff_tree_to_index(head.as_ref(), Some(index), None)?
+		.deltas()
+		.filter(|delta| delta.status() == Delta::Added)
+		.filter_map(|delta| delta.new_file().path().map(Path::to_path_buf))
+		.collect::<Vec<_>>();
+
+	for path in added {
+		if repo.is_path_ignored(&path)? {
+			info!(target: TAG, "unstaging new ignored path '{}'", path.display());
+			index.remove_path(&path)?;
+		}
 	}
 
 	Ok(())

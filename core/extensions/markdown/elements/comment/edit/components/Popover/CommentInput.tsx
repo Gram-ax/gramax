@@ -106,7 +106,7 @@ export const CommentInput = memo((props: CommentInputProps) => {
 							editor.state.doc.firstChild.type.name === "paragraph" &&
 							editor.state.doc.firstChild === node;
 
-						if (isFirstParagraph) return t("leave-comment");
+						if (isFirstParagraph) return `${t("leave-comment")}...`;
 					},
 				}),
 			],
@@ -139,10 +139,7 @@ export const CommentInput = memo((props: CommentInputProps) => {
 		<MinimizedArticleStyled>
 			<ButtonStateService.Provider editor={editor}>
 				<EditorContext.Provider value={{ editor }}>
-					<div
-						className={cn("flex items-center gap-2 w-full", !isNewComment && "flex-wrap")}
-						style={{ minHeight: "1.5rem" }}
-					>
+					<div className={cn("flex items-center w-full min-h-7", !isNewComment && "flex-wrap")}>
 						<InlineToolbar
 							boundaryRef={containerRef}
 							buttons={inlineToolbarButtons}
@@ -158,7 +155,7 @@ export const CommentInput = memo((props: CommentInputProps) => {
 						/>
 						<StyledEditorContent
 							className={cn(
-								"flex text-sm rounded-sm focus:border-secondary-border",
+								"flex text-sm rounded-sm focus:border-secondary-border leading-normal",
 								!isNewComment && "w-full",
 							)}
 							data-editable={editable}

@@ -186,8 +186,10 @@ describe("Paginator System", () => {
 			tbody.appendChild(dataRow);
 
 			table.appendChild(tbody);
+			const tableWrapper = document.createElement("div");
+			tableWrapper.appendChild(table);
 
-			const paginator = new TablePaginator(table, mockPaginator) as any;
+			const paginator = new TablePaginator(tableWrapper, mockPaginator) as any;
 
 			const mockThead = document.createElement("thead");
 			const theadRow = document.createElement("tr");
@@ -302,6 +304,51 @@ describe("Paginator System", () => {
 	});
 
 	describe("ListPaginator", () => {
+		describe("start number of the source list", () => {
+			const listOf = (start: string | null, items: string[]) => {
+				const ol = document.createElement("ol");
+				if (start !== null) ol.setAttribute("start", start);
+				for (const text of items) {
+					const li = document.createElement("li");
+					const p = document.createElement("p");
+					p.textContent = text;
+					li.appendChild(p);
+					ol.appendChild(li);
+				}
+				return ol;
+			};
+
+			const paginateWithBreakBeforeThirdItem = async (ol: HTMLOListElement) => {
+				const third = ol.children[2];
+				const overflowing = [third, third.firstElementChild];
+				mockNodeDimensions.canUpdateAccumulatedHeight.mockImplementation((node) => !overflowing.includes(node));
+
+				await new ListPaginator(ol, mockPaginator).paginateNode();
+
+				expect(mockPaginator.createPage).toHaveBeenCalledTimes(1);
+				return {
+					firstList: mockPaginator.currentContainer.children[0] as HTMLElement,
+					nextList: mockPaginator.createPage.mock.results[0].value.children[0] as HTMLElement,
+				};
+			};
+
+			it("list started at 7 keeps 7 on the first page and continues at 9 on the next", async () => {
+				const { firstList, nextList } = await paginateWithBreakBeforeThirdItem(listOf("7", ["a", "b", "c"]));
+
+				expect(firstList.getAttribute("start")).toBe("7");
+				expect(firstList.children).toHaveLength(2);
+				expect(nextList.getAttribute("start")).toBe("9");
+				expect(nextList.style["counter-reset"]).toBe("listitem 8");
+			});
+
+			it("list without a start attribute continues at 3, as before", async () => {
+				const { nextList } = await paginateWithBreakBeforeThirdItem(listOf(null, ["a", "b", "c"]));
+
+				expect(nextList.getAttribute("start")).toBe("3");
+				expect(nextList.style["counter-reset"]).toBe("listitem 2");
+			});
+		});
+
 		it("should handle ordered list numbering across pages", async () => {
 			const ol = document.createElement("ol");
 			const li1 = document.createElement("li");
@@ -378,10 +425,10 @@ describe("Paginator System", () => {
 
 			const paginator = new ListPaginator(ul, {} as any) as any;
 
-			const container = paginator.getContainer(taskItem);
+			const container = paginator._getContainer(taskItem);
 
 			expect(container).toBe(content);
-			expect(paginator.taskItemTemplate).not.toBeNull();
+			expect(paginator._taskItemTemplate).not.toBeNull();
 		});
 	});
 

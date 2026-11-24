@@ -7,6 +7,10 @@ export interface TemplateFile {
 	buffer: Buffer;
 }
 
+// A repeated query parameter reaches the command as an array, and `Path` joins an array as a path.
+const isFileName = (name: unknown): name is string =>
+	typeof name === "string" && !!name && name !== "." && name !== ".." && !/[/\\]/.test(name);
+
 export class TemplateAsset extends Asset {
 	private readonly _path: Path;
 	private readonly _validExtensions: string[];
@@ -22,22 +26,29 @@ export class TemplateAsset extends Asset {
 		return files.filter((f) => this._isValid(f));
 	}
 
-	getContent(name: string): Promise<Buffer | null> {
-		return this._readBinary(this._path.join(new Path(name)));
+	async getContent(name: string): Promise<Buffer | null> {
+		if (!isFileName(name)) return null;
+		return this._readBinary(this._templatePath(name));
 	}
 
-	getContentAsString(name: string): Promise<string | null> {
-		return this._read(this._path.join(new Path(name)));
+	async getContentAsString(name: string): Promise<string | null> {
+		if (!isFileName(name)) return null;
+		return this._read(this._templatePath(name));
 	}
 
 	async add(templates: TemplateFile[]): Promise<void> {
 		for (const t of templates) {
-			await this._write(this._path.join(new Path(t.name)), t.buffer);
+			await this._write(this._templatePath(t.name), t.buffer);
 		}
 	}
 
 	async delete(names: string[]): Promise<void> {
-		await names.mapAsync((n) => this._remove(this._path.join(new Path(n))));
+		await names.mapAsync((n) => this._remove(this._templatePath(n)));
+	}
+
+	private _templatePath(name: string): Path {
+		if (!isFileName(name)) throw new Error(`Template name '${name}' is not a file name`);
+		return this._path.join(new Path(name));
 	}
 
 	private _isValid(fileName: string): boolean {

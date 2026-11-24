@@ -15,6 +15,7 @@ import { PendingSelfWrites } from "@ext/Watchers/PendingSelfWrites";
 import assert from "assert";
 
 const isDesktop = getExecutingEnvironment() === "tauri";
+const utf8Decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 export default class DiskFileProvider implements FileProvider {
 	protected static _events: EventEmitter<FileProviderEvents> = new EventEmitter();
@@ -107,17 +108,23 @@ export default class DiskFileProvider implements FileProvider {
 			stack: new Error().stack ?? "",
 		});
 
-		if (preferTrash && isDesktop) {
-			try {
-				return await moveToTrash(this.toAbsolute(path));
-			} catch {}
+		const trashed = preferTrash && isDesktop && (await this._moveToTrash(path));
+		if (!trashed) {
+			if (await this.isFolder(path)) await this._deleteFolder(path);
+			else await this._deleteFile(path);
 		}
-
-		if (await this.isFolder(path)) await this._deleteFolder(path);
-		else await this._deleteFile(path);
 		PendingSelfWrites.mark(this.toAbsolute(path));
-		broadcastFsEvent({ relPath: path.value, kind: { type: "removed" } });
+		broadcastFsEvent(this.rootPath.value, { relPath: path.value, kind: { type: "removed" } });
 		await DiskFileProvider.events.emit("delete", { path });
+	}
+
+	private async _moveToTrash(path: Path): Promise<boolean> {
+		try {
+			await moveToTrash(this.toAbsolute(path));
+			return true;
+		} catch {
+			return false;
+		}
 	}
 
 	@trace({ level: Level.Files })
@@ -126,12 +133,10 @@ export default class DiskFileProvider implements FileProvider {
 			"DiskFileProvider.write",
 			{ level: Level.Files, args: [path, typeof data === "string" ? data : "<Buffer>", compress] },
 			async () => {
-				if (!(await this.exists(path.parentDirectoryPath))) {
-					await this._backend().makeDir(this._rel(path.parentDirectoryPath), true);
-				}
+				if (!(await this.exists(path.parentDirectoryPath))) await this.mkdir(path.parentDirectoryPath);
 				await this._backend().writeFile(this._rel(path), data, compress);
 				PendingSelfWrites.mark(this.toAbsolute(path));
-				broadcastFsEvent({ relPath: path.value, kind: { type: "modified" } });
+				broadcastFsEvent(this.rootPath.value, { relPath: path.value, kind: { type: "modified" } });
 				await DiskFileProvider.events.emit("write", { path, data });
 			},
 		);
@@ -150,12 +155,14 @@ export default class DiskFileProvider implements FileProvider {
 			await RustFs.disk("").mv(this.toAbsolute(from), outside.toAbsolute(to));
 			PendingSelfWrites.mark(this.toAbsolute(from));
 			PendingSelfWrites.mark(outside.toAbsolute(to));
+			broadcastFsEvent(this.rootPath.value, { relPath: from.value, kind: { type: "removed" } });
+			broadcastFsEvent(outside.rootPath.value, { relPath: to.value, kind: { type: "created" } });
 		} else {
 			await this._backend().mv(this._rel(from), this._rel(to));
 			PendingSelfWrites.mark(this.toAbsolute(from));
 			PendingSelfWrites.mark(this.toAbsolute(to));
+			broadcastFsEvent(this.rootPath.value, { relPath: to.value, kind: { type: "renamed", from: from.value } });
 		}
-		broadcastFsEvent({ relPath: to.value, kind: { type: "renamed", from: from.value } });
 		await DiskFileProvider.events.emit("move", { from, to });
 	}
 
@@ -164,7 +171,7 @@ export default class DiskFileProvider implements FileProvider {
 		if (await this.isFolder(from)) await this._copyFolder(from, to);
 		else await this._copyFile(from, to);
 		PendingSelfWrites.mark(this.toAbsolute(to));
-		broadcastFsEvent({ relPath: to.value, kind: { type: "created" } });
+		broadcastFsEvent(this.rootPath.value, { relPath: to.value, kind: { type: "created" } });
 		await DiskFileProvider.events.emit("copy", { from, to });
 	}
 
@@ -172,12 +179,12 @@ export default class DiskFileProvider implements FileProvider {
 	async mkdir(path: Path, _mode?: number) {
 		if (!(await this.exists(path))) await this._backend().makeDir(this._rel(path), true);
 		PendingSelfWrites.mark(this.toAbsolute(path));
-		broadcastFsEvent({ relPath: path.value, kind: { type: "created" } });
+		broadcastFsEvent(this.rootPath.value, { relPath: path.value, kind: { type: "created" } });
 	}
 
 	@trace({ level: Level.Full })
 	async read(path: Path): Promise<string> {
-		return (await this._backend().readFile(this._rel(path))).toString();
+		return utf8Decoder.decode(await this._backend().readFile(this._rel(path)));
 	}
 
 	@trace({ level: Level.Full, omitResult: true })
@@ -216,7 +223,7 @@ export default class DiskFileProvider implements FileProvider {
 	async deleteEmptyDirs(folderPath: Path) {
 		await this._backend().deleteEmptyDirs(this._rel(folderPath));
 		PendingSelfWrites.mark(this.toAbsolute(folderPath));
-		broadcastFsEvent({ relPath: folderPath.value, kind: { type: "removed" } });
+		broadcastFsEvent(this.rootPath.value, { relPath: folderPath.value, kind: { type: "removed" } });
 	}
 
 	watch(_: (changeItems: ItemRefStatus[]) => void) {}

@@ -6,13 +6,24 @@ import { useUpdateNodeProperty } from "@ext/properties/logic/hooks/useUpdateNode
 import type { PropertyID } from "@ext/properties/models";
 import { TextSelection } from "@tiptap/pm/state";
 import { NodeViewContent, type NodeViewProps } from "@tiptap/react";
-import { type ReactElement, useCallback } from "react";
+import { type ReactElement, useCallback, useMemo } from "react";
+
+// Switching a tab changes no document; plugin views that place things by layout (diff bars) re-measure on it.
+const TAB_SWITCH_META = "tabSwitch";
 
 const EditTabs = (props: NodeViewProps): ReactElement => {
 	const { node, editor, getPos, updateAttributes, deleteNode } = props;
 	const tabText = t("editor.tabs.name");
 
 	const { update: updateNodeProperty, remove: removeNodeProperty } = useUpdateNodeProperty();
+
+	const onActiveChange = useCallback(
+		(idx: number) => {
+			if (!editor || editor.isDestroyed) return;
+			editor.view.dispatch(editor.state.tr.setMeta(TAB_SWITCH_META, idx).setMeta("addToHistory", false));
+		},
+		[editor],
+	);
 
 	const onDeleteClick = useCallback(() => {
 		deleteNode();
@@ -28,24 +39,30 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 	);
 
 	const onAddClick = useCallback(() => {
+		const pos = getPos();
+		if (typeof pos !== "number") return;
+
 		const childAttrs = node.attrs.childAttrs.map((a) => ({ ...a }));
 		const attrs = { name: tabText, idx: node.attrs.childAttrs.length };
 		childAttrs.push(attrs);
 
 		const position =
-			getPos() + node.nodeSize > editor.state.doc.content.size
+			pos + node.nodeSize > editor.state.doc.content.size
 				? editor.state.doc.content.size
-				: getPos() + node.nodeSize - 1;
+				: pos + node.nodeSize - 1;
 
 		editor.chain().focus(position).setTab(position, attrs).updateAttributes(node.type, { childAttrs }).run();
 	}, [node, editor, getPos, tabText]);
 
 	const updateChildAttrs = useCallback(
 		(removeIdx: number, childAttrs: TabAttrs[]) => {
-			const tr = editor.view.state.tr;
-			tr.setNodeAttribute(getPos(), "childAttrs", childAttrs);
+			const pos = getPos();
+			if (typeof pos !== "number") return;
 
-			let childPos = getPos() + 1;
+			const tr = editor.view.state.tr;
+			tr.setNodeAttribute(pos, "childAttrs", childAttrs);
+
+			let childPos = pos + 1;
 			let offset = 0;
 			for (let i = 0; i < node.childCount; i++) {
 				const child = node.child(i);
@@ -58,8 +75,8 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 				}
 			}
 
-			const firstChild = tr.doc.resolve(getPos() + 1);
-			const position = getPos() + firstChild.parent.nodeSize;
+			const firstChild = tr.doc.resolve(pos + 1);
+			const position = pos + firstChild.parent.nodeSize;
 
 			tr.setSelection(TextSelection.create(tr.doc, position));
 			editor.view.dispatch(tr);
@@ -69,6 +86,9 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 
 	const onRemoveClick = useCallback(
 		(removeIdx: number) => {
+			const pos = getPos();
+			if (typeof pos !== "number") return;
+
 			const childAttrs: TabAttrs[] = node.attrs.childAttrs
 				.map((a) => ({ ...a }))
 				.filter((a) => a.idx !== removeIdx);
@@ -76,7 +96,7 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 				attrs.idx = idx;
 			});
 
-			if (childAttrs.length === 0) editor.commands.deleteRange({ from: getPos(), to: getPos() + node.nodeSize });
+			if (childAttrs.length === 0) editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
 			else updateChildAttrs(removeIdx, childAttrs);
 		},
 		[node, editor, getPos, updateChildAttrs],
@@ -84,11 +104,14 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 
 	const getChildPos = useCallback(
 		(index: number) => {
-			let childPos = getPos() + 1;
+			const pos = getPos();
+			if (typeof pos !== "number") return null;
 
-			const clampNodePos = Math.max(Math.min(getPos(), editor.state.doc.content.size), 0);
+			let childPos = pos + 1;
+
+			const clampNodePos = Math.max(Math.min(pos, editor.state.doc.content.size), 0);
 			const node = editor.state.doc.nodeAt(clampNodePos);
-			if (!node) return 0;
+			if (!node) return null;
 
 			node.forEach((child, _, childIndex) => {
 				if (index !== childIndex && childIndex < index) {
@@ -104,6 +127,8 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 	const onPropertyAdd = useCallback(
 		(index: number, property: PropertyID, value?: string) => {
 			const childPos = getChildPos(index);
+			if (childPos === null) return;
+
 			const childNode = editor.state.doc.nodeAt(childPos);
 			if (!childNode) return;
 
@@ -115,6 +140,8 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 	const onPropertyDelete = useCallback(
 		(index: number, property: PropertyID) => {
 			const childPos = getChildPos(index);
+			if (childPos === null) return;
+
 			const childNode = editor.state.doc.nodeAt(childPos);
 			if (!childNode) return;
 
@@ -125,18 +152,31 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 
 	const getTabProperties = useCallback(
 		(index: number) => {
-			return editor.state.doc.nodeAt(getChildPos(index))?.attrs?.property || [];
+			const childPos = getChildPos(index);
+			if (childPos === null) return [];
+
+			return editor.state.doc.nodeAt(childPos)?.attrs?.property || [];
 		},
 		[editor, getChildPos],
+	);
+
+	const liveChildAttrs = useMemo(
+		() =>
+			(node.attrs.childAttrs as TabAttrs[]).map((attrs, index) => ({
+				...attrs,
+				property: node.maybeChild(index)?.attrs.property ?? attrs.property,
+			})),
+		[node],
 	);
 
 	return (
 		<NodeViewContextableWrapper props={props}>
 			<div className="flex flex-col">
 				<Tabs
-					childAttrs={node.attrs.childAttrs}
+					childAttrs={liveChildAttrs}
 					getTabProperties={getTabProperties}
 					isEdit
+					onActiveChange={onActiveChange}
 					onAddClick={onAddClick}
 					onDeleteClick={onDeleteClick}
 					onNameUpdate={onNameUpdate}

@@ -10,6 +10,7 @@ deploy/
 docs/
 .ci/
 !.ci/build
+!.ci/scripts/apt-get-mirror.sh
 core/extensions/security/logic/AuthProviders/dropbox.ts
 **/*.cem
 .gitlab-ci.yml

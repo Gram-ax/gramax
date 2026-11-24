@@ -7,6 +7,7 @@ import { resolveRootCategory } from "@ext/localization/core/catalogExt";
 import t from "@ext/localization/locale/translate";
 import ViewLocalizationFilter from "@ext/properties/logic/viewLocalizationFilter";
 import RuleProvider from "@ext/rules/RuleProvider";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 import buildDocumentTree from "@ext/wordExport/DocumentTree/buildDocumentTree";
 import { ExportType } from "@ext/wordExport/ExportType";
 import { getExportedKeys } from "@ext/wordExport/layouts";
@@ -31,6 +32,7 @@ const getAsWordDocument: Command<
 		const item = isCatalog
 			? resolveRootCategory(catalog, catalog.props, ctx.contentLanguage)
 			: catalog.findItemByItemPath(itemPath);
+		assert(isCatalog || new SecurityRules(ctx.user).getItemFilter()(item, catalog), `item not found: ${itemPath}`);
 		const itemFilters = [
 			...new RuleProvider(ctx, undefined, undefined).getItemFilters(),
 			new ViewLocalizationFilter().getItemFilter(),

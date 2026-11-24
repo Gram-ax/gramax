@@ -255,6 +255,7 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 			true,
 			[unassigneedResource],
 		);
+		unassigneedResource.parentPath.path = probablyArticlePath;
 		diffItems.push(diffItem);
 		return true;
 	}

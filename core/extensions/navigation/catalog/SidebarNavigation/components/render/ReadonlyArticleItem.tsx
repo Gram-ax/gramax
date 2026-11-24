@@ -1,5 +1,6 @@
 import Link from "@components/Atoms/Link";
 import Url from "@core-ui/ApiServices/Types/Url";
+import { NavigationIndicator } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationIndicator";
 import { NavigationItemLink } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationItemLink";
 import { NavigationTreeItemActions } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationTreeItemActions";
 import { ReadonlyMenuButton } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/ReadonlyMenuButton";
@@ -42,13 +43,13 @@ export const ReadonlyArticleItem = ({ data, level, isNested, isSelected, onClick
 				className="relative select-none hover:cursor-pointer"
 				data-qa={`catalog-navigation-article-link-level-${level}`}
 			>
+				{data.ref.path && <NavigationIndicator level={level} path={data.ref.path} />}
 				<ButtonComponent
 					{...{ [NAVIGATION_HOVER_ID_ATTR]: data.ref.path }}
 					aria-label={data?.title || data?.external}
 					className="group/nav h-7 py-1.5 pr-1.5 font-light text-primary-fg data-[active=true]:font-normal select-none"
 					isActive={isSelected}
 					onClick={onClick}
-					title={data?.title || data?.external}
 					{...(isLinkInsideButton ? { asChild: true } : { type: "button" })}
 				>
 					{isLinkInsideButton ? <Link href={Url.from(data)}>{body}</Link> : body}

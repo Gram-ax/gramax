@@ -1,4 +1,6 @@
 import Icon from "@components/Atoms/Icon";
+import Path from "@core/FileProvider/Path/Path";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { HISTORY_PANEL_ID } from "@ext/git/actions/Revisions/HistoryPanel/constants";
 import {
 	type RevisionArticleFilter,
@@ -12,6 +14,7 @@ import { useCallback } from "react";
 
 export const ArticleRevisionTrigger = ({ itemLink }: { itemLink: ItemLink }) => {
 	const { open } = usePanelToggle(HISTORY_PANEL_ID);
+	const catalogPath = useCatalogPropsStore((state) => state.data.basePath);
 	const { filter, setFilter } = useRevisionCatalogStore((state) => {
 		return { filter: state.filter, setFilter: state.setFilter };
 	});
@@ -26,11 +29,14 @@ export const ArticleRevisionTrigger = ({ itemLink }: { itemLink: ItemLink }) => 
 		[filter, open, setFilter],
 	);
 
+	const repositoryPath = new Path(catalogPath).subDirectory(new Path(itemLink.ref.path));
+	if (!repositoryPath) return null;
+
 	return (
 		<DropdownMenuItem
 			onSelect={() =>
 				openArticleHistory({
-					path: itemLink.ref.path.split("/").slice(1).join("/"),
+					path: repositoryPath.value,
 					name: itemLink.title,
 					pathname: itemLink.pathname,
 				})

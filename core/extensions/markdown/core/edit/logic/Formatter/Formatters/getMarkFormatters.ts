@@ -17,7 +17,7 @@ const getMarkFormatters = (context?: ParserContext): { [mark: string]: MarkSeria
 	return {
 		em: getEmFormatter(),
 		s: getStrikeFormatter(),
-		link: getLinkFormatter(context),
+		link: getLinkFormatter(),
 		code: getCodeFormatter(),
 		color: getColorFormatter(context),
 		strong: getStrongFormatter(),

@@ -19,6 +19,7 @@ const applyTempView: Command<{ ctx: Context; catalogName: string; view: CatalogV
 		assert(catalog, "Catalog not found");
 
 		await catalog.customProviders.viewProvider.applyTempView(catalog, view);
+		this._app.cache.invalidateCatalog({ workspacePath: workspace.path(), catalogName });
 
 		for (const article of catalog.getItems()) {
 			await (article as Article).parsedContent.write(() => null);

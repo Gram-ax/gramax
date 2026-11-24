@@ -224,11 +224,10 @@
 	margin-bottom: 0 !important;
 }
 
-/* Same for the top edge. A node view renders its `.node-actions` overlay before the
-   block it wraps, so there the block is the second child, not the first. */
+/* Same for the top edge. */
 .admonition-content > *:first-child,
 .admonition-content > [data-node-view-content-react] > *:first-child,
-.admonition-content > [data-node-view-content-react] > *:first-child > [data-node-view-wrapper] > .node-actions + * {
+.admonition-content > [data-node-view-content-react] > *:first-child > [data-node-view-wrapper] > *:first-child {
 	margin-top: 0 !important;
 }
 

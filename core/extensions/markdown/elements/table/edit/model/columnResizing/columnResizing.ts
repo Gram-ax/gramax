@@ -116,6 +116,8 @@ function handleMouseDown(view: EditorView, event: MouseEvent, cellMinWidth: numb
 
 	const cell = view.state.doc.nodeAt(pluginState.activeHandle);
 	const width = currentColWidth(view, pluginState.activeHandle, cell.attrs);
+	// On release only the columns the drag actually changed reach the article.
+	const widthsBeforeDrag = measureColumns(view, pluginState.activeHandle);
 	view.dispatch(
 		view.state.tr.setMeta(columnResizingPluginKey, {
 			setDragging: { startX: event.clientX, startWidth: width },
@@ -127,7 +129,12 @@ function handleMouseDown(view: EditorView, event: MouseEvent, cellMinWidth: numb
 		win.removeEventListener("mousemove", move);
 		const pluginState = columnResizingPluginKey.getState(view.state);
 		if (pluginState?.dragging) {
-			updateColumnWidth(view, pluginState.activeHandle, draggedWidth(pluginState.dragging, event, cellMinWidth));
+			updateColumnWidth(
+				view,
+				pluginState.activeHandle,
+				draggedWidth(pluginState.dragging, event, cellMinWidth),
+				widthsBeforeDrag,
+			);
 			view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setDragging: null }));
 		}
 	}
@@ -205,22 +212,18 @@ function updateHandle(view: EditorView, value: number): void {
 	view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: value }));
 }
 
-function updateColumnWidth(view: EditorView, cell: number, width: number): void {
-	const Cell = view.state.doc.resolve(cell);
-	const table = Cell.node(-1),
-		map = TableMap.get(table),
-		start = Cell.start(-1);
-
+function measureColumns(view: EditorView, cellPos: number): number[] {
+	const Cell = view.state.doc.resolve(cellPos);
 	let dom: Node | null = view.domAtPos(Cell.start(-1)).node;
 	while (dom && dom.nodeName !== "TABLE") {
 		dom = dom.parentNode;
 	}
-	if (!dom) return;
+	if (!dom) return [];
 
 	const cols = Array.from((dom.firstChild as HTMLElement).children) as HTMLTableColElement[];
 	const thead = dom.childNodes?.[1] as HTMLTableSectionElement | null;
 
-	const widths = cols.map((col: HTMLTableColElement, index) => {
+	return cols.map((col: HTMLTableColElement, index) => {
 		const styleWidth = col.style.width ? parseFloat(col.style.width) : 0;
 		const rectWidth = col.getBoundingClientRect().width;
 
@@ -229,30 +232,47 @@ function updateColumnWidth(view: EditorView, cell: number, width: number): void 
 				? (thead.children[0]?.children[index] as HTMLTableCellElement)?.getBoundingClientRect().width
 				: 0;
 
-		const rawWidth = styleWidth || rectWidth || fallbackWidth || 0;
-
-		return Math.ceil(rawWidth);
+		return Math.ceil(styleWidth || rectWidth || fallbackWidth || 0);
 	});
+}
+
+function updateColumnWidth(view: EditorView, cell: number, width: number, widthsBeforeDrag: number[]): void {
+	const Cell = view.state.doc.resolve(cell);
+	const table = Cell.node(-1),
+		map = TableMap.get(table),
+		start = Cell.start(-1);
+
+	const widths = measureColumns(view, cell);
+	if (!widths.length) return;
 
 	const col = map.colCount(Cell.pos - start) + Cell.nodeAfter.attrs.colspan - 1;
+	const moved = (column: number) => column === col || widths[column] !== widthsBeforeDrag[column];
+
 	const tr = view.state.tr;
 	for (let row = 0; row < map.height; row++) {
-		for (let cell = 0; cell < map.width; ) {
-			const mapIndex = row * map.width + cell;
-
-			const pos = map.map[mapIndex];
+		for (let cellIndex = 0; cellIndex < map.width; ) {
+			const pos = map.map[row * map.width + cellIndex];
 			const attrs = table.nodeAt(pos).attrs as CellAttrs;
-			const index = attrs.colspan === 1 ? 0 : cell - map.colCount(pos);
+			const index = attrs.colspan === 1 ? 0 : cellIndex - map.colCount(pos);
 
 			const colwidth = attrs.colwidth ? attrs.colwidth.slice() : zeroes(attrs.colspan);
+			let changed = false;
 			for (let i = 0; i < attrs.colspan; i++) {
-				const isEditingCol = cell + i === col;
-				colwidth[i] = isEditingCol ? width : widths[cell - index + i];
+				const column = cellIndex + i;
+				if (!moved(column)) continue;
+
+				const value = column === col ? width : widths[cellIndex - index + i];
+				if (colwidth[i] === value) continue;
+
+				colwidth[i] = value;
+				changed = true;
 			}
-			cell += attrs.colspan;
-			tr.setNodeMarkup(start + pos, null, { ...attrs, colwidth });
+
+			cellIndex += attrs.colspan;
+			if (changed) tr.setNodeMarkup(start + pos, null, { ...attrs, colwidth });
 		}
 	}
+
 	if (tr.docChanged) view.dispatch(tr);
 }
 

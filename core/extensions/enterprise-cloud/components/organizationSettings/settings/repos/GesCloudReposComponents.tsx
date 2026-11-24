@@ -3,12 +3,11 @@ import { useReposViewModel } from "@ext/enterprise/components/admin/settings/res
 import { RepoCard } from "@ext/enterprise/components/admin/settings/resources/RepoCard";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
 import { BigCounter } from "@ext/enterprise/components/admin/ui-kit/Counter";
-import { DeleteConfirmationDialog } from "@ext/enterprise/components/admin/ui-kit/DeleteConfirmationDialog";
 import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import {
-	DeleteDropdownItem,
+	BulkDeleteDropdownItem,
 	EditDropdownItem,
 	SelectionDropdown,
 } from "@ext/enterprise/components/admin/ui-kit/table/SelectionDropdown";
@@ -41,7 +40,7 @@ const GesCloudReposContent = () => {
 	return (
 		<>
 			<StickyHeader title={title} />
-			<div className="h-full p-6">
+			<div className="h-full">
 				<SelectableTable
 					className="flex flex-col h-full"
 					columns={data.columns}
@@ -55,7 +54,7 @@ const GesCloudReposContent = () => {
 					searchPlaceholder={t("enterprise.admin.resources.find")}
 					toolbarActions={
 						<>
-							<SelectionDropdown selectedCount={data.selected.length}>
+							<SelectionDropdown isLoading={data.delete.isDeleting} selectedCount={data.selected.length}>
 								<EditDropdownItem onSelect={card.bulk.openSelected} />
 								<WithTooltip
 									tooltip={
@@ -64,7 +63,11 @@ const GesCloudReposContent = () => {
 											: undefined
 									}
 								>
-									<DeleteDropdownItem disabled={data.selectedHasBase} onSelect={data.delete.open} />
+									<BulkDeleteDropdownItem
+										disabled={data.selectedHasBase}
+										onConfirm={() => void data.delete.confirm()}
+										selectedCount={data.selected.length}
+									/>
 								</WithTooltip>
 							</SelectionDropdown>
 							<AddButton onClick={() => card.single.openWith(null)} />
@@ -93,14 +96,6 @@ const GesCloudReposContent = () => {
 					repo={card.single.data}
 					repoCandidates={data.candidates}
 					showEnterpriseElements={false}
-				/>
-
-				<DeleteConfirmationDialog
-					isOpen={data.delete.isOpen}
-					loading={data.delete.isDeleting}
-					onConfirm={data.delete.confirm}
-					onOpenChange={data.delete.setIsOpen}
-					selectedCount={data.selected.length}
 				/>
 			</div>
 		</>

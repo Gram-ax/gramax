@@ -1,0 +1,20 @@
+import type { HomeStatus } from "@components/HomePage/TopMenu/homeStatus";
+import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import t from "@ext/localization/locale/translate";
+import { useAvailableCatalogsStore } from "./availableCatalogsStore";
+
+export const useAvailableCatalogsStatus = (): HomeStatus | null => {
+	const status = useAvailableCatalogsStore((state) => state.status);
+	const load = useAvailableCatalogsStore((state) => state.load);
+	// A context read: here, before the early returns. Inside `retry.run` it runs in a click handler and React throws.
+	const apiUrlCreator = ApiUrlCreatorService.value;
+
+	if (status === "loading") return { kind: "loading", title: t("catalog.available-error.loading") };
+	if (status !== "error") return null;
+	return {
+		kind: "error",
+		title: t("catalog.available-error.title"),
+		hint: t("catalog.available-error.hint"),
+		retry: { label: t("catalog.available-error.retry"), run: () => void load(apiUrlCreator) },
+	};
+};

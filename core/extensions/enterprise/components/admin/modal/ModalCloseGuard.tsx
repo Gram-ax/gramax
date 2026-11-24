@@ -17,7 +17,7 @@ export const ModalCloseGuard = ({
 	const handleClose = useCallback(() => {
 		const guard = getGuard(page);
 		if (guard?.hasChanges()) {
-			showUnsavedChangesModal(guard, onRequestClose, onRequestClose);
+			showUnsavedChangesModal(guard, onRequestClose);
 		} else {
 			onRequestClose();
 		}

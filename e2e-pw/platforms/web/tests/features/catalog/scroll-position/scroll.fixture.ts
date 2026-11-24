@@ -25,9 +25,30 @@ export const scrollTest = catalogTest.extend<ScrollFixture>({
 
 	setScrollTop: async ({ sharedPage }, use) => {
 		await use((value: number) =>
-			sharedPage.getByTestId("article-scroll-container").evaluate((el: HTMLElement, v: number) => {
-				el.scrollTop = v;
-			}, value),
+			sharedPage.getByTestId("article-scroll-container").evaluate(
+				async (el: HTMLElement, v: number) =>
+					await new Promise<void>((resolve) => {
+						if (el.scrollTop === v) {
+							resolve();
+							return;
+						}
+
+						let done = false;
+						let frame = 0;
+						const finish = () => {
+							if (done) return;
+							done = true;
+							el.removeEventListener("scroll", finish);
+							cancelAnimationFrame(frame);
+							resolve();
+						};
+
+						el.addEventListener("scroll", finish, { once: true });
+						el.scrollTop = v;
+						if (!done) frame = requestAnimationFrame(finish);
+					}),
+				value,
+			),
 		);
 	},
 
@@ -36,16 +57,14 @@ export const scrollTest = catalogTest.extend<ScrollFixture>({
 	waitForImagesLoaded: async ({ sharedPage }, use) => {
 		await use(async () => {
 			await expect
-				.poll(
-					() =>
-						sharedPage
-							.locator(".image-container img")
-							.evaluateAll(
-								(imgs) =>
-									imgs.length > 0 &&
-									imgs.every((img: HTMLImageElement) => img.complete && img.naturalWidth > 0),
-							),
-					{ timeout: 10_000 },
+				.poll(() =>
+					sharedPage
+						.locator(".image-container img")
+						.evaluateAll(
+							(imgs) =>
+								imgs.length > 0 &&
+								imgs.every((img: HTMLImageElement) => img.complete && img.naturalWidth > 0),
+						),
 				)
 				.toBe(true);
 		});

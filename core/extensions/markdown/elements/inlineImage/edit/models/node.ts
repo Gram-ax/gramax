@@ -3,12 +3,16 @@ import inlineImageSchema from "@ext/markdown/elements/inlineImage/edit/models/sc
 import getExtensionOptions from "@ext/markdown/logic/getExtensionOptions";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
+import { convertInlineImageToBlock } from "../logic/convertToBlock";
 
 export const MAX_INLINE_IMAGE_HEIGHT = 48;
 
 declare module "@tiptap/core" {
 	interface Commands<ReturnType> {
-		inlineImage: { setInlineImage: (options: { src: string; alt?: string; title?: string }) => ReturnType };
+		inlineImage: {
+			inlineImageToBlock: () => ReturnType;
+			setInlineImage: (options: { src: string; alt?: string; title?: string }) => ReturnType;
+		};
 	}
 }
 
@@ -29,6 +33,10 @@ const InlineImage = Node.create({
 
 	addCommands() {
 		return {
+			inlineImageToBlock:
+				() =>
+				({ state, dispatch }) =>
+					convertInlineImageToBlock(state, dispatch),
 			setInlineImage:
 				(options) =>
 				({ commands }) => {

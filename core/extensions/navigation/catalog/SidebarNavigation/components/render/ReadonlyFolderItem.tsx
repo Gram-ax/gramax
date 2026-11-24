@@ -1,10 +1,14 @@
 import Link from "@components/Atoms/Link";
 import Url from "@core-ui/ApiServices/Types/Url";
 import { NavigationCollapseChevron } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationCollapseChevron";
+import { NavigationIndicator } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationIndicator";
 import { NavigationItemLink } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationItemLink";
 import { NavigationTreeItemActions } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationTreeItemActions";
 import { ReadonlyMenuRow } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/ReadonlyMenuButton";
-import { NAVIGATION_HOVER_ID_ATTR } from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
+import {
+	NAVIGATION_HOVER_ID_ATTR,
+	NAVIGATION_ROW_SELECTOR,
+} from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { SidebarMenuItem, SidebarMenuSubButton, SidebarMenuSubItem } from "@ui-kit/Sidebar";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
@@ -26,7 +30,9 @@ export const ReadonlyFolderItem = ({ data, level, open, isNested, isSelected, on
 	const body = (
 		<>
 			<span className="flex min-w-0 flex-1 items-center gap-2">
-				<TextOverflowTooltip>{data?.title || data?.external || <>&nbsp;</>}</TextOverflowTooltip>
+				<TextOverflowTooltip offsetBoundarySelector={NAVIGATION_ROW_SELECTOR} side="right">
+					{data?.title || data?.external || <>&nbsp;</>}
+				</TextOverflowTooltip>
 				<NavigationCollapseChevron open={open} />
 			</span>
 			<NavigationTreeItemActions itemLink={data} />
@@ -39,13 +45,13 @@ export const ReadonlyFolderItem = ({ data, level, open, isNested, isSelected, on
 				className="relative select-none hover:cursor-pointer"
 				data-qa={`catalog-navigation-category-link-level-${level}`}
 			>
+				{data.ref.path && <NavigationIndicator level={level} path={data.ref.path} />}
 				<ButtonComponent
 					{...{ [NAVIGATION_HOVER_ID_ATTR]: data.ref.path }}
 					aria-label={data?.title || data?.external}
 					className="group/nav h-7 min-w-0 py-1.5 pr-1.5 font-light text-primary-fg data-[active=true]:font-normal select-none"
 					isActive={isSelected}
 					onClick={onClick}
-					title={data?.title || data?.external}
 					{...(isNested ? { asChild: true } : {})}
 				>
 					{isNested ? <Link href={Url.from(data)}>{body}</Link> : body}

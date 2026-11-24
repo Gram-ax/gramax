@@ -10,12 +10,11 @@ export const questionAnswerFormatter =
 
 		if (node.attrs.correct) attrs.correct = "true";
 
-		state.write(formatter.openTag("questionAnswer", attrs));
-		state.write("\n\n");
-
-		if (node.content.childCount > 0) await state.renderContent(node);
-		else state.write("\n\n");
-
-		state.write(formatter.closeTag("questionAnswer"));
-		state.closeBlock(node);
+		await state.wrapContainer(
+			formatter.openTag("questionAnswer", attrs),
+			formatter.closeTag("questionAnswer"),
+			node,
+			async () => await state.renderContent(node),
+			formatter.indentsContainers,
+		);
 	};

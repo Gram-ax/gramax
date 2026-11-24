@@ -1,5 +1,6 @@
 import { useRouter } from "@core/Api/useRouter";
-import { useApi } from "@core-ui/hooks/useApi";
+import AppBusy from "@core-ui/AppBusy";
+import { BACKGROUND_READ, useApi } from "@core-ui/hooks/useApi";
 import useInterval from "@core-ui/hooks/useInterval";
 import useWatch from "@core-ui/hooks/useWatch";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
@@ -10,11 +11,11 @@ const getPercent = (progress: RemoteProgress, firstReceived: number) => {
 	if (!progress?.data) return null;
 	if (progress?.type === "finish") return null;
 	if (progress.type === "chunkedTransfer") {
-		if (progress.data.transfer.type == "indexingDeltas") {
+		if (progress.data.transfer.type === "indexingDeltas") {
 			return Math.round((progress.data.transfer.data.indexed / progress.data.transfer.data.total) * 100);
 		}
 
-		if (progress.data.transfer.type == "receivingObjects") {
+		if (progress.data.transfer.type === "receivingObjects") {
 			const received = progress.data.transfer.data.received;
 			const total = progress.data.transfer.data.total;
 			return Math.round(((received * 1.1 - firstReceived) / (total - firstReceived)) * 100);
@@ -29,7 +30,7 @@ const getPercent = (progress: RemoteProgress, firstReceived: number) => {
 };
 
 const useRemoteProgress = (
-	catalogName: string,
+	catalogPath: string,
 	redirectOnClone: string,
 	cloneCancelDisabled: boolean,
 	setIsCancel: (isCancel: boolean) => void,
@@ -45,7 +46,8 @@ const useRemoteProgress = (
 		data: progress,
 		reset,
 	} = useApi<RemoteProgress, RemoteProgressPercentage>({
-		url: (api) => api.getCloneProgress(catalogName),
+		url: (api) => api.getCloneProgress(catalogPath),
+		opts: BACKGROUND_READ,
 		map: (data) => {
 			return data
 				? {
@@ -64,6 +66,14 @@ const useRemoteProgress = (
 		return () => stopUpdating();
 	}, [isCloning, startUpdating, stopUpdating]);
 
+	// The hold spans the whole clone. Polling progress once a second is not enough: between polls
+	// nothing was busy, so the app looked idle in the middle of the longest operation it has.
+	useEffect(() => {
+		if (!isCloning) return;
+		const hold = AppBusy.hold("clone");
+		return () => hold.release();
+	}, [isCloning]);
+
 	useWatch(() => {
 		const data = progress;
 
@@ -73,7 +83,7 @@ const useRemoteProgress = (
 		if (data?.type === "finish" && isCloning) {
 			setIsCloning(false);
 			if (cloneCancelDisabled && data.data.isCancelled) setIsCancel(true);
-			if (redirectOnClone && !data.data.isCancelled) router.pushPath(redirectOnClone);
+			if (redirectOnClone && !data.data.isCancelled) void router.pushPath(redirectOnClone);
 			else refreshPage();
 			onDone?.();
 		}
@@ -92,7 +102,12 @@ const useRemoteProgress = (
 		startUpdating();
 	}, [startUpdating, reset]);
 
-	return { progress, error, isCloning, start };
+	const clear = useCallback(() => {
+		reset();
+		setError(null);
+	}, [reset]);
+
+	return { progress, error, isCloning, start, clear };
 };
 
 export default useRemoteProgress;

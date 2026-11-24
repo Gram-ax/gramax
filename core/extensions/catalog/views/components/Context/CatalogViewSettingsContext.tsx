@@ -1,7 +1,7 @@
+import type { CatalogViewDraft } from "@ext/catalog/views/components/Sections/EditCatalogView/EditCatalogView";
 import type { CatalogViewState } from "@ext/catalog/views/logic/hooks/useCatalogViewSettings";
 import type { EditCatalogViewSchema } from "@ext/catalog/views/logic/schema/getEditCatalogViewSchema";
 import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
-import type { PropertyValue } from "@ext/properties/models";
 import { createContext, type RefObject, useContext } from "react";
 import type { UseFormReturn } from "react-hook-form";
 
@@ -23,7 +23,7 @@ export interface CatalogViewSettingsContextValue {
 	onStartSaving?: () => void;
 	onSubmit?: (e: React.FormEvent) => void;
 	onCancel?: () => void;
-	onChange?: (filters: PropertyValue[], properties: PropertyValue[]) => void;
+	onChange?: (draft: CatalogViewDraft) => void;
 }
 
 export const CatalogViewSettingsContext = createContext<CatalogViewSettingsContextValue | null>(null);

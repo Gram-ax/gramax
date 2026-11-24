@@ -1,10 +1,14 @@
 import IsMobileService from "@core-ui/ContextServices/isMobileService";
 import { cn } from "@core-ui/utils/cn";
-import EditMenu from "@ext/item/EditMenu";
+import { DeleteItemButton } from "@ext/item/actions/DeleteItemButton";
+import EditMenu, { useIsDeleteOnlyItem } from "@ext/item/EditMenu";
 import t from "@ext/localization/locale/translate";
 import { useLazyAnimatedPresence } from "@ext/navigation/catalog/SidebarNavigation/hooks/useLazyAnimatedPresence";
 import { useParentNavigationControl } from "@ext/navigation/catalog/SidebarNavigation/hooks/useParentNavigationControl";
-import { useNavigationTreeStore } from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
+import {
+	hasItemMenu,
+	useNavigationTreeStore,
+} from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
@@ -26,18 +30,21 @@ export const NavigationTreeItemActions = (props: NavigationTreeItemActionsProps)
 };
 
 const DesktopNavigationTreeItemActions = ({ itemLink, onAddChild }: NavigationTreeItemActionsProps) => {
+	const hasMenu = useNavigationTreeStore((state) => !itemLink || hasItemMenu(state, itemLink.ref.path));
+	const isDeleteOnly = useIsDeleteOnlyItem();
 	const [currentItemLink, setCurrentItemLink] = useState<ItemLink>(itemLink);
-	const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+	const [isActionsOpen, setIsActionsOpen] = useState(false);
 	const markerRef = useRef<HTMLSpanElement>(null);
 	const isDndActive = useNavigationTreeStore((state) => state.draggingId !== null);
-	const isParentActive = useParentNavigationControl(markerRef, isDropdownOpen);
-	const shouldShowActions = (itemLink?.isCurrentLink || isParentActive) && (!isDndActive || isDropdownOpen);
+	const toggleExpanded = useNavigationTreeStore((state) => state.toggleExpanded);
+	const isParentActive = useParentNavigationControl(markerRef, isActionsOpen);
+	const shouldShowActions = (itemLink?.isCurrentLink || isParentActive) && (!isDndActive || isActionsOpen);
 	const {
 		isPresent: areActionsMounted,
 		isVisible: areActionsVisible,
 		onTransitionEnd: handleActionsTransitionEnd,
 	} = useLazyAnimatedPresence({
-		closeImmediately: isDndActive && !isDropdownOpen,
+		closeImmediately: isDndActive && !isActionsOpen,
 		exitFallbackMs: ACTIONS_EXIT_FALLBACK_MS,
 		isOpen: shouldShowActions,
 	});
@@ -108,11 +115,24 @@ const DesktopNavigationTreeItemActions = ({ itemLink, onAddChild }: NavigationTr
 							<TooltipContent focus="high">{t("article.add-child")}</TooltipContent>
 						</Tooltip>
 					)}
-					{itemLink ? (
-						<DropdownMenu modal={false} onOpenChange={setIsDropdownOpen} open={isDropdownOpen}>
+					{!hasMenu ? null : itemLink && isDeleteOnly ? (
+						<DeleteItemButton itemLink={itemLink} onConfirmOpenChange={setIsActionsOpen}>
+							<button
+								className="hover:bg-sidebar-accent group/delete m-0 flex size-5 appearance-none items-center justify-center rounded border-0 bg-transparent p-0 text-left text-muted-foreground"
+								type="button"
+							>
+								<Icon className="group-hover/delete:text-primary-fg" icon="trash" />
+							</button>
+						</DeleteItemButton>
+					) : itemLink ? (
+						<DropdownMenu modal={false} onOpenChange={setIsActionsOpen} open={isActionsOpen}>
 							{moreButtonWithTooltip}
 							<DropdownMenuContent align="start" onClick={(e) => e.stopPropagation()} side="right">
-								<EditMenu itemLink={currentItemLink} setItemLink={setCurrentItemLink} />
+								<EditMenu
+									itemLink={currentItemLink}
+									onExpandedChange={toggleExpanded}
+									setItemLink={setCurrentItemLink}
+								/>
 							</DropdownMenuContent>
 						</DropdownMenu>
 					) : (

@@ -77,8 +77,9 @@ export type EnvironmentVariable = {
 	HEALTHCHECK_TOKEN: string;
 	HIDE_ERROR_CAUSE: Bool;
 
-	// Enterprise Cloud
+	// GES Cloud
 	GES_CLOUD_URL: string;
+	GES_CLOUD_DEFAULT_ENABLED: Bool;
 
 	// SEO
 	DISABLE_SEO: Bool;
@@ -97,6 +98,10 @@ export type EnvironmentVariable = {
 	AI_SERVER_URL: string;
 	AI_INSTANCE_NAME: string;
 	AI_TOKEN: string;
+	AGENT_MODEL: string;
+	AGENT_REASONING_EFFORT: string;
+	AGENT_PORTAL_SECRET: string;
+	TRUSTED_PROXY_HOPS: string;
 
 	// DESKTOP ONLY
 	IS_MOBILE: Bool;

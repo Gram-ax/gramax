@@ -9,8 +9,10 @@ import {
 	type Dispatch,
 	type ReactElement,
 	type SetStateAction,
+	useCallback,
 	useContext,
 	useEffect,
+	useRef,
 	useState,
 } from "react";
 
@@ -18,6 +20,7 @@ export const SourceDataContext = createContext<SourceData[]>(undefined);
 
 class SourceDataService implements ContextService {
 	private _setSourceDataContext: Dispatch<SetStateAction<SourceData[]>>;
+	private _reload: () => Promise<void>;
 
 	Init({ children }: { children: ReactElement }): ReactElement {
 		const [sourceDatas, setSourceDatas] = useState<SourceData[]>([]);
@@ -26,16 +29,22 @@ class SourceDataService implements ContextService {
 		const apiUrlCreator = ApiUrlCreator.value;
 		const currentWorkspace = PageDataContextService.value.workspace.current;
 		const validateSource = useValidateSource();
+		const lastLoadId = useRef(0);
+
+		// Only the latest load may write: a slower earlier one would bring back sources that were replaced meanwhile.
+		const load = useCallback(async () => {
+			const loadId = ++lastLoadId.current;
+			const res = await FetchService.fetch<SourceData[]>(apiUrlCreator.getSourceData());
+			if (!res.ok || loadId !== lastLoadId.current) return;
+			const sourceDatas = await res.json();
+			setSourceDatas(sourceDatas);
+			await sourceDatas.mapAsync((sd) => validateSource(sd, sourceDatas));
+			if (loadId === lastLoadId.current) setSourceDatas([...sourceDatas]);
+		}, [apiUrlCreator, validateSource]);
+		this._reload = load;
 
 		useEffect(() => {
-			(async () => {
-				const res = await FetchService.fetch<SourceData[]>(apiUrlCreator.getSourceData());
-				if (!res.ok) return;
-				const sourceDatas = await res.json();
-				setSourceDatas(sourceDatas);
-				await sourceDatas.mapAsync((sd) => validateSource(sd, sourceDatas));
-				setSourceDatas([...sourceDatas]);
-			})();
+			void load();
 		}, [currentWorkspace]);
 
 		return <SourceDataContext.Provider value={sourceDatas}>{children}</SourceDataContext.Provider>;
@@ -43,6 +52,10 @@ class SourceDataService implements ContextService {
 
 	Provider({ children, value }: { children: ReactElement; value: SourceData[] }): ReactElement {
 		return <SourceDataContext.Provider value={value}>{children}</SourceDataContext.Provider>;
+	}
+
+	reload(): Promise<void> {
+		return this._reload();
 	}
 
 	get value(): SourceData[] {

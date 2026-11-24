@@ -6,11 +6,11 @@ import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import type { GroupsSettings } from "@ext/enterprise/components/admin/settings/groups/types/GroupsComponentTypes";
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import { CancelButton } from "@ext/enterprise/components/admin/ui-kit/CancelButton";
-import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
+import NotificationUsersField from "@ext/enterprise/components/NotificationUsersField";
 import EnterpriseService from "@ext/enterprise/EnterpriseService";
 import type { ArticleNotificationSettings } from "@ext/enterprise/notifications/types";
 import { NotificationState } from "@ext/enterprise/notifications/types";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import t from "@ext/localization/locale/translate";
 import { Level, traced } from "@ext/loggers/opentelemetry";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -62,7 +62,6 @@ const NotificationSettingsModal = ({ initialIsOpen = true, onClose, itemRefPath 
 	const apiUrlCreator = ApiUrlCreatorService.value;
 
 	const [enterpriseService] = useState(() => new EnterpriseService(gesUrl));
-	const [enterpriseApi] = useState(() => new EnterpriseApi(gesUrl));
 	const [allGroups, setAllGroups] = useState<GroupsSettings | null>(null);
 	const [notifications, setNotifications] = useState<ArticleNotificationSettings | null>(null);
 
@@ -144,26 +143,6 @@ const NotificationSettingsModal = ({ initialIsOpen = true, onClose, itemRefPath 
 		[allGroups],
 	);
 
-	const loadUserOptions = useCallback(
-		async ({ searchQuery }: { searchQuery: string }) => {
-			if (!token || !searchQuery?.trim()) return { options: [] };
-			try {
-				const users = await traced("NotificationSettingsModal.loadUserOptions", { level: Level.Internal }, () =>
-					enterpriseApi.getUsers(searchQuery, token),
-				);
-				return {
-					options: users.map((user) => ({
-						value: user.email,
-						label: `${user.email}${user.name ? ` (${user.name})` : ""}`.trim(),
-					})),
-				};
-			} catch {
-				return { options: [] };
-			}
-		},
-		[token, enterpriseApi],
-	);
-
 	const handleOpenChange = (open: boolean) => {
 		if (!open) {
 			onClose?.();
@@ -240,17 +219,10 @@ const NotificationSettingsModal = ({ initialIsOpen = true, onClose, itemRefPath 
 								/>
 								<Field
 									control={() => (
-										<MultiSelect
-											emptyText={t("enterprise.admin.users.users-not-found")}
-											errorText={t("enterprise.admin.search-error")}
-											loadMode="input"
-											loadOptions={loadUserOptions}
-											minInputLength={1}
+										<NotificationUsersField
 											onChange={(value) =>
 												form.setValue("users", value as z.infer<typeof formSchema>["users"])
 											}
-											placeholder={t("notifications.mailing-list-search-users")}
-											searchPlaceholder={t("find2")}
 											value={form.watch("users") as SearchSelectOption[]}
 										/>
 									)}

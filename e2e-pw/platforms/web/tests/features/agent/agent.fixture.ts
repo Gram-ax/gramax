@@ -49,10 +49,9 @@ async function cleanupAgentTest(page: Page, sessionId: string) {
 }
 
 export const agentTest = catalogTest.extend<AgentFixture>({
-	agentPage: async ({ sharedPage, catalogPage }, use) => {
+	agentPage: async ({ sharedPage }, use) => {
 		const sessionId = await prepareAgentTest(sharedPage);
 		await sharedPage.reload({ waitUntil: "domcontentloaded" });
-		await catalogPage.waitForLoad();
 
 		await use(sharedPage);
 

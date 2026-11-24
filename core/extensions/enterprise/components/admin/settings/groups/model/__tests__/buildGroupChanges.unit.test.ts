@@ -5,6 +5,7 @@ describe("buildGroupChanges", () => {
 	const baseArgs = {
 		id: "group-1",
 		name: "My Group",
+		originalName: "My Group",
 		source: GroupSource.GX_GROUPS,
 		isAdd: false,
 		accesses: [] as { resourceId: string; role: "editor" | "reader" | "reviewer" }[],
@@ -33,6 +34,47 @@ describe("buildGroupChanges", () => {
 		it("no createGroup when isAdd is false", () => {
 			const result = buildGroupChanges(baseArgs);
 			expect(result.filter((c) => c.kind === "createGroup")).toHaveLength(0);
+		});
+	});
+
+	describe("renameGroup", () => {
+		it("renames an existing local group without changing its ID", () => {
+			const result = buildGroupChanges({ ...baseArgs, name: "New Name" });
+			expect(result).toEqual([{ kind: "renameGroup", groupId: "group-1", groupName: "New Name" }]);
+		});
+
+		it("does not rename when display name is unchanged and differs from ID", () => {
+			expect(buildGroupChanges(baseArgs)).toEqual([]);
+		});
+
+		it("creates a new group without emitting a rename", () => {
+			const result = buildGroupChanges({ ...baseArgs, isAdd: true, name: "New Name", originalName: undefined });
+			expect(result).toEqual([{ kind: "createGroup", groupId: "group-1", groupName: "New Name" }]);
+		});
+
+		it("does not rename an SSO group", () => {
+			const result = buildGroupChanges({ ...baseArgs, source: GroupSource.SSO_GROUPS, name: "New Name" });
+			expect(result).toEqual([]);
+		});
+
+		it("keeps the original ID for membership and access changes during a rename", () => {
+			const result = buildGroupChanges({
+				...baseArgs,
+				name: "New Name",
+				users: ["user@test.com"],
+				accesses: [{ resourceId: "repo-1", role: "editor" }],
+			});
+			expect(result).toEqual([
+				{ kind: "renameGroup", groupId: "group-1", groupName: "New Name" },
+				{
+					kind: "setGroupAccess",
+					groupId: "group-1",
+					resourceId: "repo-1",
+					source: GroupSource.GX_GROUPS,
+					role: "editor",
+				},
+				{ kind: "setGroupUsers", groupId: "group-1", emails: ["user@test.com"] },
+			]);
 		});
 	});
 

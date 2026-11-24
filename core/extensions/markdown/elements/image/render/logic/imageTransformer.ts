@@ -39,9 +39,11 @@ export const parse = (
 	};
 };
 
-const isObjects = (objects: string): boolean => {
-	return typeof objects === "string" && objects?.length > 3 && !objects.endsWith("px");
-};
+// Legacy positional tags kept the drawings where the scale goes now.
+const isObjects = (objects: string): boolean =>
+	typeof objects === "string" && OBJECT_TYPES.some((type) => objects.startsWith(`${type},`));
+
+const OBJECT_TYPES = [ImageObjectTypes.Annotation, ImageObjectTypes.Square];
 
 const transfromToCrop = (crop: string): Crop => {
 	const [x, y, w, h] = crop
@@ -51,45 +53,46 @@ const transfromToCrop = (crop: string): Crop => {
 	return { x: x, y: y, w: w, h: h };
 };
 
-const transformToObjects = (objects: string): ImageObject[] => {
-	const newObjects: ImageObject[] = [];
-	if (objects.length === 2 || objects.length === 0) return newObjects;
+const toObject = (object: string): ImageObject | undefined => {
+	const data = object.split(",");
 
-	objects.split("&").forEach((object) => {
-		const data = object.split(",");
-		const type: ImageObjectTypes = data[0] as ImageObjectTypes;
-		let newObject: ImageObject;
-
-		switch (type) {
-			case ImageObjectTypes.Annotation:
-				newObject = {
-					type: ImageObjectTypes.Annotation,
-					x: +data[1],
-					y: +data[2],
-					text: data[3],
-					direction: data[4],
-				} as AnnotationObject;
-				break;
-			case ImageObjectTypes.Square:
-				newObject = {
-					type: ImageObjectTypes.Square,
-					x: +data[1],
-					y: +data[2],
-					w: +data[3],
-					h: +data[4],
-					text: data[5],
-					direction: data[6],
-				} as SquareObject;
-				break;
-			default:
-				console.warn(`TransformToObjects: Unknown object type, objects: ${objects}`);
-		}
-
-		newObjects.push(newObject);
-	});
-
-	return newObjects;
+	switch (data[0]) {
+		case ImageObjectTypes.Annotation:
+			return {
+				type: ImageObjectTypes.Annotation,
+				x: +data[1],
+				y: +data[2],
+				text: data[3],
+				direction: data[4],
+			} as AnnotationObject;
+		case ImageObjectTypes.Square:
+			return {
+				type: ImageObjectTypes.Square,
+				x: +data[1],
+				y: +data[2],
+				w: +data[3],
+				h: +data[4],
+				text: data[5],
+				direction: data[6],
+			} as SquareObject;
+	}
 };
+
+const transformToObjects = (objects: string): ImageObject[] => {
+	if (objects.length === 2 || objects.length === 0) return [];
+	return objects
+		.split("&")
+		.map(toObject)
+		.filter((object) => object !== undefined);
+};
+
+export const isFullFrame = (crop: Crop) => !crop || (crop.x === 0 && crop.y === 0 && crop.w === 100 && crop.h === 100);
+
+/** A crop or a drawing on top, made in the image editor. */
+export const hasEditorChanges = (crop: Crop | string, objects: ImageObject[]) =>
+	(typeof crop === "object" && !isFullFrame(crop)) || objects?.length > 0;
+
+export const DEFAULT_FLOAT: FloatAlign = "center";
 
 export const format = (
 	width: number,
@@ -102,7 +105,8 @@ export const format = (
 	// biome-ignore lint/suspicious/noExplicitAny: it's ok
 	const result: Record<string, any> = {};
 
-	result.crop = Object.values(crop).join(",");
+	// Read back, `crop` and `float` at their defaults count as set, and the image never returns to the short form.
+	result.crop = isFullFrame(crop) ? "" : Object.values(crop).join(",");
 	result.scale = scale ? scale.toString() : "";
 	result.objects = "";
 
@@ -113,12 +117,11 @@ export const format = (
 			.join("");
 	}
 
-	if (width && height) {
-		result.width = width;
-		result.height = height;
-	}
+	// Empty rather than absent: Legacy tags are positional, and every slot after the size has to keep its place.
+	result.width = width && height ? width : "";
+	result.height = width && height ? height : "";
 
-	result.float = float || "center";
+	result.float = float && float !== DEFAULT_FLOAT ? float : "";
 
 	return result;
 };

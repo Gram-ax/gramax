@@ -3,10 +3,14 @@ import getExtensionOptions from "@ext/markdown/logic/getExtensionOptions";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import ImageComponent from "../components/ImageComponent";
+import { convertImageToInline } from "../logic/convertToInline";
 
 declare module "@tiptap/core" {
 	interface Commands<ReturnType> {
-		image: { setImage: (options: { src: string; alt?: string; title?: string }) => ReturnType };
+		image: {
+			imageToInline: () => ReturnType;
+			setImage: (options: { src: string; alt?: string; title?: string }) => ReturnType;
+		};
 	}
 }
 
@@ -27,6 +31,10 @@ const Image = Node.create({
 
 	addCommands() {
 		return {
+			imageToInline:
+				() =>
+				({ state, dispatch }) =>
+					convertImageToInline(state, dispatch),
 			setImage:
 				(options) =>
 				({ commands }) => {

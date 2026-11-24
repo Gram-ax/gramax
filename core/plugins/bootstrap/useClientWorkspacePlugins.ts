@@ -46,7 +46,7 @@ export const useClientWorkspacePlugins = ({ pageProps, platform }: UseClientWork
 				return response.json();
 			},
 			clearAllPlugins,
-			loadPlugins,
+			loadPlugins: (plugins, props, app) => loadPlugins(plugins, props, app, basePath),
 			makePluginReady,
 			getPluginIsReady,
 			onPluginLoadError: (pluginName) =>

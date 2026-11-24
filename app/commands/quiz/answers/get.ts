@@ -49,7 +49,7 @@ const get: Command<{ ctx: Context; catalogName: string; articlePath: Path; answe
 			if (!gvc) return results;
 
 			const articleId = getArticleId(article);
-			const testId = await getTestId(articleId, gvc);
+			const testId = await getTestId(article, catalog.name, gvc);
 			const exist = await this._commands.enterprise.quiz.test.exist.do({
 				ctx,
 				workspaceId: workspace.path(),

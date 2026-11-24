@@ -26,13 +26,17 @@ export interface LegacyScrollShadowContainerProps extends HTMLAttributes<HTMLDiv
 	wrapperClassName?: string;
 	shadowTopClassName?: string;
 	shadowBottomClassName?: string;
+	contentProps?: HTMLAttributes<HTMLDivElement>;
 }
 
 /**
  * @deprecated Use `ScrollShadowContainer` instead
  */
 const UnStyledLegacyScrollShadowContainer = forwardRef<HTMLDivElement, LegacyScrollShadowContainerProps>(
-	({ className, children, shadowTopClassName, shadowBottomClassName, wrapperClassName, ...props }, ref) => {
+	(
+		{ className, children, shadowTopClassName, shadowBottomClassName, wrapperClassName, contentProps, ...props },
+		ref,
+	) => {
 		const containerRef = useRef<HTMLDivElement>(null);
 		const [showTopShadow, setShowTopShadow] = useState(false);
 		const [showBottomShadow, setShowBottomShadow] = useState(false);
@@ -67,7 +71,7 @@ const UnStyledLegacyScrollShadowContainer = forwardRef<HTMLDivElement, LegacyScr
 					<div className={shadow({ className: topShadow({ className: shadowTopClassName }) })} />
 				)}
 
-				<div className={content({ wrapperClassName })} ref={containerRef}>
+				<div {...contentProps} className={content({ wrapperClassName })} ref={containerRef}>
 					{children}
 				</div>
 

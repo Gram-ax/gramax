@@ -31,14 +31,16 @@ export default class GitMergeConflictResolver extends GitBaseConflictResolver {
 		const gvc = this._repo.gvc;
 
 		const currentBranch = (await gvc.getCurrentBranch()).toString();
-		await gvc.add(null, true);
+		await gvc.add(this._resolvedPaths(files), true);
 		const parents = state.data.squash ? [currentBranch] : [currentBranch, state.data.theirs];
 		const message = await gvc.formatMergeMessage(data, {
 			theirs: state.data.theirs,
 			squash: state.data.squash,
 			isMergeRequest: state.data.isMergeRequest,
 		});
-		await gvc.commit(message, data, parents);
+		// Named, because a commit without files stages the whole working copy first.
+		const merged = (await gvc.getChanges("index")).map((change) => change.path);
+		await gvc.commit(message, data, parents, merged);
 		await this._repo.storage?.push(data);
 	}
 }

@@ -9,7 +9,7 @@ import type { pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
 import { errorCase } from "@ext/pdfExport/utils/getErrorElement";
 import ViewFilter from "@ext/properties/logic/ViewFilter";
 import type { ViewRenderData } from "@ext/properties/models";
-import { Display } from "@ext/properties/models/display";
+import { Display, getExportDisplay } from "@ext/properties/models/display";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
 import type { Content } from "pdfmake/interfaces";
 
@@ -20,7 +20,7 @@ export async function viewCase(node: Tag, context: pdfRenderContext): Promise<Co
 	const orderby = node.attributes.orderby || [];
 	const groupby = node.attributes.groupby || [];
 	const select = node.attributes.select || [];
-	const display = node.attributes.display === Display.Kanban ? Display.List : node.attributes.display;
+	const display = getExportDisplay(node.attributes.display);
 
 	const data = await new ViewFilter(
 		defs,

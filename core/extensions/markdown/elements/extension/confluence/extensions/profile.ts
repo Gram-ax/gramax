@@ -6,7 +6,7 @@ const profile: NodeConverter = async (profileNode, ctx) => {
 	const macroParams = profileNode?.attrs?.parameters?.macroParams;
 	const accountId = macroParams?.user?.value || macroParams?.User?.value;
 
-	const api = makeSourceApi(ctx.data) as ConfluenceAPI;
+	const api = makeSourceApi(ctx.data, ctx.authServiceUrl) as ConfluenceAPI;
 	const profile = await api.getUserById(accountId);
 
 	if (profile)

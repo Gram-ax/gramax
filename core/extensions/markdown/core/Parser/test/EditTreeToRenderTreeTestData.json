@@ -162,7 +162,7 @@
 			{
 				"type": "orderedList",
 				"attrs": {
-					"order": 1,
+					"start": 1,
 					"tight": false,
 					"depth": 0
 				},
@@ -196,7 +196,7 @@
 							{
 								"type": "orderedList",
 								"attrs": {
-									"order": 1,
+									"start": 1,
 									"tight": false,
 									"depth": 1
 								},
@@ -216,7 +216,7 @@
 											{
 												"type": "orderedList",
 												"attrs": {
-													"order": 1,
+													"start": 1,
 													"tight": false,
 													"depth": 2
 												},
@@ -236,7 +236,7 @@
 															{
 																"type": "orderedList",
 																"attrs": {
-																	"order": 1,
+																	"start": 1,
 																	"tight": true,
 																	"depth": 3
 																},
@@ -2220,7 +2220,7 @@
 			},
 			{
 				"type": "orderedList",
-				"attrs": { "order": 1, "tight": false },
+				"attrs": { "start": 1, "tight": false },
 				"content": [
 					{
 						"type": "listItem",
@@ -2244,7 +2244,7 @@
 							},
 							{
 								"type": "orderedList",
-								"attrs": { "order": 1, "tight": false },
+								"attrs": { "start": 1, "tight": false },
 								"content": [
 									{
 										"type": "listItem",
@@ -2261,7 +2261,7 @@
 											},
 											{
 												"type": "orderedList",
-												"attrs": { "order": 1, "tight": false },
+												"attrs": { "start": 1, "tight": false },
 												"content": [
 													{
 														"type": "listItem",
@@ -2278,7 +2278,7 @@
 															},
 															{
 																"type": "orderedList",
-																"attrs": { "order": 1, "tight": true },
+																"attrs": { "start": 1, "tight": true },
 																"content": [
 																	{
 																		"type": "listItem",

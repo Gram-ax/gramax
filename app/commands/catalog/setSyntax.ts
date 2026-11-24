@@ -3,9 +3,15 @@ import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import type Context from "@core/Context/Context";
+import { type ReformatResult, reformatCatalog } from "@core/FileStructue/Catalog/reformatCatalog";
 import { Command } from "../../types/Command";
 
-const setSyntax: Command<{ ctx: Context; catalogName: string }, void> = Command.create({
+/**
+ * Rewrites the catalog after its syntax changed. `catalog/updateProps` calls it behind its
+ * `isSyntaxChanged` gate; the same work without a gate is `catalog/reformat`, which the button in
+ * catalog settings calls.
+ */
+const setSyntax: Command<{ ctx: Context; catalogName: string }, ReformatResult> = Command.create({
 	path: "catalog/setSyntax",
 
 	kind: ResponseKind.json,
@@ -13,46 +19,15 @@ const setSyntax: Command<{ ctx: Context; catalogName: string }, void> = Command.
 	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
 	async do({ ctx, catalogName }) {
-		const { wm, sitePresenterFactory } = this._app;
-		const workspace = wm.current();
+		const { wm, sitePresenterFactory, parser, formatter, parserContextFactory } = this._app;
+		const catalog = await wm.current().getCatalog(catalogName, ctx);
+		if (!catalog) return null;
 
-		const catalog = await workspace.getCatalog(catalogName, ctx);
-		if (!catalog) return;
-
-		await sitePresenterFactory.fromContext(ctx).parseAllItems(catalog);
-		for (const article of catalog.getContentItems()) {
-			const editTree = (await article.parsedContent?.read())?.editTree;
-			if (!editTree) continue;
-			await this._commands.article.updateContent.do({
-				ctx,
-				articlePath: article.ref.path,
-				catalogName,
-				editTree,
-			});
-		}
-
-		// const snippetProvider = catalog.snippetProvider;
-		// for (const snippet of snippetProvider.getListData()) {
-		// 	const snippetEditData = await snippetProvider.getEditData(snippet.id, parser);
-		// 	await this._commands.elements.snippet.edit.do({
-		// 		ctx,
-		// 		oldSnippetId: snippet.id,
-		// 		snippetEditData,
-		// 		catalogName,
-		// 	});
-		// }
-
-		// const inboxProvider = catalog.inboxProvider;
-		// for (const inbox of await inboxProvider.getArticles(parser, parserContextFactory, ctx)) {
-		// 	await inboxProvider.updateContent(
-		// 		inbox.ref.path,
-		// 		inbox.content,
-		// 		formatter,
-		// 		parserContextFactory,
-		// 		parser,
-		// 		ctx,
-		// 	);
-		// }
+		return reformatCatalog(
+			catalog,
+			{ parser, formatter, parserContextFactory, sitePresenter: sitePresenterFactory.fromContext(ctx) },
+			ctx,
+		);
 	},
 
 	params(ctx, q) {

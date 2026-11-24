@@ -32,18 +32,16 @@ test.describe("legacy article urls", () => {
 
 	test("the short legacy url opens the article", async ({ catalogPage }) => {
 		await catalogPage.goto(`/${repo.testRepo}/${articlePath}`);
-		await catalogPage.waitForLoad();
 
-		await expect(catalogPage.raw.getByText("Check that the path is correct")).toBeHidden();
+		await expect(catalogPage.raw.getByText("There is nothing at")).toBeHidden();
 		expect(catalogPage.url).toContain(articlePath);
 	});
 
 	test("a branch that does not exist resolves to the catalog's real branch", async ({ catalogPage, sharedPage }) => {
 		const group = encodeURIComponent(repo.group);
 		await catalogPage.goto(`/${repo.host}/${group}/${repo.testRepo}/not-dev-branch/-/${articlePath}`);
-		await catalogPage.waitForLoad();
 
 		await expect(sharedPage).toHaveURL(new RegExp(`/${repo.testRepo}/master/-/${articlePath}$`));
-		await expect(catalogPage.raw.getByText("Check that the path is correct")).toBeHidden();
+		await expect(catalogPage.raw.getByText("There is nothing at")).toBeHidden();
 	});
 });

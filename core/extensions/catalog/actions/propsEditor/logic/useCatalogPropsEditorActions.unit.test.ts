@@ -151,7 +151,7 @@ beforeEach(() => {
 	mockGetLfsOptions.mockResolvedValue({ patterns: ["*.pdf"], lazy: true });
 	mockFetch.mockImplementation(async (url: string) => {
 		if (url === "icons-url") return { ok: true, json: async () => [] };
-		if (url === "names-url") return { ok: true, json: async () => [] };
+		if (url === "names-url") return { ok: true, json: async () => ({ names: [], reserved: [] }) };
 		if (url === "stats-url") return { ok: true, json: async () => STATS };
 		if (url === "enable-url")
 			return { ok: true, json: async () => ({ migrated: true, mergeData: { ok: true }, patterns: [] }) };
@@ -410,7 +410,7 @@ describe("useCatalogPropsEditorActions: partial original props", () => {
 	it("omits the whole lfs half of the save when the icons fetch failed", async () => {
 		mockFetch.mockImplementation(async (url: string) => {
 			if (url === "icons-url") return { ok: false, json: async () => [] };
-			if (url === "names-url") return { ok: true, json: async () => [] };
+			if (url === "names-url") return { ok: true, json: async () => ({ names: [], reserved: [] }) };
 			return { ok: true, json: async () => ({ link: { pathname: "/catalog" } }) };
 		});
 		const { result } = await render();

@@ -51,6 +51,26 @@ export const useAccessDraft = <T extends RoleAccessRow>(args: UseAccessDraftArgs
 		[bumpRowVersion, setRowsMap],
 	);
 
+	const demoteToReader = useCallback(
+		(ids: string[]) => {
+			setRowsMap((prev) => {
+				const next = new Map(prev);
+				for (const id of ids) {
+					const existing = prev.get(id);
+					if (existing) next.set(id, { ...existing, role: "reader", branches: undefined });
+				}
+				return next;
+			});
+			setBranchErrors((prev) => {
+				const next = new Map(prev);
+				for (const id of ids) next.delete(id);
+				return next;
+			});
+			ids.forEach((x) => bumpRowVersion(x));
+		},
+		[bumpRowVersion, setRowsMap],
+	);
+
 	const setBranches = useCallback(
 		(id: string, branches: string[], role: RoleId) => {
 			setRowsMap((prev) => {
@@ -111,7 +131,7 @@ export const useAccessDraft = <T extends RoleAccessRow>(args: UseAccessDraftArgs
 				getValue: (row) => row.branches,
 				showPicker: (row) => row.role === "reviewer",
 				onChange: (row, branches) => setBranches(getId(row), branches, row.role),
-				loadBranches: async () => (repoId ? await searchBranches(repoId) : []),
+				loadBranches: async (_row, params) => (repoId ? await searchBranches(repoId, params) : []),
 				getError: (row) => branchErrors?.get(getId(row)),
 			}),
 		],
@@ -130,5 +150,5 @@ export const useAccessDraft = <T extends RoleAccessRow>(args: UseAccessDraftArgs
 		return !errors.size;
 	}, [rowsMap, bumpRowVersion]);
 
-	return { remove, add, columns, validate, rowVersions, setRole, setBranches, branchErrors };
+	return { remove, add, columns, validate, rowVersions, setRole, demoteToReader, setBranches, branchErrors };
 };

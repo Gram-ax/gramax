@@ -65,7 +65,7 @@ export default class MergeNotificationHandler implements EventHandlerCollection 
 				if (articles.length === 0) return;
 
 				const token = (sourceData as { token?: string }).token;
-				await this._dispatchNotifications(articles, catalog.props.title, gesUrl, token);
+				await this._dispatchNotifications(articles, catalog.props.title, changes.resourceId, gesUrl, token);
 			} catch (e) {
 				addEvent("error", Level.Commands, { error: String(e) });
 			} finally {
@@ -95,11 +95,12 @@ export default class MergeNotificationHandler implements EventHandlerCollection 
 		sourceData: SourceData,
 		beforeMergeCommit: GitVersion,
 		gesUrl: string,
-	): Promise<{ fileStatusMap: Map<string, FileStatus>; mainBranch: string } | null> {
+	): Promise<{ fileStatusMap: Map<string, FileStatus>; mainBranch: string; resourceId: string } | null> {
 		const storage = catalog.repo.storage;
 		const storageData = (await storage.getStorageData(sourceData)) as GitStorageData;
 		const resourceId = `${storageData.group}/${storageData.name}`;
-		const resourceConfig = await getResourceConfig(gesUrl, resourceId);
+		const token = (sourceData as { token?: string }).token;
+		const resourceConfig = await getResourceConfig(gesUrl, resourceId, token);
 		const mainBranch = resourceConfig?.mainBranch;
 
 		if (!mainBranch || targetBranch !== mainBranch) return null;
@@ -118,7 +119,7 @@ export default class MergeNotificationHandler implements EventHandlerCollection 
 			fileStatusMap.set(file.path.value, file.status);
 		}
 
-		return { fileStatusMap, mainBranch };
+		return { fileStatusMap, mainBranch, resourceId };
 	}
 
 	private async _collectNotifiableArticles(
@@ -169,6 +170,7 @@ export default class MergeNotificationHandler implements EventHandlerCollection 
 	private async _dispatchNotifications(
 		articles: ArticleNotificationInfo[],
 		catalogName: string,
+		resourceId: string,
 		gesUrl: string,
 		token: string | undefined,
 	): Promise<void> {
@@ -181,6 +183,7 @@ export default class MergeNotificationHandler implements EventHandlerCollection 
 						...(token && { Authorization: `Bearer ${token}` }),
 					},
 					body: JSON.stringify({
+						resourceId,
 						recipients: { groups: articleInfo.groups, users: articleInfo.users },
 						notification: {
 							articleTitle: articleInfo.title,

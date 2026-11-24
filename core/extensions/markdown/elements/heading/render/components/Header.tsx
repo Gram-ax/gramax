@@ -3,6 +3,7 @@ import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
 import isNavigatorAvailable from "@core-ui/isNavigatorAvailable";
 import useGetHref from "@core-ui/useGetHref";
 import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import React, { type MouseEvent, type ReactNode, useCallback } from "react";
 
@@ -86,9 +87,16 @@ export default styled(Header)`
 		text-decoration: none;
 	}
 
+	/* The icon takes no room in the line, so a title that fills it cannot push the icon onto a line of its own.
+	   A no-break character before an atomic inline is not enough: \`overflow-wrap: break-word\` of the article
+	   still breaks there once the word and the icon together are wider than the line. */
 	> a.anchor {
 		opacity: 0;
 		line-height: inherit;
+		display: inline-block;
+		width: 0;
+		white-space: nowrap;
+		user-select: none;
 		color: var(--color-article-text) !important;
 	}
 

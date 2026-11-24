@@ -18,8 +18,6 @@ catalogTest.use({
 
 catalogTest.describe("Deleting items", () => {
 	catalogTest("deleting a section removes it with everything nested in it", async ({ catalogPage }) => {
-		await catalogPage.waitForLoad();
-
 		await expect(catalogPage.navItem("Section")).toBeVisible();
 
 		await catalogPage.deleteNavItem("Section");
@@ -31,8 +29,6 @@ catalogTest.describe("Deleting items", () => {
 	});
 
 	catalogTest("deleting an article removes just that article", async ({ catalogPage }) => {
-		await catalogPage.waitForLoad();
-
 		await expect(catalogPage.navItem("Lonely")).toBeVisible();
 
 		await catalogPage.deleteNavItem("Lonely");

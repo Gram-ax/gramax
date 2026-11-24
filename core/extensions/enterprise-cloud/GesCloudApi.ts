@@ -1,20 +1,58 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import resolveModule from "@app/resolveModule/frontend";
+import type { HomeLayoutEditScope } from "@components/HomePage/utils/homeLayoutTypes";
+import { type AiAgentModelsResponse, parseAiAgentModelsResponse } from "@ext/agent/llm/agentLlmModel";
+import { GesError, gesErrorCodeByResponse } from "@ext/enterprise/errors/GesError";
+import type { AvailableCatalog, AvailableCatalogsResponse } from "@ext/enterprise/types/AvailableCatalog";
 import type UserSettings from "@ext/enterprise/types/UserSettings";
 import type { GesCloudInvoice } from "@ext/enterprise-cloud/components/organizationSettings/settings/documents/types/GesCloudDocumentsComponentTypes";
-import type { GesCloudMember } from "@ext/enterprise-cloud/components/organizationSettings/settings/members/types/GesCloudUsersComponentTypes";
+import type {
+	GesCloudMember,
+	MemberTarget,
+} from "@ext/enterprise-cloud/components/organizationSettings/settings/members/types/GesCloudUsersComponentTypes";
 import type { GesCloudCatalogInitData } from "@ext/enterprise-cloud/types/GesCloudCatalogInitData";
+import type { GesCloudTrackedAnalyticsEvent } from "@ext/enterprise-cloud/ui-logic/analytics/GesCloudAnalytics";
 import type { AccessTokenItem } from "@ext/enterpriseCommon/components/accessTokens/types/AccessTokensComponentTypes";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
+import { Level, span, traced } from "@ext/loggers/opentelemetry";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
+import type Theme from "@ext/Theme/Theme";
+import type { WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
 import type { ResourcesSettings } from "../enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import type { Settings } from "../enterprise/types/EnterpriseAdmin";
 import type { UserCatalogPropsSet } from "../enterpriseCommon/logic/user/UserCatalogProps";
 import type { MoneyValue } from "./types/MoneyValue";
 
+const AVAILABLE_CATALOGS_TIMEOUT_MS = 30_000;
+const CATALOG_LOGO_TIMEOUT_MS = 10_000;
+
 interface GetMembersResponse {
 	members: GesCloudMember[];
+}
+
+export type GesCloudInviteWorkspaceRole = "reader" | "editor";
+export type GesCloudInviteMembershipRole = "admin" | "member";
+
+export type InviteMemberErrorReason =
+	| "SubscriptionRequired"
+	| "SubscriptionPastDue"
+	| "SubscriptionSuspended"
+	| "SeatPurchaseRequired"
+	| "InvalidRole"
+	| "AdminRequiresEditorRole"
+	| "AdminRequiresOwner"
+	| "EditorRoleRequiresWorkspaceEditor"
+	| "AlreadyInvited"
+	| "UnknownError";
+
+export class InviteMemberError extends Error {
+	constructor(
+		message: string,
+		public readonly reason: InviteMemberErrorReason,
+	) {
+		super(message);
+	}
 }
 
 export interface GesCloudUserWithPermissions {
@@ -28,6 +66,47 @@ interface GetInvoicesResponse {
 	invoices: GesCloudInvoice[];
 }
 
+export interface GesCloudDesktopData {
+	url: string;
+	organizationId: string | null;
+}
+
+export interface GesCloudDesktopHandoff {
+	code: string;
+	organizationUrl: string;
+}
+
+/** `unauthorized`: the app session is gone; `forbidden`: the user has no access to the organization. */
+export type GesCloudHandoffRefusalReason = "unauthorized" | "forbidden";
+
+export class GesCloudHandoffRefusal extends Error {
+	constructor(readonly reason: GesCloudHandoffRefusalReason) {
+		super(`Failed to create handoff: ${reason}`);
+		this.name = "GesCloudHandoffRefusal";
+	}
+}
+
+export type GesCloudSentEmailCode = { codeLength: number; retryAfterSeconds: number };
+
+export type GesCloudSendEmailCodeResult =
+	| ({ resultType: "sent" } & GesCloudSentEmailCode)
+	| { resultType: "rejected"; reason: "invalidEmail" }
+	| { resultType: "rejected"; reason: GesCloudEmailCodeThrottleReason; retryAfterSeconds: number };
+
+export type GesCloudEmailCodeThrottleReason = "tooFrequent" | "serviceBusy";
+
+export type GesCloudVerifyEmailCodeWebParams = { email: string; code: string; client: "web"; from: string };
+
+export type GesCloudVerifyEmailCodeDesktopParams = { email: string; code: string; client: "desktop" };
+
+export type GesCloudEmailCodeRejection =
+	| { resultType: "rejected"; reason: "invalidCode"; attemptsLeft: number }
+	| { resultType: "rejected"; reason: "codeExpired" };
+
+type EmailCodeRejectionResponse = { reason: "invalid"; attemptsLeft: number } | { reason: "expired" };
+
+const EMAIL_CODE_REQUEST_TIMEOUT_MS = 30_000;
+
 export interface OrganizationInfo {
 	id: string;
 	name: string;
@@ -37,8 +116,19 @@ export interface OrganizationInfo {
 	canEdit?: boolean;
 }
 
+export type OrganizationListItem =
+	| {
+			type: "organization";
+			organizationInfo: OrganizationInfo;
+	  }
+	| {
+			type: "invite";
+			organizationInfo: { id: string; name: string; redirectUrl: string; apiUrl: string };
+			redirectUrl: string;
+	  };
+
 interface GetUserOrganizationsResponse {
-	organizations: OrganizationInfo[];
+	organizations: OrganizationListItem[];
 }
 
 export interface Organization {
@@ -107,6 +197,7 @@ export interface GesCloudPaymentInfo {
 	payNowAmount: string;
 	currency: string;
 	billingPeriod: string;
+	nextChargeAt: string | null;
 }
 
 export interface GesCloudChangePeriodPaymentInfo {
@@ -138,11 +229,13 @@ export type GesCloudRecoverPaymentInfo =
 export type RecoverFromSuspendedResult =
 	| { status: "ok" }
 	| { status: "pending" }
+	| { status: "redirect"; redirectUrl: string; paymentId: string }
 	| { status: "invoice"; invoiceId: string };
 
 export type ChangeBillingPeriodResult =
 	| { status: "reserved" }
 	| { status: "pending" }
+	| { status: "redirect"; redirectUrl: string; paymentId: string }
 	| { status: "invoice"; invoiceId: string };
 
 export interface GesCloudPaymentMethodCard {
@@ -154,9 +247,9 @@ export interface GesCloudPaymentMethodCard {
 
 export interface GesCloudPaymentMethod {
 	id: string;
-	type: "bank_card";
+	type: "bank_card" | "sberbank" | "sbp" | "tinkoff_bank" | "alfa_pay" | "other";
 	isDefault: boolean;
-	title: string | null;
+	label: string | null;
 	card: GesCloudPaymentMethodCard | null;
 }
 
@@ -182,6 +275,18 @@ export interface GesCloudAiWallet {
 	balance: string;
 	currency: string;
 	billingMode: BillingModeCode;
+}
+
+export interface GesCloudMemberAiAgentAccess {
+	email: string;
+	name: string;
+	isOwner: boolean;
+	isAdmin: boolean;
+	aiAgentAccess: boolean;
+}
+
+interface GetMembersAiAgentAccessResponse {
+	members: GesCloudMemberAiAgentAccess[];
 }
 
 export type TopUpAiWalletResult =
@@ -211,15 +316,32 @@ export type FoundBillingRequisites = BillingRequisitesInput & {
 
 export type GesCloudAiAgentHealthcheckResult =
 	| { available: true }
-	| { available: false; reason: "balance_empty" | "unavailable" };
+	| { available: false; reason: "balance_empty" | "access_denied" | "access_restricted" | "unavailable" };
+
+interface GesCloudAiAgentErrorResponse {
+	error: { code: string; message: string };
+}
+
+const AI_AGENT_ACCESS_REASON_BY_ERROR_CODE: Partial<Record<string, "access_denied" | "access_restricted">> = {
+	ai_agent_access_denied: "access_denied",
+	ai_access_restricted: "access_restricted",
+};
+
+export type GesCloudAdditionalSsoProviderCode = "google";
+
+interface GetSsoProvidersResponse {
+	providers: Array<{
+		code: GesCloudAdditionalSsoProviderCode;
+	}>;
+}
 
 export class GesCloudApi {
 	private _gesCloudUrl: string;
 	private readonly _fetchMode: "desktop" | "web" = "web";
 
-	static async getCloudInstanceUrl(): Promise<string | undefined> {
+	static async getCloudInstanceUrl(signal?: AbortSignal): Promise<string | undefined> {
 		try {
-			const response = await fetch("https://gram.ax/cloud-instance.txt");
+			const response = await fetch("https://gram.ax/cloud-instance.txt", { signal });
 			if (!response.ok) return;
 
 			const url = (await response.text()).trim();
@@ -243,6 +365,11 @@ export class GesCloudApi {
 				credentials: "include",
 			});
 			if (res.status === 402) return { available: false, reason: "balance_empty" };
+			if (res.status === 403) {
+				const { error } = (await res.json()) as GesCloudAiAgentErrorResponse;
+				const reason = AI_AGENT_ACCESS_REASON_BY_ERROR_CODE[error.code];
+				if (reason) return { available: false, reason };
+			}
 			if (!res.ok) return { available: false, reason: "unavailable" };
 
 			const data = (await res.json()) as { type?: string };
@@ -250,6 +377,31 @@ export class GesCloudApi {
 		} catch {
 			return { available: false, reason: "unavailable" };
 		}
+	}
+
+	async listAiAgentModels(): Promise<AiAgentModelsResponse | null> {
+		try {
+			const res = await this._fetch(`${this._gesCloudUrl}/ai-agent/models`, {
+				method: "GET",
+				credentials: "include",
+			});
+			if (!res.ok) return null;
+
+			return parseAiAgentModelsResponse(await res.json());
+		} catch {
+			return null;
+		}
+	}
+
+	async getSsoProviders(): Promise<GesCloudAdditionalSsoProviderCode[]> {
+		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/providers`, {
+			method: "GET",
+			credentials: "include",
+		});
+		if (!res.ok) throw new Error(`Failed to get sso providers: ${res.status}`);
+
+		const data = (await res.json()) as Partial<GetSsoProvidersResponse>;
+		return data.providers?.map((provider) => provider.code) ?? [];
 	}
 
 	async getCatalogInitData(): Promise<GesCloudCatalogInitData> {
@@ -282,18 +434,52 @@ export class GesCloudApi {
 		return data;
 	}
 
-	async inviteMember(email: string): Promise<void> {
+	async getAvailableCatalogs(): Promise<AvailableCatalog[]> {
+		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/available`, {
+			credentials: "include",
+			signal: AbortSignal.timeout(AVAILABLE_CATALOGS_TIMEOUT_MS),
+		});
+		if (!res.ok) throw new Error(`Failed to get available catalogs: ${res.status}`);
+
+		const data: AvailableCatalogsResponse = await res.json();
+		return data.catalogs ?? [];
+	}
+
+	async getCatalogLogo(repo: string, theme: Theme): Promise<Blob | null> {
+		try {
+			const query = new URLSearchParams({ repo, theme });
+			const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/logo?${query.toString()}`, {
+				credentials: "include",
+				signal: AbortSignal.timeout(CATALOG_LOGO_TIMEOUT_MS),
+			});
+			return res.ok ? await res.blob() : null;
+		} catch {
+			return null;
+		}
+	}
+
+	async inviteMember(payload: {
+		email: string;
+		workspaceRole: GesCloudInviteWorkspaceRole;
+		membershipRole: GesCloudInviteMembershipRole;
+		aiAgentAccess: boolean;
+		resources: ResourcesSettings[];
+	}): Promise<void> {
 		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/members/invite`, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
 			},
-			body: JSON.stringify({ email }),
+			body: JSON.stringify(payload),
 			credentials: "include",
 		});
 
 		if (!res.ok) {
-			throw new Error(`Failed to invite user: ${res.status}`);
+			const data = (await res.json().catch(() => null)) as { reason?: string; message?: string } | null;
+			throw new InviteMemberError(
+				data?.message ?? `Failed to invite user: ${res.status}`,
+				(data?.reason as InviteMemberErrorReason) ?? "UnknownError",
+			);
 		}
 	}
 
@@ -657,12 +843,12 @@ export class GesCloudApi {
 
 	async recoverFromSuspended(
 		idempotenceKey: string,
-		payload: { paymentChannel?: PaymentChannelCode } = {},
+		payload: { returnUrl?: string; paymentChannel?: PaymentChannelCode },
 	): Promise<RecoverFromSuspendedResult> {
 		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/recover`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json", "Idempotence-Key": idempotenceKey },
-			body: JSON.stringify({ paymentChannel: payload.paymentChannel }),
+			body: JSON.stringify({ returnUrl: payload.returnUrl, paymentChannel: payload.paymentChannel }),
 			credentials: "include",
 		});
 
@@ -775,7 +961,31 @@ export class GesCloudApi {
 		return await res.json();
 	}
 
-	async getUserOrganizations(): Promise<OrganizationInfo[]> {
+	async saveWorkspaceLayout(scope: HomeLayoutEditScope, items: WorkspaceLayoutItem[]): Promise<void> {
+		const path = scope === "global" ? "layout/set" : "layout/personal/set";
+		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/workspace/${path}`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ items }),
+			credentials: "include",
+		});
+
+		if (!res.ok) throw new GesError(await gesErrorCodeByResponse(res));
+	}
+
+	async sendAnalyticsEvents(events: GesCloudTrackedAnalyticsEvent[]): Promise<void> {
+		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/ui/state`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ events }),
+			credentials: "include",
+			keepalive: true,
+		});
+
+		if (!res.ok) throw new Error(`Failed to send analytics events: ${res.status}`);
+	}
+
+	async getUserOrganizations(): Promise<OrganizationListItem[]> {
 		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/user/organizations`, {
 			credentials: "include",
 		});
@@ -816,8 +1026,14 @@ export class GesCloudApi {
 		}
 	}
 
-	async setUserAdmin(payload: { email: string; setAdmin: boolean }): Promise<void> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/members/set-admin`, {
+	async updateMember(payload: {
+		target: MemberTarget;
+		role?: GesCloudInviteWorkspaceRole;
+		setAdmin?: boolean;
+		aiAgentAccess?: boolean;
+		resources?: ResourcesSettings[];
+	}): Promise<void> {
+		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/members/update`, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
@@ -826,8 +1042,40 @@ export class GesCloudApi {
 			credentials: "include",
 		});
 
+		if (!res.ok) throw new GesError(await gesErrorCodeByResponse(res));
+	}
+
+	async getMembersAiAgentAccess(): Promise<GesCloudMemberAiAgentAccess[]> {
+		const res = await this._fetch(
+			`${this._gesCloudUrl}/enterprise-cloud/organization/members/ai-agent-access/get`,
+			{
+				credentials: "include",
+			},
+		);
+
 		if (!res.ok) {
-			throw new Error(`Failed to set admin role for user: ${res.status}`);
+			throw new Error(`Failed to get members AI agent access: ${res.status}`);
+		}
+
+		const data: GetMembersAiAgentAccessResponse = await res.json();
+		return data.members;
+	}
+
+	async setMemberAiAgentAccess(email: string, aiAgentAccess: boolean): Promise<void> {
+		const res = await this._fetch(
+			`${this._gesCloudUrl}/enterprise-cloud/organization/members/ai-agent-access/set`,
+			{
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ email, aiAgentAccess }),
+				credentials: "include",
+			},
+		);
+
+		if (!res.ok) {
+			throw new Error(`Failed to set member AI agent access: ${res.status}`);
 		}
 	}
 
@@ -883,9 +1131,7 @@ export class GesCloudApi {
 			credentials: "include",
 		});
 
-		if (!res.ok) {
-			throw new Error(`Failed to retrieve git resources: ${res.status}`);
-		}
+		if (!res.ok) throw new GesError(await gesErrorCodeByResponse(res));
 	}
 
 	async deleteGitResources(resourceIds: string[]): Promise<void> {
@@ -896,16 +1142,19 @@ export class GesCloudApi {
 			credentials: "include",
 		});
 
+		if (res.status === 403) throw new DefaultError(t("enterprise.delete-resource.forbidden"));
 		if (!res.ok) {
 			throw new Error(`Failed to delete git resources: ${res.status}`);
 		}
 	}
 
-	async searchGitBranches(resourceId: string): Promise<string[]> {
+	async searchGitBranches(resourceId: string, search: string, signal?: AbortSignal): Promise<string[]> {
+		const params = new URLSearchParams({ resourceId, search });
 		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/branches?resourceId=${encodeURIComponent(resourceId)}`,
+			`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/branches?${params}`,
 			{
 				credentials: "include",
+				signal,
 			},
 		);
 
@@ -917,20 +1166,87 @@ export class GesCloudApi {
 		return data.branches;
 	}
 
-	async setInitDesktopData(oneTimeCode: string): Promise<string> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/token?oneTimeCode=${oneTimeCode}`, {
-			credentials: "include",
-		});
+	async setInitDesktopData(oneTimeCode: string): Promise<GesCloudDesktopData> {
+		const res = await this._fetch(
+			`${this._gesCloudUrl}/enterprise-cloud/sso/token?oneTimeCode=${encodeURIComponent(oneTimeCode)}`,
+			{ credentials: "include" },
+		);
 
 		if (!res.ok) {
 			throw new Error(`Failed to set token: ${res.status}`);
 		}
 
-		const data = await res.json();
-		return data.url;
+		return (await res.json()) as GesCloudDesktopData;
 	}
 
-	async desktopLogout(): Promise<string> {
+	async sendEmailCode(email: string): Promise<GesCloudSendEmailCodeResult> {
+		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/email/send`, {
+			method: "POST",
+			credentials: "include",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ email }),
+			signal: AbortSignal.timeout(EMAIL_CODE_REQUEST_TIMEOUT_MS),
+		});
+
+		if (res.status === 400) return { resultType: "rejected", reason: "invalidEmail" };
+		if (res.status === 429) {
+			const { scope, retryAfterSeconds }: { scope: "email" | "service"; retryAfterSeconds: number } =
+				await res.json();
+			return {
+				resultType: "rejected",
+				reason: scope === "service" ? "serviceBusy" : "tooFrequent",
+				retryAfterSeconds,
+			};
+		}
+		if (!res.ok) throw new Error(`Failed to send email code: ${res.status}`);
+
+		const { codeLength, retryAfterSeconds }: GesCloudSentEmailCode = await res.json();
+		return { resultType: "sent", codeLength, retryAfterSeconds };
+	}
+
+	async verifyEmailCode(
+		params: GesCloudVerifyEmailCodeWebParams,
+	): Promise<{ resultType: "verified"; redirectUrl: string } | GesCloudEmailCodeRejection>;
+	async verifyEmailCode(
+		params: GesCloudVerifyEmailCodeDesktopParams,
+	): Promise<{ resultType: "verified"; oneTimeCode: string } | GesCloudEmailCodeRejection>;
+	async verifyEmailCode(
+		params: GesCloudVerifyEmailCodeWebParams | GesCloudVerifyEmailCodeDesktopParams,
+	): Promise<
+		| { resultType: "verified"; redirectUrl: string }
+		| { resultType: "verified"; oneTimeCode: string }
+		| GesCloudEmailCodeRejection
+	> {
+		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/email/verify`, {
+			method: "POST",
+			credentials: "include",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(params),
+			signal: AbortSignal.timeout(EMAIL_CODE_REQUEST_TIMEOUT_MS),
+		});
+
+		if (res.status === 401) return this._toEmailCodeRejection(await res.json());
+		if (!res.ok) throw new Error(`Failed to verify email code: ${res.status}`);
+
+		return { resultType: "verified", ...(await res.json()) };
+	}
+
+	async createDesktopHandoff(organizationId: string): Promise<GesCloudDesktopHandoff> {
+		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/handoff`, {
+			method: "POST",
+			credentials: "include",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ organizationId }),
+		});
+
+		if (res.status === 401) throw new GesCloudHandoffRefusal("unauthorized");
+		if (res.status === 403) throw new GesCloudHandoffRefusal("forbidden");
+		if (!res.ok) throw new Error(`Failed to create handoff: ${res.status}`);
+
+		return (await res.json()) as GesCloudDesktopHandoff;
+	}
+
+	async desktopLogout(): Promise<void> {
 		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/desktop/sso/logout`, {
 			credentials: "include",
 		});
@@ -938,18 +1254,29 @@ export class GesCloudApi {
 		if (!res.ok) {
 			throw new Error(`Failed to logout: ${res.status}`);
 		}
-
-		const data = await res.json();
-		return data.url;
 	}
 
 	getLogoutUrl(): string {
 		return `${this._gesCloudUrl}/enterprise-cloud/sso/logout`;
 	}
 
-	private async _fetch(url: string, options?: RequestInit): Promise<Response> {
-		if (this._fetchMode === "desktop") return resolveModule("httpFetch")(url, options);
-		return fetch(url, options);
+	private _fetch(url: string, options?: RequestInit): Promise<Response> {
+		// Bodies and query strings carry emails, codes and requisites — only method, path and status are logged.
+		return traced("ges-cloud-request", { level: Level.Important, omitArgs: true, omitResult: true }, async () => {
+			span()?.setAttributes({ method: options?.method ?? "GET", path: new URL(url).pathname });
+			const res =
+				this._fetchMode === "desktop"
+					? await resolveModule("httpFetch")(url, options)
+					: await fetch(url, options);
+			span()?.setAttribute("status", res.status);
+			return res;
+		});
+	}
+
+	private _toEmailCodeRejection(response: EmailCodeRejectionResponse): GesCloudEmailCodeRejection {
+		return response.reason === "invalid"
+			? { resultType: "rejected", reason: "invalidCode", attemptsLeft: response.attemptsLeft }
+			: { resultType: "rejected", reason: "codeExpired" };
 	}
 
 	private _getInvoiceFileName(contentDisposition: string | null, invoiceId: string): string {

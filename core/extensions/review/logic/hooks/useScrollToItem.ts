@@ -11,7 +11,6 @@ export const useScrollToItem = () => {
 	const articleRef = ArticleRefService.value;
 	const setPendingItem = useReviewStore((s) => s.setPendingItem);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const scroll = useCallback((item: ReviewListItem) => {
 		const container = articleRef.current;
 		if (!container) return;
@@ -29,7 +28,7 @@ export const useScrollToItem = () => {
 				scroll(item);
 			} else {
 				setPendingItem(item);
-				router.pushPath(item.pathname);
+				void router.pushPath(item.pathname, undefined, { keepSticky: true });
 			}
 		},
 		[router, scroll, setPendingItem],

@@ -1,5 +1,6 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { withoutPulls } from "@core/AutoPull/PullDebounce";
 import type Context from "@core/Context/Context";
 import { getWorkspaceGesUrl } from "@ext/enterprise/utils/getWorkspaceEnterpriseConfig";
 import { PublishHealthcheckCode, type PublishHealthcheckResult } from "@ext/git/core/GitPublish/PublishHealthcheck";
@@ -19,7 +20,10 @@ const publishHealthcheck: Command<{ ctx: Context; catalogName: string }, Publish
 		if (!catalog) return { code: PublishHealthcheckCode.Ok };
 
 		const workspaceConfig = await workspace.config();
-		return checkPublishHealth(this._app, ctx, catalog, getWorkspaceGesUrl(workspaceConfig));
+		// The check fetches, so it waits for whatever holds the catalog's folder, a removal among them.
+		return withoutPulls(catalog.name, () =>
+			checkPublishHealth(this._app, ctx, catalog, getWorkspaceGesUrl(workspaceConfig)),
+		);
 	},
 
 	params(ctx, q) {

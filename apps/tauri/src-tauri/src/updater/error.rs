@@ -1,4 +1,5 @@
 use std::error::Error;
+use std::time::Duration;
 
 use serde::ser::SerializeMap;
 use tauri_plugin_updater::Error as E;
@@ -35,6 +36,9 @@ pub enum UpdaterError {
 	#[error("updater is unavailable in this session")]
 	Unavailable,
 
+	#[error("{phase} got no answer for {}s", after.as_secs())]
+	TimedOut { phase: &'static str, after: Duration },
+
 	#[error("failed to verify signature: {0}")]
 	SignatureMismatch(String),
 
@@ -58,6 +62,18 @@ pub enum UpdaterError {
 
 	#[error(transparent)]
 	InvalidHeader(#[from] reqwest::header::InvalidHeaderValue),
+}
+
+impl UpdaterError {
+	/// The update or enterprise server could not be reached at all — usually because there is no network yet.
+	pub fn is_unreachable(&self) -> bool {
+		match self {
+			UpdaterError::Reqwest(e) => e.is_connect() || e.is_timeout(),
+			UpdaterError::TimedOut { .. } => true,
+			UpdaterError::CheckEnterpriseVersion(inner) => inner.is_unreachable(),
+			_ => false,
+		}
+	}
 }
 
 impl serde::Serialize for UpdaterError {

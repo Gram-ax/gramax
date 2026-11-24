@@ -74,15 +74,15 @@ const SidebarTabsGroup = ({ item, active, onChange }: SidebarTabsGroupProps) => 
 					{children.map((child) => (
 						<SidebarMenuSubItem key={child.key}>
 							<AdminSidebarMenuSubButton
-								className="!no-underline"
+								asChild
+								className="w-full"
 								isActive={active === child.key}
-								onClick={(e) => {
-									e.preventDefault();
-									onChange(child.key);
-								}}
+								onClick={() => onChange(child.key)}
 							>
-								<Icon icon={child.icon} />
-								<span>{child.label}</span>
+								<button type="button">
+									<Icon icon={child.icon} />
+									<span>{child.label}</span>
+								</button>
 							</AdminSidebarMenuSubButton>
 						</SidebarMenuSubItem>
 					))}
@@ -100,7 +100,11 @@ export const AppSettingsSidebarTabsRenderer = ({ items, active, onChange }: AppS
 					<SidebarTabsGroup active={active} item={item} key={item.key} onChange={onChange} />
 				) : (
 					<SidebarMenuItem key={item.key}>
-						<SidebarMenuButton isActive={active === item.key} onClick={() => onChange(item.key)}>
+						<SidebarMenuButton
+							className="[&>svg]:hover:text-primary-fg"
+							isActive={active === item.key}
+							onClick={() => onChange(item.key)}
+						>
 							<Icon icon={item.icon} />
 							<span>{item.label}</span>
 						</SidebarMenuButton>

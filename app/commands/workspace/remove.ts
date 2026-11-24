@@ -14,7 +14,7 @@ const remove: Command<{ ctx: Context; id: WorkspacePath }, void> = Command.creat
 
 	async do({ id }) {
 		await this._app.wm.removeWorkspace(id);
-		applyWorkspaceServices(this._app.settings, this._app.wm.current());
+		applyWorkspaceServices(this._app.settings, this._app.wm.maybeCurrent());
 	},
 
 	params(ctx, q) {

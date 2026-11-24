@@ -22,6 +22,8 @@ describe("getArticleByPathOfCatalog", () => {
 		await dfp.delete(p("."));
 		await dfp.write(p("notes/.doc-root.yaml"), catalogRoot("notes"));
 		await dfp.write(p("notes/keep.md"), article("Keep"));
+		await dfp.write(p(".workspace/nested/.doc-root.yaml"), "title: nested\n");
+		await dfp.write(p(".workspace/nested/tool.md"), article("Tool"));
 		delete global.app;
 		delete global.commands;
 		delete global.config;
@@ -60,5 +62,30 @@ describe("getArticleByPathOfCatalog", () => {
 		// the regression this guards is an entirely empty body, so assert presence.
 		expect(body?.data?.content).toBeDefined();
 		expect(body.data.articleProps.logicPath).toBe("notes/keep");
+	});
+
+	test("page/getArticlePageData finds an article of a catalog below the workspace root by its file path", async () => {
+		const workspace = app.wm.current();
+		await workspace.addCatalog(await workspace.getFileStructure().getCatalogByPath(p(".workspace/nested")));
+
+		const fetchSelf = getWebFetchService(() => "/");
+		const url = new ApiUrlCreator("", "nested", ".workspace/nested/tool.md").getArticlePageData();
+		const body = (await (await fetchSelf(url)).json?.()) as { data?: EditArticlePageData } | null;
+
+		expect(body.data.articleProps.logicPath).toBe("nested/tool");
+		expect(body.data.articleProps.errorCode).toBeNull();
+	});
+
+	test("a page path without the catalog of the file is a URL path, never read as a folder", async () => {
+		const workspace = app.wm.current();
+		await workspace.addCatalog(await workspace.getFileStructure().getCatalogByPath(p(".workspace/nested")));
+
+		const fetchSelf = getWebFetchService(() => "/");
+		const url = new ApiUrlCreator("", undefined, ".workspace/nested/tool.md").getArticlePageData();
+		const body = (await (await fetchSelf(url)).json?.()) as { data?: EditArticlePageData } | null;
+
+		expect(body.data.articleProps.logicPath).toBe("Catalog404");
+		expect(body.data.articleProps.errorCode).toBe(404);
+		expect(body.data.catalogProps.notFound).toBe(true);
 	});
 });

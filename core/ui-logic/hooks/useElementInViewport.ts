@@ -3,19 +3,10 @@ import { useScrollPositionStore } from "@core-ui/stores/ScrollPositionStore";
 import { type RefObject, useCallback, useEffect, useState } from "react";
 
 interface UseElementInViewportOptions {
-	/** Margin around the viewport used to grow the intersection box, e.g. "600px 0px" to preload before entry. */
 	rootMargin?: string;
-	/** When false, the element is treated as always visible (eager) — used to opt print/export out of lazy loading. */
 	enabled?: boolean;
 }
 
-/**
- * Reports whether `ref` has entered (or come near) the viewport, using IntersectionObserver.
- *
- * Once visible the result latches to `true` and the observer disconnects — scrolling away never
- * flips it back, so a resource loaded once stays loaded. When disabled, or when IntersectionObserver
- * is unavailable (SSR / older runtime), it returns `true` immediately so behavior is unchanged.
- */
 const useElementInViewport = (
 	ref: RefObject<Element>,
 	{ rootMargin = "0px", enabled = true }: UseElementInViewportOptions = {},
@@ -25,6 +16,10 @@ const useElementInViewport = (
 	const canObserve = enabled && !isRestoringScrollPosition && typeof IntersectionObserver !== "undefined";
 	const [hasEnteredViewport, setHasEnteredViewport] = useState(false);
 	const markAsEntered = useCallback(() => setHasEnteredViewport(true), []);
+
+	useEffect(() => {
+		if (!canObserve) markAsEntered();
+	}, [canObserve, markAsEntered]);
 
 	useEffect(() => {
 		if (!canObserve || hasEnteredViewport) return;

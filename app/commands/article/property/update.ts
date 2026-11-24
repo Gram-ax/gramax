@@ -1,5 +1,6 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
@@ -20,7 +21,7 @@ const update: Command<
 
 	kind: ResponseKind.none,
 
-	middlewares: [new ReloadConfirmMiddleware()],
+	middlewares: [new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
 	async do({ isDelete, catalogName, newValue, articlePath, propertyName, ctx }) {
 		const { wm, resourceUpdaterFactory } = this._app;

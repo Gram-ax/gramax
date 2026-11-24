@@ -1,7 +1,7 @@
-import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import { useAgentChatVisibility } from "@ext/agent/components/hooks/useAgentChatVisibility";
 import DiscussInChat from "@ext/agent/components/panel/DiscussInChat";
 import TextPrettify from "@ext/ai/components/Buttons/TextPrettify";
+import { useLegacyAiAvailable } from "@ext/ai/components/useLegacyAiAvailable";
 import useSupportedElements from "@ext/markdown/core/edit/components/Menu/Groups/hooks/useSupportedElements";
 import CodeMenuButton from "@ext/markdown/elements/code/edit/components/CodeMenuButton";
 import CommentMenuButton from "@ext/markdown/elements/comment/edit/components/CommentMenuButton";
@@ -37,13 +37,13 @@ const InlineMenuGroup = ({ editor, onClick, buttons }: InlineMenuGroupProps) => 
 		discuss = true,
 		fragmentLink = true,
 	} = buttons || {};
-	const isGramaxAiEnabled = PageDataContext.value?.conf?.ai?.enabled;
+	const isLegacyAiAvailable = useLegacyAiAvailable();
 	const { showToggle: isAgentChatEnabled } = useAgentChatVisibility();
 	const { isCommentSupported } = useSupportedElements();
 
 	const hasDiscuss = isAgentChatEnabled && discuss;
 	const hasComment = isCommentSupported && comment;
-	const hasPrettify = isGramaxAiEnabled && prettify && !isAgentChatEnabled;
+	const hasPrettify = isLegacyAiAvailable && prettify;
 	const isLastGroupAvailable = hasDiscuss || hasComment || hasPrettify;
 
 	return (

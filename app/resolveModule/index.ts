@@ -6,10 +6,12 @@ import type useUrlImage from "@components/Atoms/Image/useUrlImage";
 import type { Router } from "@core/Api/Router";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import type { SignInErrorCode } from "@ext/enterpriseCommon/components/signIn/GesCloudSignInError";
 import type {
 	GetImageByPathOptions,
 	GetImageByPathResult,
 } from "@ext/markdown/elements/image/export/NextImageProcessor";
+import type { PdfFileSaver } from "@ext/print/types";
 import type { ResourceParseClient } from "@ext/serach/modulith/resourceParse/ResourceParseClient";
 import type { ModulithSearchClient } from "@ext/serach/modulith/search/ModulithSearchClient";
 import type { ImageDimensions } from "@ext/wordExport/options/WordTypes";
@@ -31,10 +33,18 @@ export interface DynamicModules {
 	FileInput: FileInput;
 	DiffFileInput: DiffFileInput;
 	openInExplorer: (path: string) => void | Promise<void>;
+	pdfFileSaver: () => PdfFileSaver | null;
 	openInWeb: (url: string) => void | Promise<void> | Window;
 	enterpriseLogin: (url: string, apiUrlCreator: ApiUrlCreator, router: Router) => Promise<void>;
-	gesCloudLogin: (url: string, apiUrlCreator: ApiUrlCreator, router: Router, gesCloudUrl: string) => Promise<void>;
-	gesCloudPaymentMethodBinding: (url: string) => Promise<void>;
+	gesCloudLogin: (
+		url: string,
+		apiUrlCreator: ApiUrlCreator,
+		router: Router,
+		gesCloudUrl: string,
+		onSignInError: (code: SignInErrorCode) => void,
+	) => Promise<void>;
+	gesCloudOpenAcquiring: (url: string) => Promise<void>;
+	gesCloudAcceptInvite: (inviteUrl: string) => Promise<boolean>;
 	openDirectory: () => string | Promise<string>;
 	openWindowWithUrl: (url: string) => void | Promise<void>;
 	openChildWindow: ({

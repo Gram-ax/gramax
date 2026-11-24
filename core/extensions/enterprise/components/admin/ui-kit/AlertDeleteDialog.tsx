@@ -15,6 +15,7 @@ import {
 } from "@ui-kit/AlertDialog";
 import { Icon } from "@ui-kit/Icon";
 import { DeleteSelectedButton } from "./DeleteSelectedButton";
+import { selectedRecordsDeleteBody } from "./DeleteSelectedConfirm";
 
 interface AlertDeleteDialogProps {
 	onConfirm: () => void;
@@ -40,16 +41,12 @@ export const AlertDeleteDialog = ({
 			</Button>
 		);
 
-	const body =
-		description ||
-		t("confirmation.delete.body")
-			.replace("{count}", selectedCount.toString())
-			.replace("{item}", selectedCount === 1 ? t("record") : t("records"));
+	const body = description || selectedRecordsDeleteBody(selectedCount);
 
 	return (
 		<AlertDialog>
 			<AlertDialogTrigger asChild>
-				<DeleteSelectedButton count={selectedCount} onClick={() => {}} />
+				<DeleteSelectedButton count={selectedCount} />
 			</AlertDialogTrigger>
 			<AlertDialogContent focus="medium" status="error">
 				<AlertDialogHeader>

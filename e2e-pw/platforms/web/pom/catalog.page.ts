@@ -4,6 +4,7 @@ import { expect, type Locator } from "@playwright/test";
 import { Dropdown } from "@shared-pom/dropdown";
 import type { JSONContent } from "@tiptap/core";
 import { addRootArticleButton, addSubArticleButton, navItem } from "@utils/catalogTree";
+import { ArticlePropertiesPopoverPom } from "./article-properties-popover.pom";
 import BasePage from "./base.page";
 import { SearchPom } from "./search.pom";
 
@@ -55,16 +56,15 @@ export default class CatalogPage extends BasePage {
 		return dropdown;
 	}
 
-	async getCatalogProperties(): Promise<Dropdown> {
+	async getArticleProperties(): Promise<ArticlePropertiesPopoverPom> {
 		const trigger = this._page.locator('[data-testid="catalog-properties"]:visible');
 		if (!(await trigger.count())) {
 			await this._page.getByTestId("catalog-properties-section-trigger").click();
 			await expect(trigger).toBeVisible();
 		}
 
-		const dropdown = new Dropdown(this._page, trigger);
-		await dropdown.assertTriggerVisible();
-		return dropdown;
+		await expect(trigger).toBeVisible();
+		return new ArticlePropertiesPopoverPom(this._page, trigger);
 	}
 
 	/**
@@ -102,15 +102,23 @@ export default class CatalogPage extends BasePage {
 	async createChildArticle(parentTitle: string): Promise<void> {
 		await navItem(this._page, parentTitle).hover();
 		await addSubArticleButton(this._page, parentTitle).click();
-		await this.waitForLoad();
+		await this._newArticleOpened();
 	}
 
 	/** The tree's own "Add article" control under the last root article. */
 	async createRootArticle(): Promise<void> {
 		await addRootArticleButton(this._page).click();
-		await this.waitForLoad();
+		await this._newArticleOpened();
+	}
+
+	/**
+	 * The new placeholder is open for typing: its address, its empty first line and the caret in it.
+	 * The click only sends the request; the address and the editor arrive later, and typing before
+	 * the caret is there goes into the article being left.
+	 */
+	private async _newArticleOpened(): Promise<void> {
 		await expect(this._page).toHaveURL(/\/untitled$/);
-		// The click only sends the request; typing before the caret is in the new article goes into the one being left.
+		await expect(this._page.getByTestId("article-editor").getByRole("paragraph").first()).toBeEmpty();
 		await expect(this._page.getByRole("textbox")).toBeFocused();
 	}
 

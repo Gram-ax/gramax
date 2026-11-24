@@ -9,6 +9,7 @@ import type { CommitScope, DiffCompareOptions, TreeReadScope } from "@ext/git/co
 import RevisionDiffItemCreator from "@ext/git/core/GitDiffItemCreator/RevisionDiffItemCreator";
 import RevisionDiffPresenter, { type DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import type GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
+import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import convertScopeToCommitScope from "@ext/git/core/ScopedCatalogs/convertScopeToCommitScope";
 import Navigation from "@ext/navigation/catalog/main/logic/Navigation";
 
@@ -24,7 +25,7 @@ export default class DiffTreeCreator {
 		private _oldScope: TreeReadScope,
 		private _newScope?: TreeReadScope,
 	) {
-		this._gvc = this._catalog.repo.gvc;
+		this._gvc = this._catalog.repo?.gvc;
 	}
 
 	public getMergeBase(): string {
@@ -58,8 +59,8 @@ export default class DiffTreeCreator {
 		const nav = new Navigation();
 		const diffTreePresenter = new RevisionDiffPresenter({
 			diffItems,
-			newRoot: newCatalog.name,
-			oldRoot: oldCatalog.name,
+			newRoot: newCatalog.basePath.value,
+			oldRoot: oldCatalog.basePath.value,
 			newItems: await nav.getCatalogNav(newCatalog, null),
 			oldItems: await nav.getCatalogNav(oldCatalog, null),
 		});
@@ -71,7 +72,15 @@ export default class DiffTreeCreator {
 
 	private async _gitIndexAddInDesktop() {
 		const isWeb = getExecutingEnvironment() === "web";
-		if (!isWeb && this._gvc) await this._gvc.add();
+		if (isWeb) return;
+
+		// `repo.gvc` is built for any path, whether a repository lives there or not, so a non-null gvc
+		// is no proof that `.git` exists: `add` on a catalog without one raised a bare libgit2 error
+		// (class 6 / code 3) that reached the user as raw text. Same guard as `versionControl/statuses`.
+		const repo = this._catalog.repo;
+		if (!repo || repo instanceof BrokenRepository || !this._gvc) return;
+
+		await this._gvc.add();
 	}
 
 	private async _getScopedCatalogsAndDiffOpts(): Promise<{

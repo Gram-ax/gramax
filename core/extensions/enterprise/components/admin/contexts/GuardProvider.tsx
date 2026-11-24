@@ -1,5 +1,6 @@
 import { CloseConfirmationDialog } from "@ext/enterprise/components/admin/ui-kit/CloseConfirmationDialog";
 import type { Page } from "@ext/enterprise/types/Page";
+import t from "@ext/localization/locale/translate";
 import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
 
 export type TabGuard = {
@@ -8,10 +9,17 @@ export type TabGuard = {
 	onDiscard?: () => void | Promise<void>;
 };
 
+export type UnsavedChangesAction = "close" | "leave";
+
 interface PendingClose {
-	onSave: () => void | Promise<void>;
 	onDiscard: () => void | Promise<void>;
 }
+
+const leaveTexts = () => ({
+	title: t("confirmation.unsaved2.leave-title"),
+	description: t("confirmation.unsaved2.leave-body"),
+	discardText: t("confirmation.unsaved2.leave-discard"),
+});
 
 interface GuardContextValue {
 	register: (page: Page, guard: TabGuard) => void;
@@ -21,8 +29,8 @@ interface GuardContextValue {
 	clear: () => void;
 	showUnsavedChangesModal: (
 		guard: TabGuard | undefined,
-		onSaveCallback: () => void | Promise<void>,
 		onDiscardCallback: () => void | Promise<void>,
+		action?: UnsavedChangesAction,
 	) => void;
 }
 
@@ -31,6 +39,8 @@ const GuardContext = createContext<GuardContextValue | undefined>(undefined);
 export function GuardProvider({ children }: { children: ReactNode }) {
 	const [guards, setGuards] = useState<Map<Page, TabGuard>>(new Map());
 	const [pendingClose, setPendingClose] = useState<PendingClose | null>(null);
+	// Not cleared with pendingClose: the dialog keeps its texts while it fades out.
+	const [action, setAction] = useState<UnsavedChangesAction>("close");
 
 	const register = useCallback((page: Page, guard: TabGuard) => {
 		setGuards((prev) => {
@@ -69,14 +79,11 @@ export function GuardProvider({ children }: { children: ReactNode }) {
 	const showUnsavedChangesModal = useCallback(
 		(
 			guard: TabGuard | undefined,
-			onSaveCallback: () => void | Promise<void>,
 			onDiscardCallback: () => void | Promise<void>,
+			nextAction: UnsavedChangesAction = "close",
 		) => {
+			setAction(nextAction);
 			setPendingClose({
-				onSave: async () => {
-					await guard?.onSave?.();
-					await onSaveCallback();
-				},
 				onDiscard: async () => {
 					await guard?.onDiscard?.();
 					await onDiscardCallback();
@@ -90,6 +97,7 @@ export function GuardProvider({ children }: { children: ReactNode }) {
 		<GuardContext.Provider value={{ register, unregister, getGuard, hasChanges, clear, showUnsavedChangesModal }}>
 			{children}
 			<CloseConfirmationDialog
+				{...(action === "leave" && leaveTexts())}
 				isOpen={Boolean(pendingClose)}
 				onClose={() => undefined}
 				onDiscard={() => pendingClose?.onDiscard()}

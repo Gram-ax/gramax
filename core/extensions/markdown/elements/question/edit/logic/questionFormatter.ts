@@ -7,12 +7,19 @@ export const questionFormatter =
 		const attrs: Record<string, unknown> = { id: node.attrs.id, type: node.attrs.type };
 		if (node.attrs.required) attrs.required = "true";
 
-		state.write(formatter.openTag("question", attrs));
-		state.write("\n\n");
-
-		if (node.content.childCount > 0) await state.renderContent(node);
-		else state.write("\n\n");
-
-		state.write(formatter.closeTag("question"));
-		state.closeBlock(node);
+		await state.wrapContainer(
+			formatter.openTag("question", attrs),
+			formatter.closeTag("question"),
+			node,
+			async () => {
+				for (let i = 0; i < node.childCount; i++) {
+					const child = node.child(i);
+					// Answers are the structural children of a question, as tabs are of `tabs`: no blank line between them.
+					if (i && child.type.name === "questionAnswer" && node.child(i - 1).type.name === "questionAnswer")
+						state.flushClose(1);
+					await state.render(child, node, i);
+				}
+			},
+			formatter.indentsContainers,
+		);
 	};

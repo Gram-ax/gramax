@@ -1,7 +1,7 @@
 import Comment from "@ext/markdown/elements/comment/edit/model/comment";
 import Drawio from "@ext/markdown/elements/drawio/edit/model/drawio";
 import Paragraph from "@ext/markdown/elements/paragraph/edit/model/paragraph";
-import { Editor } from "@tiptap/core";
+import { Editor, Node as TiptapNode } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Text from "@tiptap/extension-text";
 
@@ -139,5 +139,139 @@ describe("Comment State Watcher", () => {
 		const mark = editor.schema.marks.comment.create({ id: commentId });
 		view.dispatch(state.tr.addMark(1, 5, mark));
 		expect(onMarkDeleted).not.toHaveBeenCalled();
+	});
+});
+
+describe("an article that already holds comments shows them without waiting for an edit", () => {
+	/** what the editor is handed when an article is opened, or reopened after the markdown dialog */
+	const openWith = (attrs: Record<string, unknown>) =>
+		new Editor({
+			content: { type: "doc", content: [{ type: "drawio", attrs }] },
+			extensions: [Document, Drawio, Paragraph, Text, Comment],
+		});
+
+	test("a block commented in the file is registered as soon as the article opens", () => {
+		const editor = openWith({ src: "test", comment: { id: "c9" } });
+
+		expect(editor.storage.comment.positions.get("c9")).toBeDefined();
+	});
+
+	test("a block with no comment registers nothing", () => {
+		const editor = openWith({ src: "test" });
+
+		expect(editor.storage.comment.positions.size).toBe(0);
+	});
+
+	type ClassDecoration = { type?: { attrs?: { class?: string } } };
+	type DecorationLookup = { find?: () => ClassDecoration[] };
+
+	/** the outline in ProseMirror.css hangs off this class; without it a stored comment shows nothing */
+	const hasCommentDecorations = (editor: Editor) =>
+		editor.state.plugins.flatMap((plugin) => {
+			const set = plugin.props?.decorations?.call(plugin, editor.state) as DecorationLookup;
+			if (typeof set?.find !== "function") return [];
+			return set.find().filter((d) => d.type?.attrs?.class?.includes("has-comment"));
+		});
+
+	test("an opened article outlines the block that carries a comment", () => {
+		const editor = openWith({ src: "test", comment: { id: "c9" } });
+
+		expect(hasCommentDecorations(editor).length).toBe(1);
+	});
+
+	test("a block comment survives the content being replaced wholesale", () => {
+		const editor = openWith({ src: "test" });
+
+		editor.commands.setContent({
+			type: "doc",
+			content: [{ type: "drawio", attrs: { src: "test", comment: { id: "c9" } } }],
+		});
+
+		expect(editor.storage.comment.positions.get("c9")).toBeDefined();
+	});
+});
+
+describe("a comment removed from a block stops being tracked", () => {
+	/** every commentable block shipped before this epic was a leaf; a note and a code block are not */
+	const CodeBlock = TiptapNode.create({
+		name: "code_block",
+		group: "block",
+		content: "text*",
+		marks: "",
+		code: true,
+		addAttributes: () => ({ comment: { default: { id: null } } }),
+		parseHTML: () => [{ tag: "pre" }],
+		renderHTML: () => ["pre", ["code", 0]],
+	});
+
+	const openCommentedCodeBlock = (onMarkDeleted: jest.Mock) =>
+		new Editor({
+			content: {
+				type: "doc",
+				content: [
+					{
+						type: "code_block",
+						attrs: { comment: { id: "c9" } },
+						content: [{ type: "text", text: "bun run" }],
+					},
+				],
+			},
+			extensions: [Document, CodeBlock, Paragraph, Text, Comment.configure({ onMarkDeleted })],
+		});
+
+	test("a non-leaf block loses its position when its comment attribute is cleared", () => {
+		const editor = openCommentedCodeBlock(jest.fn());
+		expect(editor.state.doc.firstChild.nodeSize).toBeGreaterThan(1);
+
+		editor.view.dispatch(editor.state.tr.setNodeAttribute(0, "comment", undefined));
+
+		expect(editor.storage.comment.positions.get("c9")).toBeUndefined();
+	});
+
+	test("clearing it reports the deletion, so the body can leave the yaml", () => {
+		const onMarkDeleted = jest.fn();
+		const editor = openCommentedCodeBlock(onMarkDeleted);
+
+		editor.view.dispatch(editor.state.tr.setNodeAttribute(0, "comment", undefined));
+
+		expect(onMarkDeleted).toHaveBeenCalledWith("c9", []);
+	});
+
+	test("it is still forgotten when an earlier step in the same transaction moved the block", () => {
+		const onMarkDeleted = jest.fn();
+		const editor = new Editor({
+			content: {
+				type: "doc",
+				content: [
+					{ type: "paragraph", content: [{ type: "text", text: "a" }] },
+					{
+						type: "code_block",
+						attrs: { comment: { id: "c9" } },
+						content: [{ type: "text", text: "code" }],
+					},
+				],
+			},
+			extensions: [Document, CodeBlock, Paragraph, Text, Comment.configure({ onMarkDeleted })],
+		});
+
+		// typing in the paragraph shifts the block, so the attr step speaks a different coordinate system
+		const tr = editor.state.tr.insertText("xx", 1);
+		let blockPos = -1;
+		tr.doc.descendants((node, pos) => {
+			if (node.type.name === "code_block") blockPos = pos;
+		});
+		tr.setNodeAttribute(blockPos, "comment", undefined);
+		editor.view.dispatch(tr);
+
+		expect(editor.storage.comment.positions.get("c9")).toBeUndefined();
+		expect(onMarkDeleted).toHaveBeenCalledWith("c9", []);
+	});
+
+	test("an unrelated attribute change leaves the comment where it is", () => {
+		const editor = openCommentedCodeBlock(jest.fn());
+
+		editor.view.dispatch(editor.state.tr.setNodeAttribute(0, "comment", { id: "c9" }));
+
+		expect(editor.storage.comment.positions.get("c9")).toBeDefined();
 	});
 });

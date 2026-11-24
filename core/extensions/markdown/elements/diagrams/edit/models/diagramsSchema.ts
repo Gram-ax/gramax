@@ -1,7 +1,7 @@
 import ElementGroups from "@ext/markdown/core/element/ElementGroups";
 
 const diagramsSchema = {
-	group: `${ElementGroups.block} ${ElementGroups.listItemContent}`,
+	group: `${ElementGroups.block} ${ElementGroups.listItemContent} ${ElementGroups.galleryItem}`,
 	draggable: true,
 	attrs: {
 		src: { default: null },

@@ -15,6 +15,14 @@ export class AgentFileStore {
 		return this._fp.read(path);
 	}
 
+	async readBinary(relativePath: string): Promise<Buffer | null> {
+		return (await this._fp.readAsBinary(new Path(relativePath))) ?? null;
+	}
+
+	exists(relativePath: string): Promise<boolean> {
+		return this._fp.exists(new Path(relativePath));
+	}
+
 	private async _enqueue(relativePath: string, op: () => Promise<void>): Promise<void> {
 		const prev = this._writeQueues.get(relativePath) ?? Promise.resolve();
 		const next = prev.then(op);
@@ -26,7 +34,7 @@ export class AgentFileStore {
 		}
 	}
 
-	async writeFile(relativePath: string, content: string): Promise<void> {
+	async writeFile(relativePath: string, content: string | Buffer): Promise<void> {
 		await this._enqueue(relativePath, async () => {
 			await this._fp.write(new Path(relativePath), content);
 		});

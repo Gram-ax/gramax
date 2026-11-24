@@ -10,15 +10,18 @@ import FavoriteCatalogLinkService from "@ext/article/Favorite/components/Favorit
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { confirmDiscardChanges, confirmEmptySections } from "./confirmations";
+import { discardChangesConfirmation, emptySectionsConfirmation } from "./confirmations";
 import FolderDraftView from "./folders/FolderDraftView";
 import FolderPage from "./folders/FolderPage";
 import Group from "./Group";
 import { HomeGroupProvider } from "./HomeGroupContext";
 import HomeLayoutEditBar from "./HomeLayoutEditBar";
+import { requestHomeReveal } from "./scroll/homeScrollMemory";
+import { useHomeScrollPosition } from "./scroll/useHomeScroll";
 import SectionGroups from "./sections/SectionGroups";
 import { selectHomeSections, useHomepageLayoutStore } from "./store/homepageLayoutStore";
 import { useHomepageLayoutShortcuts } from "./useHomepageLayoutShortcuts";
+import homeFolderBack from "./utils/homeFolderBack";
 import { buildLinkIndex, sectionToFolder } from "./utils/homeLayoutBuilders";
 import {
 	type HomeFolder,
@@ -46,7 +49,7 @@ interface ViewGroupProps {
 	breadcrumb: HomePageBreadcrumb[];
 }
 
-const SectionView = ({ section, setIsAnyCardLoading, group, editMode = false, breadcrumb }: ViewGroupProps) => {
+const SectionView = ({ section, setIsAnyCardLoading, group, editMode = false }: ViewGroupProps) => {
 	const sections = useHomepageLayoutStore(selectHomeSections);
 	const removeFromFolder = useHomepageLayoutStore((state) => state.removeFromFolder);
 	const reorderFolderItems = useHomepageLayoutStore((state) => state.reorderFolderItems);
@@ -99,10 +102,15 @@ const SectionView = ({ section, setIsAnyCardLoading, group, editMode = false, br
 				) ?? null)
 		: null;
 
+	// a saved folder shares its position with its route; folder ids are unique per section only
+	const scrollHref = preview
+		? (preview.folder.href ?? `draft:${preview.sectionId}/${preview.folder.id}`)
+		: section.href;
+	useHomeScrollPosition(scrollHref, preview ? "folder" : "home");
+
 	if (preview) {
 		return (
 			<FolderDraftView
-				breadcrumb={breadcrumb}
 				editMode={editMode}
 				folder={preview.folder}
 				linkByName={linkByName}
@@ -134,6 +142,7 @@ const FolderView = ({ section, setIsAnyCardLoading, editMode, breadcrumb }: View
 	const sections = useHomepageLayoutStore(selectHomeSections);
 	const removeFromFolder = useHomepageLayoutStore((state) => state.removeFromFolder);
 	const reorderFolderItems = useHomepageLayoutStore((state) => state.reorderFolderItems);
+	useHomeScrollPosition(section.href, "folder");
 
 	const linkByName = useMemo(() => buildLinkIndex(section), [section]);
 	const foldersFromSections = useMemo(
@@ -145,8 +154,8 @@ const FolderView = ({ section, setIsAnyCardLoading, editMode, breadcrumb }: View
 	const parentHref = breadcrumb[breadcrumb.length - 2]?.href ?? "/";
 	// the folder page is addressed by its own href, so the store lookup needs no extra field on the wire
 	const path = useMemo(() => homeSections.getHomePathSections(section.href), [section.href]);
+	const folderId = path[path.length - 1];
 	const folderTarget = useMemo(() => {
-		const folderId = path[path.length - 1];
 		const containerId = path.length === 1 ? UNCATEGORIZED_ID : path.length === 2 ? path[0] : null;
 		const folder = containerId
 			? sections
@@ -154,13 +163,18 @@ const FolderView = ({ section, setIsAnyCardLoading, editMode, breadcrumb }: View
 					?.items.find((item): item is HomeFolder => item.type === "folder" && item.id === folderId)
 			: null;
 		return folder && containerId ? { containerId, folderId, folder } : null;
-	}, [path, sections]);
+	}, [path, folderId, sections]);
 	const items = folderTarget?.folder.items ?? (section.catalogLinks || []).map((l) => l.name);
 	const folderEditMode = editMode && Boolean(folderTarget);
 
+	const onBack = () => {
+		const back = homeFolderBack(folderTarget, parentHref, folderId);
+		requestHomeReveal(back.href, back.selector);
+		void router.pushPath(back.href);
+	};
+
 	return (
 		<FolderPage
-			breadcrumb={breadcrumb}
 			editMode={folderEditMode}
 			extra={
 				<HomeGroupProvider value={groupContext}>
@@ -169,8 +183,7 @@ const FolderView = ({ section, setIsAnyCardLoading, editMode, breadcrumb }: View
 			}
 			items={items}
 			linkByName={linkByName}
-			onBack={() => router.pushPath(parentHref)}
-			onNavigate={(b) => router.pushPath(b.href)}
+			onBack={onBack}
 			onRemoveFromFolder={
 				folderTarget
 					? (name) => removeFromFolder(folderTarget.containerId, folderTarget.folderId, name)
@@ -182,6 +195,7 @@ const FolderView = ({ section, setIsAnyCardLoading, editMode, breadcrumb }: View
 					: undefined
 			}
 			setIsAnyCardLoading={setIsAnyCardLoading}
+			title={section.title}
 		/>
 	);
 };
@@ -202,8 +216,8 @@ const Groups = (props: GroupsProps) => {
 	const cancelEdit = useHomepageLayoutStore((state) => state.cancelEdit);
 	const deleteGroup = useHomepageLayoutStore((state) => state.deleteGroup);
 	const addGroup = useHomepageLayoutStore((state) => state.addGroup);
-	const hasUnsavedChanges = useHomepageLayoutStore((state) => state.hasUnsavedChanges);
-	const setIsMainPage = useHomepageLayoutStore((state) => state.setIsMainPage);
+	const hasUnsavedChanges = useHomepageLayoutStore((state) => state.hasUnsavedChanges());
+	const setHomeHref = useHomepageLayoutStore((state) => state.setHomeHref);
 	const sections = useHomepageLayoutStore(selectHomeSections);
 	const favoriteCatalogLinks = FavoriteCatalogLinkService.value;
 	const editMode = editScope !== null;
@@ -214,11 +228,13 @@ const Groups = (props: GroupsProps) => {
 	const favoritesContext = useMemo(() => ({ setIsAnyCardLoading }), []);
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	const isGesWorkspace = Boolean(PageDataContextService.value.conf.enterprise?.gesUrl);
-	const workspacePath = WorkspaceService.current()?.path;
+	const workspace = WorkspaceService.current();
+	const isCloudWorkspace = Boolean(workspace?.enterpriseCloud?.url);
+	const workspacePath = workspace?.path;
 
 	useEffect(() => {
-		setIsMainPage(isMainPage);
-	}, [isMainPage, setIsMainPage]);
+		setHomeHref(section.href);
+	}, [section.href, setHomeHref]);
 
 	useEffect(() => {
 		init(
@@ -242,24 +258,28 @@ const Groups = (props: GroupsProps) => {
 		await FetchService.fetch(apiUrlCreator.saveWorkspaceSections(), JSON.stringify({ scope: "global", sections }));
 	};
 
+	const saveCloudSections = async (payload: HomepageLayoutSavePayload) => {
+		await FetchService.fetch(apiUrlCreator.saveEnterpriseCloudWorkspaceSections(), JSON.stringify(payload));
+	};
+
 	const handleHomepageLayoutSave = async (payload: HomepageLayoutSavePayload) => {
-		if (payload.scope === "personal") await savePersonalSections(payload.sections);
+		if (isCloudWorkspace) await saveCloudSections(payload);
+		else if (payload.scope === "personal") await savePersonalSections(payload.sections);
 		else await saveGlobalSections(payload.sections);
 	};
 
+	const emptySectionKeys = isMainPage
+		? sections
+				.filter((section) => section.id !== UNCATEGORIZED_ID && section.items.length === 0)
+				.map((section) => section.id)
+		: [];
+
 	const handleSave = async () => {
 		if (!editScope || isSaving) return;
-		if (!hasUnsavedChanges()) {
+		if (!hasUnsavedChanges) {
 			commitEdit();
 			return;
 		}
-
-		const emptySectionKeys = isMainPage
-			? sections
-					.filter((section) => section.id !== UNCATEGORIZED_ID && section.items.length === 0)
-					.map((section) => section.id)
-			: [];
-		if (emptySectionKeys.length && !(await confirmEmptySections())) return;
 
 		setIsSaving(true);
 		try {
@@ -273,11 +293,6 @@ const Groups = (props: GroupsProps) => {
 		} finally {
 			setIsSaving(false);
 		}
-	};
-
-	const handleCancel = async () => {
-		if (hasUnsavedChanges() && !(await confirmDiscardChanges())) return;
-		cancelEdit();
 	};
 
 	return (
@@ -296,15 +311,17 @@ const Groups = (props: GroupsProps) => {
 					setIsAnyCardLoading={setIsAnyCardLoading}
 				/>
 			</div>
-			{editScope && (
-				<HomeLayoutEditBar
-					isSaving={isSaving}
-					onAddSection={isMainPage ? addGroup : undefined}
-					onCancel={handleCancel}
-					onSave={handleSave}
-					scope={editScope}
-				/>
-			)}
+			<HomeLayoutEditBar
+				cancelConfirmation={hasUnsavedChanges ? discardChangesConfirmation() : undefined}
+				editScope={editScope}
+				isSaving={isSaving}
+				onAddSection={isMainPage ? addGroup : undefined}
+				onCancel={cancelEdit}
+				onSave={handleSave}
+				saveConfirmation={
+					hasUnsavedChanges && emptySectionKeys.length ? emptySectionsConfirmation() : undefined
+				}
+			/>
 		</div>
 	);
 };

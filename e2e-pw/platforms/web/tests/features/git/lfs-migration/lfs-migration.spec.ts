@@ -1,12 +1,13 @@
 import type { WorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { evaluateOnApp } from "@utils/app";
+import { GIT_UI } from "@utils/budgets";
 import { getSourceDataFromEnv, getTestRepoInfoFromEnv } from "@utils/source";
 import { homeTest as test } from "@web/fixtures/home.fixture";
 import { ClonePom } from "@web/pom/clone.pom";
 import { GitPom } from "@web/pom/git.pom";
 
-test.use({});
+test.use({ source: "env" });
 
 const source = getSourceDataFromEnv();
 const repo = getTestRepoInfoFromEnv();
@@ -53,8 +54,10 @@ const textStyleOf = (locator: Locator): Promise<TextStyle> =>
  * Waits out the panel's own open/close animation. Only its own — the dialog subtree also carries the
  * skeletons' endless pulse, and waiting on that never returns.
  */
-const settle = (panel: Locator): Promise<unknown> =>
-	panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+const settle = (panel: Locator): Promise<void> =>
+	expect
+		.poll(() => panel.evaluate((el) => el.getAnimations().filter((a) => a.playState === "running").length))
+		.toBe(0);
 
 /**
  * Distance from the bottom of the disclosure trigger to the first row inside its panel. The panel
@@ -92,7 +95,7 @@ const collapseFrames = async (page: Page, panelId: string, collapse: () => Promi
 	}, panelId);
 
 	await collapse();
-	await page.waitForFunction(() => window.collapseFrames.done, undefined, { timeout: 15_000 });
+	await expect.poll(() => page.evaluate(() => window.collapseFrames.done)).toBe(true);
 
 	return page.evaluate(() => window.collapseFrames.heights);
 };
@@ -103,7 +106,11 @@ test.describe
 			test.slow();
 
 			const clone = new ClonePom(homePage);
-			await clone.cloneWithNewStorage(source, { group: repo.group, repo: repo.testRepoNoIndex });
+			await clone.cloneCatalog({
+				storage: source.domain,
+				group: repo.group,
+				repo: repo.testRepoNoIndex,
+			});
 			await clone.openCatalog(CATALOG_BUTTON);
 		});
 
@@ -111,10 +118,10 @@ test.describe
 			const page = basePage.raw;
 
 			await page.getByRole("button", { name: CATALOG_BUTTON }).click();
-			await basePage.waitForLoad();
 
-			await new GitPom(page).clickSync();
-			await basePage.waitForLoad();
+			// Признак конца синка — остановившийся спиннер, а не «страница загрузилась»: сам синк
+			// страницу не перезагружает, и без этого проверка «модалки нет» проходила бы до его начала.
+			await new GitPom(page).sync();
 
 			await basePage.assertNoModal();
 			await expect(page.getByRole("alertdialog")).toBeHidden();
@@ -124,14 +131,13 @@ test.describe
 			const page = basePage.raw;
 
 			await page.getByRole("button", { name: CATALOG_BUTTON }).click();
-			await basePage.waitForLoad();
 
 			await setWorkspaceLfsPatterns(page, [LFS_TEST_PATTERN]);
 
 			await new GitPom(page).clickSync();
 
 			const dialog = page.getByRole("alertdialog");
-			await expect(dialog).toBeVisible({ timeout: 30_000 });
+			await expect(dialog).toBeVisible({ timeout: GIT_UI });
 			await expect(dialog.getByText("Files need to be moved to new storage")).toBeVisible();
 
 			const title = await textStyleOf(dialog.getByRole("heading"));
@@ -159,7 +165,7 @@ test.describe
 			await new GitPom(page).clickSync();
 
 			const dialog = page.getByRole("alertdialog");
-			await expect(dialog).toBeVisible({ timeout: 30_000 });
+			await expect(dialog).toBeVisible({ timeout: GIT_UI });
 
 			const details = dialog.getByRole("button", { name: "Technical details" });
 			const panelId = await details.getAttribute("aria-controls");
@@ -194,12 +200,11 @@ test.describe
 			const page = basePage.raw;
 
 			await page.getByRole("button", { name: CATALOG_BUTTON }).click();
-			await basePage.waitForLoad();
 
 			await new GitPom(page).clickSync();
 
 			const dialog = page.getByRole("alertdialog");
-			await expect(dialog).toBeVisible({ timeout: 30_000 });
+			await expect(dialog).toBeVisible({ timeout: GIT_UI });
 			await expect(dialog.getByText("Files need to be moved to new storage")).toBeVisible();
 
 			await dialog.getByRole("button", { name: "Remind me later" }).click();

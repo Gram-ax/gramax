@@ -3,6 +3,7 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { PlatformServiceNew } from "@core-ui/PlatformService";
 import { AppSettings } from "@ext/settings/levels/app-settings";
 import {
@@ -46,13 +47,13 @@ const shouldPersistSettings = (_level: SettingsLevel) => {
  * (read → mutate → write); last-write-wins on disk, which matches the
  * optimistic cache and post-reload hydration.
  */
-const usePersistSettings = (level: SettingsLevel = "app") => {
+const usePersistSettings = (level: SettingsLevel = "app", workspacePath?: string) => {
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	return async (patch: Record<string, unknown>): Promise<void> => {
 		if (!shouldPersistSettings(level)) return;
 		if (!apiUrlCreator) return;
 		if (Object.keys(patch).length === 0) return;
-		const url = apiUrlCreator.getUpdateSettingURL(level);
+		const url = apiUrlCreator.getUpdateSettingURL(level, workspacePath);
 		await FetchService.fetch(url, JSON.stringify(patch), MimeTypes.json, Method.POST);
 	};
 };
@@ -124,8 +125,14 @@ const applyPatchToStore = (level: SettingsLevel, patch: Record<string, unknown>)
 
 export const useUpdateSettings = (
 	level: SettingsLevel = "app",
+	workspacePath?: string,
 ): ((patch: Record<string, unknown>) => Promise<void>) => {
-	const persist = usePersistSettings(level);
+	const persist = usePersistSettings(level, workspacePath);
+	const currentWorkspacePath = WorkspaceService.current()?.path;
+	// The cached store mirrors the *active* workspace's effective settings, so a
+	// write aimed at another workspace must persist without touching it.
+	const affectsStore = level !== "workspace" || !workspacePath || workspacePath === currentWorkspacePath;
+
 	return async (patch) => {
 		const filteredPatch = { ...patch };
 		if (PlatformServiceNew.isHostedSsr) {
@@ -139,11 +146,13 @@ export const useUpdateSettings = (
 		const prev: Record<string, unknown> = {};
 		for (const key of Object.keys(filteredPatch)) prev[key] = getByPath(snapshot, key);
 
-		applyPatchToStore(level, filteredPatch);
+		if (affectsStore) applyPatchToStore(level, filteredPatch);
 
 		try {
 			await persist(filteredPatch);
 		} catch (err) {
+			if (!affectsStore) throw err;
+
 			if (level === "app") {
 				const now = cachedSettingsStore.getState().appValues as Record<string, unknown>;
 				const rollback: Record<string, unknown> = {};
@@ -169,8 +178,7 @@ export const useResetSettings = (level: SettingsLevel = "app"): ((keys: string[]
 	const apiUrlCreator = ApiUrlCreatorService.value;
 
 	return async (keys) => {
-		if (!shouldPersistSettings(level)) return;
-		if (!apiUrlCreator || keys.length === 0) return;
+		if (keys.length === 0) return;
 
 		const defaults = extractDefaults(AppSettings) as Record<string, unknown>;
 		const snapshot = cachedSettingsStore.getState().values as Record<string, unknown>;
@@ -182,7 +190,10 @@ export const useResetSettings = (level: SettingsLevel = "app"): ((keys: string[]
 			resetPatch[key] = getByPath(defaults, key);
 		}
 
+		// Reset locally even when not persisted: hosted platforms keep the client override in cache.
 		applyPatchToStore(level, resetPatch);
+
+		if (!shouldPersistSettings(level) || !apiUrlCreator) return;
 
 		try {
 			const url = apiUrlCreator.getResetSettingURL(level);

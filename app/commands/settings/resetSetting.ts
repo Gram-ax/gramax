@@ -1,5 +1,7 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import applyWorkspaceServices from "@app/utils/applyWorkspaceServices";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
+import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { YamlSettingsStore } from "@ext/settings/logic/SettingsStore";
@@ -15,7 +17,7 @@ const resetSetting: Command<{ ctx: Context; keys: string[]; level: SettingsLevel
 
 	kind: ResponseKind.none,
 
-	middlewares: [new AuthorizeMiddleware()],
+	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
 	async do({ keys, level }) {
 		if (level !== "app" && level !== "workspace") {
@@ -25,6 +27,7 @@ const resetSetting: Command<{ ctx: Context; keys: string[]; level: SettingsLevel
 		const store =
 			level === "workspace" ? new YamlSettingsStore(this._app.wm.current().yaml()) : this._app.settings.appStore;
 		await this._app.settings.resetBatch(store, level === "workspace" ? Level.workspace : Level.app, keys);
+		applyWorkspaceServices(this._app.settings, this._app.wm.maybeCurrent());
 	},
 
 	params(ctx, q, body) {

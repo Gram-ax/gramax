@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { articleActionsButton, navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 
 catalogTest.use({
@@ -10,20 +11,10 @@ catalogTest.use({
 catalogTest.describe("Saving Left Nav Tree State (edit mode)", () => {
 	catalogTest.describe.configure({ mode: "serial" });
 
-	catalogTest.beforeEach(async ({ sharedPage, catalogPage }) => {
-		await sharedPage.evaluate(() => localStorage.removeItem("nav-tree-state"));
-		await sharedPage.reload();
-		await catalogPage.waitForLoad();
-	});
-
 	catalogTest("expanded state persists across page reload", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
-		const leafArticle = sharedPage.getByTitle("Leaf Article");
-		const childCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Child Category", { exact: true }) });
-		const childCategoryChevron = childCategoryItem.locator(".angle");
+		const leafArticle = navItem(sharedPage, "Leaf Article");
+		const childCategoryItem = navItem(sharedPage, "Child Category");
+		const childCategoryChevron = catalogPage.navItemChevron("Child Category");
 
 		// Child category is visible (parent is open at root level), leaf is not
 		await expect(childCategoryItem).toBeVisible();
@@ -38,18 +29,12 @@ catalogTest.describe("Saving Left Nav Tree State (edit mode)", () => {
 
 		// Reload — expanded state should be restored from OPFS
 		await sharedPage.reload();
-		await catalogPage.waitForLoad();
 		await expect(leafArticle).toBeVisible();
 	});
 
 	catalogTest("collapsed state persists after expand-then-collapse", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
-		const leafArticle = sharedPage.getByTitle("Leaf Article");
-		const childCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Child Category", { exact: true }) });
-		const childCategoryChevron = childCategoryItem.locator(".angle");
+		const leafArticle = navItem(sharedPage, "Leaf Article");
+		const childCategoryChevron = catalogPage.navItemChevron("Child Category");
 
 		// Expand first
 		await childCategoryChevron.click();
@@ -67,25 +52,15 @@ catalogTest.describe("Saving Left Nav Tree State (edit mode)", () => {
 
 		// Reload — collapsed state should be restored from OPFS
 		await sharedPage.reload();
-		await catalogPage.waitForLoad();
 		await expect(leafArticle).not.toBeVisible();
 	});
 
 	catalogTest("expanding multiple siblings persists both after reload", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
+		const leafArticle = navItem(sharedPage, "Leaf Article");
+		const siblingLeaf = navItem(sharedPage, "Sibling Leaf");
 
-		const leafArticle = sharedPage.getByTitle("Leaf Article");
-		const siblingLeaf = sharedPage.getByTitle("Sibling Leaf");
-
-		const childCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Child Category", { exact: true }) });
-		const siblingCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Sibling Category", { exact: true }) });
-
-		const childCategoryChevron = childCategoryItem.locator(".angle");
-		const siblingCategoryChevron = siblingCategoryItem.locator(".angle");
+		const childCategoryChevron = catalogPage.navItemChevron("Child Category");
+		const siblingCategoryChevron = catalogPage.navItemChevron("Sibling Category");
 
 		// Expand both categories
 		await expect(childCategoryChevron).toBeVisible();
@@ -106,29 +81,22 @@ catalogTest.describe("Saving Left Nav Tree State (edit mode)", () => {
 
 		// Reload — both should remain expanded
 		await sharedPage.reload();
-		await catalogPage.waitForLoad();
 		await expect(leafArticle).toBeVisible();
 		await expect(siblingLeaf).toBeVisible();
 	});
 
 	catalogTest("collapsing one sibling preserves the other after reload", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
+		const leafArticle = navItem(sharedPage, "Leaf Article");
+		const siblingLeaf = navItem(sharedPage, "Sibling Leaf");
 
-		const leafArticle = sharedPage.getByTitle("Leaf Article");
-		const siblingLeaf = sharedPage.getByTitle("Sibling Leaf");
-
-		const childCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Child Category", { exact: true }) });
-		const siblingCategoryItem = sharedPage
-			.locator('[data-qa^="catalog-navigation"]')
-			.filter({ has: sharedPage.getByTitle("Sibling Category", { exact: true }) });
+		const childCategoryItem = navItem(sharedPage, "Child Category");
+		const siblingCategoryItem = navItem(sharedPage, "Sibling Category");
 
 		await expect(childCategoryItem).toBeVisible();
 		await expect(siblingCategoryItem).toBeVisible();
 
-		const childCategoryChevron = childCategoryItem.locator(".angle");
-		const siblingCategoryChevron = siblingCategoryItem.locator(".angle");
+		const childCategoryChevron = catalogPage.navItemChevron("Child Category");
+		const siblingCategoryChevron = catalogPage.navItemChevron("Sibling Category");
 
 		// Expand both
 		await expect(childCategoryChevron).toBeVisible();
@@ -152,7 +120,6 @@ catalogTest.describe("Saving Left Nav Tree State (edit mode)", () => {
 
 		// Reload — sibling should stay expanded, child should be collapsed
 		await sharedPage.reload();
-		await catalogPage.waitForLoad();
 		await expect(leafArticle).not.toBeVisible();
 		await expect(siblingLeaf).toBeVisible();
 	});
@@ -160,13 +127,9 @@ catalogTest.describe("Saving Left Nav Tree State (edit mode)", () => {
 	catalogTest(
 		"deleting an expanded category removes its path from localStorage",
 		async ({ catalogPage, sharedPage }) => {
-			await catalogPage.waitForLoad();
-
-			const leafArticle = sharedPage.getByTitle("Leaf Article");
-			const childCategoryItem = sharedPage
-				.locator('[data-qa^="catalog-navigation"]')
-				.filter({ has: sharedPage.getByTitle("Child Category", { exact: true }) });
-			const childCategoryChevron = childCategoryItem.locator(".angle");
+			const leafArticle = navItem(sharedPage, "Leaf Article");
+			const childCategoryItem = navItem(sharedPage, "Child Category");
+			const childCategoryChevron = catalogPage.navItemChevron("Child Category");
 
 			// Ensure child-category starts collapsed (previous tests may leave it expanded)
 			const isLeafVisible = await leafArticle.isVisible();
@@ -184,14 +147,12 @@ catalogTest.describe("Saving Left Nav Tree State (edit mode)", () => {
 
 			// Delete child-category via the edit menu
 			await childCategoryItem.hover();
-			await childCategoryItem.locator("[aria-haspopup='menu']").click();
+			await articleActionsButton(sharedPage, "Child Category").click();
 			await sharedPage.getByRole("menuitem", { name: /delete/i }).click();
 			await sharedPage
 				.getByRole("alertdialog")
 				.getByRole("button", { name: /delete/i })
 				.click();
-
-			await catalogPage.waitForLoad();
 
 			// Deleted path must be removed from localStorage
 			await expect

@@ -1,3 +1,4 @@
+import Url from "@core-ui/ApiServices/Types/Url";
 import type { SearchResultMarkItem } from "@ext/serach/Searcher";
 import { collectText } from "./collectText";
 
@@ -9,6 +10,38 @@ type TestCase = {
 };
 
 const cases: TestCase[] = [
+	{
+		name: "omits an emoji cut by the default limit",
+		items: [{ type: "text", text: `${"a".repeat(29)}🏎️ гонка` }],
+		expected: "a".repeat(29),
+	},
+	{
+		name: "omits an emoji cut across the item boundary",
+		items: [
+			{ type: "text", text: "a".repeat(29) },
+			{ type: "highlight", text: "🏎️ гонка" },
+		],
+		expected: "a".repeat(29),
+	},
+	{
+		name: "does not leave a high surrogate at an exact item boundary",
+		items: [
+			{ type: "text", text: `${"a".repeat(29)}\uD83C` },
+			{ type: "highlight", text: "\uDFCE гонка" },
+		],
+		expected: "a".repeat(29),
+	},
+	{
+		name: "keeps an emoji whose surrogate pair fits exactly",
+		items: [{ type: "text", text: `${"a".repeat(28)}🏎 гонка` }],
+		expected: `${"a".repeat(28)}🏎`,
+	},
+	{
+		name: "omits an emoji when the limit only fits half of it",
+		items: [{ type: "text", text: "🏎 гонка" }],
+		charCount: 1,
+		expected: "",
+	},
 	{
 		name: "returns full text when total length is less than charCount",
 		items: [
@@ -175,6 +208,13 @@ const cases: TestCase[] = [
 ];
 
 describe("collectText", () => {
+	it("builds a search result URL when the limit falls inside an emoji", () => {
+		const text = collectText([{ type: "text", text: `${"a".repeat(29)}🏎️ гонка` }]);
+		const url = Url.from({ pathname: "/article", query: { highlightFragment: text } });
+
+		expect(url.toString()).toBe(`/article?highlightFragment=${"a".repeat(29)}`);
+	});
+
 	it.each(cases)("$name", ({ items, charCount, expected }) => {
 		const result = charCount === undefined ? collectText(items) : collectText(items, charCount);
 

@@ -1,27 +1,51 @@
 import type Style from "@components/HomePage/Cards/model/Style";
 import type { ItemType } from "@core/FileStructue/Item/ItemType";
 import type { ClientItemRef } from "@core/SitePresenter/SitePresenter";
+import type { PropertyID } from "@ext/properties/models";
 import type { FileStatus } from "@ext/Watchers/model/FileStatus";
 
-export interface ItemLinkOptions {
-	isTemplate?: boolean;
-	isHasErrorCode?: boolean;
+export interface NavigationGroupLevel {
+	id: PropertyID;
+	values: string[];
 }
+
+export interface ItemLinkOptions {
+	usesCatalogTemplate?: boolean;
+	isHasErrorCode?: boolean;
+	grouping?: NavigationGroupLevel[];
+}
+
+export type CatalogLinkStatus =
+	| "ready"
+	| "unpublished"
+	| "broken"
+	| "cloning"
+	| "space-cloning"
+	| "clone-failed"
+	| "not-loaded";
+
+export const isCloningStatus = (status: string | undefined): boolean =>
+	status === "cloning" || status === "space-cloning";
+
+export const isNotLoadedStatus = (status: string | undefined): boolean =>
+	status === "not-loaded" || status === "space-cloning";
 
 export interface CatalogLink extends BaseLink {
 	name: string;
 	logo: string;
+	logoDark?: string;
 	title: string;
 	style: Style;
 	group: string;
 	order: number;
 	description: string;
 	lastVisited?: string;
-	isCloning?: boolean;
+	status: CatalogLinkStatus;
 	cloneCancelDisabled?: boolean;
 	redirectOnClone?: string;
 	isFavorite?: boolean;
-	broken?: "clone-failed" | "error" | null;
+	repo?: string;
+	branch?: string;
 }
 
 export interface BaseLink {
@@ -31,6 +55,7 @@ export interface BaseLink {
 }
 
 export interface ItemLink extends BaseLink {
+	treeId?: string;
 	type: ItemType;
 	title: string;
 	fileName: string;

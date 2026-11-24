@@ -31,10 +31,10 @@ const GuestsComponent = () => {
 				<SettingsSection title={t("enterprise.admin.guests.general-settings")}>
 					<Field
 						className="items-center"
-						control={() => (
+						control={({ id }) => (
 							<Switch
 								checked={setting.otpEnabled}
-								id="otpEnabled"
+								id={id}
 								onCheckedChange={setting.onOtpChange}
 								size="sm"
 							/>
@@ -67,10 +67,10 @@ const GuestsComponent = () => {
 						<SettingsSection title={t("enterprise.admin.guests.whitelist-settings")}>
 							<Field
 								className="items-center"
-								control={() => (
+								control={({ id }) => (
 									<Switch
 										checked={setting.localSettings.whitelistEnabled}
-										id="whitelistEnabled"
+										id={id}
 										onCheckedChange={(checked) =>
 											setting.setLocalSettings((prev) => ({
 												...prev,

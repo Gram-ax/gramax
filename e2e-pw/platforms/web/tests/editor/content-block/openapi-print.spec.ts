@@ -1,3 +1,4 @@
+import { PRINT_PREVIEW } from "@utils/budgets";
 import { editorTest } from "@web/fixtures/editor.fixture";
 import { expect, type Page } from "playwright/test";
 
@@ -12,9 +13,6 @@ import { expect, type Page } from "playwright/test";
  * `window.print()`: the browser's dialog is modal and would hang the worker, while the paginated pages stay
  * in the document for these assertions.
  */
-editorTest.beforeEach(async ({ basePage }) => {
-	await basePage.waitForLoad();
-});
 
 // The preview is a bottom view that outlives the test unless dismissed -- nothing reloads the page between
 // scenarios in a worker. Left standing, the next test's `setMarkdown` runs against a document the export is
@@ -30,7 +28,7 @@ const exportCatalogToPdf = async (sharedPage: Page) => {
 	await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
 	await sharedPage.getByRole("menuitem", { name: /Catalog to PDF/i }).click();
 	await sharedPage.getByRole("button", { name: /Open print dialog/i }).click();
-	await expect(sharedPage.locator(".print-debug-preview")).toBeVisible({ timeout: 60_000 });
+	await expect(sharedPage.locator(".print-debug-preview")).toBeVisible({ timeout: PRINT_PREVIEW });
 };
 
 editorTest.describe("OpenApi in the PDF export", () => {
@@ -41,7 +39,6 @@ editorTest.describe("OpenApi in the PDF export", () => {
 
 		await exportCatalogToPdf(sharedPage);
 
-		await expect(sharedPage.locator(".print-body")).toBeVisible({ timeout: 60_000 });
 		await expect(sharedPage.locator(".print-body .page").first()).toBeVisible();
 
 		// Everything above is satisfied by an element that owns a box and is not `visibility: hidden`, and
@@ -51,49 +48,53 @@ editorTest.describe("OpenApi in the PDF export", () => {
 		// still reported "visible". A second thing did the same from the front: the export dialog's overlay
 		// stayed behind, covering the preview, because only the print stylesheet takes it away.
 		// Hit-testing separates the two readings: whatever paints at a point has to be the preview itself.
-		const paintedAt = await sharedPage.evaluate(() => {
-			const probe = (el: Element | null, dx: number, dy: number) => {
-				if (!el) return "missing";
-				const rect = el.getBoundingClientRect();
-				const hit = document.elementFromPoint(
-					Math.min(Math.max(rect.x + dx, 1), window.innerWidth - 1),
-					Math.min(Math.max(rect.y + dy, 1), window.innerHeight - 1),
-				);
-				if (!hit) return "nothing";
-				return hit.closest(".print-debug-preview") ? "preview" : `covered by ${hit.tagName.toLowerCase()}`;
-			};
+		// Ретраем весь замер, а не ждём общей тишины: оверлей диалога экспорта уходит только со
+		// стилем печати, и одноразовое hit-тестирование ловит кадр, где он ещё сверху. Ждём
+		// наблюдаемую картинку — она и есть предмет проверки.
+		const probePainted = () =>
+			sharedPage.evaluate(() => {
+				const probe = (el: Element | null, dx: number, dy: number) => {
+					if (!el) return "missing";
+					const rect = el.getBoundingClientRect();
+					const hit = document.elementFromPoint(
+						Math.min(Math.max(rect.x + dx, 1), window.innerWidth - 1),
+						Math.min(Math.max(rect.y + dy, 1), window.innerHeight - 1),
+					);
+					if (!hit) return "nothing";
+					return hit.closest(".print-debug-preview") ? "preview" : `covered by ${hit.tagName.toLowerCase()}`;
+				};
 
-			return {
-				page: probe(document.querySelector(".print-body .page"), 40, 40),
-				closeButton: probe(document.querySelector(".print-debug-close"), 16, 16),
-			};
-		});
+				return {
+					page: probe(document.querySelector(".print-body .page"), 40, 40),
+					closeButton: probe(document.querySelector(".print-debug-close"), 16, 16),
+				};
+			});
 
-		expect(paintedAt).toEqual({ page: "preview", closeButton: "preview" });
+		await expect
+			.poll(probePainted, { timeout: PRINT_PREVIEW })
+			.toEqual({ page: "preview", closeButton: "preview" });
 	});
 
-	editorTest("every operation prints as its heading alone", async ({ editor, sharedPage }) => {
+	editorTest("every operation prints open", async ({ editor, sharedPage }) => {
 		await editor.clickToolbar("semiBlocks");
 		await sharedPage.getByRole("menuitemradio", { name: "OpenAPI" }).click();
 		await expect(sharedPage.locator('[data-testid="open-api"]')).toBeVisible();
 
 		await exportCatalogToPdf(sharedPage);
-		await expect(sharedPage.locator(".print-body")).toBeVisible({ timeout: 60_000 });
 
-		// The list of operations is the point of the printed page, so the headings are there...
-		await expect(sharedPage.locator(".print-body api-operation").first()).toBeVisible();
-		// ...while the bodies are not: a card printed open runs over several pages of parameters nobody asked for.
-		const openBodies = await sharedPage
+		// The export's copy is drawn with `layout="print"`: paper cannot be unfolded, so every operation goes to
+		// it open. The count of bodies is asserted first on purpose: this pair of locators named the viewer's old
+		// custom elements for a while, matched nothing, and the emptiness alone made the check below pass.
+		await expect(sharedPage.locator(".print-body .op-card").first()).toBeVisible();
+		const bodies = await sharedPage.locator(".print-body .op-body").count();
+		expect(bodies).toBeGreaterThan(0);
+		const hiddenBodies = await sharedPage
 			.locator(".print-body .op-body")
-			.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).display !== "none").length);
-		expect(openBodies).toBe(0);
+			.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).display === "none").length);
+		expect(hiddenBodies).toBe(0);
 
-		// Nor is the search field: an empty input is noise on paper. It reaches the page at all only because
-		// the element's own print mode -- which would drop it -- is switched off in OpenApiViewer.
-		const visibleSearch = await sharedPage
-			.locator(".print-body .search-field")
-			.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).display !== "none").length);
-		expect(visibleSearch).toBe(0);
+		// The search field is the screen's: the print layout leaves it out of the markup altogether.
+		await expect(sharedPage.locator(".print-body .search-field")).toHaveCount(0);
 	});
 
 	editorTest("cards carry no shadow the page edge could slice", async ({ editor, sharedPage }) => {
@@ -102,22 +103,22 @@ editorTest.describe("OpenApi in the PDF export", () => {
 		await expect(sharedPage.locator('[data-testid="open-api"]')).toBeVisible();
 
 		await exportCatalogToPdf(sharedPage);
-		await expect(sharedPage.locator(".print-body")).toBeVisible({ timeout: 60_000 });
 
 		// A card sits flush against its page, and the page clips (`overflow: hidden`). A shadow there cannot
 		// fade out: it is cut into a hard line down the side of the card and squares off the corner it crosses
 		// -- the "second, misaligned border" a reader reports. On screen the same cards keep their shadow.
-		const [inPrint, onScreen] = await Promise.all([
+		const [inPrint, printedCards] = await Promise.all([
 			sharedPage
 				.locator(".print-body .op-card")
 				.evaluateAll((cards) => cards.filter((card) => getComputedStyle(card).boxShadow !== "none").length),
-			sharedPage
-				.locator('[data-testid="open-api"] .op-card')
-				.evaluateAll((cards) => cards.filter((card) => getComputedStyle(card).boxShadow !== "none").length),
+			sharedPage.locator(".print-body .op-card").count(),
 		]);
 
+		// Считаем карточки на бумаге, а не тени на экране: карточку рисует кит, и рисует он её рамкой, без
+		// тени в обеих темах. Прежняя проверка требовала тень на экране — это правда старого вьюера, а не
+		// правило печати. Без счётчика «теней ноль» стало бы истиной и на пустом экспорте.
+		expect(printedCards).toBeGreaterThan(0);
 		expect(inPrint).toBe(0);
-		expect(onScreen).toBeGreaterThan(0);
 	});
 
 	editorTest("card outlines survive the print stylesheet", async ({ editor, sharedPage }) => {
@@ -126,7 +127,6 @@ editorTest.describe("OpenApi in the PDF export", () => {
 		await expect(sharedPage.locator('[data-testid="open-api"]')).toBeVisible();
 
 		await exportCatalogToPdf(sharedPage);
-		await expect(sharedPage.locator(".print-body")).toBeVisible({ timeout: 60_000 });
 
 		try {
 			// Everything else here runs under screen media, where the export merely reproduces the print DOM.
@@ -161,7 +161,6 @@ editorTest.describe("OpenApi in the PDF export", () => {
 		await expect(sharedPage.locator('[data-testid="open-api"]')).toBeVisible();
 
 		await exportCatalogToPdf(sharedPage);
-		await expect(sharedPage.locator(".print-body")).toBeVisible({ timeout: 60_000 });
 
 		await sharedPage.locator(".print-debug-close").click();
 

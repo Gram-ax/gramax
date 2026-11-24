@@ -26,7 +26,8 @@ export interface UseUserPickerDialogContentArgs {
 
 export const useUserPickerDialogContent = (args: UseUserPickerDialogContentArgs) => {
 	const { aggregate, preselected, setRowsMap, setSelection } = args;
-	const { ssoUsersEnabled } = useSettings();
+	const { ssoUsersEnabled, settings } = useSettings();
+	const guestsEnabled = settings?.workspace?.modules?.guests ?? false;
 
 	const [addNewOpen, setAddNewOpen] = useState(false);
 	const [createdUsers, setCreatedUsers] = useState<UserMember[]>([]);
@@ -44,7 +45,7 @@ export const useUserPickerDialogContent = (args: UseUserPickerDialogContentArgs)
 		[setRowsMap],
 	);
 
-	const userList = useUserList({ aggregate, onUsersLoad, enabled: true });
+	const userList = useUserList({ aggregate, onUsersLoad, enabled: true, guestsEnabled });
 	const rows = useMemo(
 		() => [...createdUsers, ...userList.data.users.filter((x) => !preselected.has(x.value))],
 		[userList.data.users, preselected, createdUsers],
@@ -65,6 +66,7 @@ export const useUserPickerDialogContent = (args: UseUserPickerDialogContentArgs)
 			userBadgesColumn({
 				isEditor: (row) => row.isEditor,
 				isWorkspaceOwner: (row) => row.isWorkspaceOwner,
+				isGuest: (row) => row.isGuest,
 			}),
 		],
 		[ssoUsersEnabled],
@@ -89,7 +91,11 @@ export const useUserPickerDialogContent = (args: UseUserPickerDialogContentArgs)
 	);
 
 	const headerLeftControls = (
-		<TypeFilterDropdown onSelectType={userList.filter.type.set} selectedType={userList.filter.type.selected} />
+		<TypeFilterDropdown
+			onSelectType={userList.filter.type.set}
+			selectedType={userList.filter.type.selected}
+			types={guestsEnabled ? ["editor", "owner", "guest"] : ["editor", "owner"]}
+		/>
 	);
 
 	const headerControls = (

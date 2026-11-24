@@ -3,6 +3,7 @@ import MiniArticle from "@components/Article/MiniArticle";
 import BoxResizeWrapper from "@components/Atoms/BoxResizeWrapper";
 import Icon from "@components/Atoms/Icon";
 import Tooltip from "@components/Atoms/Tooltip";
+import CollapsibleBreadcrumb from "@components/Breadcrumbs/CollapsibleBreadcrumb";
 import { classNames } from "@components/libs/classNames";
 import type PageDataContext from "@core/Context/PageDataContext";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
@@ -15,12 +16,13 @@ import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import PlatformService from "@core-ui/ContextServices/PlatformService";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
-import { useApi } from "@core-ui/hooks/useApi";
+import { BACKGROUND_READ, useApi } from "@core-ui/hooks/useApi";
 import { useDebounce } from "@core-ui/hooks/useDebounce";
 import { ArticlePropsStoreProvider } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { CatalogStoreProvider } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 // biome-ignore lint/style/noRestrictedImports: expected
 import styled from "@emotion/styled";
+import type { ArticleBreadcrumbItem } from "@ext/article/utils/getArticleBreadcrumbs";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import FragmentService from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentService";
@@ -41,7 +43,9 @@ type DataType = {
 	title: string;
 	content: RenderableTreeNodes;
 	articleProps: ClientArticleProps;
+	breadcrumbs?: ArticleBreadcrumbItem[];
 	error?: string;
+	catalogName?: string;
 	// returned by getRenderContentByLogicPath when fetching a preview without a resourcePath
 	articlePath?: string;
 };
@@ -117,6 +121,8 @@ const getTooltipStyle = (width: number, height: number, bounds: TooltipSizeBound
 	};
 };
 
+export const getLinkedCatalogName = (href: string) => RouterPathProvider.getLogicPath(href).split("/")[0];
+
 const components: Record<Environment, (props: { basePath; children }) => React.ReactNode> = {
 	tauri: ({ children }) => children,
 	next: ({ children }) => children,
@@ -168,6 +174,7 @@ const ArticleLinkTooltip = (props: LinkTooltipProps) => {
 	const openDebounce = useDebounce(() => setIsVisible(true), 500, true);
 
 	const { call: fetchData, data } = useApi<DataType>({
+		opts: BACKGROUND_READ,
 		url: useMemo(() => {
 			if (url) return url;
 			const mark = getMark();
@@ -194,17 +201,12 @@ const ArticleLinkTooltip = (props: LinkTooltipProps) => {
 
 		if (!parsedHref) return null;
 
-		const catalogName = mark
-			? parsedHref.split("/")?.[3] === "-"
-				? parsedHref.split("/")?.[5]
-				: parsedHref.split("/")?.[3]
-			: parsedHref.split("/")?.[0];
-
-		return apiUrlCreator.getCatalogProps(catalogName);
+		return apiUrlCreator.getCatalogProps(getLinkedCatalogName(parsedHref));
 	}, [apiUrlCreator, href, getMark]);
 
 	const { call: fetchCatalogProps } = useApi<ClientCatalogProps>({
 		url: catalogPropsUrl,
+		opts: BACKGROUND_READ,
 		onDone: (data) => {
 			setCatalogProps(data);
 		},
@@ -224,8 +226,8 @@ const ArticleLinkTooltip = (props: LinkTooltipProps) => {
 
 	useEffect(() => {
 		const fetchDataTimeout = setTimeout(() => {
-			fetchData();
-			if (!initialCatalogProps && catalogPropsUrl) fetchCatalogProps();
+			void fetchData();
+			if (!initialCatalogProps && catalogPropsUrl) void fetchCatalogProps();
 		}, 450);
 
 		return () => {
@@ -304,7 +306,7 @@ const ArticleLinkTooltip = (props: LinkTooltipProps) => {
 	);
 };
 
-const ArticleTooltipProvider = (props: TooltipProviderProps) => {
+export const ArticleTooltipProvider = (props: TooltipProviderProps) => {
 	const {
 		pageDataContext,
 		apiUrlCreator,
@@ -319,15 +321,20 @@ const ArticleTooltipProvider = (props: TooltipProviderProps) => {
 
 	if (!data) return null;
 	const RouterComponent = components[environment];
+	const catalogName = data.catalogName ?? catalogProps?.name;
 
 	return (
 		<PlatformService.Provider value={environment}>
 			<RouterComponent basePath={basePath}>
 				<TooltipProvider>
 					<ApiUrlCreatorService.Provider
-						value={apiUrlCreator.fromNewArticlePath(data.path ?? data.articlePath, catalogProps?.name)}
+						value={apiUrlCreator.fromNewArticlePath(data.path ?? data.articlePath, catalogName)}
 					>
-						<ResourceService.Provider id={resourceItemId} provider={resourceProviderType}>
+						<ResourceService.Provider
+							articleCatalog={data.catalogName}
+							id={resourceItemId}
+							provider={resourceProviderType}
+						>
 							<PageDataContextService.Provider value={pageDataContext}>
 								<CatalogStoreProvider data={catalogProps}>
 									<ArticlePropsStoreProvider data={data?.articleProps}>
@@ -351,6 +358,7 @@ const TooltipContentComponent = (props: TooltipContent) => {
 	const { data, start, clear, close, className, hash, resourceItemId, resourceProviderType } = props;
 	const articleRef = ArticleRefService.value;
 	const isResizeRef = useRef(false);
+	const [menuContainer, setMenuContainer] = useState<HTMLDivElement>(null);
 	const { width, height } = useTooltipSize();
 	const isReadOnly = PageDataContextService.value?.conf?.isReadOnly ?? false;
 
@@ -401,9 +409,9 @@ const TooltipContentComponent = (props: TooltipContent) => {
 		isResizeRef.current = true;
 	}, []);
 
-	if (!data) return null;
-
 	const isFragment = resourceProviderType === "fragment";
+	// A missing fragment answers why it is missing, with nothing to preview.
+	if (!data || (isFragment && !data.content)) return null;
 
 	const onEditFragment = () => {
 		if (!isFragment) return;
@@ -431,9 +439,13 @@ const TooltipContentComponent = (props: TooltipContent) => {
 							<Icon code="pencil" />
 						</EditFragmentButton>
 					)}
+					{data.breadcrumbs?.length > 0 && (
+						<CollapsibleBreadcrumb items={data.breadcrumbs} menuPortalContainer={menuContainer} />
+					)}
 					<MiniArticle content={data.content} title={data.title} />
 				</BoxResizeWrapper>
 			</div>
+			<div ref={setMenuContainer} />
 		</div>
 	);
 };

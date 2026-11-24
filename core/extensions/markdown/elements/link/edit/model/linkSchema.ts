@@ -4,6 +4,7 @@ const link = {
 		resourcePath: {},
 		hash: { default: "" },
 		isFile: { default: false },
+		title: { default: null },
 	},
 	inclusive: false,
 };

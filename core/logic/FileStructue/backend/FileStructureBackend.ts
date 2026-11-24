@@ -32,6 +32,8 @@ export type CategoryNodeDto = {
 	directory: string;
 	hasIndex: boolean;
 	frontMatter: Partial<CategoryProps>;
+	/** Why the index's own frontmatter could not be read; `frontMatter` is then empty. */
+	parseError?: string | null;
 	children: NodeDto[];
 };
 

@@ -1,12 +1,18 @@
-import ActionButton from "@components/controls/HoverController/ActionButton";
 import t from "@ext/localization/locale/translate";
+import { GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
 
 interface InlineImageActionsProps {
 	toBlock: () => void;
 }
 
 const InlineImageActions = ({ toBlock }: InlineImageActionsProps) => {
-	return <ActionButton icon="gallery-vertical" onClick={toBlock} tooltipText={t("inline-to-block-image")} />;
+	const tooltip = t("inline-to-block-image");
+
+	return (
+		<GlassToolbarButton aria-label={tooltip} onClick={toBlock} tooltipText={tooltip}>
+			<GlassToolbarIcon icon="gallery-vertical" />
+		</GlassToolbarButton>
+	);
 };
 
 export default InlineImageActions;

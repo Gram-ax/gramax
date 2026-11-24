@@ -1,15 +1,9 @@
 import type Path from "@core/FileProvider/Path/Path";
 import type { ResourceError } from "@core-ui/ContextServices/ResourceService/errors";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
-import styled from "@emotion/styled";
-import Button from "@ext/markdown/core/edit/components/Menu/Button";
 import { openFilePreview } from "@ext/markdown/elements/file/edit/logic/openFilePreview";
-
-const Anchor = styled.a`
-	color: var(--color-article-bg) !important;
-	width: 100% !important;
-	text-decoration: none !important;
-`;
+import { GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
+import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 
 interface NameProps {
 	path: Path;
@@ -17,26 +11,6 @@ interface NameProps {
 	downloadResource: () => void;
 	onError: (error: ResourceError | null) => void;
 }
-
-const StyledButton = styled(Button)`
-	.button .iconFrame {
-		padding: 4.5px 7px;
-		display: flex;
-	}
-
-	.button .iconFrame span {
-		white-space: nowrap;
-		overflow: hidden;
-		line-height: 1.2;
-		text-overflow: ellipsis;
-	}
-
-	.button .iconFrame i {
-		align-items: flex-start;
-		justify-content: center;
-		display: flex;
-	}
-`;
 
 const Name = ({ path, downloadResource, onError, openInSupportedApp }: NameProps) => {
 	const resourceService = ResourceService.value;
@@ -53,9 +27,14 @@ const Name = ({ path, downloadResource, onError, openInSupportedApp }: NameProps
 	};
 
 	return (
-		<Anchor onClick={openPreview}>
-			<StyledButton icon={"file"} text={path.nameWithExtension} title={path.nameWithExtension} />
-		</Anchor>
+		<GlassToolbarButton
+			aria-label={path.nameWithExtension}
+			className="min-w-0 flex-1 justify-start"
+			onClick={openPreview}
+		>
+			<GlassToolbarIcon className="shrink-0" icon="file" />
+			<TextOverflowTooltip className="min-w-0 text-xs">{path.nameWithExtension}</TextOverflowTooltip>
+		</GlassToolbarButton>
 	);
 };
 

@@ -1,5 +1,5 @@
+import type { CommentUser } from "@core-ui/CommentBlock";
 import type { Signature } from "@ext/git/core/model/Signature";
-import type UserInfo from "@ext/security/logic/User/UserInfo";
 import { useMemo } from "react";
 import { create } from "zustand";
 
@@ -13,14 +13,14 @@ export type UseReviewerCommentsProps = { authors: Signature[]; pathnames?: strin
 
 interface CommentsState {
 	comments: AuthoredCommentsByAuthor;
-	delete: (pathname: string, userInfo: UserInfo, deleteId: string) => void;
-	add: (pathname: string, userInfo: UserInfo, newId: string, title?: string) => void;
+	delete: (pathname: string, userInfo: CommentUser, deleteId: string) => void;
+	add: (pathname: string, userInfo: CommentUser, newId: string, title?: string) => void;
 	set: (comments: AuthoredCommentsByAuthor) => void;
 }
 
 const useCommentsStore = create<CommentsState>((set, get) => ({
 	comments: {},
-	delete: (pathname: string, userInfo: UserInfo, deleteId: string) => {
+	delete: (pathname: string, userInfo: CommentUser, deleteId: string) => {
 		const { comments } = get();
 		if (!comments[userInfo.mail]) return;
 
@@ -37,7 +37,7 @@ const useCommentsStore = create<CommentsState>((set, get) => ({
 
 		set({ comments: updatedComments });
 	},
-	add: (pathname: string, userInfo: UserInfo, newId: string) => {
+	add: (pathname: string, userInfo: CommentUser, newId: string) => {
 		const { comments } = get();
 		const updatedComments = { ...comments };
 
@@ -75,11 +75,11 @@ export const setComments = (comments: AuthoredCommentsByAuthor) => {
 	return useCommentsStore.getState().set(comments);
 };
 
-export const addComment = (pathname: string, userInfo: UserInfo, newId: string, title?: string) => {
+export const addComment = (pathname: string, userInfo: CommentUser, newId: string, title?: string) => {
 	return useCommentsStore.getState().add(pathname, userInfo, newId, title);
 };
 
-export const deleteComment = (pathname: string, userInfo: UserInfo, deleteId: string) => {
+export const deleteComment = (pathname: string, userInfo: CommentUser, deleteId: string) => {
 	return useCommentsStore.getState().delete(pathname, userInfo, deleteId);
 };
 

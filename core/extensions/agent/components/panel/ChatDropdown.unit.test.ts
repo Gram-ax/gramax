@@ -1,12 +1,22 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 import { createElement } from "react";
+import { setSessions } from "../store/AgentStore";
+import { clearMessageJump, getPendingJump } from "../store/ChatStore";
 import { ChatDropdown, getDropdownLayout } from "./ChatDropdown";
+
+const SECOND_USER_TS = Date.now() - 3_600_000;
+
+const userMessage = (ts: number, content: string) => ({ type: "user_message", turnId: "t", ts, content }) as const;
 
 const renderDropdown = (props: Partial<Parameters<typeof ChatDropdown>[0]> = {}) => {
 	const onClose = jest.fn();
 	const onRename = jest.fn();
 	const onSelect = jest.fn();
+	setSessions([
+		{ id: "first", title: "First chat", events: [userMessage(Date.now() - 60_000, "hello there")] },
+		{ id: "second", title: "Second chat", events: [userMessage(SECOND_USER_TS, "how do I rebase a branch")] },
+	]);
 	render(
 		createElement(
 			TooltipProvider,
@@ -18,7 +28,7 @@ const renderDropdown = (props: Partial<Parameters<typeof ChatDropdown>[0]> = {})
 				onSelect,
 				sessions: [
 					{ createdAt: Date.now() - 60_000, hasUserMessage: true, id: "first", title: "First chat" },
-					{ createdAt: Date.now() - 3_600_000, hasUserMessage: true, id: "second", title: "Second chat" },
+					{ createdAt: SECOND_USER_TS, hasUserMessage: true, id: "second", title: "Second chat" },
 				],
 				...props,
 			}),
@@ -29,6 +39,8 @@ const renderDropdown = (props: Partial<Parameters<typeof ChatDropdown>[0]> = {})
 	return { onClose, onRename, onSelect };
 };
 
+const menuItemTexts = () => screen.getAllByRole("menuitem").map((item) => item.textContent ?? "");
+
 const startRenamingFirstChat = () => {
 	fireEvent.keyDown(screen.getAllByRole("button", { name: "Actions" })[0], { key: "Enter" });
 	fireEvent.click(screen.getByRole("menuitem", { name: "Rename chat" }));
@@ -36,6 +48,11 @@ const startRenamingFirstChat = () => {
 };
 
 describe("ChatDropdown", () => {
+	afterEach(() => {
+		setSessions([]);
+		clearMessageJump();
+	});
+
 	it("passes the open dropdown state to the floating trigger button", () => {
 		render(
 			createElement(
@@ -57,12 +74,61 @@ describe("ChatDropdown", () => {
 		expect(historyTrigger.dataset.state).toBe("open");
 	});
 
-	it("shows recent chats and filters them by title", () => {
+	it("shows all recent chats until a query is typed", () => {
 		renderDropdown();
-		fireEvent.change(screen.getByPlaceholderText("Search recent chats..."), { target: { value: "second" } });
 
-		expect(screen.queryByText("First chat")).toBeNull();
+		expect(screen.getByText("First chat")).not.toBeNull();
 		expect(screen.getByText("Second chat")).not.toBeNull();
+	});
+
+	it("searches chats by message content and highlights the match", async () => {
+		renderDropdown();
+
+		fireEvent.change(screen.getByPlaceholderText("Search by title and content..."), {
+			target: { value: "rebase" },
+		});
+		await screen.findByRole("menuitem", { name: "how do I rebase a branch" });
+
+		const texts = menuItemTexts();
+		expect(texts.some((text) => text.startsWith("First chat"))).toBe(false);
+		expect(texts.some((text) => text.startsWith("Second chat"))).toBe(true);
+		expect(texts).toContain("how do I rebase a branch");
+	});
+
+	it("requests a jump to the found message and opens its chat", async () => {
+		const { onSelect } = renderDropdown();
+
+		fireEvent.change(screen.getByPlaceholderText("Search by title and content..."), {
+			target: { value: "rebase" },
+		});
+		fireEvent.click(await screen.findByRole("menuitem", { name: "how do I rebase a branch" }));
+
+		expect(onSelect).toHaveBeenCalledWith("second");
+		expect(getPendingJump()).toEqual({ sessionId: "second", ts: SECOND_USER_TS, turnTs: SECOND_USER_TS });
+	});
+
+	it("keeps the typed query after the menu is reopened", () => {
+		renderDropdown();
+		const trigger = screen.getByRole("button", { name: "Chat history" });
+
+		fireEvent.change(screen.getByPlaceholderText("Search by title and content..."), {
+			target: { value: "rebase" },
+		});
+		fireEvent.keyDown(screen.getByPlaceholderText("Search by title and content..."), { key: "Escape" });
+		expect(screen.queryByPlaceholderText("Search by title and content...")).toBeNull();
+
+		fireEvent.keyDown(trigger, { key: "Enter" });
+
+		expect(screen.getByDisplayValue("rebase")).not.toBeNull();
+	});
+
+	it("focuses the search input when the pointer enters it", () => {
+		renderDropdown();
+		const input = screen.getByPlaceholderText("Search by title and content...");
+
+		fireEvent.pointerEnter(input);
+
+		expect(document.activeElement).toBe(input);
 	});
 
 	it("keeps the date visible when row actions are available", () => {
@@ -73,9 +139,6 @@ describe("ChatDropdown", () => {
 		expect(document.querySelector(".shrink-0.text-muted")?.className).not.toContain("group-hover:hidden");
 	});
 
-	// two nested modal menus is expected here: while the actions popup has focus, radix marks
-	// everything below it (including the history trigger) aria-hidden, same as any modal-in-modal —
-	// this only checks the actions popup itself renders and the row underneath isn't torn down
 	it("opens a row's actions menu without closing the history menu", () => {
 		renderDropdown();
 		const actionsTrigger = screen.getAllByRole("button", { name: "Actions" })[0];
@@ -94,8 +157,6 @@ describe("ChatDropdown", () => {
 		expect([input.selectionStart, input.selectionEnd]).toEqual([0, "First chat".length]);
 	});
 
-	// a click inside the actions popup is still a React-tree descendant of the row despite rendering
-	// in a portal, so without stopping it there it also fires the row's own onSelect (opening the chat)
 	it("does not select the chat when renaming starts from its actions menu", () => {
 		const { onSelect } = renderDropdown();
 		startRenamingFirstChat();

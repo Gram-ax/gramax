@@ -10,6 +10,18 @@ export const getQueryParam = (value: string | string[] | undefined): string | un
 	return value;
 };
 
+/** A request body as a command's `params` expects it: JSON when it parses as JSON, the raw value otherwise. */
+export const parseBody = (body: unknown): unknown => {
+	if (body === "") return body;
+	if (!body) return;
+	if (typeof body !== "string") return body;
+	try {
+		return JSON.parse(body);
+	} catch {
+		return body;
+	}
+};
+
 export const buildContext = async (app: Application, req: ApiRequest, res: ApiResponse): Promise<Context> => {
 	const query = req.query;
 	const env = getExecutingEnvironment();

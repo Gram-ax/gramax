@@ -16,5 +16,6 @@ export const plantUMLWordLayout: WordBlockChild = async ({ tag, addOptions, word
 		DiagramType["plant-uml"],
 		resourceManager,
 		wordRenderContext.parserContext.getLanguage(),
+		wordRenderContext.parserContext.getDiagramRendererServerUrl(),
 	);
 };

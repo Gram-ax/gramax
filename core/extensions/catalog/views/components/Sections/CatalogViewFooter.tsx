@@ -1,4 +1,3 @@
-import { useCatalogViewSettingsContext } from "@ext/catalog/views/components/Context/CatalogViewSettingsContext";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 
@@ -7,15 +6,14 @@ interface CatalogViewFooterProps {
 }
 
 export const CatalogViewFooter = ({ onCancel }: CatalogViewFooterProps) => {
-	const { form } = useCatalogViewSettingsContext();
-	const name = form.watch("name");
-
 	return (
 		<>
 			<Button className="w-full" onClick={onCancel} size="xs" type="button" variant="outline">
 				{t("cancel")}
 			</Button>
-			<Button className="w-full" disabled={!name?.trim()} size="xs" type="submit" variant="primary">
+			{/* Not disabled on an empty name: pressing it runs the form's own validation, which puts the
+			    reason under the field where the fix is, instead of leaving a dead button and no words. */}
+			<Button className="w-full" size="xs" type="submit" variant="primary">
 				{t("save")}
 			</Button>
 		</>

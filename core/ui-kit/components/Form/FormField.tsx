@@ -1,6 +1,7 @@
 import { FormField as UiKitFormField } from "ics-ui-kit/components/form";
 import React, { type FC, type ReactNode } from "react";
 import type { ExtractComponentGeneric } from "../../lib/extractComponentGeneric";
+import { centeredLabelClassName } from "../Field";
 
 type UiKitFormFieldProps = ExtractComponentGeneric<typeof UiKitFormField>;
 
@@ -58,7 +59,16 @@ const ControlWrapper = React.forwardRef<HTMLElement, ControlWrapperProps>(
 ControlWrapper.displayName = "ControlWrapper";
 
 export const FormField: FC<FormFieldProps> = (props) => {
-	const { description, title, labelSuffix, controlSuffix, control, ...rest } = props;
+	const {
+		description,
+		title,
+		labelSuffix,
+		controlSuffix,
+		control,
+		layout = "responsive",
+		labelClassName,
+		...rest
+	} = props;
 
 	let renderControl = control;
 	if ((labelSuffix || controlSuffix) && control) {
@@ -74,6 +84,8 @@ export const FormField: FC<FormFieldProps> = (props) => {
 			{...rest}
 			control={renderControl as UiKitFormFieldProps["control"]}
 			description={description as string}
+			labelClassName={centeredLabelClassName(layout, labelClassName)}
+			layout={layout}
 			title={title as string}
 		/>
 	);

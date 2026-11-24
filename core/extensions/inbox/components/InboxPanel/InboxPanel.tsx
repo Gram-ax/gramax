@@ -42,7 +42,6 @@ export const InboxPanel = () => {
 			let deletedNote: (typeof notes)[number] | undefined;
 
 			try {
-				if (!(await confirm(t("confirm-inbox-note-delete")))) return;
 				deletedNote = notes.find((note) => note.id === id);
 				if (!deletedNote) return;
 				InboxService.removeItem(id);

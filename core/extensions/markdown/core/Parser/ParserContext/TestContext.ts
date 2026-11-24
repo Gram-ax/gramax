@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
-import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
+import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type { TableDB } from "@ext/tableDB/table";
@@ -16,10 +16,13 @@ import type ParserContext from "./ParserContext";
 export default class TestContext implements ParserContext {
 	constructor(
 		private _itemRef: ItemRef,
-		private _catalog: ContextualCatalog,
+		private _catalog: ReadonlyCatalog,
 		readonly fp: FileProvider,
 		readonly parser: MarkdownParser,
 		readonly formatter: MarkdownFormatter,
+		private _props: Record<string, any> = {},
+		private _embeddedIn: string[] = [],
+		private _embedding?: WeakRef<ParserContext>,
 	) {}
 
 	getDiagramRendererServerUrl(): string {
@@ -66,8 +69,8 @@ export default class TestContext implements ParserContext {
 		return null;
 	}
 
-	getProp(): any {
-		return {};
+	getProp(propName: string): any {
+		return this._props[propName] ?? {};
 	}
 
 	getRepositoryProvider(): RepositoryProvider {
@@ -82,7 +85,30 @@ export default class TestContext implements ParserContext {
 		});
 	}
 
-	createContext(article: Article) {
-		return new TestContext(article.ref, this._catalog, this.fp, this.parser, this.formatter);
+	createContext(article: Article, owner: ReadonlyCatalog) {
+		return new TestContext(
+			article.ref,
+			owner,
+			this.fp,
+			this.parser,
+			this.formatter,
+			this._props,
+			this.getEmbeddingChain(),
+			new WeakRef<ParserContext>(this),
+		);
+	}
+
+	getEmbeddingChain() {
+		return [...this._embeddedIn, this._itemRef.path.value];
+	}
+
+	getEmbeddingRoot(): ParserContext {
+		return this._embedding?.deref()?.getEmbeddingRoot() ?? this;
+	}
+
+	dependOnScope(name: string) {
+		const article = this.getArticle();
+		if (article) this._catalog.articleScopes.addDependent(name, article);
+		this._embedding?.deref()?.dependOnScope(name);
 	}
 }

@@ -4,6 +4,16 @@ import { createElement, type ReactNode } from "react";
 import EditWorkspaceFormBody from "./EditWorkspaceFormBody";
 
 const mockOnSubmit = jest.fn();
+let mockEnvironment = "web";
+
+jest.mock("@app/resolveModule/env", () => ({
+	getExecutingEnvironment: () => mockEnvironment,
+}));
+
+jest.mock("@ui-kit/ConfirmPopover", () => ({
+	ConfirmPopover: ({ title, children }: { title: string; children: ReactNode }) =>
+		require("react").createElement("div", { "data-testid": "delete-confirm", "data-title": title }, children),
+}));
 
 jest.mock("@ext/localization/locale/translate", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -157,5 +167,20 @@ describe("EditWorkspaceFormBody icon", () => {
 		await waitFor(() => expect(mockOnSubmit).toHaveBeenCalled());
 		const payload = JSON.parse(JSON.stringify(mockOnSubmit.mock.calls[0][0]));
 		expect(payload).toHaveProperty("icon", null);
+	});
+});
+
+describe("EditWorkspaceFormBody delete confirmation", () => {
+	// Only the web build deletes the workspace folder (WorkspaceManager.removeWorkspace);
+	// on desktop the catalogs stay on disk, so the confirmation must not promise otherwise.
+	it.each([
+		["web", "workspace.delete.web"],
+		["tauri", "workspace.delete.desktop"],
+	])("on %s asks with the text that matches what removal does", async (environment, text) => {
+		mockEnvironment = environment;
+
+		await renderForm({ path: "/ws", name: "Workspace", icon: null });
+
+		expect(screen.getByTestId("delete-confirm").getAttribute("data-title")).toBe(text);
 	});
 });

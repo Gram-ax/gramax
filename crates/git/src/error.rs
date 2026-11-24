@@ -42,13 +42,57 @@ pub enum Error {
 	Lfs(#[from] git2_lfs::Error),
 
 	#[error(transparent)]
-	Git(#[from] git2::Error),
+	Git(git2::Error),
 
 	#[error("network error: {status} {message:?}")]
 	Network { status: u16, message: Option<String> },
 
 	#[error("io error: {0}")]
 	Io(String),
+
+	#[error("branch {0} is checked out in another worktree")]
+	BranchCheckedOutElsewhere(String),
+}
+
+impl From<git2::Error> for Error {
+	fn from(err: git2::Error) -> Self {
+		Error::Git(restore_tls_timeout(err))
+	}
+}
+
+/// libgit2's OpenSSL stream turns a socket timeout into an `Os`-class "SSL error: syscall failure"
+/// with `EAGAIN` (`ssl_set_error`, `streams/openssl.c`); give it back the `GIT_TIMEOUT` it was.
+fn restore_tls_timeout(err: git2::Error) -> git2::Error {
+	const SYSCALL_FAILURE: &str = "SSL error: syscall failure: ";
+
+	if err.class() != ErrorClass::Os {
+		return err;
+	}
+
+	let first_line = err.message().lines().next().unwrap_or_default();
+	match (first_line.strip_prefix(SYSCALL_FAILURE), would_block_reason()) {
+		(Some(reason), Some(would_block)) if reason == would_block => git2::Error::new(ErrorCode::Timeout, ErrorClass::Net, err.message()),
+		_ => err,
+	}
+}
+
+/// `strerror(EAGAIN)` as libgit2 appends it to an `Os`-class message; `None` where libgit2 has no
+/// OpenSSL stream (Windows uses WinHTTP, wasm has no sockets).
+fn would_block_reason() -> Option<&'static str> {
+	#[cfg(any(target_os = "linux", target_os = "android"))]
+	const EAGAIN: Option<i32> = Some(11);
+	#[cfg(target_os = "macos")]
+	const EAGAIN: Option<i32> = Some(35);
+	#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+	const EAGAIN: Option<i32> = None;
+
+	static REASON: std::sync::LazyLock<Option<String>> = std::sync::LazyLock::new(|| {
+		let code = EAGAIN?;
+		let text = std::io::Error::from_raw_os_error(code).to_string();
+		Some(text.strip_suffix(&format!(" (os error {code})")).unwrap_or(&text).to_owned())
+	});
+
+	REASON.as_deref()
 }
 
 impl From<std::io::Error> for Error {
@@ -118,6 +162,7 @@ impl Error {
 			Error::NoWorkdir => 9,
 			Error::NoModifiedFiles => 10,
 			Error::FileLock(_) => 11,
+			Error::BranchCheckedOutElsewhere(_) => 12,
 		}
 	}
 }

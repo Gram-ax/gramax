@@ -6,6 +6,7 @@ import TableHelper from "@ext/markdown/elements/table/edit/components/Helpers/Ta
 import useFilterAndSort from "@ext/markdown/elements/table/edit/logic/sortAndFilter/useFilterAndSort";
 import TableNodeSheet from "@ext/markdown/elements/table/edit/logic/TableNodeSheet";
 import tablePropsStore from "@ext/markdown/elements/table/edit/logic/tablePropsStore";
+import useNodeViewPosition from "@ext/markdown/elements/table/edit/logic/useNodeViewPosition";
 import TableWrapper from "@ext/markdown/elements/table/render/components/TableWrapper";
 import { type NodeViewProps, useReactNodeView } from "@tiptap/react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -49,14 +50,20 @@ const TableComponent = (props: NodeViewProps) => {
 		setParentElement(null);
 	}, [editor, getPos]);
 
-	const pos = getPos();
+	const pos = useNodeViewPosition(editor, getPos);
 
 	const filterAndSortProps = useFilterAndSort(node, editor, pos);
 	const tableSheet = useMemo(() => TableNodeSheet.createFromProseMirrorNode(node, pos), [node, pos]);
 
+	// The cleanup and the next run happen in the same commit, before the cells' store reads re-render,
+	// so a moved table never shows its cells an empty entry; an unmounted one leaves none behind.
+	// The removal names this instance as the owner, so it never drops an entry another table has
+	// already written at the same position.
+	const storeOwner = useRef<object>({}).current;
 	useLayoutEffect(() => {
-		tablePropsStore.updateTableProps(pos, filterAndSortProps);
-	}, [filterAndSortProps, pos]);
+		tablePropsStore.updateTableProps(pos, filterAndSortProps, storeOwner);
+		return () => tablePropsStore.removeTableProps(pos, storeOwner);
+	}, [filterAndSortProps, pos, storeOwner]);
 
 	const { active, aggregation, tableData, sorted } = filterAndSortProps;
 

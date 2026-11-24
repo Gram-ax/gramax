@@ -1,4 +1,6 @@
 const DEFAULTS = {
+	// Debounce before a content/title edit is saved.
+	saveDebounceMs: 500,
 	// How long the pointer must rest on an element before its tooltip opens. 300-500ms is the
 	// range design systems settle on: long enough that crossing an element does not fire it,
 	// short enough not to feel broken. E2E sets this to 0 -- it asserts the rendered tooltip,
@@ -17,9 +19,15 @@ export type TimingKey = keyof typeof DEFAULTS;
 
 const cache = new Map<TimingKey, number>();
 
-// E2E overrides a key via localStorage ("gx-timing-<key>") before the app loads. Read on first
-// use rather than at module init, so the override applies to the load that follows it; cached
-// because timing() sits in render paths. The catch also covers SSR, where `window` is undeclared.
+// e2e can override a key via localStorage ("gx-timing-<key>"). There is no e2e profile: the
+// defaults below are what the suite runs on, and an override is a per-test opt-in for scenarios
+// that target a timing window (see autosave.spec).
+// Read on first use, not at module init, so an override set right before a goto/reload always
+// applies: the load starts a fresh module instance with an empty cache. Overrides are load-time
+// only by design -- a setItem without a reload has no effect (every caller already reloads).
+// Cached because timing() sits in render paths (useDebounce deps in the editor renderers), and
+// localStorage is a synchronous API not worth touching on every render.
+// catch also covers SSR, where `window` is undeclared and the read throws ReferenceError.
 export const timing = (key: TimingKey): number => {
 	const cached = cache.get(key);
 	if (cached !== undefined) return cached;

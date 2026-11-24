@@ -1,6 +1,18 @@
 import t from "@ext/localization/locale/translate";
 import type { GitErrorLocalization } from "./model/GitErrorLocalization";
 
+// A GitError message is rendered as HTML, where the locale's `\n` would collapse into a space.
+const htmlParagraphs = (text: string) =>
+	text
+		.split("\n")
+		.map((paragraph) => `<p>${paragraph}</p>`)
+		.join("");
+
+const serverOutOfReach = () => ({
+	message: htmlParagraphs(t("git.error.network.message")),
+	title: t("git.error.network.title"),
+});
+
 const gitErrorLocalization: GitErrorLocalization = {
 	CheckoutConflictError: (props) =>
 		props?.caller === "pull"
@@ -18,6 +30,11 @@ const gitErrorLocalization: GitErrorLocalization = {
 					title: t("git.publish.error.non-fast-forward.title"),
 				}
 			: { message: `${t("git.publish.error.unknown")} ${props.error.message}` },
+	PushDeclinedByRemoteError: () => ({
+		title: t("git.publish.error.declined.title"),
+		message: t("git.publish.error.declined.body"),
+		showMessage: false,
+	}),
 	GitPushError: (props) => {
 		if (props.caller === "deleteBranch") {
 			if (props.error.props.fromMerge) {
@@ -34,6 +51,7 @@ const gitErrorLocalization: GitErrorLocalization = {
 		return { message: t("git.publish.error.protected"), showMessage: true };
 	},
 	CurrentBranchNotFoundError: () => ({ message: t("git.branch.error.not-found.local") }),
+	BranchCheckedOutElsewhere: () => ({ message: t("git.branch.error.checked-out-elsewhere") }),
 	RemoteRepositoryNotFoundError: (props) => {
 		return {
 			message: t("git.error.not-found.repo.message")
@@ -43,6 +61,10 @@ const gitErrorLocalization: GitErrorLocalization = {
 			showMessage: false,
 		};
 	},
+	LocalRepositoryNotFoundError: () => ({
+		message: t("git.error.not-found.local-repo.message"),
+		title: t("git.error.not-found.local-repo.title"),
+	}),
 	ContentTooLargeError: (props) => ({
 		message: t("git.error.content-too-large.message")
 			.replace("{{url}}", props.error.props.remoteUrl)
@@ -107,7 +129,8 @@ const gitErrorLocalization: GitErrorLocalization = {
 		message: t("git.error.disk-full.message"),
 		title: t("git.error.disk-full.title"),
 	}),
-	NetworkConntectionError: () => ({ message: t("git.error.network.message"), title: t("git.error.network.title") }),
+	NetworkConntectionError: serverOutOfReach,
+	NetworkTimeoutError: serverOutOfReach,
 	FileNotFoundError: () => ({ message: t("not-found") }),
 	CancelledOperation: (props) => ({ message: props.error.message }),
 	HealthcheckFailed: () => ({

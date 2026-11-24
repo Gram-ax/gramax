@@ -2,6 +2,7 @@ import type { EventArgs } from "@core/Event/EventEmitter";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { ItemEvents } from "@core/FileStructue/Item/Item";
+import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
 import { defaultLanguage } from "@ext/localization/core/model/Language";
 import type MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
@@ -62,18 +63,18 @@ export default class FSTemplateEvents {
 	}
 
 	private async _onItemGetContent({ item, mutableContent, catalog }: ItemGetContentEventArgs) {
-		if (item.props?.template) {
-			const templateProvider = catalog.customProviders.templateProvider;
-			const templateArticle = templateProvider.getArticle(item.props.template);
+		if (!item.props?.template || mutableContent.content) return;
 
-			if (templateArticle && !mutableContent.content) {
-				mutableContent.content = fillMarkdownTemplate(
-					item.props.fields,
-					item.props.properties,
-					await templateArticle.getContent(),
-				);
-			}
-		}
+		const template = await ArticleProvider.resolve(catalog, "template", item.props.template, undefined, (name) =>
+			catalog.articleScopes.addDependent(name, item as Article),
+		);
+		if (!template) return;
+
+		mutableContent.content = fillMarkdownTemplate(
+			item.props.fields,
+			item.props.properties,
+			await template.article.getContent(),
+		);
 	}
 
 	private async _onItemPreSave({ item, catalog, mutable }: ItemPreSaveEventArgs) {

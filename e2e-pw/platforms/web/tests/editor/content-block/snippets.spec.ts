@@ -1,5 +1,4 @@
 import { expect } from "@playwright/test";
-import { sleep } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
 // Serial: the fragment the first test creates is what the next ones insert and then delete, so the
@@ -8,10 +7,6 @@ editorTest.use({ resetWorkspace: false });
 
 editorTest.describe("Fragments (serial)", () => {
 	editorTest.describe.configure({ mode: "serial" });
-
-	editorTest.beforeEach(async () => {
-		await sleep(1000);
-	});
 
 	editorTest("create & fill fragment", async ({ sharedPage, editor }) => {
 		await editorTest.step("create fragment", async () => {
@@ -24,6 +19,12 @@ editorTest.describe("Fragments (serial)", () => {
 		});
 
 		await editorTest.step("fill fragment", async () => {
+			// No focus() here: the fragment's editor is still loading behind a spinner, and the only
+			// ProseMirror to focus at that moment is the article's. The article's editor can also take the
+			// focus back on its own: the closed menu returns it there once its exit animation has played,
+			// and under load that comes after the create click. So typing waits for the fragment view to
+			// replace the article, when the only editor left to hold the focus is the fragment's.
+			await expect(editor.body).toBeHidden();
 			await editor.type("Test Fragment");
 			await editor.press("Enter");
 			await editor.type("fragment content");
@@ -33,8 +34,8 @@ editorTest.describe("Fragments (serial)", () => {
 			await editor.type("Fragment Heading");
 		});
 
-		await editor.forceSave();
-		await sleep(1000);
+		// Флашить нечем: редактор фрагментов — SmallEditor, он не вешает forceSave (прежний вызов
+		// молча ничего не делал). Ждём сам результат — фрагмент в списке и в статье.
 		await expect(sharedPage.getByText("Test Fragment")).toHaveCount(2);
 	});
 
@@ -43,7 +44,7 @@ editorTest.describe("Fragments (serial)", () => {
 		await sharedPage.getByTestId("fragments-menu").hover();
 		await expect(sharedPage.getByRole("menuitem", { name: "Test Fragment" })).toBeVisible();
 		await sharedPage.getByRole("menuitem", { name: "Test Fragment" }).click();
-		await editor.assertMarkdownContains(/<fragment id=".+"\/>/);
+		await editor.assertMarkdownContains(/<fragment id=".+" \/>/);
 	});
 
 	editorTest("delete fragment", async ({ editor, sharedPage }) => {

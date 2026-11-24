@@ -1,7 +1,6 @@
 import type { Router } from "@core/Api/Router";
 import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
-import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import useWatch from "@core-ui/hooks/useWatch";
 import getSideBarData from "@ext/git/actions/Publish/logic/getSideBarData";
@@ -11,6 +10,7 @@ import getSideBarElementByModelIdx, {
 import { useResourceView } from "@ext/git/actions/Publish/logic/useResourceView";
 import type SideBarData from "@ext/git/actions/Publish/model/SideBarData";
 import type SideBarResourceData from "@ext/git/actions/Publish/model/SideBarResourceData";
+import { parsePathnameScope } from "@ext/git/actions/Revisions/logic/utils/parsePathnameScope";
 import { useDiffMode } from "@ext/git/core/Diff/logic/hooks/useDiffMode";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
@@ -28,15 +28,6 @@ interface SetArticleDiffViewProps {
 interface SetArticleViewProps extends SetArticleDiffViewProps {
 	data: SideBarElementData;
 }
-
-const parsePathnameScope = (pathname: string): { cleanPath: string; scopeFromPathname: TreeReadScope | null } => {
-	if (!pathname?.includes(":")) return { cleanPath: pathname, scopeFromPathname: null };
-	const pathnameData = RouterPathProvider.parsePath(pathname);
-	if (!pathnameData.catalogName?.includes(":")) return { cleanPath: pathname, scopeFromPathname: null };
-	const [catalogBase, scopeStr] = pathnameData.catalogName.split(":");
-	const cleanPath = RouterPathProvider.getPathname({ ...pathnameData, catalogName: catalogBase }).value;
-	return { cleanPath, scopeFromPathname: GitTreeScopeParser.parse(scopeStr) };
-};
 
 const setArticleView = (props: SetArticleViewProps) => {
 	const { data, router, scope, deleteScope, useDefaultStyles } = props;
@@ -70,7 +61,7 @@ const setArticleView = (props: SetArticleViewProps) => {
 		ArticleViewService.setDefaultView();
 
 		router.setPreventNextPushRefresh(false);
-		router.pushPath(cleanPath, {
+		void router.pushPath(cleanPath, {
 			diff: "1",
 			scope: GitTreeScopeParser.toString(scope),
 			oldScope: GitTreeScopeParser.toString(effectiveDeleteScope),

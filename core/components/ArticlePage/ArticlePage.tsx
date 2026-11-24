@@ -35,7 +35,7 @@ const ArticlePage = ({ data }: { data: ArticlePageData }) => {
 						isShowMainLangContentPreview && <ArticlePreview logicPath={data.articleProps.logicPath} />
 					}
 				/>
-				<ArticleFooter />
+				<ArticleFooter isReadMode={data.mode === "read"} />
 			</ArticleErrorHandler>
 		</div>
 	);

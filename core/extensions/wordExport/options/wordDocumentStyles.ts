@@ -1,8 +1,9 @@
 import docx from "@dynamicImports/docx";
+import type { OrderedListStart } from "@ext/wordExport/lists/orderedListStarts";
 import { wordFontSizes, wordFontTypes } from "@ext/wordExport/options/wordExportSettings";
 import type { File, LevelFormat } from "docx";
 import { getMmToTw, LIST_HANGING_MM, LIST_LEFT_INDENT_MM } from "../lists/consts";
-import { TASK_LIST_CHECKED_REFERENCE, TASK_LIST_REFERENCE } from "../lists/numberingReferences";
+import { orderedListReference, TASK_LIST_CHECKED_REFERENCE, TASK_LIST_REFERENCE } from "../lists/numberingReferences";
 
 type IPropertiesOptions = ConstructorParameters<typeof File>[0];
 
@@ -53,7 +54,9 @@ const CHECKED_CHECKBOX = "\u2611";
 
 let wordDocumentStyles: Omit<IPropertiesOptions, "sections">;
 
-export const getWordDocumentStyles = async (): Promise<Omit<IPropertiesOptions, "sections">> => {
+export const getWordDocumentStyles = async (
+	starts: OrderedListStart[] = [],
+): Promise<Omit<IPropertiesOptions, "sections">> => {
 	if (!wordDocumentStyles) {
 		const { AlignmentType, LevelFormat } = await docx();
 		const mmToTw = await getMmToTw();
@@ -135,5 +138,20 @@ export const getWordDocumentStyles = async (): Promise<Omit<IPropertiesOptions, 
 			},
 		};
 	}
-	return wordDocumentStyles;
+	if (!starts.length) return wordDocumentStyles;
+	return {
+		...wordDocumentStyles,
+		numbering: { config: [...wordDocumentStyles.numbering.config, ...startedListNumbering(starts)] },
+	};
+};
+
+/** Своя ссылка на каждую пару (старт, уровень): уровни базового orderedList, start только на уровне пары. */
+const startedListNumbering = (starts: OrderedListStart[]) => {
+	const base = wordDocumentStyles.numbering.config.find((config) => config.reference === "orderedList");
+	return starts.map(({ start, level }) => ({
+		reference: orderedListReference(start, level),
+		levels: base.levels.map((levelOptions) =>
+			levelOptions.level === level ? { ...levelOptions, start } : levelOptions,
+		),
+	}));
 };

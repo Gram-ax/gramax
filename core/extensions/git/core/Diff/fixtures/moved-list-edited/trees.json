@@ -1,0 +1,108 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "bulletList",
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Первый пункт"
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Второй пункт"
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Абзац после списка"
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Абзац после списка"
+					}
+				]
+			},
+			{
+				"type": "bulletList",
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Первый пункт"
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Второй пункт изменен"
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

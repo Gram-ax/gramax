@@ -1,11 +1,6 @@
-import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
 import SmallFence from "@components/Labels/SmallFence";
-import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
-import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
-import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
+import { renderWithBranches } from "@ext/git/actions/Branch/BranchPanel/components/BranchCheckoutText";
 import t from "@ext/localization/locale/translate";
-import { executePluginGuardedAction } from "@plugins/logic/executePluginGuardedAction";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -17,9 +12,10 @@ import {
 	AlertDialogIcon,
 	AlertDialogTitle,
 } from "@ui-kit/AlertDialog";
+import { CheckboxField } from "@ui-kit/Checkbox";
 import { Loader } from "@ui-kit/Loader";
-import { toast } from "@ui-kit/Toast";
-import { useState } from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { useLinkCheckout } from "../logic/useLinkCheckout";
 
 const BranchElement = ({ branchName }: { branchName: string }) => (
 	<div style={{ display: "inline-flex" }} title={branchName}>
@@ -30,86 +26,96 @@ const BranchElement = ({ branchName }: { branchName: string }) => (
 const CheckoutHandler = ({
 	currentBranchName,
 	branchToCheckout,
-	catalogName,
 }: {
 	currentBranchName: string;
 	branchToCheckout: string;
-	catalogName: string;
 }) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
-	const [isOpen, setIsOpen] = useState(true);
-	const [checkoutProcess, setCheckoutProcess] = useState(false);
-
-	const onCancel = () => {
-		ModalToOpenService.resetValue();
-		setIsOpen(false);
-	};
-
-	const onOpenChange = (open: boolean) => {
-		setIsOpen(open);
-		if (!open) ModalToOpenService.resetValue();
-	};
-
-	const onActionButtonClick = async () => {
-		setCheckoutProcess(true);
-		const checkout = await executePluginGuardedAction(
-			"git:branch:before-checkout",
-			{ catalogName, currentBranch: currentBranchName, targetBranch: branchToCheckout },
-			() => FetchService.fetch(apiUrlCreator.getVersionControlCheckoutBranchUrl(branchToCheckout)),
-		);
-		if (checkout.allowed === false) {
-			if (checkout.reason === "error") toast(t("app.error.something-went-wrong"), { status: "error" });
-			setCheckoutProcess(false);
-			return;
-		}
-
-		const res = checkout.result;
-		setCheckoutProcess(false);
-
-		if (!res.ok) {
-			onCancel();
-			return;
-		}
-		setIsOpen(false);
-
-		await BranchUpdaterService.updateBranch(apiUrlCreator);
-		await ArticleUpdaterService.update(apiUrlCreator);
-	};
+	const {
+		isOpen,
+		checkoutDialog,
+		checkoutProcess,
+		checkoutBlocked,
+		transferChanges,
+		hasLocalChanges,
+		hideConfirmation,
+		hideModeChoice,
+		setHideModeChoice,
+		cancel,
+		onOpenChange,
+		checkout,
+	} = useLinkCheckout(branchToCheckout);
 
 	return (
-		<AlertDialog onOpenChange={onOpenChange} open={isOpen}>
-			<AlertDialogContent status="warning">
-				<AlertDialogHeader>
-					<AlertDialogIcon icon="alert-circle" />
-					<AlertDialogTitle>{t("git.checkout.change-branch")}?</AlertDialogTitle>
-					<AlertDialogDescription className="article !bg-transparent">
-						{checkoutProcess ? (
-							<Loader size="lg" />
-						) : (
-							<>
-								<p>{t("leads-to-the-branch")}</p>
-								<p>{t("git.checkout.pathname-desc")}</p>
-								<p>
-									{t("git.checkout.change-branch")} <BranchElement branchName={currentBranchName} />{" "}
-									{t("to-branch").toLowerCase()} <BranchElement branchName={branchToCheckout} />{" "}
-									{t("and-sync-catalog").toLowerCase()}
-								</p>
-							</>
-						)}
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				{!checkoutProcess && (
-					<AlertDialogFooter>
-						<AlertDialogCancel onClick={onCancel} variant="outline">
-							{t("cancel")}
-						</AlertDialogCancel>
-						<AlertDialogAction onClick={onActionButtonClick} variant="primary">
-							{t("change-and-sync")}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				)}
-			</AlertDialogContent>
-		</AlertDialog>
+		<>
+			{checkoutDialog}
+			<AlertDialog onOpenChange={onOpenChange} open={isOpen}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogIcon icon="alert-circle" />
+						<AlertDialogTitle>{t("git.checkout.change-branch")}?</AlertDialogTitle>
+						<AlertDialogDescription className="article !bg-transparent">
+							{checkoutProcess ? (
+								<Loader size="lg" />
+							) : (
+								<>
+									<p>{t("leads-to-the-branch")}</p>
+									{transferChanges && hasLocalChanges && (
+										<p>
+											{renderWithBranches(t("git.checkout.transfer-description"), {
+												from: currentBranchName,
+												to: branchToCheckout,
+											})}
+										</p>
+									)}
+									<p>
+										{t("git.checkout.change-branch")}{" "}
+										<BranchElement branchName={currentBranchName} /> {t("to-branch").toLowerCase()}{" "}
+										<BranchElement branchName={branchToCheckout} />{" "}
+										{t("and-sync-catalog").toLowerCase()}
+									</p>
+								</>
+							)}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					{!checkoutProcess && !hideConfirmation && (
+						<CheckboxField
+							checked={hideModeChoice}
+							label={t("git.checkout.do-not-show-dialog-again")}
+							onCheckedChange={(checked: boolean) => setHideModeChoice(checked)}
+						/>
+					)}
+					{!checkoutProcess && (
+						<AlertDialogFooter>
+							<AlertDialogCancel onClick={cancel} variant="outline">
+								{t("cancel")}
+							</AlertDialogCancel>
+							{checkoutBlocked ? (
+								<Tooltip>
+									<TooltipTrigger asChild>
+										<span className="inline-flex">
+											<AlertDialogAction disabled variant="primary">
+												{t("change-and-sync")}
+											</AlertDialogAction>
+										</span>
+									</TooltipTrigger>
+									<TooltipContent>{t("git.checkout.enable-transfer-tooltip")}</TooltipContent>
+								</Tooltip>
+							) : (
+								<AlertDialogAction
+									onClick={(event) => {
+										event.preventDefault();
+										void checkout();
+									}}
+									variant="primary"
+								>
+									{t("change-and-sync")}
+								</AlertDialogAction>
+							)}
+						</AlertDialogFooter>
+					)}
+				</AlertDialogContent>
+			</AlertDialog>
+		</>
 	);
 };
 

@@ -5,7 +5,7 @@ import EnterpriseService from "@ext/enterprise/EnterpriseService";
 import { addNotification, markNotificationAsRead } from "@ext/enterprise/notifications/NotificationStore";
 import { useNotificationWebSocketStore } from "@ext/enterprise/notifications/NotificationWebSocketStore";
 import type { NotificationMessage } from "@ext/enterprise/notifications/WebSocketService/NotificationWebSocketService";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import { Level, traced } from "@ext/loggers/opentelemetry";
 import { customToast, Toast } from "@ui-kit/Toast";
 import { useCallback, useEffect, useMemo, useRef } from "react";

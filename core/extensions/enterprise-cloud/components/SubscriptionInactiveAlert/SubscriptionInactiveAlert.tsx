@@ -8,13 +8,15 @@ import type { RecoverPayModal } from "../payModals/RecoverPayModal";
 
 interface SubscriptionInactiveAlertProps {
 	subscriptionInfo: { status: SubscriptionStatusCode };
+	onRecovered: () => void;
 }
 
-export const SubscriptionInactiveAlert = ({ subscriptionInfo }: SubscriptionInactiveAlertProps) => {
+export const SubscriptionInactiveAlert = ({ subscriptionInfo, onRecovered }: SubscriptionInactiveAlertProps) => {
 	const className = "mb-3";
 
 	if (subscriptionInfo.status === "past_due") return <PastDueAlert className={className} />;
-	if (subscriptionInfo.status === "suspended") return <SuspendedAlert className={className} />;
+	if (subscriptionInfo.status === "suspended")
+		return <SuspendedAlert className={className} onRecovered={onRecovered} />;
 
 	return null;
 };
@@ -31,16 +33,16 @@ const PastDueAlert = ({ className }: { className?: string }) => {
 	);
 };
 
-const SuspendedAlert = ({ className }: { className?: string }) => {
+const SuspendedAlert = ({ className, onRecovered }: { className?: string; onRecovered: () => void }) => {
 	const handler = useCallback(() => {
 		const modalId = ModalToOpenService.addModal<ComponentProps<typeof RecoverPayModal>>(
 			ModalToOpen.GesCloudRecoverPaymentInfo,
 			{
 				onClose: () => ModalToOpenService.removeModal(modalId),
-				onSuccess: () => {},
+				onSuccess: onRecovered,
 			},
 		);
-	}, []);
+	}, [onRecovered]);
 
 	return (
 		<>

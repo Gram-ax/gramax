@@ -1,6 +1,8 @@
 import type { CommandTree } from "@app/commands";
 import type Application from "@app/types/Application";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
+import { parsePathCandidates } from "@ext/enterprise/pathname/parsePathCandidates";
+import { findLinkedCatalog } from "@ext/enterprise/pathname/resolvePageDataByPathname";
 import { addEvent, Level, span } from "@ext/loggers/opentelemetry";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import type { PluginProps } from "@gramax/sdk";
@@ -39,8 +41,11 @@ interface LoadRouteWorkspacePluginsOptions {
 
 export const resolveRouteWorkspacePath = async (route: string, app: Application): Promise<WorkspacePath> => {
 	const { catalogName } = RouterPathProvider.parsePath(route);
+	const isEditorLink = parsePathCandidates(route).some(({ group, repo }) => group && repo);
 
-	if (catalogName) await app.wm.getCatalogOrFindAtAnyWorkspace(catalogName);
+	// Same workspace choice as page resolution: a same-named catalog from another source must not move the workspace.
+	if (isEditorLink) await findLinkedCatalog(route, app.wm);
+	else if (catalogName) await app.wm.getCatalogOrFindAtAnyWorkspace(catalogName);
 	else await app.wm.currentOrDefault();
 
 	return app.wm.maybeCurrent()?.path();

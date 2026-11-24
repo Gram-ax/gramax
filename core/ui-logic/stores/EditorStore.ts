@@ -34,11 +34,10 @@ export type EditorPasteHandler = (
 	catalogProps: ClientCatalogProps,
 ) => boolean;
 
-export type LastUsedDiagramType = "mermaid" | "plant-uml" | "drawio" | "openapi";
+export type LastUsedDiagramType = "mermaid" | "plant-uml" | "bpmn" | "drawio" | "openapi";
 
 interface EditorServiceState {
 	editor: Editor | null;
-	commentEnabled: boolean;
 	lastUsedHighlightColor: HIGHLIGHT_COLOR_NAMES;
 	lastUsedHeadingLevel: HeadingLevel;
 	lastUsedListType: "bullet" | "ordered" | "task";
@@ -57,7 +56,6 @@ interface EditorServiceState {
 
 const editorStore = createStore<EditorServiceState>()(() => ({
 	editor: null,
-	commentEnabled: false,
 	lastUsedHighlightColor: null,
 	lastUsedHeadingLevel: null,
 	lastUsedListType: null,
@@ -83,9 +81,5 @@ export const getEditorStore = (): EditorServiceState => editorStore.getState();
 export const setEditorStore = (patch: Partial<EditorServiceState>) => editorStore.setState(patch);
 
 export const bindEditor = (editor: Editor) => {
-	const commentExtension = editor?.options?.extensions.find((ext) => ext.name === "comment");
-	editorStore.setState({
-		editor,
-		commentEnabled: commentExtension ? commentExtension.options.enabled : false,
-	});
+	editorStore.setState({ editor });
 };

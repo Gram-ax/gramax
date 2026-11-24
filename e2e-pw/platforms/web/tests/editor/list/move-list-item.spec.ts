@@ -12,11 +12,11 @@ editorTest.describe("Move list item at boundaries", () => {
 		`);
 		await editor.press("ControlOrMeta+ArrowDown");
 		await editor.assertMarkdown(md`
-			-  first
+			- first
 
 			paragraph
 
-			-  last
+			- last
 		`);
 	});
 
@@ -33,13 +33,13 @@ editorTest.describe("Move list item at boundaries", () => {
 		await editor.press("ControlOrMeta+ArrowDown");
 		await editor.press("ControlOrMeta+ArrowDown");
 		await editor.assertMarkdown(md`
-			-  first
+			- first
 
 			paragraph-a
 
 			paragraph-b
 
-			-  last
+			- last
 		`);
 	});
 
@@ -57,27 +57,23 @@ editorTest.describe("Move list item at boundaries", () => {
 		`);
 		await editor.press("ControlOrMeta+ArrowDown");
 		await editor.assertMarkdown(md`
-			-  apple
+			- apple
 
 			paragraph
 
-			-  banana
-
-			-  cherry
-
-			-  date
+			- banana
+			- cherry
+			- date
 		`);
 		await editor.press("ControlOrMeta+ArrowDown");
 		await editor.assertMarkdown(md`
-			-  apple
+			- apple
 
 			paragraph
 
-			-  cherry
-
-			-  banana
-
-			-  date
+			- cherry
+			- banana
+			- date
 		`);
 	});
 
@@ -91,7 +87,7 @@ editorTest.describe("Move list item at boundaries", () => {
 		await editor.assertMarkdown(md`
 			paragraph
 
-			-  only
+			- only
 		`);
 	});
 
@@ -103,9 +99,8 @@ editorTest.describe("Move list item at boundaries", () => {
 		`);
 		await editor.press("ControlOrMeta+ArrowDown");
 		await editor.assertMarkdown(md`
-			-  first
-
-			-  last
+			- first
+			- last
 		`);
 	});
 
@@ -121,11 +116,11 @@ editorTest.describe("Move list item at boundaries", () => {
 		`);
 			await editor.press("ControlOrMeta+ArrowUp");
 			await editor.assertMarkdown(md`
-			-  first
+			- first
 
 			paragraph
 
-			-  last
+			- last
 		`);
 		},
 	);

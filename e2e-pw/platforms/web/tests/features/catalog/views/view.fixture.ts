@@ -7,14 +7,14 @@ const getViewsTrigger = (page: Page) => page.locator('[data-testid="catalog-view
 
 const openViewsPopover = async (page: Page) => {
 	const trigger = getViewsTrigger(page);
-	await expect(trigger).toBeVisible({ timeout: 10000 });
-	await trigger.click({ timeout: 10000 });
+	await expect(trigger).toBeVisible();
+	await trigger.click();
 };
 
 const clickViewItem = async (page: Page) => {
 	const viewItem = page.getByTestId("catalog-view-item").nth(0);
-	await expect(viewItem).toBeVisible({ timeout: 10000 });
-	await viewItem.click({ timeout: 10000 });
+	await expect(viewItem).toBeVisible();
+	await viewItem.click();
 };
 
 export type ViewFixture = {
@@ -31,26 +31,25 @@ export const viewTest = catalogTest.extend<ViewFixture>({
 
 	closeViewsPopover: async ({ sharedPage }, use) => {
 		await use(async () => {
-			await sharedPage.keyboard.press("Escape");
-			await expect(getViewsTrigger(sharedPage)).toHaveAttribute("aria-expanded", "false");
+			const panel = sharedPage.getByRole("dialog");
+			await panel.getByTestId("floating-panel-close").click();
+			await expect(panel).toBeHidden();
 		});
 	},
 
-	applyView: async ({ sharedPage, catalogPage }, use) => {
+	applyView: async ({ sharedPage }, use) => {
 		await use(async () => {
 			await openViewsPopover(sharedPage);
 			await clickViewItem(sharedPage);
-			await sharedPage.waitForURL((url) => url.searchParams.has("view"), { timeout: 10000 });
-			await catalogPage.waitForLoad();
+			await expect(sharedPage).toHaveURL((url) => url.searchParams.has("view"));
 		});
 	},
 
-	removeView: async ({ sharedPage, catalogPage }, use) => {
+	removeView: async ({ sharedPage }, use) => {
 		await use(async () => {
 			await openViewsPopover(sharedPage);
 			await clickViewItem(sharedPage);
-			await sharedPage.waitForURL((url) => !url.searchParams.has("view"), { timeout: 10000 });
-			await catalogPage.waitForLoad();
+			await expect(sharedPage).toHaveURL((url) => !url.searchParams.has("view"));
 		});
 	},
 });

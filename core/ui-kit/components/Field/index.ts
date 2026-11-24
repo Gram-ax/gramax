@@ -1,1 +1,1 @@
-export { Field } from "ics-ui-kit/components/field";
+export { centeredLabelClassName, Field } from "./Field";

@@ -7,8 +7,10 @@ import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticleP
 import { getEditorStore } from "@core-ui/stores/EditorStore";
 import { useItemLinksStore } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import isSameItemRef from "@core-ui/utils/isSameItemRef";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import { useCallback, useEffect, useRef } from "react";
 import ArticleUpdaterService from "./ArticleUpdaterService";
+import applyPageContent from "./applyPageContent";
 import { isUnchangedContent } from "./isUnchangedContent";
 import parseArticleContent from "./parseArticleContent";
 
@@ -33,6 +35,7 @@ const ArticleUpdater = ({ children }: { children: JSX.Element }) => {
 			// switching the article view (ArticleViewService.setLoadingView) unmounts the editor
 			// while this update is already in flight.
 			if (!editor || editor.isDestroyed) return;
+			if (getEditorContext(editor).noWrite) return;
 			const parsed = parseArticleContent(newData.content);
 			if (!parsed) return;
 			// Skip the focus-resetting setContent when nothing actually changed — backstop
@@ -41,11 +44,8 @@ const ArticleUpdater = ({ children }: { children: JSX.Element }) => {
 			// landing article echoes back here; a genuine external edit yields a different doc
 			// and still applies).
 			if (isUnchangedContent(editor, parsed)) return;
-			// Clear history to avoid nodes with resources don't be error on undo/redo.
-			// `emitUpdate: false`: this content came from a page read, so it is already on disk —
-			// an emitted update would look like typing and save it back, over whatever the write
-			// that prompted the read had put there. `articleProps` above carries the fresh tocItems.
-			editor.chain().clearHistory().setContent(parsed, { emitUpdate: false }).run();
+			// `articleProps` above carries the fresh tocItems.
+			applyPageContent(editor, parsed);
 		},
 		[updateArticleProps, setItemLinks],
 	);

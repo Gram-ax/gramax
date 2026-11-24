@@ -12,6 +12,7 @@ RUN rm -rf services
 ARG BUGSNAG_API_KEY
 ARG PRODUCTION
 ARG BRANCH
+ARG CI_COMMIT_BRANCH
 
 ENV NODE_OPTIONS=--max_old_space_size=8192 \
     BUGSNAG_API_KEY=${BUGSNAG_API_KEY} \
@@ -24,14 +25,24 @@ RUN n install 23 && \
 
 FROM --platform=$TARGETPLATFORM ${NEXUS_DOCKERHUB}/oven/bun:canary AS run
 
+ARG NEXUS_APT_MIRROR
+COPY --chmod=755 .ci/scripts/apt-get-mirror.sh /usr/local/bin/apt-get
+
 RUN apt-get update && \
     apt-get install -y --no-install-recommends bash fontconfig ca-certificates && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
+# ARGs are scoped to the stage that declares them: without these the ENV below bakes in empty values.
+ARG BRANCH \
+    BASE_PATH \
+    PRODUCTION \
+    BUGSNAG_API_KEY \
+    SHARE_ACCESS_TOKEN \
+    COOKIE_SECRET="."
+
 ENV PORT=80 \
-    COOKIE_SECRET="." \
     ROOT_PATH=/app/data \
     BRANCH=${BRANCH} \
     BASE_PATH=${BASE_PATH} \
@@ -54,4 +65,5 @@ COPY --from=deps /app .
 
 WORKDIR /app/apps/docportal
 
-ENTRYPOINT ["bun", "run", "start"]
+# LOG_FILE_PATH set → stdout/stderr are also written to a rotated file, see scripts/logToFile
+ENTRYPOINT ["/app/scripts/logToFile/with-log-file.sh", "bun", "run", "start"]

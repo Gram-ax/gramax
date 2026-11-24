@@ -3,6 +3,7 @@ import validateEncodingSymbolsUrl from "@core/utils/validateEncodingSymbolsUrl";
 import { FORM_STYLES } from "@ext/catalog/actions/propsEditor/consts/form";
 import { useCatalogPropsEditorActions } from "@ext/catalog/actions/propsEditor/logic/useCatalogPropsEditorActions";
 import { useOpenExternalGitSourceButton } from "@ext/catalog/actions/propsEditor/logic/useOpenExternalGitSourceButton";
+import { useRevealInvalidField } from "@ext/catalog/actions/propsEditor/logic/useRevealInvalidField";
 import t from "@ext/localization/locale/translate";
 import { useReportSettingsDirty } from "@ext/settings/components/SettingsDirtyContext";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,6 +18,7 @@ import { SectionComponent, type SettingsTab } from "./Sections";
 
 export interface CatalogPropsEditorBodyProps {
 	activeTab: SettingsTab;
+	onActiveTabChange: (tab: SettingsTab) => void;
 	onSubmit?: CatalogSettingsModalProps["onSubmit"];
 	onClose?: () => void;
 	startUpdatingProps?: CatalogSettingsModalProps["startUpdatingProps"];
@@ -24,18 +26,27 @@ export interface CatalogPropsEditorBodyProps {
 
 const CatalogPropsEditorBody = ({
 	activeTab,
+	onActiveTabChange,
 	onSubmit: onSubmitParent,
 	onClose,
 	startUpdatingProps,
 }: CatalogPropsEditorBodyProps) => {
 	const [isFormLoading, setIsFormLoading] = useState(true);
-	const { allCatalogNames, getOriginalProps, onSubmit, isLoading, onToggleAutoLfs, autoLfsChecking, lfsKnown } =
-		useCatalogPropsEditorActions(onClose);
+	const {
+		allCatalogNames,
+		reservedCatalogNames,
+		getOriginalProps,
+		onSubmit,
+		isLoading,
+		onToggleAutoLfs,
+		autoLfsChecking,
+		lfsKnown,
+	} = useCatalogPropsEditorActions(onClose);
 	const { gitButtonProps } = useOpenExternalGitSourceButton(useCallback(() => onClose?.(), [onClose]));
 
 	const formSchema = useMemo(
-		() => createFormSchema({ allCatalogNames, validateEncodingSymbolsUrl }),
-		[allCatalogNames],
+		() => createFormSchema({ allCatalogNames, reservedCatalogNames, validateEncodingSymbolsUrl }),
+		[allCatalogNames, reservedCatalogNames],
 	);
 
 	const form = useForm<FormData>({
@@ -49,19 +60,20 @@ const CatalogPropsEditorBody = ({
 	});
 
 	useReportSettingsDirty(form.formState.isDirty);
+	const { formRef, revealInvalidField } = useRevealInvalidField(onActiveTabChange);
 
 	const formProps: FormProps = useMemo(() => ({ layout: "horizontal", labelClassName: FORM_STYLES.LABEL_WIDTH }), []);
 
 	const submitForm = useCallback(async () => {
 		startUpdatingProps?.();
 		await form.handleSubmit((data) => {
-			onSubmit(
+			void onSubmit(
 				data as Parameters<typeof onSubmit>[0],
 				form.formState.defaultValues as Parameters<typeof onSubmit>[1],
 			);
-		})();
+		}, revealInvalidField)();
 		onSubmitParent?.(await getOriginalProps());
-	}, [startUpdatingProps, form, onSubmit, onSubmitParent, getOriginalProps]);
+	}, [startUpdatingProps, form, onSubmit, revealInvalidField, onSubmitParent, getOriginalProps]);
 
 	const formSubmit = useCallback(
 		(e: React.FormEvent) => {
@@ -75,7 +87,7 @@ const CatalogPropsEditorBody = ({
 		<FormSkeleton form={form} isLoading={isFormLoading}>
 			<div className="flex flex-col h-full min-h-0">
 				<Form asChild {...form}>
-					<form className="flex flex-col h-full min-h-0" onSubmit={formSubmit}>
+					<form className="flex flex-col h-full min-h-0" onSubmit={formSubmit} ref={formRef}>
 						<SectionComponent
 							activeTab={activeTab}
 							autoLfsChecking={autoLfsChecking}

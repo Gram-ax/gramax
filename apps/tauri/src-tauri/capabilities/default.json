@@ -6,6 +6,9 @@
 	"permissions": [
 		"default",
 		"core:window:default",
+		"core:window:allow-set-focus",
+		"core:window:allow-show",
+		"core:window:allow-unminimize",
 		"core:event:default",
 		"core:webview:default",
 		"dialog:default",

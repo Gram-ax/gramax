@@ -1,3 +1,4 @@
+import DateUtils from "@core-ui/utils/dateUtils";
 import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, LoadingButtonTemplate } from "@ui-kit/Button";
@@ -186,7 +187,7 @@ const ExpiresAtPicker = ({ value, onChange }: ExpiresAtPickerProps) => {
 			>
 				<Icon icon="calendar" />
 				{selectedDate
-					? selectedDate.toLocaleDateString()
+					? DateUtils.formatDate(selectedDate)
 					: t("enterprise-cloud.org-settings.tokens.expires-at-placeholder")}
 				<Icon className="ml-auto text-muted" icon="chevron-down" />
 			</PopoverTriggerButton>

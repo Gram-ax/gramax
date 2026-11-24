@@ -1,7 +1,11 @@
+import {
+	ArticleDimensionsContext,
+	createArticleDimensions,
+} from "@components/Layouts/CatalogLayout/ArticleLayout/useArticleDimensions";
 import { useSidebarsPinStore } from "@core-ui/ContextServices/Sidebars/SidebarsPinStore";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { createElement } from "react";
-import WidthWrapper from "./WidthWrapper";
+import WidthWrapper, { type WidthWrapperProps } from "./WidthWrapper";
 
 jest.mock("@core-ui/hooks/useShowMainLangContentPreview", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
@@ -127,5 +131,33 @@ describe("WidthWrapper measurements", () => {
 		flushFrame();
 		expect(height).not.toHaveBeenCalled();
 		expect(frames.size).toBe(0);
+	});
+});
+
+describe("WidthWrapper article bleed", () => {
+	afterEach(cleanup);
+
+	const mount = (disableWrapper?: boolean) => {
+		const dimensions = createArticleDimensions();
+		dimensions.setWidth(732);
+		const { container } = render(
+			createElement(
+				ArticleDimensionsContext.Provider,
+				{ value: dimensions },
+				createElement(WidthWrapper, { disableWrapper } as WidthWrapperProps, createElement("div")),
+			),
+		);
+		return container.querySelector<HTMLElement>(".width-wrapper-container");
+	};
+
+	it("exposes the article width on the container that bleeds into the free side space", () => {
+		const container = mount();
+		expect(container.style.getPropertyValue("--article-content-wrapper-width")).toBe("732px");
+		expect(container.className).toContain("[.article-layout_&]:ml-");
+		expect(container.className).toContain("[.article-layout_&]:before:basis-[var(--article-free-left-space,_0px)]");
+	});
+
+	it("does not bleed when the wrapper is disabled", () => {
+		expect(mount(true).className).not.toContain("[.article-layout_&]");
 	});
 });

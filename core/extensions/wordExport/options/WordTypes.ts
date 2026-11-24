@@ -3,8 +3,10 @@ import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import type LinkResourceManager from "@core/Link/LinkResourceManager";
 import type ResourceManager from "@core/Resource/ResourceManager";
+import type { ResolvedArticle } from "@ext/articleProvider/logic/ArticleScopes";
 import type UiLanguage from "@ext/localization/core/model/Language";
 import type { ExportType } from "@ext/wordExport/ExportType";
+import type { OrderedListStarts } from "@ext/wordExport/lists/orderedListStarts";
 import type { FileChild } from "@ext/wordExport/types";
 import type { JSONContent } from "@tiptap/core";
 import type { IParagraphOptions, IRunPropertiesOptions, ParagraphChild } from "docx";
@@ -21,6 +23,7 @@ export type WordRenderContext = {
 	language: UiLanguage;
 	exportType?: ExportType;
 	titlesMap: Map<string, TitleInfo>;
+	orderedListStarts: OrderedListStarts;
 	articleName: string;
 	order?: string;
 	catalog: ContextualCatalog<CatalogProps>;
@@ -92,5 +95,5 @@ export interface ListContinuationMarker {
 }
 
 export interface FragmentContentOptions {
-	fragmentId?: string;
+	fragment?: ResolvedArticle;
 }

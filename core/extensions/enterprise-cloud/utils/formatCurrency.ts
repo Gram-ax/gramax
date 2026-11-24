@@ -1,10 +1,21 @@
-const CURRENCY_LOCALE = "ru-RU";
+import { getCurrentLanguage } from "@ext/localization/locale/translate";
 
-export const formatCurrency = (amount: number | string, currency: string): string =>
-	new Intl.NumberFormat(CURRENCY_LOCALE, {
+const CURRENCY_LOCALES = {
+	ru: "ru-RU",
+	en: "en-US",
+} as const;
+
+export const formatCurrency = (amount: number | string, currency: string): string => {
+	const language = getCurrentLanguage();
+	const locale = CURRENCY_LOCALES[language];
+	const value = Number(amount);
+
+	return new Intl.NumberFormat(locale, {
 		style: "currency",
 		currency,
-		currencyDisplay: "code",
-		minimumFractionDigits: 2,
+		currencyDisplay: "narrowSymbol",
+		trailingZeroDisplay: "stripIfInteger",
 		maximumFractionDigits: 2,
-	}).format(Number(amount));
+		useGrouping: language === "ru" ? "min2" : "auto",
+	}).format(value);
+};

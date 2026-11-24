@@ -16,8 +16,6 @@ catalogTest.use({
 
 catalogTest.describe("Catalog search", () => {
 	catalogTest("a title match navigates to the article", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
 		const search = catalogPage.search();
 		await search.open();
 		await search.query("Newest");
@@ -28,8 +26,6 @@ catalogTest.describe("Catalog search", () => {
 	});
 
 	catalogTest("a fragment match carries highlightFragment in the url", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.waitForLoad();
-
 		const search = catalogPage.search();
 		await search.open();
 		await search.query("kumquat");

@@ -1,15 +1,24 @@
 class AgentConfig {
 	maxStoredSessions: number | null = null;
+	maxEphemeralSessions = 1000;
 	maxSteps: number | null = null;
+	maxSessionErrors = 20;
+	emptyResponseRetries = 3;
+	transientErrorRetries = 3;
+	transientRetryBaseDelayMs = 1_000;
 	compactionTriggerPercent = 90;
 	compactionTailUserCharsBudget = 20_000;
 	toolPreviewMaxChars = 8_000;
+	toolPayloadMaxTokens = 10_000;
+	charsPerTokenEstimate = 3;
 	readMaxChars = 60_000;
+	navigationDepthDefault = 2;
 	searchHitsDefault = 15;
 	searchHitsMax = 100;
 	searchQueryMaxChars = 500;
 	searchScanDeadlineMs = 30_000;
 	searchCatalogsMaxMatchesPerHit = 2;
+	searchCatalogsMaxMatchesLimit = 50;
 	searchFilesMaxMatchesDefault = 1;
 	searchFilesMaxMatchesLimit = 3;
 	searchMatchLineMaxChars = 320;
@@ -18,15 +27,27 @@ class AgentConfig {
 	repoExcludedPathPatterns = [/(^|\/)\.git(\/|$)/i];
 	systemPrefix = "@system";
 	skillPrefix = "@skills";
+	propertiesItemPath = "@properties";
+	propertyUsagesListMax = 20;
 	attachmentPrefix = "@attachments";
 	resourcePrefix = "@resources";
-	maxAttachmentMb = 50;
-	get maxAttachmentBytes() {
-		return this.maxAttachmentMb * 1024 * 1024;
+	secretsSettingsHref = "@settings/keys-passwords";
+	skillsDirectory = "agent/skills";
+	maxAttachments = 10;
+	maxDownloadMb = 100;
+	get maxDownloadBytes() {
+		return this.maxDownloadMb * 1024 * 1024;
 	}
+	maxImageAttachmentMb = 50;
+	get maxImageAttachmentBytes() {
+		return this.maxImageAttachmentMb * 1024 * 1024;
+	}
+	maxRecognizeImages = 10;
+	pdfPageImageMaxSidePx = 1600;
 	httpRequestTimeoutMs = 120_000;
 	imageAttachmentExtensions = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
-	convertibleAttachmentExtensions = ["pdf", "docx", "xlsx"];
+	spreadsheetAttachmentExtensions = ["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb"];
+	convertibleAttachmentExtensions = ["pdf", "docx", ...this.spreadsheetAttachmentExtensions];
 	binaryAttachmentExtensions = [
 		"mp3",
 		"wav",
@@ -34,6 +55,7 @@ class AgentConfig {
 		"flac",
 		"ogg",
 		"opus",
+		"webm",
 		"mp4",
 		"mov",
 		"avi",
@@ -45,6 +67,7 @@ class AgentConfig {
 		"ods",
 		"zip",
 		"bin",
+		"wasm",
 	];
 	allowedAttachmentExtensions = [
 		"txt",

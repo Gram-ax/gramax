@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { GIT_CALL } from "@utils/budgets";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
 import { ARTICLE_TITLE, prepareLinkedCatalog, remoteCatalogUrl } from "../catalog-setup";
@@ -23,7 +24,6 @@ test.describe("commit and publish", () => {
 
 	test("an edited article shows up as a change", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
-		await catalogPage.waitForLoad();
 
 		const editor = new ArticleEditorPom(catalogPage);
 		await editor.rewrite(EDITED_TEXT);
@@ -31,12 +31,11 @@ test.describe("commit and publish", () => {
 
 		const git = catalogPage.git();
 		await git.openPublish();
-		await expect(git.publishTab.getByText(ARTICLE_TITLE, { exact: true })).toBeVisible({ timeout: 60_000 });
+		await expect(git.publishTab.getByText(ARTICLE_TITLE, { exact: true })).toBeVisible({ timeout: GIT_CALL });
 	});
 
 	test("publishing commits the change and leaves nothing pending", async ({ catalogPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
-		await catalogPage.waitForLoad();
 
 		const git = catalogPage.git();
 		await git.publish("e2e: publish the edited article");

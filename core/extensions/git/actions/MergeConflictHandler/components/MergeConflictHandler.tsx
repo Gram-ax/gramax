@@ -26,7 +26,7 @@ import {
 	SidebarMenuItem,
 	SidebarProvider,
 } from "@ui-kit/Sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { DisabledReason, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import type { editor } from "monaco-editor";
 import type * as monacoType from "monaco-editor/esm/vs/editor/editor.api";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -228,14 +228,16 @@ const MergeConflictHandler = ({
 				</SidebarContent>
 				<SidebarFooter className="left-sidebar-footer">
 					<div className="p-4">
-						<Button
-							className="w-full"
-							disabled={!isAllMergesResolved}
-							onClick={currentOnMerge}
-							variant="primary"
-						>
-							{t("confirm")}
-						</Button>
+						<DisabledReason disabled={!isAllMergesResolved} reason={t("disabled-reason.merge-unresolved")}>
+							<Button
+								className="w-full"
+								disabled={!isAllMergesResolved}
+								onClick={currentOnMerge}
+								variant="primary"
+							>
+								{t("confirm")}
+							</Button>
+						</DisabledReason>
 					</div>
 				</SidebarFooter>
 			</Sidebar>

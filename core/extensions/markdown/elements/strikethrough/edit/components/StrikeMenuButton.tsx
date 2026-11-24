@@ -10,6 +10,7 @@ const StrikeMenuButton = ({ editor }: { editor: Editor }) => {
 			active={isActive}
 			data-testid="tb-strikethrough"
 			disabled={disabled}
+			disabledReason={t("disabled-reason.editor-not-applicable")}
 			hotKey={"Mod-Shift-X"}
 			onClick={() => editor.chain().focus().toggleStrike().run()}
 			tooltipText={t("strike")}

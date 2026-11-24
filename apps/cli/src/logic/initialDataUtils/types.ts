@@ -14,6 +14,7 @@ export enum InitialDataKeys {
 	CONFIG = "__INITIAL_CONFIG__",
 	DIRECTORY = "__DIRECTORY__",
 	ZIP_FILENAME = "__ZIP_FILENAME__",
+	VERSION_PREFIX = "__VERSION_PREFIX__",
 }
 
 export type StaticConfig = AppConfig & {
@@ -25,4 +26,5 @@ export type ExtendedWindow = Window & {
 	[InitialDataKeys.CONFIG]?: StaticConfig;
 	[InitialDataKeys.DIRECTORY]?: DirectoryInfoBasic;
 	[InitialDataKeys.ZIP_FILENAME]?: string;
+	[InitialDataKeys.VERSION_PREFIX]?: string;
 };

@@ -13,6 +13,8 @@ export function OpenApi(context: PrivateParserContext): Schema {
 		render: "OpenApi",
 		attributes: {
 			src: { type: String },
+			showSchemas: { type: String },
+			/** What `showSchemas` was called before it said what it does. */
 			flag: { type: String },
 			showInfo: { type: String },
 		},
@@ -21,7 +23,7 @@ export function OpenApi(context: PrivateParserContext): Schema {
 			context.getResourceManager().set(new Path(node.attributes.src));
 			return new Tag("OpenApi", {
 				src: node.attributes.src,
-				flag: node.attributes.flag === "true",
+				showSchemas: (node.attributes.showSchemas ?? node.attributes.flag) === "true",
 				showInfo: node.attributes.showInfo !== "false",
 			});
 		},

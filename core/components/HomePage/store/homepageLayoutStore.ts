@@ -20,17 +20,8 @@ const isSameSections = (a: HomeSections, b: HomeSections) => a === b || JSON.str
 
 const isSameLayoutSnapshot = (a: LayoutSnapshot, b: LayoutSnapshot) => isSameSections(a.sections, b.sections);
 
-const flattenCatalogNames = (sections: HomeSections) =>
-	sections.flatMap((section) =>
-		section.items.flatMap((item) => (item.type === "catalog" ? [item.name] : item.items)),
-	);
-
-const hasDuplicateCatalog = (sections: HomeSections) => {
-	const names = flattenCatalogNames(sections);
-	return new Set(names).size !== names.length;
-};
-
-const hasAnyCatalog = (sections: HomeSections) => flattenCatalogNames(sections).length > 0;
+const hasAnyCatalog = (sections: HomeSections) =>
+	sections.some((section) => section.items.some((item) => item.type === "catalog" || item.items.length > 0));
 
 interface HomepageLayoutStore {
 	views: Record<HomeLayoutEditScope, LayoutSnapshot>;
@@ -39,11 +30,9 @@ interface HomepageLayoutStore {
 	editSnapshot: LayoutSnapshot | null;
 	history: LayoutSnapshot[];
 	future: LayoutSnapshot[];
-	isMainPage: boolean;
+	homeHref: string;
 	workspacePath?: string;
 	hasPersonalOverride: boolean;
-	/** Whether the workspace config lists some catalog under more than one section (gh#925), per view. */
-	duplicateCatalogByScope: Record<HomeLayoutEditScope, boolean>;
 	/** Whether the view has any catalogs to show/edit, per view. */
 	hasCatalogsByScope: Record<HomeLayoutEditScope, boolean>;
 
@@ -62,7 +51,7 @@ interface HomepageLayoutStore {
 	undo(): void;
 	canRedo(): boolean;
 	redo(): void;
-	setIsMainPage(isMainPage: boolean): void;
+	setHomeHref(homeHref: string): void;
 	setSections(sections: HomeSections): void;
 	addGroup(): void;
 	setGroupTitle(key: string, title: string): void;
@@ -82,6 +71,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 		(set, get) => {
 			const setLayout = (updater: (sections: HomeSections) => HomeSections) => {
 				set((state) => {
+					if (state.editScope === null) return {};
 					const prevSnapshot = state.views[state.activeView];
 					const nextSections = updater(prevSnapshot.sections);
 					if (isSameSections(nextSections, prevSnapshot.sections)) return {};
@@ -100,10 +90,9 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 				editSnapshot: null,
 				history: [],
 				future: [],
-				isMainPage: true,
+				homeHref: "/",
 				workspacePath: undefined,
 				hasPersonalOverride: false,
-				duplicateCatalogByScope: { global: false, personal: false },
 				hasCatalogsByScope: { global: false, personal: false },
 
 				init(globalSection, personalSection = globalSection, hasPersonalOverride = false, workspacePath) {
@@ -118,10 +107,6 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 						future: [],
 						workspacePath,
 						hasPersonalOverride,
-						duplicateCatalogByScope: {
-							global: hasDuplicateCatalog(globalView.sections),
-							personal: hasDuplicateCatalog(personalView.sections),
-						},
 						hasCatalogsByScope: {
 							global: hasAnyCatalog(globalView.sections),
 							personal: hasAnyCatalog(personalView.sections),
@@ -135,7 +120,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 
 				beginEdit(scope) {
 					set((state) => {
-						if (state.editScope !== null || state.duplicateCatalogByScope[scope]) return {};
+						if (state.editScope !== null) return {};
 						const view = state.views[scope];
 						return {
 							activeView: scope,
@@ -230,8 +215,8 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 					});
 				},
 
-				setIsMainPage(isMainPage) {
-					set({ isMainPage });
+				setHomeHref(homeHref) {
+					set({ homeHref });
 				},
 
 				setSections(sections) {

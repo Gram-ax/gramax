@@ -1,8 +1,7 @@
-import { agentConfig } from "../../core/agentConfig";
 import { AgentAttachmentStore } from "../../core/attachmentStore";
 import { LinkAdapter } from "../parser/adapters/linkAdapter";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
-import { HttpRequest } from "../utils/httpRequest";
+import { HttpRequest, type HttpRequestResult } from "../utils/httpRequest";
 
 export const HTTP_METHODS = HttpRequest.METHODS;
 
@@ -44,27 +43,30 @@ export async function runHttpRequest({
 	const requestBody =
 		method !== "GET" && body !== undefined ? await LinkAdapter.toExternal(body, app.wm, ctx.domain) : undefined;
 
+	let result: HttpRequestResult;
 	try {
-		const result = await HttpRequest.request({
+		result = await HttpRequest.request({
 			url,
 			method,
 			headers: requestHeaders,
 			body: requestBody !== undefined ? { type: "text", data: requestBody } : undefined,
 		});
+	} catch (e) {
+		return fail(HttpRequest.describeFailure(e));
+	}
 
+	try {
 		if (!HttpRequest.isTextContentType(result.contentType) && result.bytes) {
 			if (!sessionId) return fail("Session is required to store a binary HTTP response");
-			if (result.bytes.byteLength > agentConfig.maxAttachmentBytes) {
-				return fail(`Attachment exceeds max size: ${result.bytes.byteLength}`);
-			}
 			AgentAttachmentStore.assertAttachmentExtension(result.filename);
+			const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
+			if (!fileHandles) return fail("Session is required to store a binary HTTP response");
 			const [saved] = await app.agentManager.attachments.put(sessionId, [
 				{
 					name: result.filename,
 					mime: result.contentType ?? "application/octet-stream",
 					size: result.bytes.byteLength,
-					content: Buffer.from(result.bytes).toString("base64"),
-					contentEncoding: "base64",
+					content: result.bytes,
 				},
 			]);
 			if (!saved) return fail("Failed to store binary HTTP response");
@@ -72,7 +74,11 @@ export async function runHttpRequest({
 				status: result.status,
 				statusText: result.statusText,
 				ok: result.ok,
-				attachmentItemPath: LinkAdapter.toAgentAttachmentItemPath(saved.originalFilename),
+				attachmentItemPath: fileHandles.issue({
+					kind: "attachment",
+					storagePath: saved.storagePath,
+					filename: saved.originalFilename,
+				}),
 				mime: saved.mime,
 				size: saved.size,
 			});
@@ -86,6 +92,6 @@ export async function runHttpRequest({
 		});
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
-		return fail(`HTTP request failed: ${msg}`);
+		return fail(`Failed to store binary HTTP response: ${msg}`);
 	}
 }

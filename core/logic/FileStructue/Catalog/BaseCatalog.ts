@@ -1,5 +1,6 @@
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import type { CatalogBehavior } from "@core/FileStructue/Catalog/CatalogBehavior";
 import type CatalogEntry from "@core/FileStructue/Catalog/CatalogEntry";
 import { type CatalogProps, ExcludedProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type { ReadonlyBaseCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
@@ -25,6 +26,7 @@ export type BaseCatalogInitProps = {
 	basePath: Path;
 	isReadOnly: boolean;
 	rootCaterogyRef: ItemRef;
+	behavior?: CatalogBehavior;
 };
 
 export type CatalogType = "catalog" | "entry";
@@ -40,6 +42,8 @@ export default abstract class BaseCatalog<P extends CatalogProps = CatalogProps,
 	private _rootCategoryRef: ItemRef;
 	private _repo: Repository;
 	private _pathnameEvents: FileStructure["events"];
+	private _behavior: CatalogBehavior;
+	private _basePathListeners = new Set<() => void>();
 
 	constructor(init: BaseCatalogInitProps) {
 		this._pathnameEvents = init.fs.events;
@@ -47,6 +51,7 @@ export default abstract class BaseCatalog<P extends CatalogProps = CatalogProps,
 		this._basePath = init.basePath;
 		this._isReadOnly = init.isReadOnly;
 		this._rootCategoryRef = init.rootCaterogyRef;
+		this._behavior = init.behavior ?? {};
 	}
 
 	static parseName(name: string) {
@@ -74,11 +79,22 @@ export default abstract class BaseCatalog<P extends CatalogProps = CatalogProps,
 	}
 
 	protected set basePath(basePath: Path) {
+		const moved = this._basePath?.value !== basePath.value;
 		this._basePath = basePath;
+		if (moved) this._basePathListeners.forEach((listener) => listener());
+	}
+
+	onBasePathChange(listener: () => void): () => void {
+		this._basePathListeners.add(listener);
+		return () => this._basePathListeners.delete(listener);
 	}
 
 	get isReadOnly() {
 		return this._isReadOnly;
+	}
+
+	get behavior(): CatalogBehavior {
+		return this._behavior;
 	}
 
 	protected set repo(repo: Repository) {
@@ -95,6 +111,15 @@ export default abstract class BaseCatalog<P extends CatalogProps = CatalogProps,
 
 	getRootCategoryRef(): ItemRef {
 		return this._rootCategoryRef;
+	}
+
+	toCatalogRelativePath(workspaceRel: Path): Path | null {
+		const base = this.basePath.removeExtraSymbols.value;
+		const path = workspaceRel.removeExtraSymbols.value;
+		if (!base) return new Path(path);
+		if (path === base) return Path.empty;
+		if (!path.startsWith(`${base}/`)) return null;
+		return new Path(path.slice(base.length + 1));
 	}
 
 	getRelativeRootCategoryPath(): Path {

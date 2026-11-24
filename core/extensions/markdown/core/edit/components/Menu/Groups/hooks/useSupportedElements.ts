@@ -18,6 +18,7 @@ const useSupportedElements = () => {
 			isDrawioSupported: supportedElements.includes("drawio") && !!diagramRendererUrl,
 			isMermaidSupported: supportedElements.includes("mermaid"),
 			isPlantUmlSupported: supportedElements.includes("plant-uml") && !!diagramRendererUrl,
+			isBpmnSupported: supportedElements.includes("bpmn"),
 			isOpenApiSupported: supportedElements.includes("openApi"),
 			isVideoSupported: supportedElements.includes("video"),
 			isIconSupported: supportedElements.includes("icon"),

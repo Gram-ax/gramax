@@ -1,11 +1,20 @@
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
+import { configureCatalogPermission, configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
 import { Command } from "../../types/Command";
 
 const remove: Command<{ catalogName: string }, void> = Command.create({
 	path: "catalog/remove",
 
-	middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+	middlewares: [
+		new AuthorizeMiddleware(),
+		new WorkspacePermissionMiddleware(configureWorkspacePermission, {
+			permission: configureCatalogPermission,
+			param: "catalogName",
+		}),
+		new ReloadConfirmMiddleware(),
+	],
 
 	async do({ catalogName }) {
 		await this._app.wm.current().removeCatalog(catalogName);

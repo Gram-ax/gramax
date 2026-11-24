@@ -1,8 +1,11 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import applyWorkspaceServices from "@app/utils/applyWorkspaceServices";
+import getAvailableCatalogsServer from "@app/utils/getAvailableCatalogsServer";
 import type PageDataContext from "@core/Context/PageDataContext";
 import type { HomePageData } from "@core/SitePresenter/SitePresenter";
 import type { HomePageDataParams } from "@core/SitePresenter/types/PageDataParams";
+import type { AvailableCatalog } from "@ext/enterprise/types/AvailableCatalog";
+import { readAvailableCatalogs } from "@ext/enterprise/utils/availableCatalogsCache";
 import { getGesWebWorkspacePath } from "@ext/enterprise/utils/getGesWebWorkspacePath";
 import { Command } from "../../types/Command";
 import getPageDataContext from "./getPageDataContext";
@@ -38,8 +41,13 @@ const getHomePageData: Command<HomePageDataParams, { data: HomePageData; context
 		}
 
 		const workspace = wm.current();
+		const config = await workspace.config();
 		const dataProvider = sitePresenterFactory.fromContext(ctx);
-		const data = await dataProvider.getHomePageData(await workspace.config(), path);
+
+		const target = await getAvailableCatalogsServer(this._app, ctx);
+		const available: AvailableCatalog[] = target ? readAvailableCatalogs(target.server.url, target.account) : [];
+
+		const data = await dataProvider.getHomePageData(config, path, available);
 		const context = await getPageDataContext({
 			ctx,
 			app: this._app,

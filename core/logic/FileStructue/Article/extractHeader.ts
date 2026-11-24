@@ -1,3 +1,4 @@
+import type { RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
 import type { JSONContent } from "@tiptap/core";
 import type { Content } from "./Article";
 
@@ -21,7 +22,7 @@ export const extractHeader = ({ editTree, renderTree }: Content): string => {
 
 		if (content?.[0] && typeof content[0] === "object") {
 			if (content[0].name === "Heading" && content[0].attributes.level === 1) {
-				header = content[0].children[0];
+				header = content[0].children.map(getRenderedText).join("") || null;
 				content.splice(0, 1);
 			}
 		}
@@ -29,3 +30,6 @@ export const extractHeader = ({ editTree, renderTree }: Content): string => {
 
 	return header;
 };
+
+const getRenderedText = (node: RenderableTreeNode): string =>
+	typeof node === "string" ? node : (node?.children.map(getRenderedText).join("") ?? "");

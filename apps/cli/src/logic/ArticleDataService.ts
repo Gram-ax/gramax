@@ -25,6 +25,7 @@ export interface Options {
 	pdfTemplates?: string[];
 	wordTemplates?: string[];
 	aiEnabled?: boolean;
+	advertiseVersions?: boolean;
 }
 
 export class ArticleDataService {
@@ -96,20 +97,20 @@ export class ArticleDataService {
 		return catalog.props.supportedLanguages.mapAsync(async (language) => {
 			const ctx = await this._app.contextFactory.fromWeb({ language });
 			const sp = this._app.sitePresenterFactory.fromContext(ctx);
-			const { catalog, article: initialArticle } = await sp.getArticleByPathOfCatalog([defaultLogicPath]);
-			let article = initialArticle;
+			const contextual = catalog.ctx(ctx);
+			let article = sp.getArticleOfCatalog(contextual, [defaultLogicPath]).article;
 			let articleLogicPath = defaultLogicPath;
 
 			if (!article) {
-				const root = resolveRootCategory(catalog, catalog.props, ctx.contentLanguage);
+				const root = resolveRootCategory(contextual, contextual.props, ctx.contentLanguage);
 				articleLogicPath = root.logicPath;
 				const splittedPath = articleLogicPath.split("/").filter((x) => x);
 
-				article = (await sp.getArticleByPathOfCatalog(splittedPath)).article;
+				article = sp.getArticleOfCatalog(contextual, splittedPath).article;
 				if (!article) article = this._app.customArticlePresenter.getArticle("welcome");
 			}
 
-			return await this.getArticlesPageData(ctx, catalog.deref, article, articleLogicPath);
+			return await this.getArticlesPageData(ctx, catalog, article, articleLogicPath);
 		});
 	}
 
@@ -157,6 +158,7 @@ export class ArticleDataService {
 		props.repositoryName = null;
 		props.sourceName = null;
 		props.userInfo = null;
+		if (!this._options.advertiseVersions) props.resolvedVersions = null;
 		return props;
 	}
 

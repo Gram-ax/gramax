@@ -24,7 +24,12 @@ export interface PluginStoreType {
 	pluginsData: PluginData[];
 	pluginsReady: boolean;
 	isLoading: boolean;
-	init: (pluginText: PluginConfig[], props?: PluginProps, app?: unknown) => Promise<PluginLoadResult>;
+	init: (
+		pluginText: PluginConfig[],
+		props?: PluginProps,
+		app?: unknown,
+		basePath?: string,
+	) => Promise<PluginLoadResult>;
 	clear: () => void;
 	remove: (pluginId: string) => void;
 	add: (pluginRaw: PluginConfig) => Promise<void>;
@@ -87,11 +92,12 @@ export const initPluginsCore = async (
 	pluginsRaw: PluginConfig[],
 	props?: PluginProps,
 	app?: unknown,
+	basePath?: string,
 ): Promise<{ pluginsData: PluginData[]; manager: PluginManager | undefined; issues: PluginLoadIssue[] }> => {
 	const currentPlatform = PlatformServiceNew.getCurrentPlatform();
 	const { plugins, issues } = partitionPluginsForLoad(pluginsRaw, currentPlatform);
 	const pluginsData = plugins.map((p) => createPluginData(p, createBlobUrl(p.script)));
-	const manager = await PluginManager.init(pluginsData.map(createPluginForManager), props, app);
+	const manager = await PluginManager.init(pluginsData.map(createPluginForManager), props, app, basePath);
 	return { pluginsData, manager, issues };
 };
 
@@ -101,9 +107,9 @@ export const PluginStore = create<PluginStoreType>((set, get) => ({
 	pluginsReady: false,
 	isLoading: false,
 
-	init: async (pluginsRaw, props, app) => {
+	init: async (pluginsRaw, props, app, basePath) => {
 		set({ pluginsReady: false, isLoading: true });
-		const { pluginsData, manager, issues } = await initPluginsCore(pluginsRaw, props, app);
+		const { pluginsData, manager, issues } = await initPluginsCore(pluginsRaw, props, app, basePath);
 		set({ pluginsData, pluginsReady: true, manager: manager ?? null, isLoading: false });
 		return { issues };
 	},

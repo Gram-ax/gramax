@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { evaluateOnApp } from "@utils/app";
+import { GIT_CALL, GIT_UI } from "@utils/budgets";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import type CatalogPage from "@web/pom/catalog.page";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
@@ -47,6 +48,8 @@ const SEED_ATTACHMENT = "seed.png";
 const PENDING_ATTACHMENT = "just-added.png";
 const PENDING_ATTACHMENT_BYTES = "added, not published";
 const SEED_MASK = "*.png filter=lfs";
+const COMMENTABLE_TEXT = "A line to comment on";
+const SEED_ARTICLE = `---\ntitle: ${ARTICLE_TITLE}\n---\n\n![](./${SEED_ATTACHMENT})\n\n${COMMENTABLE_TEXT}\n`;
 
 /**
  * The type a pasted attachment lands as. Not the fixture's own: the editor re-encodes images through
@@ -86,7 +89,7 @@ const seedFiles = async (): Promise<FileTree> => {
 		[catalogName]: {
 			[DOC_ROOT]: `title: ${catalogName}\nsyntax: xml\n`,
 			".gitattributes": `${SEEDED_LFS_LINE}\n`,
-			[`${ARTICLE}.md`]: `---\ntitle: ${ARTICLE_TITLE}\n---\n\n![](./${SEED_ATTACHMENT})\n`,
+			[`${ARTICLE}.md`]: SEED_ARTICLE,
 			[SEED_ATTACHMENT]: bytes,
 		},
 	};
@@ -102,6 +105,19 @@ const readGitAttributes = (page: Page): Promise<string> =>
 			return (await fp.exists(path)) ? await fp.read(path) : "";
 		},
 		catalogName,
+	);
+
+const readArticle = (page: Page): Promise<string> =>
+	evaluateOnApp(
+		page,
+		async ({ catalog, path }: { catalog: string; path: string }) => {
+			const { wm } = await window.app!;
+			return wm
+				.current()
+				.getFileProvider()
+				.read(window.debug.intoPath(`${catalog}/${path}`));
+		},
+		{ catalog: catalogName, path: `${ARTICLE}.md` },
 	);
 
 const headCommitSummary = (page: Page): Promise<string> =>
@@ -261,7 +277,7 @@ const collapseFrames = async (page: Page, trigger: Locator, collapse: () => Prom
 	}, panelId);
 
 	await collapse();
-	await page.waitForFunction(() => window.collapseFrames.done, undefined, { timeout: 15_000 });
+	await expect.poll(() => page.evaluate(() => window.collapseFrames.done)).toBe(true);
 
 	return page.evaluate(() => window.collapseFrames.heights);
 };
@@ -305,16 +321,32 @@ const triggerToDetailsGap = async (page: Page, trigger: Locator): Promise<number
 
 /** Reads what a stock ui-kit confirm renders its body as, then leaves it as it found it. */
 const canonicalDialogBody = async (catalogPage: CatalogPage, sharedPage: Page): Promise<TextStyle> => {
-	const actions = await catalogPage.getArticleActions(ARTICLE_TITLE);
-	await actions.open();
-	await (await actions.findItemByTitle("Delete")).click();
+	await sharedPage.getByTestId("article-editor").getByText(COMMENTABLE_TEXT).click({ clickCount: 3 });
+	await sharedPage.getByTestId("tb-comment").click();
+	await sharedPage.getByRole("textbox", { name: "Leave a comment" }).first().click();
+	await sharedPage.keyboard.type("draft");
+	// Without this the removal below can be mistaken for the seed: the mark may not have been saved yet.
+	await expect
+		.poll(() => readArticle(sharedPage), { message: "the draft's mark reaches the article" })
+		.toContain("<comment");
+	await sharedPage.keyboard.press("Escape");
 
-	const dialog = sharedPage.getByRole("alertdialog");
+	const dialog = sharedPage.getByRole("alertdialog", { name: "Close without saving?" });
 	await expect(dialog).toBeVisible();
 	const style = await textStyleOf(dialog.locator("p").first());
 
-	await sharedPage.keyboard.press("Escape");
+	await dialog.getByRole("button", { name: "Do not save" }).click();
 	await expect(dialog).toBeHidden();
+	// Dropping the draft takes its mark out of the article through the autosave debounce. The seed is in the
+	// standard form, so the article is written back byte for byte and there is nothing to discard.
+	await expect
+		.poll(() => readArticle(sharedPage), { message: "the dropped draft leaves the article as seeded" })
+		.toBe(SEED_ARTICLE);
+	await expect(sharedPage.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+
+	const git = catalogPage.git();
+	await git.assertNothingToPublish();
+	await git.closePublish();
 
 	return style;
 };
@@ -335,7 +367,7 @@ test.describe("auto-LFS for new attachments", () => {
 		await autoSwitch.click();
 
 		const dialog = sharedPage.getByRole("alertdialog");
-		await expect(dialog).toBeVisible({ timeout: 30_000 });
+		await expect(dialog).toBeVisible({ timeout: GIT_UI });
 		await expect(dialog.getByText("Move attachments to Git LFS?")).toBeVisible();
 
 		await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -356,7 +388,7 @@ test.describe("auto-LFS for new attachments", () => {
 		await autoSwitch.click();
 
 		const dialog = sharedPage.getByRole("alertdialog");
-		await expect(dialog).toBeVisible({ timeout: 30_000 });
+		await expect(dialog).toBeVisible({ timeout: GIT_UI });
 
 		const title = await textStyleOf(dialog.getByRole("heading"));
 		const body = await textStyleOf(dialog.locator("p").first());
@@ -396,7 +428,7 @@ test.describe("auto-LFS for new attachments", () => {
 			await autoSwitch.click();
 
 			const dialog = sharedPage.getByRole("alertdialog");
-			await expect(dialog).toBeVisible({ timeout: 30_000 });
+			await expect(dialog).toBeVisible({ timeout: GIT_UI });
 
 			const details = dialog.getByRole("button", { name: "Technical details" });
 			const migrate = dialog.getByRole("button", { name: "Move files" });
@@ -469,10 +501,10 @@ test.describe("auto-LFS for new attachments", () => {
 		await autoSwitch.click();
 
 		const dialog = sharedPage.getByRole("alertdialog");
-		await expect(dialog).toBeVisible({ timeout: 30_000 });
+		await expect(dialog).toBeVisible({ timeout: GIT_UI });
 
 		await dialog.getByRole("button", { name: "Move files" }).click();
-		await expect(dialog).toBeHidden({ timeout: 60_000 });
+		await expect(dialog).toBeHidden({ timeout: GIT_CALL });
 		await expect(autoSwitch).toBeChecked();
 
 		await sharedPage.keyboard.press("Escape");
@@ -488,11 +520,18 @@ test.describe("auto-LFS for new attachments", () => {
 			LFS_COMMIT_MESSAGE,
 		);
 
-		const committed = await headCommitFiles(sharedPage);
-		expect(committed, "the service commit carries the attachments that changed storage").toEqual(
-			expect.arrayContaining([DOC_ROOT, ".gitattributes", SEED_ATTACHMENT]),
+		// The service commit lands after the dialog closes, and reading its diff once can catch the
+		// repository mid-write: `headCommitSummary` above already names the commit while the diff
+		// against its parent still comes back empty.
+		await expect
+			.poll(() => headCommitFiles(sharedPage), {
+				message: "the service commit carries the attachments that changed storage",
+			})
+			.toEqual(expect.arrayContaining([DOC_ROOT, ".gitattributes", SEED_ATTACHMENT]));
+
+		expect(await headCommitFiles(sharedPage), "and none of the work the user has not published").not.toContain(
+			PENDING_ATTACHMENT,
 		);
-		expect(committed, "and none of the work the user has not published").not.toContain(PENDING_ATTACHMENT);
 
 		const blob = Buffer.from(await readHeadBlob(sharedPage, SEED_ATTACHMENT), "binary");
 		expect(isLikelyLfsPointer(blob), "the committed attachment is an LFS pointer, not its own bytes").toBe(true);
@@ -588,7 +627,7 @@ test.describe("auto-LFS for new attachments", () => {
 
 		await autoSwitch.click();
 
-		await expect(autoSwitch).toBeChecked({ timeout: 30_000 });
+		await expect(autoSwitch).toBeChecked({ timeout: GIT_UI });
 		await expect(sharedPage.getByRole("alertdialog")).toHaveCount(0);
 
 		await sharedPage.keyboard.press("Escape");

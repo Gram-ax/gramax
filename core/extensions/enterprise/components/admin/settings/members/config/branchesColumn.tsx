@@ -1,5 +1,6 @@
 import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
 import t from "@ext/localization/locale/translate";
+import type { LoadOptionsParams } from "@ui-kit/AsyncSearchSelect";
 import type { ColumnDef } from "@ui-kit/DataTable";
 import { ErrorState } from "@ui-kit/ErrorState";
 import { MultiSelect } from "@ui-kit/MultiSelect";
@@ -9,7 +10,7 @@ export interface BranchesColumnOptions<T> {
 	getValue?: (row: T) => string[];
 	showPicker?: (row: T) => boolean | "disabled";
 	onChange?: (row: T, branches: string[]) => void;
-	loadBranches?: (row: T) => Promise<string[]>;
+	loadBranches?: (row: T, params: LoadOptionsParams) => Promise<string[]>;
 	getError?: (row: T) => string | undefined;
 }
 
@@ -35,7 +36,7 @@ export const branchesColumn = <T,>(args: BranchesColumnOptions<T>): ColumnDef<T>
 			return (
 				<BranchMultiSelect
 					error={getError?.(item)}
-					loadBranches={() => loadBranches(item)}
+					loadBranches={(params) => loadBranches(item, params)}
 					onChange={(branches) => onChange(item, branches)}
 					value={values}
 				/>
@@ -51,7 +52,7 @@ const MutedText = ({ text }: { text: string }) => <span className="text-sm text-
 interface BranchMultiSelectProps {
 	value: string[];
 	onChange: (branches: string[]) => void;
-	loadBranches: () => Promise<string[]>;
+	loadBranches: (params: LoadOptionsParams) => Promise<string[]>;
 	error?: string;
 }
 
@@ -64,13 +65,9 @@ const BranchMultiSelect = ({ value, onChange, loadBranches, error }: BranchMulti
 	);
 
 	const handleLoadOptions = useCallback(
-		async ({ searchQuery }: { searchQuery: string }) => {
-			const list = await loadBranches();
-			return {
-				options: list
-					.filter((b) => b.toLowerCase().includes(searchQuery.toLowerCase()))
-					.map((b) => ({ value: b, label: b })),
-			};
+		async (params: LoadOptionsParams) => {
+			const list = await loadBranches(params);
+			return { options: list.map((b) => ({ value: b, label: b })) };
 		},
 		[loadBranches],
 	);

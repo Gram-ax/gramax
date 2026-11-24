@@ -1,7 +1,7 @@
 import Link from "../../../apps/cli/src/Components/Atoms/Link";
 import DocportalFetcher from "../../../apps/docportal/client/logic/DocportalFetcher";
 import DocportalRouter from "../../../apps/docportal/client/logic/DocportalRouter";
-import { getPdfjs } from "../../../apps/web/src/pdfjs/getPdfjs";
+import { getPdfjs } from "../../../apps/docportal/client/pdfjs/getPdfjs";
 import useUrlImage from "../../../core/components/Atoms/Image/useUrlImage";
 import type { DynamicModules } from "..";
 
@@ -21,10 +21,12 @@ export const getDocportalModules = (): DynamicModules => {
 		mailFetch: () => undefined,
 		setBadge: () => undefined,
 		openInExplorer: () => undefined,
+		pdfFileSaver: () => null,
 		openWindowWithUrl: () => undefined,
 		openInWeb: () => undefined,
 		gesCloudLogin: () => undefined,
-		gesCloudPaymentMethodBinding: () => Promise.resolve(),
+		gesCloudOpenAcquiring: () => Promise.resolve(),
+		gesCloudAcceptInvite: () => Promise.resolve(false),
 		getPdfjs,
 		updateCheck: () => undefined,
 		updateInstallFromCache: () => undefined,

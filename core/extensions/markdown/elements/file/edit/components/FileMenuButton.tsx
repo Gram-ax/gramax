@@ -30,12 +30,13 @@ const FileInput = ({ editor, onSave, apiUrlCreator, resourceService, children }:
 
 	const onChange = useCallback(
 		async (event: ChangeEvent<HTMLInputElement>) => {
+			if (!editor) return;
 			const filesArray = Array.from(event.currentTarget.files);
 			await createFile(filesArray, editor.view, apiUrlCreator, resourceService);
 			event.target.value = "";
 			onSave?.();
 		},
-		[editor.view, apiUrlCreator, resourceService, onSave],
+		[editor, apiUrlCreator, resourceService, onSave],
 	);
 
 	return (
@@ -60,6 +61,7 @@ export const FileMenuButton = ({ editor, onStart, onSave }: FileMenuButtonProps)
 			active={isActive}
 			data-qa={`qa-edit-menu-file`}
 			disabled={disabled}
+			disabledReason={t("disabled-reason.editor-not-applicable")}
 			focusable
 			onSelect={(e) => {
 				e.preventDefault();
@@ -78,7 +80,8 @@ export const FileMenuButtonDropdown = ({ editor, onStart, onSave }: FileMenuButt
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	const rs = ResourceService.value;
 
-	const { disabled, isActive } = ButtonStateService.useCurrentAction({ mark: "file" });
+	const { disabled: actionDisabled, isActive } = ButtonStateService.useCurrentAction({ mark: "file" });
+	const disabled = actionDisabled || !editor;
 
 	if (disabled) {
 		return (

@@ -34,11 +34,15 @@ export const hasAgentResponseEvent = (events: AgentEvent[]): boolean => {
 	);
 };
 
+export const dismissAgentErrors = (entries: AgentTimelineEntry[]): AgentTimelineEntry[] =>
+	entries.map((entry) => (entry.kind === "error" && !entry.dismissed ? { ...entry, dismissed: true } : entry));
+
 export const reduceTimeline = (prev: AgentTimelineEntry[], incoming: AgentEvent[]): AgentTimelineEntry[] => {
-	const next = [...prev];
+	let next = [...prev];
 	for (const e of incoming) {
 		switch (e.type) {
 			case "user_message":
+				next = dismissAgentErrors(next);
 				next.push({
 					kind: "message",
 					role: "user",
@@ -118,7 +122,11 @@ export const reduceTimeline = (prev: AgentTimelineEntry[], incoming: AgentEvent[
 					ts: e.ts,
 					message: e.message,
 					errorType: e.errorType,
+					retryWith: "retry",
 				});
+				break;
+			case "turn_retried":
+				next = dismissAgentErrors(next);
 				break;
 			case "context_compacted": {
 				const existing = next.find((entry) => entry.kind === "context_compacted" && entry.turnId === e.turnId);

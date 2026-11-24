@@ -3,10 +3,13 @@ import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import SourceDataService from "@core-ui/ContextServices/SourceDataService";
+import type GesCloudLinkOrganizationSwitch from "@ext/enterprise-cloud/components/GesCloudLinkOrganizationSwitch";
 import { useCloneRepo } from "@ext/git/actions/Clone/logic/useCloneRepo";
 import type CloneHandler from "@ext/git/core/GitPathnameHandler/clone/components/CloneHandler";
 import getUrlFromShareData from "@ext/git/core/GitPathnameHandler/clone/logic/getUrlFromShareData";
 import type GitShareData from "@ext/git/core/model/GitShareData";
+import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type { PublicGitStorageData } from "@ext/git/core/model/GitStorageData";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { type ComponentProps, useCallback, useEffect } from "react";
@@ -54,11 +57,24 @@ const usePathnameCloneHandler = () => {
 	const router = useRouter();
 	const pageDataContext = PageDataContextService.value;
 	const startClonePublic = useClonePublic();
-	const { isReadOnly } = pageDataContext.conf;
-	const { shareData } = pageDataContext;
+	const { isReadOnly, enterpriseCloud } = pageDataContext.conf;
+	const { shareData, gesCloudLinkOrganizationId } = pageDataContext;
+	const sourceDatas = SourceDataService.value;
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: sourceDatas are got from context
 	useEffect(() => {
-		if (!router || !shareData) return;
+		if (!router) return;
+
+		if (gesCloudLinkOrganizationId) {
+			ModalToOpenService.setValue<ComponentProps<typeof GesCloudLinkOrganizationSwitch>>(
+				ModalToOpen.GesCloudLinkOrganizationSwitch,
+				{ organizationId: gesCloudLinkOrganizationId },
+			);
+			pageDataContext.gesCloudLinkOrganizationId = null;
+			return;
+		}
+
+		if (!shareData) return;
 
 		const mutable: { handled?: boolean; skipRedirect?: boolean } = {};
 		if (!isReadOnly) RouterPathProvider.events.emitSync("unresolved-path", { path: router.path, mutable });
@@ -76,12 +92,22 @@ const usePathnameCloneHandler = () => {
 				void startClonePublic(shareData as GitShareData);
 			}
 		} else {
-			ModalToOpenService.setValue<ComponentProps<typeof CloneHandler>>(ModalToOpen.CloneHandler, {
-				shareData,
-			});
+			const isGesCloud = Boolean(enterpriseCloud?.url && enterpriseCloud?.enabled);
+			const gesCloudSource = isGesCloud ? (sourceDatas[0] as GitSourceData) : undefined;
+			const isOtherStorage = Boolean(
+				gesCloudSource && (shareData as GitShareData).domain !== gesCloudSource.domain,
+			);
+
+			if (isOtherStorage) {
+				ModalToOpenService.setValue(ModalToOpen.OtherStorageHandler);
+			} else {
+				ModalToOpenService.setValue<ComponentProps<typeof CloneHandler>>(ModalToOpen.CloneHandler, {
+					shareData,
+				});
+			}
 			pageDataContext.shareData = null;
 		}
-	}, [shareData, router, isReadOnly, startClonePublic]);
+	}, [shareData, gesCloudLinkOrganizationId, router, isReadOnly, startClonePublic, enterpriseCloud, sourceDatas]);
 };
 
 export default usePathnameCloneHandler;

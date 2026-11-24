@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { GIT_CALL, GIT_PUBLISH, GIT_SYNC } from "@utils/budgets";
 import { commitToRemote, type GitlabProject } from "@utils/gitlab";
 import { attachTimings, measure } from "@utils/timings";
 import { gitTest as test } from "@web/fixtures/git.fixture";
@@ -6,10 +7,12 @@ import type CatalogPage from "@web/pom/catalog.page";
 import { remoteCatalogUrl } from "../catalog-setup";
 import {
 	listRepoStashes,
+	openRepository,
 	readRepoState,
 	readSyncCount,
 	readWorkdirFile,
 	resolveConflict,
+	waitForIndexed,
 	writeWorkdirFile,
 } from "./stash-helpers";
 import { prepareStashCatalog } from "./stash-setup";
@@ -26,24 +29,32 @@ const path = () => `${catalogName}/${ARTICLE}`;
 const article = (body: string) => `---\ntitle: Test\n---\n\n${body}\n`;
 
 /**
- * Sets both sides editing the same line and syncs, which is what makes the stash apply conflict.
+ * Sets both sides editing the same line, opens the catalog and agrees to sync, which is what makes the
+ * stash apply conflict.
  *
- * The local edit is never published, so it lives in the stash the pull takes; the remote edit lands
- * on the same line of the same file, so replaying the stash on top cannot merge cleanly.
+ * The local edit is never published, so it lives in the stash the pull takes, and the stash takes only
+ * what the index holds. The remote edit lands on the same line of the same file, so replaying the stash
+ * on top cannot merge cleanly.
+ *
+ * Both edits are in place before the catalog opens. Opening it then always finds the catalog behind with
+ * a local change and asks to synchronize, whatever the previous case left behind: `:97` leaves a pull
+ * pending. Starting the sync from that question keeps the check the app makes on opening out of a race
+ * with the test's own sync.
  */
 const raiseConflict = async (catalogPage: CatalogPage, page: Parameters<typeof writeWorkdirFile>[0], tag: string) => {
-	await catalogPage.goto(remoteCatalogUrl(catalogName));
-	await catalogPage.waitForLoad();
-
+	await openRepository(page, catalogName);
 	await writeWorkdirFile(page, path(), article(`Local edit ${tag}`));
+	await waitForIndexed(page, path());
 	await commitToRemote(
 		project.id,
 		[{ action: "update", content: article(`Remote edit ${tag}`), filePath: ARTICLE }],
 		`e2e: conflicting remote edit ${tag}`,
 	);
 
-	await catalogPage.git().sync();
-	await expect(catalogPage.git().syncConflictAlert).toBeVisible({ timeout: 120_000 });
+	await catalogPage.goto(remoteCatalogUrl(catalogName));
+	await catalogPage.waitForLoad();
+	await catalogPage.git().confirmSyncPrompt();
+	await expect(catalogPage.git().syncConflictAlert).toBeVisible({ timeout: GIT_SYNC });
 };
 
 test.describe("a stash that cannot be replayed becomes a conflict", () => {
@@ -64,7 +75,7 @@ test.describe("a stash that cannot be replayed becomes a conflict", () => {
 	}, testInfo) => {
 		await measure(testInfo, "sync-conflict", () => raiseConflict(catalogPage, sharedPage, "sy-04"));
 
-		await expect(catalogPage.git().syncConflictAlert).toBeVisible({ timeout: 120_000 });
+		await expect(catalogPage.git().syncConflictAlert).toBeVisible({ timeout: GIT_PUBLISH });
 
 		const state = await readRepoState(sharedPage, catalogName);
 		expect(state.value).toBe("stashConflict");
@@ -117,9 +128,11 @@ test.describe("a stash that cannot be replayed becomes a conflict", () => {
 		await expect(async () => {
 			expect(await readWorkdirFile(sharedPage, path())).toBe(article("Local edit cf-02"));
 			expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
-		}).toPass({ timeout: 60_000 });
+		}).toPass({ timeout: GIT_CALL });
 
-		await catalogPage.goto(remoteCatalogUrl(catalogName));
+		// A reload, not `goto`: the abort keeps the open article, `goto` to the address the page is
+		// already on does not reload, and the cached sync count is only recounted when the app starts.
+		await sharedPage.reload();
 		await catalogPage.waitForLoad();
 		expect((await readSyncCount(sharedPage, catalogName)).pull).toBeGreaterThan(0);
 	});

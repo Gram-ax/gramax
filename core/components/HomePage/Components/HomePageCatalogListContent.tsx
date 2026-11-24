@@ -1,9 +1,11 @@
+import { useLoadAvailableCatalogs } from "@components/HomePage/AvailableCatalogs/useLoadAvailableCatalogs";
 import Groups from "@components/HomePage/Groups";
 import NoneGroups from "@components/HomePage/NoneGroups";
 import type { HomePageData } from "@core/SitePresenter/SitePresenter";
 import FavoriteCatalogLinkService from "@ext/article/Favorite/components/FavoriteCatalogLinkService";
 
 export const HomePageCatalogListContent = ({ data }: { data: HomePageData }) => {
+	const isLoadingAvailableCatalogs = useLoadAvailableCatalogs();
 	const catalogCount = data.catalogsLinks.length;
 
 	return catalogCount ? (
@@ -16,6 +18,6 @@ export const HomePageCatalogListContent = ({ data }: { data: HomePageData }) => 
 			/>
 		</FavoriteCatalogLinkService.Init>
 	) : (
-		<NoneGroups />
+		<NoneGroups isLoadingAvailableCatalogs={isLoadingAvailableCatalogs} />
 	);
 };

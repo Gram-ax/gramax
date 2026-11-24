@@ -1,3 +1,4 @@
+import type { ReservedCatalogName } from "@core/FileStructue/Catalog/CatalogRegistry";
 import t from "@ext/localization/locale/translate";
 import { z } from "zod";
 
@@ -31,6 +32,7 @@ export type FormSelectValues = {
 
 export type CreateFormSchema = {
 	allCatalogNames: string[];
+	reservedCatalogNames: ReservedCatalogName[];
 	validateEncodingSymbolsUrl: (value: string) => boolean;
 };
 
@@ -45,7 +47,11 @@ const logoStateSchema = z.union([
 	}),
 ]);
 
-export const createFormSchema = ({ allCatalogNames, validateEncodingSymbolsUrl }: CreateFormSchema) =>
+export const createFormSchema = ({
+	allCatalogNames,
+	reservedCatalogNames,
+	validateEncodingSymbolsUrl,
+}: CreateFormSchema) =>
 	z.object({
 		title: z.string().min(2, { message: t("directory-name-min-length") }),
 		url: z
@@ -53,6 +59,10 @@ export const createFormSchema = ({ allCatalogNames, validateEncodingSymbolsUrl }
 			.min(2, { message: t("repository-name-min-length") })
 			.refine((value) => validateEncodingSymbolsUrl(value), {
 				message: t("no-encoding-symbols-in-url"),
+			})
+			.superRefine((value, ctx) => {
+				const reserved = reservedCatalogNames.find((r) => r.name.toLowerCase() === value.toLowerCase());
+				if (reserved) ctx.addIssue({ code: z.ZodIssueCode.custom, message: reserved.error });
 			})
 			.refine((value) => !allCatalogNames.some((name) => name.toLowerCase() === value.toLowerCase()), {
 				message: t("catalog.error.already-exist"),

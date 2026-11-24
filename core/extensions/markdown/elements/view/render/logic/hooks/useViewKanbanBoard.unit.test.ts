@@ -1,7 +1,7 @@
-import Style from "@components/HomePage/Cards/model/Style";
 import { useViewKanbanBoard } from "@ext/markdown/elements/view/render/logic/hooks/useViewKanbanBoard";
 import type { Property, ViewRenderData, ViewRenderGroup } from "@ext/properties/models";
 import { PropertyTypes } from "@ext/properties/models";
+import PropertyColor from "@ext/properties/models/PropertyColor";
 import { act, renderHook } from "@testing-library/react";
 
 const createArticle = (itemPath: string, status: string, extraProps: Property[] = []): ViewRenderData => ({
@@ -13,7 +13,7 @@ const createArticle = (itemPath: string, status: string, extraProps: Property[] 
 		{
 			name: "status",
 			type: PropertyTypes.enum,
-			style: Style.blue,
+			style: PropertyColor.blue,
 			value: [status],
 		} as Property,
 		...extraProps,
@@ -83,7 +83,7 @@ describe("useViewKanbanBoard", () => {
 			result.current.onCardDrop(0, 0, 1);
 		});
 
-		expect(updateArticle).toHaveBeenCalledWith("article-1", "status", "B", false);
+		expect(updateArticle).toHaveBeenCalledWith("article-1", "status", "B", false, "A");
 		const col0 = result.current.data[0].subgroups![0].articles;
 		const col1 = result.current.data[1].subgroups![0].articles;
 		expect(col0).toHaveLength(1);
@@ -112,7 +112,7 @@ describe("useViewKanbanBoard", () => {
 		expect(result.current.data).toEqual(initialData);
 	});
 
-	test("updateHandler with groupby property delegates to column move", () => {
+	test("updateHandler edits the groupby property instead of moving it", () => {
 		const updateArticle = jest.fn();
 		const { result } = renderHook(() =>
 			useViewKanbanBoard({
@@ -129,7 +129,7 @@ describe("useViewKanbanBoard", () => {
 			result.current.updateHandler(0, "article-1", "status", "B");
 		});
 
-		expect(updateArticle).toHaveBeenCalledWith("article-1", "status", "B", false);
+		expect(updateArticle).toHaveBeenCalledWith("article-1", "status", "B", false, undefined);
 		expect(result.current.data[1].subgroups![0].articles.some((a) => a.itemPath === "article-1")).toBe(true);
 	});
 
@@ -138,11 +138,17 @@ describe("useViewKanbanBoard", () => {
 			id: "label",
 			name: "label",
 			type: PropertyTypes.text,
-			style: Style.blue,
+			style: PropertyColor.blue,
 		};
 		const catalog = new Map<string, Property>([["label", labelProp]]);
 		const articleWithLabel = createArticle("article-1", "A", [
-			{ id: "label", name: "label", type: PropertyTypes.text, style: Style.blue, value: ["old"] } as Property,
+			{
+				id: "label",
+				name: "label",
+				type: PropertyTypes.text,
+				style: PropertyColor.blue,
+				value: ["old"],
+			} as Property,
 		]);
 		const dataWithLabel = [createColumn("A", [articleWithLabel, createArticle("article-2", "A")]), columnB];
 		const updateArticle = jest.fn();

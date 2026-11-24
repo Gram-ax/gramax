@@ -20,7 +20,7 @@ export default class HiddenRules implements RuleCollection, EventHandlerCollecti
 		const rule: ItemFilter = this._isItemHidden.bind(this);
 		if (this._customArticlePresenter) {
 			rule.getErrorArticle = (pathname: string) =>
-				this._customArticlePresenter.getArticle("Article404", { pathname });
+				this._customArticlePresenter.getArticle("Article404", { path: pathname });
 		}
 		return rule;
 	}

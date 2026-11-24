@@ -1,4 +1,8 @@
 import {
+	configureMarkdownLanguage,
+	GRAMAX_MARKDOWN_LANGUAGE,
+} from "@components/Atoms/FileInput/languageConfig/configs/markdown";
+import {
 	configurePlantUmlLanguage,
 	PLANT_UML_LANGUAGE,
 } from "@components/Atoms/FileInput/languageConfig/configs/plantuml";
@@ -12,6 +16,7 @@ const configuredLanguages = new Set<string>();
 
 const languageConfigurations: Record<string, LanguageConfigurator> = {
 	[PLANT_UML_LANGUAGE]: configurePlantUmlLanguage,
+	[GRAMAX_MARKDOWN_LANGUAGE]: configureMarkdownLanguage,
 };
 
 export const ensureMonacoLanguageConfigured = (monaco: Monaco, language?: string): void => {

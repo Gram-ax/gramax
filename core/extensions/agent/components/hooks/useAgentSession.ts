@@ -1,15 +1,17 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import GitIndexService from "@core-ui/ContextServices/GitIndexService";
 import { useItemLinksStore } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import AgentSkillService from "@ext/agent/components/skills/AgentSkillService";
 import type { AgentEvent } from "@ext/agent/core/events";
-import t from "@ext/localization/locale/translate";
+import { invalidateLiveDiff } from "@ext/git/core/Diff/logic/live/liveDiffStore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSessions, upsertSession } from "../store/AgentStore";
-import type { SessionStatePayload } from "../types/chat";
+import type { AgentSessionError, SessionStatePayload } from "../types/chat";
 import { isSessionStatePayloadEqual } from "../utils/sessionStateEquality";
 
 type Args = {
@@ -32,7 +34,8 @@ export const useAgentSession = ({
 	stopPolling,
 }: Args) => {
 	const [sessionLoading, setSessionLoading] = useState(false);
-	const [sessionError, setSessionError] = useState<string | null>(null);
+	const [sessionError, setSessionError] = useState<AgentSessionError | null>(null);
+	const [reloadKey, setReloadKey] = useState(0);
 	const processedEventsRef = useRef(0);
 	const activeSessionIdRef = useRef(sessionId);
 	const loadGenRef = useRef(0);
@@ -58,8 +61,11 @@ export const useAgentSession = ({
 		};
 
 		const res = await FetchService.fetch<SessionStatePayload>(url, undefined, MimeTypes.json, Method.GET, false);
-		if (!res.ok) return null;
-		return (await res.json()) ?? null;
+		const state: SessionStatePayload | null = res.ok ? ((await res.json()) ?? null) : null;
+		if (state && !state.error) return state;
+		if (getExecutingEnvironment() !== "next") return state;
+		const stored = getSessions().find((session) => session.id === id);
+		return stored ? { ...stored, processing: false } : state;
 	}, []);
 
 	const flushSessionEvents = useCallback(
@@ -97,6 +103,10 @@ export const useAgentSession = ({
 				for (const event of nextEvents) {
 					if ("refreshPage" in event && event.refreshPage) void refreshPage();
 				}
+				if (nextEvents.some((event) => event.type === "tool_result" && event.catalogMutated)) {
+					GitIndexService.refresh();
+					invalidateLiveDiff();
+				}
 			}
 
 			return nextEvents;
@@ -104,7 +114,7 @@ export const useAgentSession = ({
 		[flushSessionEvents, setItemLinks],
 	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reload only when session changes
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reload only when the session changes or the user retries
 	useEffect(() => {
 		stopPolling();
 
@@ -115,6 +125,9 @@ export const useAgentSession = ({
 		}
 
 		const gen = ++loadGenRef.current;
+		const loadHistoryFailed: AgentSessionError = {
+			retry: () => setReloadKey((key) => key + 1),
+		};
 		setSessionLoading(true);
 		setSessionError(null);
 		processedEventsRef.current = 0;
@@ -123,18 +136,18 @@ export const useAgentSession = ({
 		fetchSessionState()
 			.then((state) => {
 				if (gen !== loadGenRef.current) return;
-				if (state) applySessionState(state, { refreshEvents: false });
-				else setSessionError(t("agent.chat-error.load-history-error"));
+				if (state && !state.error) applySessionState(state, { refreshEvents: false });
+				else setSessionError(loadHistoryFailed);
 			})
 			.catch(() => {
 				if (gen !== loadGenRef.current) return;
-				setSessionError(t("agent.chat-error.load-history-error"));
+				setSessionError(loadHistoryFailed);
 			})
 			.finally(() => {
 				if (gen !== loadGenRef.current) return;
 				setSessionLoading(false);
 			});
-	}, [sessionId]);
+	}, [sessionId, reloadKey]);
 
 	return { sessionLoading, sessionError, fetchSessionState, applySessionState };
 };

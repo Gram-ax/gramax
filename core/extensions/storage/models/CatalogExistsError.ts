@@ -1,6 +1,6 @@
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
-import { StorageError } from "@ext/storage/components/getStorageErrors";
+import { StorageError } from "@ext/storage/models/StorageError";
 
 export default class CatalogExistsError extends DefaultError {
 	constructor(storage: string, name: string) {
@@ -11,7 +11,7 @@ export default class CatalogExistsError extends DefaultError {
 		);
 	}
 
-	get props(): { [key: string]: any } & { errorCode: string } {
+	get props(): DefaultError["props"] & { errorCode: string } {
 		return { ...this._props, errorCode: StorageError.CatalogExists };
 	}
 }

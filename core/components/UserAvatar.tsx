@@ -1,5 +1,6 @@
 import Icon from "@components/Atoms/Icon";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
 import {
@@ -17,8 +18,12 @@ import {
 	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuSeparator,
+	DropdownMenuTrigger,
 	DropdownMenuTriggerButton,
 } from "@ui-kit/Dropdown";
+import { GlassToolbarToggleButton, type GlassToolbarToggleButtonProps } from "@ui-kit/GlassToolbar";
+import { DisabledReason } from "@ui-kit/Tooltip";
+import { forwardRef, type ReactNode } from "react";
 
 export const LogoutButton = ({ authUrl }: { authUrl: string }) => {
 	return (
@@ -37,20 +42,52 @@ export const SignOut = () => {
 	);
 };
 
-export const OpenSettings = () => {
+export const OpenSettings = ({ title }: { title?: string }) => {
 	return (
 		<>
 			<Icon code="settings" />
-			{t("app-settings.title")}
+			{title ?? t("app-settings.title")}
 		</>
 	);
 };
+
+export const OpenOrganizationSettings = () => {
+	return (
+		<>
+			<Icon code="building" />
+			{t("enterprise-cloud.org-settings.title")}
+		</>
+	);
+};
+
+export type UserAvatarTriggerVariant = "default" | "glass";
+
+export const GlassAvatarToggleButton = forwardRef<HTMLButtonElement, GlassToolbarToggleButtonProps>(
+	({ className, ...props }, ref) => (
+		<GlassToolbarToggleButton
+			focusable
+			ref={ref}
+			{...props}
+			className={cn(
+				"relative size-10 !p-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:content-[''] hover:after:bg-alpha-high-90 data-[state=on]:after:bg-alpha-high-80 aria-expanded:after:bg-alpha-high-80",
+				className,
+			)}
+		/>
+	),
+);
 
 interface UserAvatarProps {
 	logoutComponent: React.ReactNode;
 	onLogoutClick?: () => void;
 	settingsComponent?: React.ReactNode;
 	onSettingsClick?: () => void;
+	organizationSettingsComponent?: React.ReactNode;
+	onOrganizationSettingsClick?: () => void;
+	organizationSettingsDisabled?: boolean;
+	organizationSettingsDisabledReason?: ReactNode;
+	homeLayoutControlsComponent?: React.ReactNode;
+	themeToggleComponent?: React.ReactNode;
+	triggerVariant?: UserAvatarTriggerVariant;
 }
 
 const getCode = (user: UserInfo): string => {
@@ -60,17 +97,42 @@ const getCode = (user: UserInfo): string => {
 	return code.toUpperCase();
 };
 
-export const UserAvatar = ({ logoutComponent, onLogoutClick, settingsComponent, onSettingsClick }: UserAvatarProps) => {
+export const UserAvatar = ({
+	logoutComponent,
+	onLogoutClick,
+	settingsComponent,
+	onSettingsClick,
+	organizationSettingsComponent,
+	onOrganizationSettingsClick,
+	organizationSettingsDisabled,
+	organizationSettingsDisabledReason,
+	homeLayoutControlsComponent,
+	themeToggleComponent,
+	triggerVariant = "default",
+}: UserAvatarProps) => {
 	const userInfo = PageDataContextService.value?.user?.info;
 	const code = getCode(userInfo);
+	const avatar = (
+		<Avatar size={triggerVariant === "glass" ? "lg" : "sm"}>
+			<AvatarFallback uniqueId={userInfo?.mail ?? ""}>{code}</AvatarFallback>
+		</Avatar>
+	);
 
 	return (
 		<DropdownMenu>
-			<DropdownMenuTriggerButton className="aspect-square rounded-full p-0" variant="ghost">
-				<Avatar size="sm">
-					<AvatarFallback uniqueId={userInfo?.mail ?? ""}>{code}</AvatarFallback>
-				</Avatar>
-			</DropdownMenuTriggerButton>
+			{triggerVariant === "glass" ? (
+				<DropdownMenuTrigger asChild>
+					<GlassAvatarToggleButton aria-label={t("account")}>{avatar}</GlassAvatarToggleButton>
+				</DropdownMenuTrigger>
+			) : (
+				<DropdownMenuTriggerButton
+					aria-label={t("account")}
+					className="aspect-square rounded-full p-0"
+					variant="ghost"
+				>
+					{avatar}
+				</DropdownMenuTriggerButton>
+			)}
 			<DropdownMenuContent align="end">
 				<DropdownMenuGroup>
 					<DropdownMenuItem className="pointer-events-none">
@@ -83,6 +145,21 @@ export const UserAvatar = ({ logoutComponent, onLogoutClick, settingsComponent, 
 						</AvatarLabel>
 					</DropdownMenuItem>
 					<DropdownMenuSeparator />
+					{homeLayoutControlsComponent}
+					{themeToggleComponent}
+					{organizationSettingsComponent &&
+						(organizationSettingsDisabledReason ? (
+							<DisabledReason reason={organizationSettingsDisabledReason}>
+								<DropdownMenuItem>{organizationSettingsComponent}</DropdownMenuItem>
+							</DisabledReason>
+						) : (
+							<DropdownMenuItem
+								disabled={organizationSettingsDisabled}
+								onSelect={onOrganizationSettingsClick}
+							>
+								{organizationSettingsComponent}
+							</DropdownMenuItem>
+						))}
 					{settingsComponent && (
 						<DropdownMenuItem onSelect={onSettingsClick}>{settingsComponent}</DropdownMenuItem>
 					)}

@@ -9,9 +9,10 @@ interface InputFileProps {
 	onChange?: ChangeEventHandler<HTMLInputElement>;
 	onAbort?: () => void;
 	multiple?: boolean;
+	accept?: string;
 }
 
-const InputFile = ({ children, onChange, onAbort, className, multiple }: InputFileProps) => {
+const InputFile = ({ children, onChange, onAbort, className, multiple, accept }: InputFileProps) => {
 	const inputRef = useRef<HTMLInputElement>(null);
 	const uniqueId = `file-input-${idCounter++}`;
 
@@ -26,6 +27,7 @@ const InputFile = ({ children, onChange, onAbort, className, multiple }: InputFi
 	return (
 		<label className={cn("relative inline-block", className)} htmlFor={uniqueId}>
 			<input
+				accept={accept}
 				className="sr-only"
 				id={uniqueId}
 				multiple={multiple}

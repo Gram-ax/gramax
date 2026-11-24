@@ -17,10 +17,14 @@ export const ToolbarMarkdownModeToggle = () => {
 		router.pushQuery({ ...(router.query || {}), mode: isMarkdown ? undefined : "markdown" });
 	}, [isMarkdown, router]);
 
+	const disabled = !isRevision && !isDiffView && isReadOnly;
+
 	return (
 		<GlassToolbarToggleButton
 			active={isMarkdown}
-			disabled={!isRevision && !isDiffView && isReadOnly}
+			data-qa="markdown-mode-toggle"
+			disabled={disabled}
+			disabledReason={t("disabled-reason.mode-read-only")}
 			onClick={toggleMarkdownMode}
 			tooltipText={t("editor.modes.source-text")}
 		>

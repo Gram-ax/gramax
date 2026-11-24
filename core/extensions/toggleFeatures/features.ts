@@ -143,43 +143,6 @@ export const features = {
 		targets: FeatureTarget.web | FeatureTarget.desktop,
 		default: false,
 	},
-	"ges-cloud": {
-		status: "in-dev",
-		title: {
-			ru: "GES Cloud",
-			en: "GES Cloud",
-		},
-		desc: {
-			ru: "Хранение и публикация документов в облаке",
-			en: "Storage and publication of documents in the cloud",
-		},
-		url: {
-			ru: null,
-			en: null,
-		},
-		icon: "cloud",
-		targets: FeatureTarget.desktop,
-		default: false,
-	},
-	"new-diffs": {
-		title: {
-			ru: "Улучшенная подсветка изменений",
-			en: "Improved change highlighting",
-		},
-		desc: {
-			ru: "Новый движок сравнения: вместо построчного diff — точная подсветка правок в оформленной статье, вплоть до отдельного слова. Настраивается в разделе «Сравнение»",
-			en: "New comparison engine: precise edit highlighting inside the formatted article instead of a line-by-line diff, down to individual words. Configurable in the Compare section",
-		},
-
-		url: {
-			ru: null,
-			en: null,
-		},
-		icon: "diff",
-		status: "beta",
-		targets: FeatureTarget.none,
-		default: false,
-	},
 } as const satisfies FeatureList;
 
 loadFeatures();

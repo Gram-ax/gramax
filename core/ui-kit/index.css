@@ -219,7 +219,7 @@
 
 	--shadow-glass-sm: 0 1.5px 1.5px -0.5px rgb(255, 255, 255) inset, 0 -6px 3px -3px rgb(255, 255, 255) inset, 0 40px 30px -40px rgba(0, 0, 0, 0.16) inset, 1.25px 0 0 -0.75px #71717A, -1.25px 0 0 -0.75px #71717A, 0 0 0 0.5px hsl(var(--primary-border, 240 6% 90%)), 0 8px 16px 0 rgba(0, 0, 0, 0.02);
     --shadow-glass-md: 0 1.5px 1.5px -0.5px rgb(255, 255, 255) inset, 0 -6px 3px -3px rgb(255, 255, 255) inset, 1.25px 0 0 -0.75px #A1A1AA, -1.25px 0 0 -0.75px #A1A1AA, 0 0 0 0.5px hsl(var(--primary-border, 240 5% 84%)), 0 4px 24px 0 rgba(0, 0, 0, 0.12);
-    --shadow-glass-lg: 0 1.5px 1.5px -0.5px rgb(255, 255, 255) inset, 0 -6px 3px -3px rgb(255, 255, 255) inset, 1.25px 0 0 -0.75px #A1A1AA, -1.25px 0 0 -0.75px #A1A1AA, 0 0 0 0.5px hsl(var(--secondary-border, 240 6% 90%)), 0 8px 16px 0 rgba(0, 0, 0, 0.02);
+	--shadow-glass-lg: 0 1.5px 1.5px -0.5px rgb(255, 255, 255) inset, 0 -6px 3px -3px rgb(255, 255, 255) inset, 1.25px 0 0 -0.75px #A1A1AA, -1.25px 0 0 -0.75px #A1A1AA, 0 0 0 0.5px hsl(var(--primary-border, 240 5% 84%)), 0 8px 16px 0 rgba(0, 0, 0, 0.02);
 	--shadow-glass-xl: 0 1.5px 0.5px -0.5px #FFF inset, 0 -1.5px 0.5px -0.5px #FFF inset, 0 40px 30px -40px rgba(0, 0, 0, 0.04) inset, 1.25px 0 0 -0.75px #A1A1AA, -1.25px 0 0 -0.75px #71717A, 0 0 0 0.5px #A1A1AA, 0 8px 48px 0 rgba(0, 0, 0, 0.24);
 }
 
@@ -375,7 +375,7 @@
 		--shadow-glass-sm: 0 1px 1px -.5px rgba(255, 255, 255, .4) inset, 0 -1px 1px -.5px rgba(255, 255, 255, .3) inset, 0 -40px 80px -40px rgba(255, 255, 255, .3) inset, 1.25px 0 0 -.75px rgba(0, 0, 0, .5), -1.25px 0 0 -.75px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(0, 0, 0, .5), 0 8px 16px 0 rgba(0, 0, 0, .04);
 		--shadow-glass-md: 0 1px 1px -.5px rgba(255, 255, 255, .4) inset, 0 -1px 1px -.5px rgba(255, 255, 255, .3) inset, 0 -20px 250px -100px rgba(255, 255, 255, .2) inset, 1.25px 0 0 -.75px rgba(0, 0, 0, .5), -1.25px 0 0 -.75px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(0, 0, 0, .5), 0 8px 48px 0 rgba(0, 0, 0, .48);
 		--shadow-glass-lg: 0 1px 1px -.5px rgba(255, 255, 255, .4) inset, 0 -1px 1px -.5px rgba(255, 255, 255, .3) inset, 0 -20px 250px -100px rgba(255, 255, 255, .2) inset, 1.25px 0 0 -.75px rgba(0, 0, 0, .5), -1.25px 0 0 -.75px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(0, 0, 0, .5), 0 8px 16px 0 rgba(0, 0, 0, .04);
-		--shadow-glass-xl: 0 1px 1px -0.5px rgba(255, 255, 255, 0.40) inset, 0 -1px 1px -0.5px rgba(255, 255, 255, 0.30) inset, 0 -40px 80px -40px rgba(255, 255, 255, 0.08) inset, 1.25px 0 0 -0.75px rgba(0, 0, 0, 0.50), -1.25px 0 0 -0.75px rgba(0, 0, 0, 0.50), 0 0 0 0.5px rgba(0, 0, 0, 0.50), 0 8px 48px 0 rgba(0, 0, 0, 0.48);
+		--shadow-glass-xl: 0 1px 1px -0.5px rgba(255, 255, 255, 0.40) inset, 0 40px 20px -40px rgba(255, 255, 255, 0.15) inset, 0 -1px 1px -0.5px rgba(255, 255, 255, 0.30) inset, 0 -40px 20px -40px rgba(255, 255, 255, 0.15) inset, 1.25px 0 0 -0.75px rgba(0, 0, 0, 0.50), -1.25px 0 0 -0.75px rgba(0, 0, 0, 0.50), 0 0 0 0.5px rgba(0, 0, 0, 0.50), 0 8px 48px 0 rgba(0, 0, 0, 0.48);
 	}
 }
 

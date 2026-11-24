@@ -104,7 +104,7 @@ const GesCloudAppSettingsEditor = ({
 			case "general":
 				return <GeneralSection />;
 			case "keys-passwords":
-				return <KeysAndPasswordsSection />;
+				return <KeysAndPasswordsSection agentSecrets={editor.agentSecrets} />;
 			case "diagnostics":
 				return <DiagnosticsSection />;
 			case "experimental-features":
@@ -116,6 +116,7 @@ const GesCloudAppSettingsEditor = ({
 		level === Level.catalog ? (
 			<CatalogPropsEditorBody
 				activeTab={catalogActiveTab}
+				onActiveTabChange={setCatalogActiveTab}
 				onClose={editor.onCloseHandler}
 				onSubmit={onCatalogSubmit}
 			/>

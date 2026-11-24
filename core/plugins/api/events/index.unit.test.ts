@@ -1,5 +1,8 @@
+import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
+import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { PluginStore } from "@plugins/store/PluginStore";
-import { PLUGINS_READY_TIMEOUT_MS, waitForPluginsReady } from ".";
+import type { GramaxData } from "../../../../apps/web/src/Gramax";
+import { buildAppOpenPayload, buildArticleOpenPayload, PLUGINS_READY_TIMEOUT_MS, waitForPluginsReady } from ".";
 
 describe("waitForPluginsReady", () => {
 	const initialState = PluginStore.getState();
@@ -56,5 +59,54 @@ describe("waitForPluginsReady", () => {
 		await jest.advanceTimersByTimeAsync(PLUGINS_READY_TIMEOUT_MS);
 
 		await result;
+	});
+});
+
+describe("buildArticleOpenPayload", () => {
+	const link = (title: string, isCurrentLink = false, items?: ItemLink[]) =>
+		({ title, isCurrentLink, ...(items && { items }) }) as unknown as ItemLink;
+
+	const parentArticleOf = (itemLinks: ItemLink[]) =>
+		buildArticleOpenPayload({
+			catalogProps: { title: "Catalog" },
+			articleProps: { title: "Article" },
+			itemLinks,
+		} as unknown as ArticlePageData).context.parentArticle;
+
+	test("takes the title of the section the article lies in", () => {
+		const itemLinks = [link("First"), link("Section", false, [link("Other"), link("Article", true)])];
+		expect(parentArticleOf(itemLinks)).toBe("Section");
+	});
+
+	test("takes the nearest section in nested sections", () => {
+		const itemLinks = [link("Outer", false, [link("Inner", false, [link("Article", true)])])];
+		expect(parentArticleOf(itemLinks)).toBe("Inner");
+	});
+
+	test("takes the enclosing section for a section's own article", () => {
+		const itemLinks = [link("Outer", false, [link("Inner", true, [link("Child")])])];
+		expect(parentArticleOf(itemLinks)).toBe("Outer");
+	});
+
+	test("is empty for an article in the catalog root", () => {
+		expect(parentArticleOf([link("Section", false, [link("Child")]), link("Article", true)])).toBe("");
+	});
+});
+
+describe("buildAppOpenPayload", () => {
+	const link = (title: string, isCurrentLink = false, items?: ItemLink[]) =>
+		({ title, isCurrentLink, ...(items && { items }) }) as unknown as ItemLink;
+
+	test("gives the section of the opened article", () => {
+		const data = { itemLinks: [link("Section", false, [link("Article", true)])] };
+		expect(buildAppOpenPayload({ data, context: {}, path: "/a" } as unknown as GramaxData).parentArticle).toBe(
+			"Section",
+		);
+	});
+
+	test("has no parent article off an article page", () => {
+		expect(
+			buildAppOpenPayload({ data: {}, context: {}, path: "/" } as unknown as GramaxData).parentArticle,
+		).toBeUndefined();
 	});
 });

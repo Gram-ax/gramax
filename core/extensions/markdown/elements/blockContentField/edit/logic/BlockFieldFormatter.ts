@@ -4,11 +4,13 @@ import type { NodeSerializerSpec } from "@ext/markdown/core/edit/logic/Prosemirr
 const blockFieldFormatter =
 	(formatter: FormatterType): NodeSerializerSpec =>
 	async (state, node) => {
-		state.write(formatter.openTag("block-field", { bind: node.attrs.bind, placeholder: node.attrs.placeholder }));
-		if (node.content.childCount > 0) await state.renderContent(node);
-		else state.write("\n\n");
-		state.write(formatter.closeTag("block-field"));
-		state.closeBlock(node);
+		await state.wrapContainer(
+			formatter.openTag("block-field", { bind: node.attrs.bind, placeholder: node.attrs.placeholder }),
+			formatter.closeTag("block-field"),
+			node,
+			async () => await state.renderContent(node),
+			formatter.indentsContainers,
+		);
 	};
 
 export default blockFieldFormatter;

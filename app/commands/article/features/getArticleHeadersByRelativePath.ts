@@ -11,6 +11,7 @@ import {
 } from "@ext/markdown/elements/link/edit/logic/titleItemsActions/getTitleItemsByTocItems";
 import linkCreator from "@ext/markdown/elements/link/render/logic/linkCreator";
 import getTocItems, { getLevelTocItemsByRenderableTree } from "@ext/navigation/article/logic/createTocItems";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 
 const getArticleHeadersByRelativePath: Command<
 	{ ctx: Context; articlePath: Path; catalogName: string; articleRelativePath: Path },
@@ -27,13 +28,11 @@ const getArticleHeadersByRelativePath: Command<
 		const path = articlePath.parentDirectoryPath.join(articleRelativePath);
 		const currentCatalog = await workspace.getCatalog(catalogName, ctx);
 		const catalog = await workspace.getCatalog(
-			linkCreator.getCatalogNameFromPath(
-				articleRelativePath.value,
-				articlePath,
-				currentCatalog.getRootCategoryRef().path.parentDirectoryPath,
-			),
+			linkCreator.getLinkedCatalogName(articleRelativePath.value, articlePath, currentCatalog, workspace),
 			ctx,
 		);
+
+		if (!catalog || !SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)) return [];
 
 		const article: Article = catalog.findItemByItemPath(path);
 		if (!article) return [];

@@ -60,18 +60,18 @@ const CreateArticleComponent = (props: CreateArticleProps) => {
 	const onClickHandler: MouseEventHandler<HTMLElement> = (e) => {
 		e?.preventDefault();
 		e?.stopPropagation();
-		FetchService.fetch(url).then(async (response) => {
+		void FetchService.fetch(url).then(async (response) => {
 			setIsLoading(false);
-			if (!response.ok) return refreshPage();
+			if (!response.ok) return void refreshPage();
 			onCreate?.();
 
 			const mutable = { preventGoto: false };
-			const path = await response.text();
+			const path = (await response.json()).pathname as string;
 			if (item) expandParentOf(path, supportedLanguages);
 			await NavigationEvents.emit("item-create", { path, mutable });
 			if (mutable.preventGoto) return;
 
-			router.pushPath(path);
+			void router.pushPath(path);
 		});
 		setIsLoading(true);
 	};

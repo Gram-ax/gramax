@@ -4,7 +4,7 @@ import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
 
 const mention: NodeConverter = async (mentionNode, ctx) => {
 	const accountId = mentionNode.attrs?.id;
-	const api = makeSourceApi(ctx.data) as ConfluenceAPI;
+	const api = makeSourceApi(ctx.data, ctx.authServiceUrl) as ConfluenceAPI;
 	const profile = await api.getUserById(accountId);
 	if (profile)
 		return {

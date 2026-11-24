@@ -6,7 +6,11 @@ import t from "@ext/localization/locale/translate";
 import assert from "assert";
 import type { ISectionOptions } from "docx";
 import type JSZip from "jszip";
-import { NUMBERING_PLACEHOLDER_REGEX, NUMBERING_TEMPLATE_STYLE_LINKS } from "./lists/numberingReferences";
+import {
+	NUMBERING_PLACEHOLDER_REGEX,
+	NUMBERING_TEMPLATE_STYLE_LINKS,
+	parseNumberingReference,
+} from "./lists/numberingReferences";
 import { fitIndentedContentWidth } from "./templateProcessing/contentScaler";
 import { applyTemplateListIndents } from "./templateProcessing/listIndentApplier";
 import { normalizeStyleMapping, readTemplateStyles } from "./templateProcessing/stylesReader";
@@ -224,7 +228,8 @@ class TemplateProcessor {
 			const typeMatch = placeholder.match(NUMBERING_PLACEHOLDER_REGEX);
 			if (!typeMatch) continue;
 
-			const styleName = NUMBERING_TEMPLATE_STYLE_LINKS[typeMatch[1]];
+			const reference = parseNumberingReference(typeMatch[1]);
+			const styleName = NUMBERING_TEMPLATE_STYLE_LINKS[reference.base];
 			const templateXml = templateAbstractNums.get(styleName);
 
 			assert.ok(
@@ -241,7 +246,7 @@ class TemplateProcessor {
 				newAbstractXml = newAbstractXml.replace(/(<w:multiLevelType[^>]*\/>)/, `$1${newNsid}`);
 			}
 
-			const newNumXml = `<w:num w:numId="${currentNumId}"><w:abstractNumId w:val="${currentAbstractId}"/></w:num>`;
+			const newNumXml = `<w:num w:numId="${currentNumId}"><w:abstractNumId w:val="${currentAbstractId}"/>${startOverrideXml(reference)}</w:num>`;
 
 			newAbstractNumElements += newAbstractXml;
 			newNumElements += newNumXml;
@@ -519,3 +524,10 @@ class TemplateProcessor {
 }
 
 export default TemplateProcessor;
+
+/** Старт списка в нумерации шаблона — как у Word при «начать с N»; ноль на верхнем уровне приводится к 1, как в обычном экспорте (docx 8.5). */
+const startOverrideXml = ({ start, level }: { start?: number; level?: number }) => {
+	if (start === undefined) return "";
+	const value = level === 0 && start === 0 ? 1 : start;
+	return `<w:lvlOverride w:ilvl="${level}"><w:startOverride w:val="${value}"/></w:lvlOverride>`;
+};

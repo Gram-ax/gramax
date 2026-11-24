@@ -6,10 +6,10 @@ import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
+import { getQuizToken } from "@ext/enterprise/utils/getQuizToken";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import NullRepository from "@ext/git/core/Repository/NullRepository";
-import { getArticleId, getTestId } from "@ext/quiz/logic/getIds";
+import { getTestId } from "@ext/quiz/logic/getIds";
 import { getQuizResult } from "@ext/quiz/logic/getQuizResult";
 import type { StoredQuizResult } from "@ext/quiz/models/types";
 
@@ -42,16 +42,15 @@ const getTestResult: Command<{ ctx: Context; catalogName: string; articlePath: P
 
 			const gesUrl = config.enterprise?.gesUrl;
 			const sourceDatas = this._app.rp.getSourceDatas(ctx, workspace.path());
-			const enterpriseSource = getEnterpriseSourceData(sourceDatas, gesUrl);
-			if (!gesUrl || !enterpriseSource) return null;
+			const token = getQuizToken(ctx, sourceDatas, gesUrl);
+			if (!gesUrl || !token) return null;
 
 			const mail = ctx.user.info.mail;
 			if (!mail) return null;
 
-			const articleId = getArticleId(article);
-			const testId = await getTestId(articleId, gvc);
+			const testId = await getTestId(article, catalog.name, gvc);
 
-			const answers = await new EnterpriseApi(gesUrl).getQuizTestByUser(enterpriseSource.token, testId, mail);
+			const answers = await new EnterpriseApi(gesUrl).getQuizTestByUser(token, testId, mail);
 			if (!answers?.length) return null;
 
 			const questions = await article.parsedContent.read((p) => p?.parsedContext?.questions);

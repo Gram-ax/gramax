@@ -1,34 +1,46 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { resolveWorkspaceLayout } from "@components/HomePage/utils/workspaceLayout";
 import { createEventEmitter } from "@core/Event/EventEmitter";
+import {
+	type ClientCatalogBehavior,
+	isReadOnlyItem,
+	toClientCatalogBehavior,
+} from "@core/FileStructue/Catalog/CatalogBehavior";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import type { Category } from "@core/FileStructue/Category/Category";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+import HiddenRules from "@core/FileStructue/Rules/HiddenRules/HiddenRule";
 import type { AutoLfsProps } from "@core/GitLfs/logic/autoLfsAttachments";
 import type CustomArticlePresenter from "@core/SitePresenter/CustomArticlePresenter";
+import { StandInArticle } from "@core/SitePresenter/CustomArticlePresenter";
 import SitePresenterEventHandlers from "@core/SitePresenter/events/SitePresenterEventHandlers";
 import LastVisited from "@core/SitePresenter/LastVisited";
 import type SitePresenterEvents from "@core/SitePresenter/SitePresenterEvents";
+import getBuildRepositoryError from "@core/utils/getBuildRepositoryError";
+import getPageBranchName from "@core/utils/getPageBranchName";
 import homeSections from "@core/utils/homeSections";
 import { isEditorInstance } from "@core-ui/utils/isEditorInstance";
 import CatalogViewRules from "@ext/catalog/views/logic/rules/CatalogViewRules";
 import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
+import type { AvailableCatalog } from "@ext/enterprise/types/AvailableCatalog";
 import { getArticleDiffSideBarData } from "@ext/git/core/Diff/logic/utils/getArticleDiffSideBarData";
 import type { RefInfo, TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
-import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import type GitRepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import { catalogHasItems, isLanguageCategory, resolveRootCategory } from "@ext/localization/core/catalogExt";
+import findLanguageVersions from "@ext/localization/core/findLanguageVersions";
 import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
 import { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/model/Syntax";
 import getArticleWithTitle from "@ext/markdown/elements/article/edit/logic/getArticleWithTitle";
 import { getStoredQuestionsByContent } from "@ext/markdown/elements/question/render/logic/getStoredQuestionsByContent";
 import type { StoredQuestion } from "@ext/markdown/elements/question/render/logic/QuestionsStore";
-import extractPreviewFromEditTree from "@ext/markdown/elementsUtils/extractPreviewFromEditTree";
+import extractDescriptionFromEditTree from "@ext/markdown/elementsUtils/extractDescriptionFromEditTree";
+import sortCatalogLinks from "@ext/navigation/catalog/main/logic/sortCatalogLinks";
 import NavigationEventHandlers from "@ext/navigation/events/NavigationEventHandlers";
 import getAllCatalogProperties from "@ext/properties/logic/getAllCatalogProps";
 import type { Property, PropertyID, PropertyValue } from "@ext/properties/models";
 import type { QuizSettings } from "@ext/quiz/models/types";
 import RuleProvider from "@ext/rules/RuleProvider";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 import type { TemplateField } from "@ext/templates/models/types";
 import { GitTreeScopeParser } from "@ext/versioning/GitTreeScopeParser";
 import type { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -44,10 +56,13 @@ import type { CatalogLink, ItemLink, TitledLink } from "../../extensions/navigat
 import type UserInfo from "../../extensions/security/logic/User/UserInfo";
 import type Context from "../Context/Context";
 import Path from "../FileProvider/Path/Path";
-import type { Article } from "../FileStructue/Article/Article";
+import type { Article, Content } from "../FileStructue/Article/Article";
+import { articleErrorCode } from "../FileStructue/Article/ArticleError";
+import FrontmatterError from "../FileStructue/Article/FrontmatterError";
 import parseContent from "../FileStructue/Article/parseContent";
 import type { ArticleFilter, Catalog, ItemFilter } from "../FileStructue/Catalog/Catalog";
 import type { ReadonlyCatalog } from "../FileStructue/Catalog/ReadonlyCatalog";
+import mergeAvailableCatalogs from "./mergeAvailableCatalogs";
 import type {
 	ArticleDiffData,
 	ArticlePageData,
@@ -60,6 +75,9 @@ import type {
 
 export type ClientCatalogProps = {
 	name: string;
+	/** Workspace-relative folder of the catalog; it may lie below the workspace root and differ from `name`. */
+	basePath: string | null;
+	behavior: ClientCatalogBehavior;
 	title: string;
 	docroot: string;
 	repositoryName: string;
@@ -75,6 +93,7 @@ export type ClientCatalogProps = {
 	versions?: string[];
 	resolvedVersions?: RefInfo[];
 	resolvedVersion?: RefInfo;
+	currentBranch?: string | null;
 	syntax?: Syntax;
 	notFound: boolean;
 	resolvedView?: CatalogView;
@@ -103,6 +122,7 @@ export type ClientArticleProps = {
 	quiz?: QuizSettings;
 	searchPhrases?: string[];
 	aliases?: (string | { path: string; moved?: string })[];
+	expanded?: boolean;
 	aliasedFrom?: string;
 };
 
@@ -144,10 +164,16 @@ export type HomePageViewData = {
 	group?: string;
 };
 
+export type LanguageAlternate = {
+	hreflang: ContentLanguage | "x-default";
+	pathname: string;
+};
+
 export type OpenGraphData = {
 	title: string;
 	description: string;
 	pathname: string;
+	alternates: LanguageAlternate[];
 };
 
 export default class SitePresenter {
@@ -177,7 +203,11 @@ export default class SitePresenter {
 		return this._events;
 	}
 
-	async getHomePageData(workspace: WorkspaceConfig, path?: string): Promise<HomePageData> {
+	async getHomePageData(
+		workspace: WorkspaceConfig,
+		path?: string,
+		available?: AvailableCatalog[],
+	): Promise<HomePageData> {
 		const pathSections = homeSections.getHomePathSections(path);
 		const layout = resolveWorkspaceLayout(workspace);
 		const hasPersonalOverride = layout.personal !== undefined;
@@ -188,7 +218,7 @@ export default class SitePresenter {
 		const lastVisited = new LastVisited(this._context, workspace.name);
 		lastVisited.retain(Array.from(catalogs.keys()));
 
-		const catalogsLinks = await this._nav.getCatalogsLink(
+		const localLinks = await this._nav.getCatalogsLink(
 			Array.from(catalogs.values()),
 			lastVisited,
 			(c) =>
@@ -196,6 +226,7 @@ export default class SitePresenter {
 				!this._context.contentLanguage ||
 				c.props.language === this._context.contentLanguage,
 		);
+		const catalogsLinks = sortCatalogLinks(mergeAvailableCatalogs(localLinks, available));
 		const global = this._getSection(catalogsLinks, globalItems, [...pathSections]);
 		const personal = this._getSection(catalogsLinks, personalItems, [...pathSections]);
 		return {
@@ -221,33 +252,51 @@ export default class SitePresenter {
 		catalog: ReadonlyCatalog,
 		options?: ArticlePageOptions & { scopedCatalog?: ReadonlyCatalog },
 	): Promise<ArticlePageData> {
-		if (options?.mode !== "markdown") {
-			await parseContent(article, catalog, this._context, this._parser, this._parserContextFactory);
+		const isItemReadOnly = !!catalog && isReadOnlyItem(catalog, article);
+		const isEditor = isEditorInstance();
+		// Only the editor has a markdown mode, and a read-only item has none; it still shows a broken article's body.
+		const showsMarkdown = options?.mode === "markdown" && isEditor && !isItemReadOnly;
+		let parsed: Content | undefined;
+		if (!showsMarkdown) {
+			parsed = await parseContent(article, catalog, this._context, this._parser, this._parserContextFactory);
+			// Nothing about the article is known, so a page built on it would read as an empty article.
+			const { error } = article;
+			if (error?.type === "frontmatter") {
+				// Read again only to fail: the page shows the lines around the break, and the article holds
+				// the body alone.
+				const { line } = error;
+				const content = line
+					? (await this._workspace.getFileProvider().read(article.ref.path)).toString()
+					: undefined;
+				throw new FrontmatterError(article.ref.path, error.message, { line, content });
+			}
 		}
 
 		const articleProps = await this.serializeArticleProps(article, await catalog?.getPathname(article), catalog);
-		const isReadOnly = this._isReadOnly || !!articleProps.errorCode;
+		const isReadOnly = this._isReadOnly || !!articleProps.errorCode || isItemReadOnly;
 
 		let categoryIsExists = true;
 		if (article.type === ItemType.category) {
 			categoryIsExists = await this._workspace.getFileProvider().exists(article.ref.path);
 		}
 
-		const isEditor = isEditorInstance();
 		const diff: ArticleDiffData =
 			options?.diff && isEditor && categoryIsExists
 				? await this.getDiffArticlePage(article, catalog, options)
 				: null;
 
-		if (options?.mode === "markdown" && isEditor) {
-			return { ...(await this._getMarkdownArticlePage(article, catalog)), diff };
+		// Every stand-in comes from `CustomArticlePresenter`, so its reason is carried out here.
+		const pageError = article instanceof StandInArticle ? article.pageError : undefined;
+
+		if (showsMarkdown) {
+			return { ...(await this._getMarkdownArticlePage(article, catalog)), pageError, diff };
 		}
 
 		if (isReadOnly) {
-			return { ...(await this._getReadonlyArticlePage(article, catalog)), diff };
+			return { ...(await this._getReadonlyArticlePage(article, catalog, parsed)), pageError, diff };
 		}
 
-		return { ...(await this._getEditArticlePage(article, catalog)), diff };
+		return { ...(await this._getEditArticlePage(article, catalog, parsed)), pageError, diff };
 	}
 
 	async getArticlePageDataByPath(path: string[], options?: ArticlePageOptions): Promise<ArticlePageData> {
@@ -276,19 +325,33 @@ export default class SitePresenter {
 		if (getExecutingEnvironment() !== "next") return null;
 
 		if (!article) return null;
-		if (await article.parsedContent.isNull()) {
-			await parseContent(article, catalog, this._context, this._parser, this._parserContextFactory);
-		}
+		const cached = article.isParseStale() ? null : await article.parsedContent.read();
+		const parsed =
+			cached ?? (await parseContent(article, catalog, this._context, this._parser, this._parserContextFactory));
 
-		const editTree = await article.parsedContent.read((p) => p?.editTree);
-		const preview = extractPreviewFromEditTree(editTree, 151);
-		const description = preview.length > 150 ? `${preview.slice(0, 150)}...` : preview;
 		const pathname = (await catalog?.getPathname(article))?.toString() ?? article?.logicPath ?? "";
 		return {
 			pathname,
 			title: article.props.title ?? "",
-			description,
+			description: article.props.description || extractDescriptionFromEditTree(parsed?.editTree),
+			alternates: catalog ? await this._getLanguageAlternates(article, catalog) : [],
 		};
+	}
+
+	private async _getLanguageAlternates(article: Article, catalog: ReadonlyCatalog): Promise<LanguageAlternate[]> {
+		// The reader's language rule hides every other language; a version counts when the sitemap would list it.
+		const filters = [new HiddenRules().getItemFilter(), new SecurityRules(this._context.user).getItemFilter()];
+		const versions = findLanguageVersions(catalog, article, filters);
+		if (versions.length < 2) return [];
+
+		const alternates: LanguageAlternate[] = await Promise.all(
+			versions.map(async (version) => ({
+				hreflang: version.language,
+				pathname: await catalog.getPathname(version.article),
+			})),
+		);
+		const main = alternates.find(({ hreflang }) => hreflang === catalog.props.language);
+		return main ? [...alternates, { hreflang: "x-default", pathname: main.pathname }] : alternates;
 	}
 
 	async parseAllItems(catalog: ReadonlyCatalog): Promise<ReadonlyCatalog> {
@@ -325,11 +388,12 @@ export default class SitePresenter {
 			description: article.props.description ?? "",
 			tocItems: (await article?.parsedContent.read((p) => p?.tocItems)) ?? [],
 			properties: article.props?.properties ?? [],
-			errorCode: article.errorCode ?? null,
+			errorCode: articleErrorCode(article.error),
 			welcome: article.props.welcome ?? null,
 			template: article.props.template ?? null,
 			fields: article.props.fields ?? [],
 			questions: storedQuestions,
+			expanded: article.props.expanded ?? true,
 			quiz: article.props.quiz ?? null,
 			searchPhrases: article.props.searchPhrases ?? [],
 			// a translation has no aliases of its own — it shows (and edits) those of its main-language twin
@@ -345,6 +409,8 @@ export default class SitePresenter {
 				link: null,
 				contactEmail: null,
 				name: null,
+				basePath: null,
+				behavior: toClientCatalogBehavior({}),
 				title: "",
 				repositoryName: null,
 				repositoryError: null,
@@ -376,11 +442,13 @@ export default class SitePresenter {
 			relatedLinks: await this._nav.getRelatedLinks(catalog),
 			contactEmail: catalog.props.contactEmail ?? null,
 			name: catalog.name ?? null,
+			basePath: catalog.basePath.value,
+			behavior: toClientCatalogBehavior(catalog.behavior),
 			title: catalog.props.title ?? "",
 			language: catalog.props.language,
 			properties: getAllCatalogProperties(catalog) ?? [],
 			repositoryName: catalog.name,
-			repositoryError: catalog.repo instanceof BrokenRepository ? catalog.repo.error : null,
+			repositoryError: getBuildRepositoryError(catalog),
 			sourceName,
 			userInfo: sourceUserInfo,
 			docroot: catalog.getRelativeRootCategoryPath()?.value,
@@ -390,6 +458,7 @@ export default class SitePresenter {
 			resolvedVersion: catalog.props.resolvedVersion ?? null,
 			resolvedView: catalog.props.resolvedView ?? null,
 			resolvedVersions: catalog.props.resolvedVersions ?? null,
+			currentBranch: await getPageBranchName(catalog),
 			syntax: syntax?.toUpperCase() === Syntax.xml ? Syntax.xml : (syntax ?? null),
 			logo: catalog.props.logo ?? null,
 			logo_dark: catalog.props.logo_dark ?? null,
@@ -404,6 +473,19 @@ export default class SitePresenter {
 	): Promise<{ article: Article; catalog: ContextualCatalog; aliasedFrom?: string }> {
 		const catalog = await this._workspace.getCatalog(path[0], this._context);
 		if (!catalog) return { article: null, catalog: null };
+		return this.getArticleOfCatalog(catalog, path, filters);
+	}
+
+	/**
+	 * The article at `path` inside the given catalog, without looking the catalog up by `path[0]`. A
+	 * static build renders version catalogs that carry the same name as the workspace's own one, and a
+	 * name lookup would answer with the workspace catalog's article.
+	 */
+	getArticleOfCatalog(
+		catalog: ContextualCatalog,
+		path: string[],
+		filters = this._filters,
+	): { article: Article; catalog: ContextualCatalog; aliasedFrom?: string } {
 		const itemLogicPath = Path.join(...path);
 		const root =
 			resolveRootCategory(catalog, catalog.props, this._context.contentLanguage || catalog.props.language) ??
@@ -419,7 +501,7 @@ export default class SitePresenter {
 		// "notes/keep.md") — ArticleUpdaterService and every refresh flow built on it.
 		// Logic paths never carry an extension, so fall back to an item-path lookup.
 		if (!article) {
-			const byItemPath = catalog.findItemByItemPath<Article>(new Path(itemLogicPath));
+			const byItemPath = catalog.findItemByItemPath<Article>(catalog.getItemRefPath(new Path(path.slice(1))));
 			if (byItemPath && finalFilters.every((f) => f(byItemPath, catalog))) article = byItemPath;
 		}
 
@@ -519,29 +601,43 @@ export default class SitePresenter {
 	private async _getReadonlyArticlePage(
 		article: Article,
 		catalog: ReadonlyCatalog,
+		parsed: Content | undefined,
 	): Promise<ReadonlyArticlePageData> {
-		const content = await article.parsedContent.read((p) => p?.renderTree);
+		const content = (parsed ?? (await article.parsedContent.read()))?.renderTree;
 		const data = (await this._getArticleData(article, catalog, "read", content)) as ReadonlyArticlePageData;
 
 		return { ...data, mode: "read", openGraphData: await this.getOpenGraphData(article, catalog) };
 	}
 
+	/**
+	 * Markdown mode shows the body alone. An article whose frontmatter never parsed gets the whole
+	 * file instead — hiding the broken part would leave nothing to fix — and `isWholeFile` says to write it back as one.
+	 */
 	private async _getMarkdownArticlePage(
 		article: Article,
 		catalog: ReadonlyCatalog,
 	): Promise<MarkdownArticlePageData> {
-		return (await this._getArticleData(
-			article,
-			catalog,
-			"markdown",
-			await article.getContent(),
-		)) as MarkdownArticlePageData;
+		// Read first: a file broken after the scan is known to be unreadable only once it is read.
+		const body = await article.getContent();
+		const isWholeFile = article.error?.type === "frontmatter";
+		const content = isWholeFile
+			? (await this._workspace.getFileProvider().read(article.ref.path)).toString()
+			: body;
+
+		const data = (await this._getArticleData(article, catalog, "markdown", content)) as MarkdownArticlePageData;
+		// Showing the whole file the gutter already agrees; showing the body it needs the offset.
+		const bodyStartLine = isWholeFile ? 1 : article.bodyStartLine;
+
+		return { ...data, ...(isWholeFile && { isWholeFile }), bodyStartLine };
 	}
 
-	private async _getEditArticlePage(article: Article, catalog: ReadonlyCatalog): Promise<EditArticlePageData> {
-		const content = await article.parsedContent.read((p) =>
-			JSON.stringify(getArticleWithTitle(article.props.title, p?.editTree)),
-		);
+	private async _getEditArticlePage(
+		article: Article,
+		catalog: ReadonlyCatalog,
+		parsed: Content | undefined,
+	): Promise<EditArticlePageData> {
+		const editTree = (parsed ?? (await article.parsedContent.read()))?.editTree;
+		const content = JSON.stringify(getArticleWithTitle(article.props.title, editTree));
 
 		return (await this._getArticleData(article, catalog, "edit", content)) as EditArticlePageData;
 	}

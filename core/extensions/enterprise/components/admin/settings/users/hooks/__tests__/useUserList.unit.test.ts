@@ -1,11 +1,12 @@
 import type { UserMember } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import type { searchUserInfo } from "@ext/enterprise/EnterpriseService";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { makeAggregate, makeUser } from "../../../__tests__/fixtures";
+import { makeAggregate, makeGuest, makeUser } from "../../../__tests__/fixtures";
 import { useUserList } from "../useUserList";
 
 const mockSettings = {
 	ssoUsersEnabled: false,
+	ssoUsersEagerList: false,
 	searchUsers: jest.fn<Promise<searchUserInfo[]>, [string]>(),
 };
 
@@ -25,6 +26,7 @@ const search = (result: { current: ReturnType<typeof useUserList> }, query: stri
 
 beforeEach(() => {
 	mockSettings.ssoUsersEnabled = false;
+	mockSettings.ssoUsersEagerList = false;
 	mockSettings.searchUsers.mockReset();
 });
 
@@ -152,6 +154,20 @@ describe("useUserList", () => {
 			expect(mockSettings.searchUsers).not.toHaveBeenCalled();
 		});
 
+		it("searches immediately with an empty query when eager list is on", async () => {
+			mockSettings.ssoUsersEnabled = true;
+			mockSettings.ssoUsersEagerList = true;
+			mockSettings.searchUsers.mockResolvedValue([{ email: "new@test.com", name: "New" }]);
+			const { result } = render([]);
+
+			await waitFor(() => expect(result.current.data.isLoading).toBe(false));
+
+			expect(mockSettings.searchUsers).toHaveBeenCalledWith("");
+			expect(result.current.data.users).toEqual([
+				{ value: "new@test.com", name: "New", isEditor: undefined, isWorkspaceOwner: undefined, isSso: true },
+			]);
+		});
+
 		it("does not search while sso is off", async () => {
 			const local = makeUser("ivan@test.com");
 			const { result } = render([local]);
@@ -171,6 +187,86 @@ describe("useUserList", () => {
 			await waitFor(() => expect(result.current.data.isLoading).toBe(false));
 
 			expect(result.current.data.users).toEqual([]);
+		});
+	});
+
+	describe("external readers", () => {
+		const editor = makeUser("editor@test.com", { isEditor: true });
+		const owner = makeUser("owner@test.com", { isWorkspaceOwner: true });
+		const guestRow = (value: string): UserMember => ({
+			value,
+			isEditor: false,
+			isWorkspaceOwner: false,
+			isGuest: true,
+		});
+
+		const renderWithGuests = (guestsEnabled: boolean) => {
+			const aggregate = makeAggregate({
+				users: [editor, owner],
+				guests: [makeGuest("guest@digital.gov.ru"), makeGuest("owner@test.com")],
+			});
+			return renderHook(() => useUserList({ aggregate, enabled: true, guestsEnabled }));
+		};
+
+		it("lists internal users and external readers under «all»", () => {
+			const { result } = renderWithGuests(true);
+
+			expect(result.current.data.users).toEqual([editor, owner, guestRow("guest@digital.gov.ru")]);
+		});
+
+		it("lists only external readers under the guest filter", () => {
+			const { result } = renderWithGuests(true);
+			act(() => result.current.filter.type.set("guest"));
+
+			expect(result.current.data.users).toEqual([guestRow("guest@digital.gov.ru")]);
+		});
+
+		it("keeps external readers out of the editor and owner filters", () => {
+			const { result } = renderWithGuests(true);
+			act(() => result.current.filter.type.set("editor"));
+			expect(result.current.data.users).toEqual([editor]);
+
+			act(() => result.current.filter.type.set("owner"));
+			expect(result.current.data.users).toEqual([owner]);
+		});
+
+		it("hides external readers when one-time password sign-in is off", () => {
+			const { result } = renderWithGuests(false);
+
+			expect(result.current.data.users).toEqual([editor, owner]);
+		});
+
+		it("resets the guest filter once one-time password sign-in is switched off", () => {
+			const aggregate = makeAggregate({ users: [editor, owner], guests: [makeGuest("guest@digital.gov.ru")] });
+			const { result, rerender } = renderHook(
+				({ guestsEnabled }: { guestsEnabled: boolean }) =>
+					useUserList({ aggregate, enabled: true, guestsEnabled }),
+				{ initialProps: { guestsEnabled: true } },
+			);
+			act(() => result.current.filter.type.set("guest"));
+			expect(result.current.data.users).toEqual([guestRow("guest@digital.gov.ru")]);
+
+			rerender({ guestsEnabled: false });
+
+			expect(result.current.filter.type.selected).toBeNull();
+			expect(result.current.data.users).toEqual([editor, owner]);
+		});
+
+		it("keeps an external reader a guest when the sso directory knows the email", async () => {
+			mockSettings.ssoUsersEnabled = true;
+			mockSettings.searchUsers.mockResolvedValue([{ email: "Guest@digital.gov.ru", name: "Guest Sso" }]);
+			const onUsersLoad = jest.fn();
+			const aggregate = makeAggregate({ users: [editor], guests: [makeGuest("guest@digital.gov.ru")] });
+			const { result } = renderHook(() =>
+				useUserList({ aggregate, enabled: true, guestsEnabled: true, onUsersLoad }),
+			);
+
+			search(result, "guest");
+			await waitFor(() => expect(mockSettings.searchUsers).toHaveBeenCalledWith("guest"));
+			await waitFor(() => expect(result.current.data.isLoading).toBe(false));
+
+			expect(result.current.data.users).toEqual([guestRow("guest@digital.gov.ru")]);
+			expect(onUsersLoad).toHaveBeenLastCalledWith([guestRow("guest@digital.gov.ru")]);
 		});
 	});
 });

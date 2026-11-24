@@ -8,7 +8,7 @@ import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type GitCommands from "@ext/git/core/GitCommands/GitCommands";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import { Level, trace } from "@ext/loggers/opentelemetry";
-import { addScopeToPath } from "@ext/versioning/addScopeToPath";
+import { addScopeToFolderPath, getScopeSeparator, splitScopedFolderPath } from "@ext/versioning/addScopeToPath";
 import { GitTreeScopeParser } from "@ext/versioning/GitTreeScopeParser";
 
 export default class GitTreeFileProvider implements ReadOnlyFileProvider {
@@ -17,6 +17,13 @@ export default class GitTreeFileProvider implements ReadOnlyFileProvider {
 	constructor(
 		private readonly _git: GitCommands,
 		private readonly _onlyReadHead = false,
+		/**
+		 * Where this provider is mounted and which tree it reads, stated rather than inferred. Without it
+		 * both are read back out of the mount directory's name, which forces the version into that name;
+		 * with it the mount can be called anything, and a build can mount a version under the catalog's
+		 * own plain name.
+		 */
+		private readonly _mount?: { path: Path; scope: TreeReadScope },
 	) {}
 
 	get storageId(): string {
@@ -160,21 +167,36 @@ export default class GitTreeFileProvider implements ReadOnlyFileProvider {
 	}
 
 	private _fs(path: Path): [Path, RustFs] {
+		if (this._mount) {
+			const stripped = this._mount.path.subDirectory(path) ?? Path.empty;
+			return [stripped, RustFs.git(this._git.absoluteRepoPath.value, this._mount.scope ?? "HEAD")];
+		}
+
+		const inRepo = splitScopedFolderPath(this._git.repoPath, path);
+		if (inRepo) return [inRepo.relative, this._treeOf(inRepo.folderName)];
+
 		const root = path.rootDirectory;
 		const name = root?.nameWithExtension ?? "";
 		const repoName = this._git.repoPath.nameWithExtension;
-		const parsedScope = this._onlyReadHead ? "HEAD" : GitTreeFileProvider._parseScope(name);
+		const separator = getScopeSeparator();
+		const matchesRepo =
+			name.startsWith(repoName) && (!name[repoName.length] || name[repoName.length] === separator);
+		const matchesMount = this._mountPath && name === this._mountPath.nameWithExtension;
+		const shouldStripRoot = name.includes(separator) || matchesRepo || matchesMount;
+		const stripped = shouldStripRoot ? (root.subDirectory(path) ?? Path.empty) : path;
+		return [stripped, this._treeOf(name)];
+	}
+
+	private _treeOf(scopedName: string): RustFs {
+		const parsedScope = this._onlyReadHead ? "HEAD" : GitTreeFileProvider._parseScope(scopedName);
 		const scope =
 			parsedScope && typeof parsedScope === "object" && "oldCommit" in parsedScope
 				? parsedScope.newCommit
 				: parsedScope;
-		const matchesRepo = name.startsWith(repoName) && (!name[repoName.length] || name[repoName.length] === ":");
-		const matchesMount = this._mountPath && name === this._mountPath.nameWithExtension;
-		const shouldStripRoot = name.includes(":") || matchesRepo || matchesMount;
-		const stripped = shouldStripRoot ? (root.subDirectory(path) ?? Path.empty) : path;
-		return [stripped, RustFs.git(this._git.absoluteRepoPath.value, scope ?? "HEAD")];
+		return RustFs.git(this._git.absoluteRepoPath.value, scope ?? "HEAD");
 	}
 
+	/** `path` is a catalog folder. */
 	static scoped(path: Path, scope: TreeReadScope, omitHead = false, encode = false): Path {
 		if (!path) return Path.empty;
 		if (omitHead && !scope) return path;
@@ -183,7 +205,7 @@ export default class GitTreeFileProvider implements ReadOnlyFileProvider {
 		else if ("oldCommit" in scope) scopeValue = `dif-${scope.oldCommit.commit}-${scope.newCommit.commit}`;
 		else if ("reference" in scope) scopeValue = scope.reference;
 		else if ("commit" in scope) scopeValue = `commit-${scope.commit}`;
-		return new Path(addScopeToPath(path.value, encode ? encodeURIComponent(scopeValue) : scopeValue));
+		return addScopeToFolderPath(path, encode ? encodeURIComponent(scopeValue) : scopeValue);
 	}
 
 	/**
@@ -198,9 +220,15 @@ export default class GitTreeFileProvider implements ReadOnlyFileProvider {
 		return e instanceof Error && e.message.includes("does not exist in the given tree");
 	}
 
+	/**
+	 * The scope separator is not the same everywhere: `:` in the browser and desktop, `~` where the
+	 * scoped name has to survive as a directory (`gramax-cli build --versions`, a static site). Reading
+	 * it from {@link getScopeSeparator} keeps this in step with `addScopeToPath`, which wrote the name.
+	 */
 	private static _parseScope(rootName: string): TreeReadScope {
-		if (!rootName.includes(":")) return null;
-		const data = rootName.split(":").at(-1);
+		const separator = getScopeSeparator();
+		if (!rootName.includes(separator)) return null;
+		const data = rootName.split(separator).at(-1);
 		if (!data || data === "HEAD") return null;
 		const parsed = GitTreeScopeParser.parse(decodeURIComponent(data));
 		return parsed === "HEAD" ? null : parsed;

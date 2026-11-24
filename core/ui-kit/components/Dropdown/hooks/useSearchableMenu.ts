@@ -75,6 +75,14 @@ export const useSearchableMenu = () => {
 		}
 	}, []);
 
+	/**
+	 * For a submenu's `onFocusOutside`. Radix closes a submenu when focus leaves it, and a pointer that flicks from the
+	 * trigger into a submenu opened on the left hands focus to the parent menu first: it would close under the pointer.
+	 */
+	const handleFocusOutside = useCallback((event: Event) => {
+		if (contentRef.current?.matches(":hover")) event.preventDefault();
+	}, []);
+
 	const filterItems = useCallback(
 		<T extends { label: string }>(items: T[]): T[] => {
 			return items.filter((item) => item.label.toLowerCase().includes(search.toLowerCase()));
@@ -89,6 +97,7 @@ export const useSearchableMenu = () => {
 		inputRef,
 		handleContentKeyDown,
 		handleInputKeyDown,
+		handleFocusOutside,
 		filterItems,
 	};
 };

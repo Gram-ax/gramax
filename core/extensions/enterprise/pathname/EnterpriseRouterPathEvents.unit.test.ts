@@ -1,6 +1,7 @@
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
+import type { GesCloudManager } from "@ext/enterprise-cloud/GesCloudManager";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
 import EnterpriseRouterPathEvents from "./EnterpriseRouterPathEvents";
 
@@ -9,6 +10,10 @@ jest.mock("@core-ui/ContextServices/ModalToOpenService/ModalToOpenService", () =
 	resetValue: jest.fn(),
 }));
 jest.mock("@ext/localization/locale/translate", () => (key: string) => key);
+jest.mock("@app/resolveModule/env", () => ({
+	...jest.requireActual("@app/resolveModule/env"),
+	getExecutingEnvironment: () => "web",
+}));
 
 describe("EnterpriseRouterPathEvents", () => {
 	const handler = new EnterpriseRouterPathEvents();
@@ -106,6 +111,49 @@ describe("EnterpriseRouterPathEvents", () => {
 		expect(mutable.skipRedirect).toBeUndefined();
 		expect(setWorkspace).not.toHaveBeenCalled();
 		expect(ModalToOpenService.setValue).toHaveBeenCalledWith(ModalToOpen.AlertConfirm, expect.any(Object));
+	});
+
+	describe("GES Cloud workspace init", () => {
+		const createLocalWorkspaceManager = () =>
+			({
+				maybeCurrent: () => ({ yaml: () => ({ inner: () => ({}) }) }),
+				workspaces: () => [{ path: "local-workspace" }],
+				setWorkspace: jest.fn(),
+			}) as unknown as WorkspaceManager;
+
+		const createGesCloudManager = (isEnabled: boolean) => ({ isEnabled: () => isEnabled }) as GesCloudManager;
+
+		it("keeps the path without the modal while the cloud workspace is not initialized yet", () => {
+			const cloudHandler = new EnterpriseRouterPathEvents(
+				createLocalWorkspaceManager(),
+				createGesCloudManager(true),
+			);
+			cloudHandler.mount();
+			const mutable: { handled?: boolean; skipRedirect?: boolean } = {};
+
+			RouterPathProvider.events.emitSync("unresolved-path", { path: "/dr/repo/main/-/article", mutable });
+			cloudHandler.unmount();
+
+			expect(mutable.handled).toBe(true);
+			expect(mutable.skipRedirect).toBe(true);
+			expect(ModalToOpenService.setValue).not.toHaveBeenCalled();
+		});
+
+		it("shows the GES modal when GES Cloud is disabled", () => {
+			const cloudHandler = new EnterpriseRouterPathEvents(
+				createLocalWorkspaceManager(),
+				createGesCloudManager(false),
+			);
+			cloudHandler.mount();
+			const mutable: { handled?: boolean; skipRedirect?: boolean } = {};
+
+			RouterPathProvider.events.emitSync("unresolved-path", { path: "/dr/repo/main/-/article", mutable });
+			cloudHandler.unmount();
+
+			expect(mutable.handled).toBe(true);
+			expect(mutable.skipRedirect).toBeUndefined();
+			expect(ModalToOpenService.setValue).toHaveBeenCalledWith(ModalToOpen.AlertConfirm, expect.any(Object));
+		});
 	});
 
 	it.each(["dr", "team.docs"])("parses short URL for the %s group through events", (group) => {

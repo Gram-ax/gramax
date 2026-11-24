@@ -6,6 +6,7 @@ import type Context from "@core/Context/Context";
 import { seedAutoLfsProps } from "@core/GitLfs/logic/workspaceManagedLfs";
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import type CatalogEditProps from "@ext/catalog/actions/propsEditor/model/CatalogEditProps";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { Command } from "../../types/Command";
 
 const create: Command<{ props: CatalogEditProps; ctx: Context }, ClientCatalogProps> = Command.create({
@@ -19,11 +20,9 @@ const create: Command<{ props: CatalogEditProps; ctx: Context }, ClientCatalogPr
 		const { wm, sitePresenterFactory } = this._app;
 		const workspace = await wm.currentOrDefault();
 
-		const hasSiblingCatalog = [...workspace.getAllCatalogs().keys()].some(
-			(name) => name.toLowerCase() === props.url.toLowerCase(),
-		);
+		const nameError = workspace.userCatalogNameError(props.url);
+		if (nameError) throw new DefaultError(nameError);
 
-		if (hasSiblingCatalog) return;
 		const fs = workspace.getFileStructure();
 		const catalog = await fs.createCatalog({ ...props, lfs: await seedAutoLfsProps(workspace) });
 		if (!catalog) return null;

@@ -47,6 +47,7 @@ test("all links processed", async () => {
 			},
 			getPathnameData: (item) => ({ catalogName: "title", itemLogicPath: item.logicPath }),
 		} as unknown as ContextualCatalog,
+		"https://app.gram.ax",
 	);
 
 	const linksToCheck = Array.from({ length: 7 }, (_, i) => ({
@@ -81,6 +82,7 @@ test("alias diagnostics surface as catalog errors with catalog-relative paths", 
 				relativeLogicPath: (logicPath: string) => logicPath.replace(/^cat\//, ""),
 			},
 		} as unknown as ContextualCatalog,
+		"https://app.gram.ax",
 	);
 
 	const checkResult = await healthcheck.checkCatalog();
@@ -146,6 +148,7 @@ test("a link whose relative path escapes the catalog root is reported, not throw
 			},
 			getPathnameData: (item: Article) => ({ catalogName: "title", itemLogicPath: item.logicPath }),
 		} as unknown as ContextualCatalog,
+		"https://app.gram.ax",
 	);
 
 	const checkResult = await healthcheck.checkCatalog();

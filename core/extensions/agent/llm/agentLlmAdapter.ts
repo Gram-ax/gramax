@@ -1,4 +1,5 @@
 import type { AgentLlmEndpoint } from "./agentLlmEndpoint";
+import type { AiApiProtocol } from "./agentLlmModel";
 
 export class AgentLlmAdapter {
 	constructor(readonly endpoint: AgentLlmEndpoint) {}
@@ -9,6 +10,18 @@ export class AgentLlmAdapter {
 
 	get credentials(): RequestCredentials {
 		return this.endpoint.kind === "enterpriseCloud" ? "include" : "same-origin";
+	}
+
+	get model(): string | undefined {
+		return this.endpoint.kind === "direct" ? undefined : this.endpoint.model;
+	}
+
+	get protocol(): AiApiProtocol {
+		return this.endpoint.protocol;
+	}
+
+	get reasoningEffort(): string | undefined {
+		return this.endpoint.kind === "direct" ? undefined : this.endpoint.reasoningEffort;
 	}
 
 	isAuthenticationConfigured(): boolean {
@@ -23,13 +36,16 @@ export class AgentLlmAdapter {
 	}
 
 	getHeaders(): Record<string, string> {
-		const headers: Record<string, string> = {
+		return {
 			"Content-Type": "application/json",
 			Accept: "text/event-stream",
+			...this.getAuthorizationHeaders(),
 		};
+	}
+
+	getAuthorizationHeaders(): Record<string, string> {
 		const token = this._getAuthorizationToken();
-		if (token) headers.Authorization = `Bearer ${token}`;
-		return headers;
+		return token ? { Authorization: `Bearer ${token}` } : {};
 	}
 
 	private _getAuthorizationToken(): string | undefined {

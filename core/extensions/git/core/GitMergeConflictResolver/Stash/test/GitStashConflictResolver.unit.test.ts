@@ -1,3 +1,4 @@
+import ApplicationCache from "@app/cache/ApplicationCache";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type { RepositoryStashConflictState } from "@ext/git/core/Repository/state/RepositoryState";
@@ -55,7 +56,7 @@ describe("GitStashConflictResolver", () => {
 		gvc = new GitVersionControl(path("testRep"), dfp);
 		await commit(gvc, { "1.txt": "init" });
 		const storage = new GitStorage(path("testRep"), dfp);
-		const repo = new WorkdirRepository(path("testRep"), dfp, gvc, storage);
+		const repo = new WorkdirRepository(path("testRep"), dfp, gvc, storage, new ApplicationCache());
 		resolver = new GitStashConflictResolver(repo, dfp, path("testRep"));
 	});
 

@@ -36,9 +36,6 @@ const moveSubtree = (links: ItemLink[], from: { path: string; pathname: string }
 
 const defaultInitState: { itemLinks: ItemLink[] } = { itemLinks: [] };
 
-export const shouldReplaceItemLinks = (next: ItemLink[], current: ItemLink[]): boolean =>
-	next.length > 0 || current.length === 0;
-
 export const createItemLinksStore = (initState = defaultInitState) => {
 	return createStore<ItemLinksStore>()((set) => ({
 		...initState,

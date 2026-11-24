@@ -1,3 +1,5 @@
+/** biome-ignore-all lint/style/noParameterAssign: existing processors update local parameter values */
+import withObjectUrl from "@core-ui/utils/withObjectUrl";
 import t from "@ext/localization/locale/translate";
 import hasValidCrop from "@ext/markdown/elements/image/edit/logic/hasValidCrop";
 import type { Crop, ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
@@ -51,11 +53,13 @@ export class WebImageProccessor extends BaseImageProcessor {
 	}
 
 	private static _createImageFromBuffer(buffer: Buffer): Promise<HTMLImageElement> {
-		return new Promise((resolve, reject) => {
-			const image = new Image();
-			image.onload = () => resolve(image);
-			image.onerror = (err) => reject(err);
-			image.src = URL.createObjectURL(new Blob([buffer]));
+		return withObjectUrl(new Blob([buffer]), (url) => {
+			return new Promise((resolve, reject) => {
+				const image = new Image();
+				image.onload = () => resolve(image);
+				image.onerror = (err) => reject(err);
+				image.src = url;
+			});
 		});
 	}
 

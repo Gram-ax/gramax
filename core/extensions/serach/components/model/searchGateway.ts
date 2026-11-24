@@ -58,7 +58,7 @@ export const createSearchGateway = (apiUrlCreator: ApiUrlCreator): SearchGateway
 			undefined,
 			undefined,
 			undefined,
-			undefined,
+			false,
 			undefined,
 			signal,
 		);

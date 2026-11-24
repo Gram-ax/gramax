@@ -16,14 +16,11 @@ catalogTest.use({
 });
 
 catalogTest("article title and url are saved", async ({ catalogPage, sharedPage }) => {
-	await catalogPage.waitForLoad();
-
 	await catalogPage.openArticleProps("Root Article");
 	await catalogPage.modal.getByRole("textbox", { name: "Title", exact: true }).fill("Тест");
 	await catalogPage.modal.getByRole("textbox", { name: "Article-url" }).fill("test1");
 	await catalogPage.modal.getByRole("button", { name: "Save" }).click();
 	await expect(catalogPage.modal).toBeHidden();
-	await catalogPage.waitForLoad();
 
 	// The renamed article is the current one, so the reader is moved to its new address.
 	await expect(sharedPage).toHaveURL(/\/props-catalog\/test1$/);
@@ -34,7 +31,6 @@ catalogTest("article title and url are saved", async ({ catalogPage, sharedPage 
 
 	// The new url is the only one that resolves now.
 	await catalogPage.goto("/props-catalog/test1");
-	await catalogPage.waitForLoad();
 	expect((await catalogPage.currentArticleProps()).title).toBe("Тест");
 	expect((await catalogPage.currentArticleContent()).md).toContain("body");
 });

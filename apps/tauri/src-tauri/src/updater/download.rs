@@ -2,7 +2,11 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 
+use std::future::Future;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+use std::time::Instant;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
@@ -11,10 +15,14 @@ use serde::Serialize;
 use tauri::*;
 use tauri_plugin_updater as inner;
 
+use crate::updater::error::UpdaterError;
+
 const TAG: &str = "updater";
 
 const EMIT_INTERVAL: u64 = 300;
 const MAX_CACHE_SIZE: usize = 6;
+// A connection that went dead after sleep or a network switch sends nothing and never fails on its own.
+const STALL_LIMIT: Duration = Duration::from_secs(60);
 
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -47,22 +55,100 @@ impl std::fmt::Display for UpdateDownloadProgress {
 	}
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Downloaded {
+	pub bytes: usize,
+	pub total: Option<u64>,
+}
+
+impl Downloaded {
+	pub fn percent(&self) -> Option<u64> {
+		self
+			.total
+			.filter(|total| *total > 0)
+			.map(|total| (self.bytes as u64 * 100 / total).min(100))
+	}
+}
+
+/// The download running now, if any: the app menu shows its progress, and `until_stalled` judges it by its last chunk.
+#[derive(Default)]
+pub struct DownloadWatch(Mutex<Option<(Downloaded, Instant)>>);
+
+impl DownloadWatch {
+	pub fn current(&self) -> Option<Downloaded> {
+		self.0.lock().unwrap().map(|(downloaded, _)| downloaded)
+	}
+
+	fn start(&self) -> RunningDownload<'_> {
+		*self.0.lock().unwrap() = Some((Downloaded { bytes: 0, total: None }, Instant::now()));
+		RunningDownload(self)
+	}
+
+	fn chunk(&self, bytes: usize, total: Option<u64>) {
+		if let Some((downloaded, last_chunk_at)) = self.0.lock().unwrap().as_mut() {
+			downloaded.bytes += bytes;
+			downloaded.total = total;
+			*last_chunk_at = Instant::now();
+		}
+	}
+
+	fn idle_for(&self) -> Duration {
+		self
+			.0
+			.lock()
+			.unwrap()
+			.map_or(Duration::ZERO, |(_, last_chunk_at)| last_chunk_at.elapsed())
+	}
+}
+
+/// Clears the watch however the download ends, a cancelled one included.
+struct RunningDownload<'a>(&'a DownloadWatch);
+
+impl Drop for RunningDownload<'_> {
+	fn drop(&mut self) {
+		*self.0 .0.lock().unwrap() = None;
+	}
+}
+
+/// Bounds a download by its silence, not its length: a slow link that keeps sending bytes gets through.
+async fn until_stalled<T>(download: impl Future<Output = T>, watch: &DownloadWatch, limit: Duration) -> Option<T> {
+	let mut download = std::pin::pin!(download);
+	loop {
+		if let Ok(done) = tokio::time::timeout(limit / 4, download.as_mut()).await {
+			return Some(done);
+		}
+		if watch.idle_for() >= limit {
+			return None;
+		}
+	}
+}
+
 pub struct UpdateCache<R: Runtime> {
 	app: AppHandle<R>,
+	pub watch: DownloadWatch,
 }
 
 impl<R: Runtime> UpdateCache<R> {
 	pub fn new(app: AppHandle<R>) -> Self {
-		Self { app }
+		Self {
+			app,
+			watch: DownloadWatch::default(),
+		}
 	}
 
-	pub async fn prepare_to_install(&self, update: &inner::Update, silent: bool) -> inner::Result<Vec<u8>> {
+	pub async fn prepare_to_install(&self, update: &inner::Update, silent: bool) -> super::Result<Vec<u8>> {
 		if let Some(bytes) = self.lookup(&update.remote_release)? {
 			return Ok(bytes);
 		}
 
-		let downloader = UpdateDownload::new(self.app.clone(), update, silent);
-		let bytes = downloader.download().await?;
+		let _running = self.watch.start();
+		let downloader = UpdateDownload::new(self.app.clone(), update, &self.watch, silent);
+		let bytes = until_stalled(downloader.download(), &self.watch, STALL_LIMIT)
+			.await
+			.ok_or(UpdaterError::TimedOut {
+				phase: "download",
+				after: STALL_LIMIT,
+			})??;
 
 		self.save(&bytes, &update.remote_release)?;
 		Ok(bytes)
@@ -160,6 +246,7 @@ impl<R: Runtime> UpdateCache<R> {
 pub struct UpdateDownload<'a, R: Runtime> {
 	app: AppHandle<R>,
 	update: &'a inner::Update,
+	watch: &'a DownloadWatch,
 	silent: bool,
 
 	last_emit_timestamp: AtomicU64,
@@ -168,10 +255,11 @@ pub struct UpdateDownload<'a, R: Runtime> {
 }
 
 impl<'a, R: Runtime> UpdateDownload<'a, R> {
-	pub fn new(app: AppHandle<R>, update: &'a inner::Update, silent: bool) -> Self {
+	pub fn new(app: AppHandle<R>, update: &'a inner::Update, watch: &'a DownloadWatch, silent: bool) -> Self {
 		Self {
 			app,
 			update,
+			watch,
 			silent,
 			last_emit_timestamp: AtomicU64::default(),
 			last_bytes: AtomicUsize::default(),
@@ -199,6 +287,7 @@ impl<'a, R: Runtime> UpdateDownload<'a, R> {
 		let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
 		let now = now.as_secs() * 1000 + now.subsec_millis() as u64;
 
+		self.watch.chunk(bytes, total);
 		let time_passed = now - self.last_emit_timestamp.load(Ordering::Relaxed);
 
 		self.accumulated_bytes.fetch_add(bytes, Ordering::Relaxed);
@@ -237,5 +326,62 @@ impl<'a, R: Runtime> UpdateDownload<'a, R> {
 
 	fn on_finish(&self) {
 		info!(target: TAG, "download finished");
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	const LIMIT: Duration = Duration::from_millis(200);
+
+	fn run<T>(future: impl Future<Output = T>) -> T {
+		tauri::async_runtime::block_on(future)
+	}
+
+	#[test]
+	fn a_download_that_gets_no_bytes_is_cut_off() {
+		let watch = DownloadWatch::default();
+		let _running = watch.start();
+		let started = Instant::now();
+
+		let outcome = run(until_stalled(std::future::pending::<()>(), &watch, LIMIT));
+
+		assert_eq!(outcome, None);
+		assert!(started.elapsed() < LIMIT * 3);
+	}
+
+	#[test]
+	fn a_slow_download_that_keeps_getting_bytes_finishes() {
+		let watch = DownloadWatch::default();
+		let _running = watch.start();
+		let slow = async {
+			for _ in 0..10 {
+				tokio::time::sleep(LIMIT / 2).await;
+				watch.chunk(1024, Some(10 * 1024));
+			}
+			"done"
+		};
+
+		assert_eq!(run(until_stalled(slow, &watch, LIMIT)), Some("done"));
+	}
+
+	#[test]
+	fn the_watch_reports_progress_until_the_download_ends() {
+		let watch = DownloadWatch::default();
+		assert_eq!(watch.current(), None);
+
+		let running = watch.start();
+		watch.chunk(25, Some(100));
+		assert_eq!(watch.current().and_then(|downloaded| downloaded.percent()), Some(25));
+
+		drop(running);
+		assert_eq!(watch.current(), None);
+	}
+
+	#[test]
+	fn an_unknown_size_has_no_percent() {
+		assert_eq!(Downloaded { bytes: 10, total: None }.percent(), None);
+		assert_eq!(Downloaded { bytes: 10, total: Some(0) }.percent(), None);
 	}
 }

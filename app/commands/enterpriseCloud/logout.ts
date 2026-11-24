@@ -1,8 +1,6 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
-import { getEnterpriseSourceData } from "@ext/enterprise/utils/getEnterpriseSourceData";
-import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import { Command } from "../../types/Command";
 
@@ -20,18 +18,7 @@ const logout: Command<{ ctx: Context; id: WorkspacePath }, void> = Command.creat
 
 		if (!cloudEnabled) return;
 
-		const workspaceConfig = this._app.wm.getWorkspaceConfig(id);
-		const gesCloudUrl = workspaceConfig?.config?.inner?.().enterpriseCloud?.url;
-
-		const sourceDatas = this._app.rp.getSourceDatas(ctx, id);
-		const enterpriseSource = getEnterpriseSourceData(sourceDatas, gesCloudUrl);
-
-		await this._commands.storage.removeSourceData.do({
-			ctx,
-			sourceName: getStorageNameByData(enterpriseSource),
-		});
-		await this._commands.workspace.remove.do({ ctx, id });
-		await this._commands.ai.server.removeAiData.do({ ctx, workspacePath: id });
+		await this._commands.enterpriseCloud.clearWorkspace.do({ ctx, id });
 		await this._app.amp.current().logout(ctx.cookie);
 	},
 

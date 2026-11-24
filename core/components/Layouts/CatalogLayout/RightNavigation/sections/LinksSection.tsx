@@ -1,12 +1,13 @@
 import Links from "@components/Layouts/layoutComponents";
+import CloudStateService from "@core-ui/ContextServices/CloudState";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { getCatalogLinks, useGetArticleLinks } from "@core-ui/getRigthSidebarLinks";
-import { usePlatform } from "@core-ui/hooks/usePlatform";
 import type { TitledLink } from "@ext/navigation/NavigationLinks";
 import { QuizNavigationInfo } from "@ext/quiz/components/QuizNavigationInfo";
+import { useHasQuizNavigation } from "@ext/quiz/hooks/useHasQuizNavigation";
 import PublishStatusPanel from "@ext/static/components/PublishStatusPanel";
 
-interface LinksSectionData {
+export interface LinksSectionData {
 	articleLinks: TitledLink[];
 	catalogLinks: TitledLink[];
 	cloudServiceUrl?: string;
@@ -17,13 +18,14 @@ export const useLinksSectionData = (): LinksSectionData => {
 	const articleLinks = useGetArticleLinks();
 	const catalogLinks = getCatalogLinks();
 	const cloudServiceUrl = PageDataContextService.value.conf.cloudServiceUrl;
-	const { isNext } = usePlatform();
+	const isPublishedToCloud = !!cloudServiceUrl && !!CloudStateService.value?.catalogVersion;
+	const hasQuizNavigation = useHasQuizNavigation();
 
 	return {
 		articleLinks,
 		catalogLinks,
 		cloudServiceUrl,
-		hasContent: !!articleLinks.length || !!catalogLinks.length || !!cloudServiceUrl || isNext,
+		hasContent: !!articleLinks.length || !!catalogLinks.length || isPublishedToCloud || hasQuizNavigation,
 	};
 };
 

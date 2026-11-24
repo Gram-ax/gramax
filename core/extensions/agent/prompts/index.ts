@@ -1,25 +1,43 @@
 import type { CommandTree } from "@app/commands";
 import type Application from "@app/types/Application";
 import type Context from "@core/Context/Context";
+import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
+import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
+import type { Item } from "@core/FileStructue/Item/Item";
 import { type Property, SystemProperties } from "@ext/properties/models";
-import type { AgentAttachment } from "../core/attachmentStore";
+import { agentConfig } from "../core/agentConfig";
+import { getAgentMode } from "../core/agentMode";
+import type { ChatAttachment } from "../core/attachmentStore";
 import type { AgentEvent, AgentQuote } from "../core/events";
-import { LinkAdapter } from "../mcp/parser/adapters/linkAdapter";
+import { AgentFileHandler } from "../mcp/parser/agentFileHandler";
+import { renderNavigationTree } from "../mcp/tools/getNavigation";
 import { CatalogItemLookup } from "../mcp/utils/catalogPaths";
 import { AGENT_PROMPT_MAP } from "./agentPromptMap";
 import { MCP_PROMPT_MAP } from "./mcpPromptMap";
 import type { AgentSkill } from "./skills/skill";
 import { SKILL_PROMPT_MAP } from "./skills/skillPromptMap";
-import { systemSkills } from "./skills/system-skills";
+import { isDesktopSkillsAvailable, systemSkills } from "./skills/system-skills";
 
 export function getToolsDescriptions() {
 	return MCP_PROMPT_MAP;
 }
 
+function getDesktopSkillsDescription(names: string[]): string {
+	if (!isDesktopSkillsAvailable) return AGENT_PROMPT_MAP.desktopSkillsUnavailable;
+	const hasLoginSecret = names.some((name) => name.endsWith(".password"));
+	return hasLoginSecret ? "" : AGENT_PROMPT_MAP.desktopSkillsSetup;
+}
+
 export function getSecretsDescription(names: string[] = []): string {
 	const vars = names.map((name) => `\${${name}}`).join(", ");
-	return `${AGENT_PROMPT_MAP.secretsPreamble} ${vars || "—"}.`;
+	return [
+		`${AGENT_PROMPT_MAP.secretsPreamble} ${vars || "—"}.`,
+		AGENT_PROMPT_MAP.secretsSettingsLink,
+		getDesktopSkillsDescription(names),
+	]
+		.filter(Boolean)
+		.join("\n");
 }
 
 export async function getAgentSkills(
@@ -28,12 +46,21 @@ export async function getAgentSkills(
 	commands: CommandTree,
 	catalogName?: string,
 ): Promise<AgentSkill[]> {
-	if (!catalogName) return [];
+	if (!catalogName || getAgentMode() === "readOnly") return [];
 
 	const catalog = await app.wm.current().getCatalog(catalogName, ctx);
 	if (!catalog) return [];
 
 	return catalog.customProviders.agentResourcesProvider.getSkills(app, ctx, commands);
+}
+
+async function findReadableItem(app: Application, ctx: Context, catalogName?: string, itemPath?: string) {
+	if (!catalogName || !itemPath) return null;
+	const catalog = await CatalogItemLookup.getReadableCatalog(app, ctx, catalogName);
+	if (!catalog) return null;
+	const item = CatalogItemLookup.findItem(catalog, itemPath);
+	if (!item || !CatalogItemLookup.canRead(ctx, catalog, item)) return null;
+	return { catalog, item };
 }
 
 async function resolveItemContext(
@@ -42,12 +69,32 @@ async function resolveItemContext(
 	catalogName?: string,
 	itemPath?: string,
 ): Promise<string | null> {
-	if (!catalogName || !itemPath) return null;
-	const catalog = await app.wm.current().getCatalog(catalogName, ctx);
-	if (!catalog) return null;
-	const item = CatalogItemLookup.findItem(catalog, itemPath);
-	if (!item) return null;
-	return JSON.stringify(CatalogItemLookup.fromCatalogItem(catalog, item).asAgentJSON(), null, 2);
+	const found = await findReadableItem(app, ctx, catalogName, itemPath);
+	if (!found) return null;
+	return JSON.stringify(CatalogItemLookup.fromCatalogItem(found.catalog, found.item).asAgentJSON(), null, 2);
+}
+
+function getBreadcrumbs(item: Item, root: Item): string[] {
+	const titles: string[] = [];
+	for (let parent = item.parent; parent && parent !== root; parent = parent.parent) {
+		const title = parent.getTitle();
+		if (title) titles.unshift(title);
+	}
+	return titles;
+}
+
+async function resolveOpenItemContext(
+	app: Application,
+	ctx: Context,
+	catalogName?: string,
+	itemPath?: string,
+): Promise<string | null> {
+	const found = await findReadableItem(app, ctx, catalogName, itemPath);
+	if (!found) return null;
+	const { catalog, item } = found;
+	const lookup = CatalogItemLookup.fromCatalogItem(catalog, item).asAgentJSON();
+	const breadcrumbs = getBreadcrumbs(item, catalog.getRootCategory());
+	return JSON.stringify({ ...lookup, ...(breadcrumbs.length ? { breadcrumbs } : {}) }, null, 2);
 }
 
 export async function getOpenCatalogItemDescription(
@@ -56,7 +103,7 @@ export async function getOpenCatalogItemDescription(
 	catalogName?: string,
 	itemPath?: string,
 ): Promise<string> {
-	const resolved = await resolveItemContext(app, ctx, catalogName, itemPath);
+	const resolved = await resolveOpenItemContext(app, ctx, catalogName, itemPath);
 	if (!resolved) return "";
 	return `${AGENT_PROMPT_MAP.openItemPreamble}\n${resolved}`;
 }
@@ -78,7 +125,7 @@ export async function getQuoteDescription(app: Application, ctx: Context, quote:
 export async function getCurrentContextDescription(
 	app: Application,
 	ctx: Context,
-	event: Extract<AgentEvent, { type: "user_message" }>,
+	event: Pick<Extract<AgentEvent, { type: "user_message" }>, "openCatalogName" | "openItemPath" | "quote">,
 ): Promise<string> {
 	const openItemDescription = await getOpenCatalogItemDescription(
 		app,
@@ -107,13 +154,32 @@ export function getCatalogPropertiesDescription(props: CatalogProps | undefined)
 	return `${AGENT_PROMPT_MAP.catalogPropertiesPreamble}\n${lines.join("\n")}`;
 }
 
+export async function buildCatalogSnapshot(app: Application, ctx: Context, catalogName: string): Promise<string> {
+	const catalog = await CatalogItemLookup.getReadableCatalog(app, ctx, catalogName);
+	return catalog ? getOpenCatalogDescription(ctx, catalog) : "";
+}
+
+function getOpenCatalogDescription(ctx: Context, catalog: Catalog | ContextualCatalog): string {
+	const { title, description } = catalog.props;
+	const header = JSON.stringify(
+		{ catalogName: catalog.name, title: title ?? catalog.name, ...(description ? { description } : {}) },
+		null,
+		2,
+	);
+	const tree = renderNavigationTree(ctx, catalog, catalog.getRootCategory(), agentConfig.navigationDepthDefault);
+	return `${AGENT_PROMPT_MAP.openCatalogPreamble}\n${header}\n${tree}`;
+}
+
 export async function getSystemPrompt(
 	app: Application,
 	ctx: Context,
 	catalogName?: string,
 	skills?: AgentSkill[],
 	browserAllowed?: boolean,
+	catalogSnapshot?: string,
 ): Promise<string> {
+	if (getAgentMode() === "readOnly") return AGENT_PROMPT_MAP.systemReadOnly;
+
 	let systemText: string = AGENT_PROMPT_MAP.system;
 	let propertiesDescription = "";
 
@@ -130,8 +196,10 @@ export async function getSystemPrompt(
 	const secretsDescription = getSecretsDescription(Object.keys(app.agentManager.secrets.refs()));
 	return [
 		systemText,
+		AGENT_PROMPT_MAP.currentDateHint,
 		browserAllowed ? AGENT_PROMPT_MAP.browserPreamble : "",
 		secretsDescription,
+		catalogSnapshot,
 		propertiesDescription,
 		skillsDescription,
 	]
@@ -139,29 +207,29 @@ export async function getSystemPrompt(
 		.join("\n\n");
 }
 
-export function getAttachmentsDescription(attachments: AgentAttachment[] = []): string {
-	if (!attachments.length) {
-		return "";
-	}
-
-	const attachmentItems = attachments.map((attachment) => ({
-		attachmentItemPath: LinkAdapter.toAgentAttachmentItemPath(attachment.originalFilename),
+export function getAttachmentsDescription(attachments: ChatAttachment[] = []): string {
+	const attachmentItems = attachments.filter(AgentFileHandler.isStored).map((attachment) => ({
+		itemPath: AgentFileHandler.address(attachment.handle),
+		originalFilename: attachment.originalFilename,
 	}));
+	if (!attachmentItems.length) return "";
 
 	return `${AGENT_PROMPT_MAP.attachmentsPreamble}\n${JSON.stringify(attachmentItems, null, 2)}`;
 }
 
 function getSystemSkillsDescriptions(): string {
-	const skillsList = systemSkills.map((skill) => `- ${skill.itemPath}: ${skill.description}`).join("\n");
+	const skillsList = systemSkills
+		.map((skill) => `- ${agentConfig.systemPrefix}/${skill.itemPath}: ${skill.description}`)
+		.join("\n");
 	if (!skillsList) return "";
 	return `${SKILL_PROMPT_MAP.systemSkillsPreamble}\n${skillsList}`;
 }
 
 function getCatalogSkillsDescriptions(catalogName: string | undefined, skills: AgentSkill[] | undefined): string {
 	if (!catalogName || !skills) return "";
-	const skillsList = skills.map((skill) => `- ${skill.itemPath}: ${skill.description}`).join("\n");
+	const skillsList = skills.map((skill) => `- ${catalogName}/${skill.itemPath}: ${skill.description}`).join("\n");
 	if (!skillsList) return "";
-	return `${SKILL_PROMPT_MAP.catalogSkillsPreamble} catalogName: "${catalogName}".\n${skillsList}`;
+	return `${SKILL_PROMPT_MAP.catalogSkillsPreamble}\n${skillsList}`;
 }
 
 export function getAgentSkillsDescriptions(catalogName: string | undefined, skills: AgentSkill[] | undefined): string {
@@ -186,16 +254,45 @@ export function getForcedSkillDescription(
 	return `${SKILL_PROMPT_MAP.forcedSkillPreamble}\n- ${skill.itemPath}: ${skill.description}\n\n${skill.content}`;
 }
 
+const zonedDate = (ts: number, timeZone?: string) => {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone,
+		calendar: "gregory",
+		numberingSystem: "latn",
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		timeZoneName: "longOffset",
+	}).formatToParts(new Date(ts));
+	const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value;
+	return {
+		day: `${part("year")}-${part("month")}-${part("day")}`,
+		utcOffset: part("timeZoneName")?.replace("GMT", "UTC"),
+	};
+};
+
+export function formatMessageDate(ts: number, timeZone?: string): string {
+	const { day, utcOffset } = zonedDate(ts, timeZone);
+	return `${AGENT_PROMPT_MAP.currentDateLabel} ${day}, ${AGENT_PROMPT_MAP.timezoneLabel} ${utcOffset}.`;
+}
+
+function getDateDescription(ts: number, previousUserTs: number | undefined): string {
+	if (previousUserTs !== undefined && zonedDate(previousUserTs).day === zonedDate(ts).day) return "";
+	return formatMessageDate(ts);
+}
+
 export async function getUserMessage(
 	app: Application,
 	ctx: Context,
 	event: Extract<AgentEvent, { type: "user_message" }>,
 	skills?: AgentSkill[],
+	previousUserTs?: number,
 ): Promise<string> {
-	const currentContextDescription = await getCurrentContextDescription(app, ctx, event);
+	const dateDescription = getDateDescription(event.ts, previousUserTs);
+	const currentContextDescription = event.contextDescription ?? (await getCurrentContextDescription(app, ctx, event));
 	const forcedSkillDescription = getForcedSkillDescription(event.openCatalogName, event.useSkill, skills);
 	const attachmentsDescription = getAttachmentsDescription(event.attachments ?? []);
-	return [currentContextDescription, forcedSkillDescription, attachmentsDescription, event.content]
+	return [dateDescription, currentContextDescription, forcedSkillDescription, attachmentsDescription, event.content]
 		.filter(Boolean)
 		.join("\n\n");
 }

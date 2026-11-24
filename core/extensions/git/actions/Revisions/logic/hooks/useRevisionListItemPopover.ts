@@ -38,6 +38,11 @@ export const useRevisionListItemPopover = ({ onOpen, onOpenChange }: UseRevision
 		[onOpenChange, status],
 	);
 
+	const close = useCallback(() => {
+		cancelTimers();
+		handleOpenChange(false);
+	}, [cancelTimers, handleOpenChange]);
+
 	const handleTriggerMouseEnter = useCallback(() => {
 		cancelTimers();
 		if (status === "comparing") return;
@@ -69,12 +74,9 @@ export const useRevisionListItemPopover = ({ onOpen, onOpenChange }: UseRevision
 		[cancelTimers, handleOpenChange],
 	);
 
-	const onFocusOutside = useCallback(
-		(e) => {
-			if (articleRef.current?.contains(e.target)) e.preventDefault();
-		},
-		[articleRef],
-	);
+	const onFocusOutside = useCallback((e) => {
+		if (articleRef.current?.contains(e.target)) e.preventDefault();
+	}, []);
 
 	const onInteractOutside = useCallback((event) => {
 		if (triggerRef.current?.contains(event.target)) event.preventDefault();
@@ -82,6 +84,7 @@ export const useRevisionListItemPopover = ({ onOpen, onOpenChange }: UseRevision
 
 	return {
 		open,
+		close,
 		frozenRect,
 		triggerRef,
 		contentRef,

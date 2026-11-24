@@ -23,5 +23,5 @@ catalogTest("an article titled like the control is still told apart from it", as
 	await expect(addRootArticleButton(sharedPage)).toHaveCount(1);
 
 	await addRootArticleButton(sharedPage).click();
-	await expect(async () => expect(sharedPage.url()).toContain("/untitled")).toPass({ timeout: 10_000 });
+	await expect(sharedPage).toHaveURL(/\/untitled/);
 });

@@ -1,6 +1,6 @@
-import type Style from "@components/HomePage/Cards/model/Style";
 import type { Property } from "@ext/properties/models";
 import { PropertyTypes } from "@ext/properties/models";
+import type PropertyColor from "@ext/properties/models/PropertyColor";
 import {
 	buildFilterableProperties,
 	type FilterablePropertyItem,
@@ -18,7 +18,7 @@ const makeProperty = (override: Partial<Property> & Pick<Property, "name" | "typ
 		id: override.name,
 		name: override.name,
 		type: override.type,
-		style: (override as Property).style ?? ({} as Style),
+		style: (override as Property).style ?? ({} as PropertyColor),
 		values: override.values,
 		icon: override.icon,
 		options: override.options,

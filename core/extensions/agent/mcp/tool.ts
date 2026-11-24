@@ -3,6 +3,7 @@ import type Application from "@app/types/Application";
 import type Context from "@core/Context/Context";
 import type { AgentLlmClient } from "../llm/agentLlmClient";
 import type { ChatCompletionUsage } from "../llm/agentLlmContracts";
+import type { AgentLlmEndpoint } from "../llm/agentLlmEndpoint";
 
 export type ToolExecutionResult = {
 	ok: boolean;
@@ -22,6 +23,12 @@ export function fail(error: string, data?: unknown): ToolExecutionResult {
 	return { ok: false, error, data };
 }
 
+export function normalizeDepth(value: unknown): number | undefined {
+	const depth = Number(value);
+	if (!Number.isFinite(depth) || depth < 1) return undefined;
+	return Math.floor(depth);
+}
+
 export type ToolExecutionContext = {
 	input: unknown;
 	app: Application;
@@ -31,12 +38,21 @@ export type ToolExecutionContext = {
 	openCatalogName?: string;
 	openItemPath?: string;
 	llmClient?: AgentLlmClient;
+	tools: ToolDefinition[];
 	onUsage?: (usage: ChatCompletionUsage) => void;
+	signal?: AbortSignal;
+};
+
+export type ToolAvailability = {
+	endpoint: AgentLlmEndpoint;
+	browserAllowed: boolean;
 };
 
 export type ToolDefinition = {
 	name: string;
 	description: string;
+	readOnly?: boolean;
+	isAvailable?: (availability: ToolAvailability) => boolean;
 	inputSchema: {
 		type: "object";
 		properties?: Record<string, unknown>;

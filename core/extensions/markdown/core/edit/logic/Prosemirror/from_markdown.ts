@@ -20,15 +20,74 @@ function maybeMerge(a: Node, b: Node): Node | undefined {
 	if (a.isText && b.isText && Mark.sameSet(a.marks, b.marks)) return (a as any).withText(a.text + b.text);
 }
 
+/** A failure that knows which line the parser was on, or `null` when no token carried one. */
+/** What the schema refused: building `node`, it expected one of `expected` and got `got`. */
+export type ContentMismatch = {
+	node: string;
+	/** 0-based line the construct was opened on — often where the real mistake is. */
+	nodeLine: number | null;
+	got: string;
+	expected: string[];
+};
+
+export class MarkdownParseError extends Error {
+	constructor(
+		cause: Error,
+		/** 0-based line of the text handed to the parser, or `null` when no token carried one. */
+		readonly line: number | null,
+		/** Present when the failure was a node whose content the schema does not allow. */
+		readonly mismatch?: ContentMismatch,
+	) {
+		super(cause.message, { cause });
+		this.name = "MarkdownParseError";
+	}
+}
+
+/** A node being built. `childLines` is index-aligned with `content`: everything appends via `push`. */
+type StackFrame = {
+	type: NodeType;
+	attrs: Attrs | null;
+	content: Node[];
+	marks: readonly Mark[];
+	line: number | null;
+	childLines: (number | null)[];
+};
+
+/** Why a node cannot be built, asked of the schema: the first child its content expression refuses. */
+function offendingChild(frame: StackFrame): { line: number | null; mismatch?: ContentMismatch } {
+	let match = frame.type.contentMatch;
+	for (let i = 0; i < frame.content.length; i++) {
+		const next = match.matchType(frame.content[i].type);
+		if (!next)
+			return {
+				line: frame.childLines[i] ?? frame.line,
+				mismatch: {
+					node: frame.type.name,
+					nodeLine: frame.line,
+					got: frame.content[i].type.name,
+					expected: Array.from({ length: match.edgeCount }, (_, edge) => match.edge(edge).type.name),
+				},
+			};
+		match = next;
+	}
+	return { line: frame.line };
+}
+
 // Object used to track the context of a running parse.
 class MarkdownParseState {
-	stack: { type: NodeType; attrs: Attrs | null; content: Node[]; marks: readonly Mark[] }[];
+	stack: StackFrame[];
+
+	/** Line of the last token that carried one — what a failure falls back to. */
+	line: number | null = null;
+
+	/** Set while closing a node the schema refuses, so the failure can say what did not fit. */
+	mismatch: ContentMismatch | undefined;
 
 	constructor(
 		readonly schema: Schema,
 		readonly tokenHandlers: { [token: string]: Handler },
 	) {
-		this.stack = [{ type: schema.topNodeType, attrs: null, content: [], marks: Mark.none }];
+		this.stack = [this._frame(schema.topNodeType, null)];
 	}
 
 	top() {
@@ -36,7 +95,14 @@ class MarkdownParseState {
 	}
 
 	push(elt: Node) {
-		if (this.stack.length) this.top().content.push(elt);
+		if (!this.stack.length) return;
+		const top = this.top();
+		top.content.push(elt);
+		top.childLines.push(this.line);
+	}
+
+	private _frame(type: NodeType, attrs: Attrs | null): StackFrame {
+		return { type, attrs, content: [], marks: Mark.none, line: this.line, childLines: [] };
 	}
 
 	// Adds the given text to the current position in the document,
@@ -48,8 +114,9 @@ class MarkdownParseState {
 			last = nodes[nodes.length - 1];
 		const node = this.schema.text(text, top.marks);
 		let merged: Node;
+		// A merge replaces the last child in place; anything genuinely new goes through `push`.
 		if (last && (merged = maybeMerge(last, node))) nodes[nodes.length - 1] = merged;
-		else nodes.push(node);
+		else this.push(node);
 	}
 
 	// Adds the given mark to the set of active marks.
@@ -67,6 +134,7 @@ class MarkdownParseState {
 	async parseTokens(toks: Token[]) {
 		for (let i = 0; i < toks.length; i++) {
 			const tok = toks[i];
+			if (tok.map) this.line = tok.map[0];
 			const handler: Handler = this.tokenHandlers[tok.type];
 			if (!handler) throw new Error(`Token type \`${tok.type}\` not supported by Markdown parser`);
 			const result = handler(this, tok, toks, i);
@@ -86,13 +154,19 @@ class MarkdownParseState {
 
 	// Wrap subsequent content in a node of the given type.
 	openNode(type: NodeType, attrs: Attrs | null) {
-		this.stack.push({ type: type, attrs: attrs, content: [], marks: Mark.none });
+		this.stack.push(this._frame(type, attrs));
 	}
 
 	// Close and return the node that is currently on top of the stack.
 	closeNode() {
 		const info = this.stack.pop();
-		return this.addNode(info.type, info.attrs, info.content);
+		try {
+			return this.addNode(info.type, info.attrs, info.content);
+		} catch (e) {
+			// Content is matched a second time only for the node the schema refused, not on every close.
+			({ line: this.line, mismatch: this.mismatch } = offendingChild(info));
+			throw e;
+		}
 	}
 }
 
@@ -263,10 +337,15 @@ export class MarkdownParser {
 	async parse(content: string | Token[]) {
 		const state = new MarkdownParseState(this.schema, this.tokenHandlers);
 		let doc: Node;
-		await state.parseTokens(typeof content === "string" ? this.tokenizer.parse(content, {}) : content);
-		do {
-			doc = state.closeNode();
-		} while (state.stack.length);
+		// The closing of what the loop left open can fail too, so the whole run is wrapped.
+		try {
+			await state.parseTokens(typeof content === "string" ? this.tokenizer.parse(content, {}) : content);
+			do {
+				doc = state.closeNode();
+			} while (state.stack.length);
+		} catch (e) {
+			throw new MarkdownParseError(e as Error, state.line, state.mismatch);
+		}
 		return doc || this.schema.topNodeType.createAndFill();
 	}
 }

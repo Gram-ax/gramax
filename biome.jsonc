@@ -171,6 +171,15 @@
 							{
 								"group": ["@emotion/styled", "@emotion/styled/*"],
 								"message": "Do not use @emotion/styled. Use Tailwind instead."
+							},
+							{
+								"group": [
+									"@ext/workspaceTools/*",
+									"@ext/workspaceTools/**",
+									"!@ext/workspaceTools/components",
+									"**/extensions/workspaceTools/**"
+								],
+								"message": "Import the workspace-tools feature only through its public entries: @ext/workspaceTools (logic) and @ext/workspaceTools/components (UI)."
 							}
 						]
 					}
@@ -215,6 +224,57 @@
 		"useIgnoreFile": true
 	},
 	"overrides": [
+		{
+			// Ожидание в e2e должно опираться на наблюдаемое состояние, а не на угаданную паузу.
+			// В продуктовом коде пауза бывает уместна (backoff, интервал опроса), поэтому только здесь.
+			// Единичные исключения выписываются на месте через `biome-ignore lint/plugin`, а не файлом
+			// в этом списке: причина видна там, где стоит пауза.
+			"includes": ["e2e-pw/**"],
+			"plugins": ["./.biome/plugins/no-blind-wait.grit"]
+		},
+		{
+			"includes": [
+				"core/**",
+				"app/**",
+				"apps/**",
+				"!**/*.test.*",
+				"!core/ui-logic/utils/dateUtils.ts",
+				// These format generated file names and report content, not UI dates.
+				"!core/extensions/ai/logic/helpers/createNameForFile.ts",
+				"!core/extensions/healthcheck/logic/Healthcheck.ts",
+				// The date goes to the agent's model, so it must not follow the user's OS locale.
+				"!core/extensions/agent/prompts/index.ts",
+				// Import converters: the date lands in the imported article's text, not in the UI.
+				"!core/extensions/markdown/elements/text/confluence/date.ts",
+				"!core/extensions/confluence/core/server/logic/HTMLElements/time.ts"
+			],
+			"plugins": ["./scripts/biome/use-date-utils.grit"]
+		},
+		{
+			// The feature imports its own parts freely; everyone else goes through its entry.
+			"includes": ["core/extensions/workspaceTools/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "warn",
+							"options": {
+								"patterns": [
+									{
+										"group": ["ics-ui-kit", "ics-ui-kit/*", "ics-ui-kit/**"],
+										"message": "Do not import directly from ics-ui-kit. Use reexports from @ui-kit."
+									},
+									{
+										"group": ["@emotion/styled", "@emotion/styled/*"],
+										"message": "Do not use @emotion/styled. Use Tailwind instead."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
 		{
 			"includes": ["core/ui-kit/**"],
 			"linter": {

@@ -107,8 +107,9 @@ commit** through an MR (title English, body Russian, `## Notes`; use the
 Commit message lists every fixed job by name, one line each, plus the items left
 unfixed and why.
 
-- All writes bot-authored (`GITLAB_CLAUDE_ACCESS_TOKEN`) + initiator credit
-  (`.claude/scripts/gitlab-initiator` → `Co-Authored-By: <Full Name> <Email>`).
+- Pushes and MRs use whatever token the environment provides (workspace
+  `CLAUDE.md` → GitLab auth); in the `fix-pipelines-ai` job that is already the
+  bot token. A reply to an MR comment follows the `merge-request` skill.
 
 ### 4. Report
 

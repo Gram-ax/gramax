@@ -9,9 +9,9 @@ const getUrlFromGitStorageData = (data: GitStorageData, gitExtension = false): s
 		return `${data.source.protocol || "https"}://${data.url}`;
 	}
 
-	return `${data.source.protocol || "https"}://${data.source.domain}/${data.group}/${data.name}${
-		gitExtension ? ".git" : ""
-	}`;
+	const repositoryPath = [data.group, data.name].filter(Boolean).join("/");
+
+	return `${data.source.protocol || "https"}://${data.source.domain}/${repositoryPath}${gitExtension ? ".git" : ""}`;
 };
 
 export default getUrlFromGitStorageData;

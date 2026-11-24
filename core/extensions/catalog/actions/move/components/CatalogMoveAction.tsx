@@ -11,7 +11,7 @@ import { usePlatform } from "@core-ui/hooks/usePlatform";
 import t from "@ext/localization/locale/translate";
 import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { DisabledReason } from "@ui-kit/Tooltip";
 import { type ComponentProps, type MutableRefObject, type ReactNode, useRef } from "react";
 import type DuplicateCatalogDialog from "./DuplicateCatalogDialog";
 
@@ -102,15 +102,12 @@ const CatalogMoveAction = ({ children, catalogName, onSuccess }: CatalogWorkspac
 	if (isGes || isNext || isStatic || isStaticCli) return null;
 	if (workspaces.length < 2) {
 		return (
-			<Tooltip>
-				<TooltipTrigger className="w-full" onClick={(ev) => ev.stopPropagation()}>
-					<DropdownMenuItem disabled onClick={(ev) => ev.stopPropagation()}>
-						<Icon code="arrow-right" />
-						{t("catalog.move.to-workspace")}
-					</DropdownMenuItem>
-				</TooltipTrigger>
-				<TooltipContent>{t("catalog.move.no-workspaces")}</TooltipContent>
-			</Tooltip>
+			<DisabledReason reason={t("catalog.move.no-workspaces")}>
+				<DropdownMenuItem>
+					<Icon code="arrow-right" />
+					{t("catalog.move.to-workspace")}
+				</DropdownMenuItem>
+			</DisabledReason>
 		);
 	}
 

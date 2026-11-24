@@ -3,6 +3,7 @@ import {
 	createArticleDimensions,
 } from "@components/Layouts/CatalogLayout/ArticleLayout/useArticleDimensions";
 import { InlineToolbar } from "@ext/markdown/elements/article/edit/helpers/InlineToolbar";
+import type { ToolbarContext } from "@ext/markdown/elements/article/edit/helpers/resolveToolbarContext";
 import { act, render, screen } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 
@@ -23,20 +24,27 @@ interface MockTippyOptions {
 
 let mockTippyOptions: MockTippyOptions;
 
-jest.mock("@core-ui/hooks/useMediaQuery", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest requires this ESM marker.
-	__esModule: true,
-	default: () => false,
-}));
 jest.mock("@ext/markdown/elements/article/edit/helpers/InlineEditPanel", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest requires this ESM marker.
 	__esModule: true,
-	default: ({ isInTable, isCellSelection }: { isInTable: boolean; isCellSelection: boolean }) =>
+	default: ({
+		isInTable,
+		isCellSelection,
+		toolbarContext,
+	}: {
+		isInTable: boolean;
+		isCellSelection: boolean;
+		toolbarContext?: ToolbarContext;
+	}) =>
 		require("react").createElement("div", {
+			"data-context": toolbarContext?.kind,
 			"data-cell-selection": isCellSelection,
 			"data-in-table": isInTable,
 			"data-testid": "inline-edit-panel",
 		}),
+}));
+jest.mock("@ext/markdown/elements/article/edit/helpers/resolveToolbarContext", () => ({
+	resolveToolbarContext: (state: { context?: ToolbarContext }) => state.context ?? { kind: "text" },
 }));
 jest.mock("prosemirror-tables", () => ({
 	CellSelection: class MockCellSelection {},
@@ -59,6 +67,34 @@ jest.mock("@ext/markdown/elements/customBubbleMenu/edit/components/CustomBubbleM
 }));
 
 describe("InlineToolbar", () => {
+	test("keeps the block controls until hiding ends and refreshes them when shown again", () => {
+		const editor = {
+			commands: { focus: jest.fn() },
+			on: jest.fn(),
+			off: jest.fn(),
+			state: { inTable: false, selection: {}, context: { kind: "container", pos: 1 } as ToolbarContext },
+			view: { dom: document.createElement("div") },
+		};
+		let visible = true;
+		render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => visible }));
+		act(() => mockShouldShow({ editor }));
+		expect(screen.getByTestId("inline-edit-panel").getAttribute("data-context")).toBe("container");
+
+		editor.state.context = { kind: "text" };
+		visible = false;
+		act(() => {
+			mockShouldShow({ editor });
+			mockTippyOptions.onHide();
+		});
+		expect(screen.getByTestId("inline-edit-panel").getAttribute("data-context")).toBe("container");
+		act(() => mockTippyOptions.onHidden());
+		expect(screen.queryByTestId("inline-edit-panel")).toBeNull();
+
+		visible = true;
+		act(() => mockShouldShow({ editor }));
+		expect(screen.getByTestId("inline-edit-panel").getAttribute("data-context")).toBe("text");
+	});
+
 	test("mounts the edit panel only while the bubble menu is visible", () => {
 		const editor = {
 			commands: { focus: jest.fn() },
@@ -164,6 +200,7 @@ describe("InlineToolbar", () => {
 
 		act(() =>
 			mockTippyOptions.onShow({
+				props: { placement: "top-start" },
 				popperInstance: { update: jest.fn() },
 				setProps,
 			}),
@@ -217,6 +254,121 @@ describe("InlineToolbar", () => {
 		expect(mockTippyOptions.appendTo()).toBe(editorContainer);
 
 		catalogViewportContent.remove();
+	});
+
+	test("does not show the file toolbar of a link anywhere under the open comment", () => {
+		const editor = {
+			commands: { focus: jest.fn() },
+			on: jest.fn(),
+			off: jest.fn(),
+			state: {
+				inTable: false,
+				selection: {},
+				context: { kind: "file", from: 3, to: 5, resourcePath: "./a.pdf" } as ToolbarContext,
+			},
+			storage: {
+				comment: {
+					openedComment: { id: "c1", position: { from: 1, to: 3 } },
+					positions: new Map([
+						[
+							"c1",
+							[
+								{ from: 1, to: 3 },
+								{ from: 3, to: 5 },
+							],
+						],
+					]),
+				},
+			},
+			view: { dom: document.createElement("div") },
+		};
+		render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => true }));
+
+		let shown: boolean;
+		act(() => {
+			shown = mockShouldShow({ editor });
+		});
+
+		expect(shown).toBe(false);
+		expect(screen.queryByTestId("inline-edit-panel")).toBeNull();
+	});
+
+	test("does not show the file toolbar of a link outside the open comment", () => {
+		const editor = {
+			commands: { focus: jest.fn() },
+			on: jest.fn(),
+			off: jest.fn(),
+			state: {
+				inTable: false,
+				selection: {},
+				context: { kind: "file", from: 10, to: 15, resourcePath: "./a.pdf" } as ToolbarContext,
+			},
+			storage: {
+				comment: {
+					openedComment: { id: "c1", position: { from: 1, to: 10 } },
+					positions: new Map([["c1", [{ from: 1, to: 10 }]]]),
+				},
+			},
+			view: { dom: document.createElement("div") },
+		};
+		render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => true }));
+
+		let shown: boolean;
+		act(() => {
+			shown = mockShouldShow({ editor });
+		});
+
+		expect(shown).toBe(false);
+		expect(screen.queryByTestId("inline-edit-panel")).toBeNull();
+	});
+
+	test("shows the file toolbar once no comment is open", () => {
+		const editor = {
+			commands: { focus: jest.fn() },
+			on: jest.fn(),
+			off: jest.fn(),
+			state: {
+				inTable: false,
+				selection: {},
+				context: { kind: "file", from: 10, to: 15, resourcePath: "./a.pdf" } as ToolbarContext,
+			},
+			storage: { comment: { openedComment: null, positions: new Map() } },
+			view: { dom: document.createElement("div") },
+		};
+		render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => true }));
+
+		let shown: boolean;
+		act(() => {
+			shown = mockShouldShow({ editor });
+		});
+
+		expect(shown).toBe(true);
+		expect(screen.getByTestId("inline-edit-panel").getAttribute("data-context")).toBe("file");
+	});
+
+	test("shows the file toolbar when the open comment is gone from the document", () => {
+		const editor = {
+			commands: { focus: jest.fn() },
+			on: jest.fn(),
+			off: jest.fn(),
+			state: {
+				inTable: false,
+				selection: {},
+				context: { kind: "file", from: 10, to: 15, resourcePath: "./a.pdf" } as ToolbarContext,
+			},
+			storage: {
+				comment: { openedComment: { id: "c1", position: { from: 10, to: 15 } }, positions: new Map() },
+			},
+			view: { dom: document.createElement("div") },
+		};
+		render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => true }));
+
+		let shown: boolean;
+		act(() => {
+			shown = mockShouldShow({ editor });
+		});
+
+		expect(shown).toBe(true);
 	});
 
 	test("keeps the inline toolbar below the floating panel layer", () => {

@@ -2,6 +2,7 @@ import { getExecutingEnvironment } from "@app/resolveModule/env";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import { Level, traced } from "@ext/loggers/opentelemetry";
 import assert from "assert";
 
 const BROADCAST_CHANNEL_NAME = "storage-provider";
@@ -19,6 +20,14 @@ type SharedCloneProgressEvent = {
 };
 
 type OnProgressDone = (progress: RemoteProgress) => void;
+
+// The clone reports progress from inside its own control flow, and a throw there fails the clone and
+// deletes what it has cloned. What runs on its behalf fails alone; the span records the error.
+const runIsolated = (name: string, fn: () => void) => {
+	try {
+		traced(name, { level: Level.Full }, fn);
+	} catch {}
+};
 
 export class SharedCloneProgress {
 	private _id: string;
@@ -115,9 +124,9 @@ export class SharedCloneProgress {
 		if (p.type === "finish" || p.type === "error") {
 			const listeners = this._onDone;
 			this._onDone = [];
-			for (const listener of listeners) listener(p);
+			for (const listener of listeners) runIsolated("clone-progress-done", () => listener(p));
 		}
-		if (emit) this._emit();
+		if (emit) runIsolated("clone-progress-broadcast", () => this._emit());
 		return this;
 	}
 

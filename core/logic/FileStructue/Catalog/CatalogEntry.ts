@@ -26,6 +26,7 @@ export default class CatalogEntry<P extends CatalogProps = CatalogProps> extends
 	protected readonly _type = "entry";
 
 	private _onCatalogLoadCallback: CatalogOnLoad<Catalog<P>>;
+	private _loading: Promise<Catalog> | null = null;
 	private _loadFn: FSLazyLoadCatalog;
 	private _perms: Permission;
 	private _props: P;
@@ -60,6 +61,7 @@ export default class CatalogEntry<P extends CatalogProps = CatalogProps> extends
 	}
 
 	async updateProps(props: CatalogEditProps | CatalogProps, makeResourceUpdater: MakeResourceUpdater) {
+		await this._fs.assertCatalogWritable(this);
 		super.updateProps(props, makeResourceUpdater);
 		await this._fs.saveCatalog(this);
 
@@ -67,8 +69,20 @@ export default class CatalogEntry<P extends CatalogProps = CatalogProps> extends
 		assert(!(props.url && props.url !== this.name), "CatalogEntry can not update it's own name. This is a bug");
 	}
 
-	async load(): Promise<Catalog> {
-		const catalog = (await this._loadFn(this as any)) as any;
+	get isLoading(): boolean {
+		return !!this._loading;
+	}
+
+	/** One load at a time: callers that ask while it runs get the same catalog, once the load callback is done. */
+	load(): Promise<Catalog> {
+		this._loading ??= this._load().finally(() => {
+			this._loading = null;
+		});
+		return this._loading;
+	}
+
+	private async _load(): Promise<Catalog> {
+		const catalog = (await this._loadFn(this)) as Catalog<P>;
 		await this._onCatalogLoadCallback?.(catalog);
 		return catalog;
 	}

@@ -1,7 +1,9 @@
 import resolveModule from "@app/resolveModule/frontend";
+import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type Url from "@core-ui/ApiServices/Types/Url";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import useObjectUrl from "@core-ui/hooks/useObjectUrl";
 import useWatch, { useWatchClient } from "@core-ui/hooks/useWatch";
 import { resolveFileKind } from "@core-ui/utils/resolveFileKind";
 import { useSetting } from "@ext/settings/logic/hooks";
@@ -12,27 +14,28 @@ export type CatalogLogo = { iconCode: string; iconColor?: string } | { emoji: st
 
 const useCatalogLogoManager = (catalogPath: string, theme: Theme) => {
 	const apiUrlCreator = ApiUrlCreatorService.value;
-	const [logo, setLogo] = useState("");
+	const { url: logo, setBlob, clear } = useObjectUrl();
 	const [isLoading, setIsLoading] = useState(false);
 
 	const getLogo = useCallback(async () => {
 		setIsLoading(true);
 		const url = apiUrlCreator.getLogoUrl(catalogPath, theme, true);
-		const res = await FetchService.fetch(url);
+		const res = await FetchService.fetchInBackground(url);
 
 		setIsLoading(false);
-		if (!res?.body) return "";
+		if (!res.ok || !res.body) return null;
 		const blob = new Blob([res.body as unknown as BlobPart], {
 			type: resolveFileKind(res.body as unknown as Buffer),
 		});
 
-		return URL.createObjectURL(blob) || "";
+		return blob;
 	}, [catalogPath, theme]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const refreshLogo = useCallback(async () => {
-		const logo = await getLogo();
-		setLogo(logo);
+		const blob = await getLogo();
+		if (blob) setBlob(blob);
+		else clear();
 	}, [catalogPath, theme]);
 
 	useWatchClient(async () => {
@@ -40,11 +43,11 @@ const useCatalogLogoManager = (catalogPath: string, theme: Theme) => {
 	}, [getLogo, catalogPath, theme]);
 
 	const resetState = useCallback(() => {
-		setLogo("");
+		clear();
 		setIsLoading(false);
-	}, []);
+	}, [clear]);
 
-	return { logo, isLoading, refreshLogo, resetState };
+	return { logo: logo ?? "", isLoading, refreshLogo, resetState };
 };
 
 export const useCatalogLogo = (catalogPath?: string) => {
@@ -83,6 +86,31 @@ export const useCatalogLogo = (catalogPath?: string) => {
 	};
 };
 
+export type CatalogLogoLocation = Exclude<CatalogLogo, { src: string }> | { url: Url };
+
+const findThemeCatalogLogo = async (
+	apiUrlCreator: ApiUrlCreator,
+	catalogName: string,
+	theme: Theme,
+): Promise<CatalogLogoLocation | null> => {
+	const res = await FetchService.fetchInBackground(apiUrlCreator.catalogLogoExist(catalogName, theme));
+	if (!res.ok || !res.body) return null;
+
+	const data: { isExist: boolean; iconCode?: string; iconColor?: string; emoji?: string } = await res.json();
+	if (!data.isExist) return null;
+	if (data.iconCode) return { iconCode: data.iconCode, iconColor: data.iconColor };
+	if (data.emoji) return { emoji: data.emoji };
+	return { url: apiUrlCreator.getLogoUrl(catalogName, theme, true) };
+};
+
+export const findCatalogLogo = async (
+	apiUrlCreator: ApiUrlCreator,
+	catalogName: string,
+	theme: Theme,
+): Promise<CatalogLogoLocation | null> =>
+	(await findThemeCatalogLogo(apiUrlCreator, catalogName, theme)) ??
+	(theme !== Theme.light ? await findThemeCatalogLogo(apiUrlCreator, catalogName, Theme.light) : null);
+
 export const useGetCatalogLogoSrc = (catalogName: string, deeps = []) => {
 	const [theme] = useSetting("general.theme");
 	const apiUrlCreator = ApiUrlCreatorService.value;
@@ -91,56 +119,33 @@ export const useGetCatalogLogoSrc = (catalogName: string, deeps = []) => {
 	const [logo, setLogo] = useState<CatalogLogo>(null);
 	const activeRequestId = useRef(0);
 
-	const getLogoForTheme = useCallback(
-		async (
-			themeToCheck: Theme,
-		): Promise<{ url: Url; iconCode?: string; iconColor?: string; emoji?: string } | null> => {
-			if (!catalogName) return null;
-
-			const existUrl = apiUrlCreator.catalogLogoExist(catalogName, themeToCheck);
-			const res = await FetchService.fetch(existUrl);
-			if (!res.ok || !res?.body) return null;
-
-			const data: { isExist: boolean; iconCode?: string; iconColor?: string; emoji?: string } = await res.json();
-			if (!data.isExist) return null;
-			if (data.iconCode) return { url: null, iconCode: data.iconCode, iconColor: data.iconColor };
-			if (data.emoji) return { url: null, emoji: data.emoji };
-			return { url: apiUrlCreator.getLogoUrl(catalogName, themeToCheck, true) };
-		},
-		[catalogName],
-	);
-
 	useWatchClient(async () => {
 		activeRequestId.current += 1;
 		const requestId = activeRequestId.current;
 
 		if (!catalogName) {
-			if (requestId === activeRequestId.current) {
-				setLogo(null);
-				setUrlToFetch(undefined);
-			}
+			// This branch runs synchronously inside render (useWatchClient). Even a no-op setState here forces a
+			// render-phase re-render, which makes React drop `useSetting`'s snapshot update for this card.
+			if (logo !== null) setLogo(null);
+			if (urlToFetch !== undefined) setUrlToFetch(undefined);
 			return;
 		}
 
-		const found =
-			(await getLogoForTheme(theme)) ?? (theme !== Theme.light ? await getLogoForTheme(Theme.light) : null);
+		const found = await findCatalogLogo(apiUrlCreator, catalogName, theme);
 
 		if (requestId !== activeRequestId.current) return;
 
 		if (!found) {
 			setLogo(null);
 			setUrlToFetch(undefined);
-		} else if (found.iconCode) {
-			setLogo({ iconCode: found.iconCode, iconColor: found.iconColor });
-			setUrlToFetch(undefined);
-		} else if (found.emoji) {
-			setLogo({ emoji: found.emoji });
-			setUrlToFetch(undefined);
-		} else {
+		} else if ("url" in found) {
 			setLogo(null);
 			setUrlToFetch(found.url);
+		} else {
+			setLogo(found);
+			setUrlToFetch(undefined);
 		}
-	}, [theme, catalogName, ...deeps, getLogoForTheme]);
+	}, [theme, catalogName, ...deeps]);
 
 	const src = useImage(urlToFetch, deeps);
 

@@ -110,11 +110,12 @@ const gitReadFileCustomProtocol = async <O>(args: any): Promise<O> => {
 		`git (git_read_file, ${err.subset ?? "<unknown subset>"}, ${err.class ?? "<unknown class>"}, ${
 			err.code ?? "<unknown code>"
 		})`,
-		`${err.message?.trim() || err}\nArgs:${JSON.stringify(args, null, 4)}`,
+		`${err.message?.trim() || err}`,
 		err.subset,
 		err.class,
 		err.code,
 		"git_read_file",
+		args,
 	);
 
 	if (libGit2Error.code === GitErrorCode.HealthcheckFailed && args?.repoPath) {
@@ -136,11 +137,12 @@ const callGit = async <O>(cmd: string, args: any = {}): Promise<O> => {
 			`git (${cmd}, ${error.subset ?? "<unknown subset>"}, ${error.class ?? "<unknown class>"}, ${
 				error.code ?? "<unknown code>"
 			})`,
-			`${error.message?.trim()}\nArgs: ${JSON.stringify(args, null, 4)}`,
+			`${error.message?.trim()}`,
 			error.subset,
 			error.class,
 			error.code,
 			cmd,
+			args,
 		);
 
 		if (libGit2Error.code === GitErrorCode.HealthcheckFailed && args?.repoPath) {

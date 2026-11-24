@@ -1,6 +1,5 @@
 import GifImage from "@components/Atoms/Image/GifImage";
 import Image from "@components/Atoms/Image/Image";
-import HoverableActions from "@components/controls/HoverController/HoverableActions";
 import Path from "@core/FileProvider/Path/Path";
 import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
 import { ResourceError } from "@core-ui/ContextServices/ResourceService/errors";
@@ -8,6 +7,7 @@ import { useGetResource } from "@core-ui/ContextServices/ResourceService/hooks/u
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import useElementInViewport from "@core-ui/hooks/useElementInViewport";
 import { isExternalLink } from "@core-ui/hooks/useExternalLink";
+import useObjectUrl from "@core-ui/hooks/useObjectUrl";
 import { cn } from "@core-ui/utils/cn";
 import getAdjustedSize from "@core-ui/utils/getAdjustedSize";
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
@@ -57,11 +57,6 @@ interface ImageRProps {
 	onError: ReactEventHandler<HTMLImageElement>;
 	openEditor?: () => void;
 }
-
-const IMAGE_ACTIONS_OPTIONS = {
-	comment: true,
-	float: true,
-};
 
 const ImageR = forwardRef<HTMLImageElement, ImageRProps>((props, ref) => {
 	const { src, onError, openEditor } = props;
@@ -114,15 +109,13 @@ interface ImageProps {
 	scale?: number | string;
 	className?: string;
 	onError?: ReactEventHandler<HTMLImageElement>;
-	hoverElementRef?: RefObject<HTMLDivElement>;
+
 	getBuffer?: (src: string) => Buffer;
 	updateAttributes?: (attributes: Attrs, transaction?: boolean) => void;
 	width?: string;
 	height?: string;
 	showResizer?: boolean;
-	isHovered?: boolean;
-	setIsHovered?: (isHovered: boolean) => void;
-	rightActions?: ReactElement;
+
 	commentId?: string;
 	float?: string;
 	hasParentPath?: boolean;
@@ -146,10 +139,7 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 		objects,
 		noEm,
 		showResizer,
-		hoverElementRef,
-		isHovered,
-		setIsHovered,
-		rightActions,
+
 		commentId,
 		float,
 		hasParentPath = true,
@@ -164,7 +154,8 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 
 	const articleRef = ArticleRefService.value;
 
-	const [imageSrc, setImageSrc] = useState<string>(isNonCroppedValue ? renderSrc || null : null);
+	const { url: objectUrl, setBlob } = useObjectUrl();
+	const imageSrc = objectUrl ?? (isNonCroppedValue ? renderSrc || null : null);
 
 	const intrinsicSize = useMemo(() => {
 		if (!width?.endsWith("px") || !height) return null;
@@ -189,7 +180,7 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 	const imageContainerRef = useRef<HTMLDivElement>(null);
 	const imgRef = useRef<HTMLImageElement>(null);
 	const isLoaded = useImageDecoded(imgRef, imageSrc);
-	const reservesLayout = !isLoaded && !!intrinsicSize;
+	const reservesLayout = !isLoaded && !error && !!intrinsicSize;
 	const usesFallbackLayout = !intrinsicSize && !isLoaded && !error;
 
 	// Fetch the image resource only once it scrolls near the viewport, so an article with many
@@ -204,24 +195,14 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 		setError(new ResourceError("Image error", realSrc));
 	}, [realSrc]);
 
-	const setSrc = useCallback((newSrc: Blob) => {
-		setImageSrc((prev) => {
-			if (prev) {
-				URL.revokeObjectURL(prev);
-			}
-			const url = URL.createObjectURL(newSrc);
-			return url;
-		});
-	}, []);
-
 	const cropImg = useCallback(
 		async (buffer: Buffer, crop: Crop, signal?: AbortSignal) => {
 			const container = mainContainerRef.current;
 			const croppedBlob = await cropImage(container, crop, realSrc, buffer);
 			if (signal?.aborted) return;
-			setSrc(croppedBlob);
+			setBlob(croppedBlob);
 		},
-		[realSrc, setSrc],
+		[realSrc, setBlob],
 	);
 
 	const saveResize = useCallback(
@@ -252,6 +233,7 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 				setError(resourceError ?? new ResourceError("Image error", realSrc));
 				return;
 			}
+			setError(null);
 			await cropImg(buffer, crop, signal);
 		},
 		externalLink || realSrc,
@@ -265,17 +247,13 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 		return (
 			<BlockCommentView commentId={commentId}>
 				{error ? (
-					<ImageError height={height} resourceError={error} width={width} />
+					<ImageError resourceError={error} />
 				) : (
 					<GifImage
 						alt={title}
 						height={height}
-						hoverElementRef={hoverElementRef}
-						isHovered={isHovered}
 						onError={onError}
 						realSrc={realSrc}
-						rightActions={rightActions}
-						setIsHovered={setIsHovered}
 						src={imageSrc}
 						title={noEm ? "" : title}
 						width={width}
@@ -316,6 +294,7 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 				data-testid="image"
 			>
 				<ArticleComponentResizer
+					aspectRatio={intrinsicSize ? intrinsicSize.width / intrinsicSize.height : undefined}
 					disabled={!isLoaded || !openEditor}
 					isPrint={isPrint}
 					onChange={saveResize}
@@ -323,13 +302,7 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 					selected={showResizer}
 				>
 					<div className="flex w-full" ref={mainContainerRef}>
-						<HoverableActions
-							actionsOptions={IMAGE_ACTIONS_OPTIONS}
-							hoverElementRef={hoverElementRef}
-							isHovered={isHovered}
-							rightActions={error ? undefined : rightActions}
-							setIsHovered={setIsHovered}
-						>
+						<div className="relative">
 							<div className="relative w-full [&_img]:select-none [&_img]:w-full" ref={imageContainerRef}>
 								<BlockCommentView className="rounded-sm" commentId={commentId}>
 									{reservesLayout && (
@@ -350,11 +323,7 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 										width={reservesLayout ? undefined : size?.width}
 									>
 										{error ? (
-											<ImageError
-												height={size?.height}
-												resourceError={error}
-												width={size?.width}
-											/>
+											<ImageError resourceError={error} />
 										) : (
 											<ImageR
 												onError={onError}
@@ -366,7 +335,7 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 									</ImageSkeleton>
 								</BlockCommentView>
 							</div>
-						</HoverableActions>
+						</div>
 					</div>
 				</ArticleComponentResizer>
 				{title && !noEm && <em>{title}</em>}

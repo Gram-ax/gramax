@@ -1,14 +1,22 @@
+import { getConfig } from "@app/config/AppConfig";
 import { STORAGE_DIR_NAME } from "@app/config/const";
 import getApp from "@app/node/app";
+import { hasNativeGit } from "@app/resolveModule/rustcall/cli";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import GitCommands from "@ext/git/core/GitCommands/GitCommands";
+import type { RefInfo } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import { setFeatureList } from "@ext/toggleFeatures/features";
+import GitTreeFileProvider from "@ext/versioning/GitTreeFileProvider";
+import { GitTreeScopeParser } from "@ext/versioning/GitTreeScopeParser";
 import { basename, dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import ChalkLogger from "../../../utils/ChalkLogger";
+import CliLfsPointerPuller from "../../CliLfsPointerPuller";
 import CliUserError from "../../CliUserError";
 import type { DirectoryInfoBasic } from "../../initialDataUtils/types";
-import StaticSiteBuilder from "../../StaticSiteBuilder";
+import StaticSiteBuilder, { type StaticSite } from "../../StaticSiteBuilder";
 import { check } from "../check";
 import { loadConfig } from "../utils/config";
 import { checkExistsPath, checkIsFile, setRootPath } from "../utils/paths";
@@ -131,8 +139,76 @@ const validateBaseUrl = (baseUrl: string | undefined): void => {
 	}
 };
 
-const getStorageTree = (catalogName: string, targetDir: Path, fp: DiskFileProvider) => async () => {
-	const baseDirPath = targetDir.join(new Path(catalogName), new Path(STORAGE_DIR_NAME));
+// Without the module there is no git, and the versioned build would fail deep inside the catalog
+// resolver with a "git call not supported" error. Checked before the app boots, so nothing runs.
+const checkNativeGit = () => {
+	if (hasNativeGit()) return;
+	throw new CliUserError(
+		[
+			"Сборка версий недоступна: не загружается нативный модуль gramax-core-native",
+			`Модуль собран под Linux x64 с glibc, текущая платформа -- ${process.platform} ${process.arch}.`,
+			"npm ставит его вместе с gramax-cli как необязательную зависимость только на этой платформе.",
+			"Уберите --versions, чтобы собрать один сайт по текущему состоянию папки.",
+		].join("\n"),
+	);
+};
+
+// `--versions` was asked for explicitly, so anything short of a versioned site is an error, not a
+// quiet single-site build. Checked before the first write into the destination.
+/**
+ * The versions worth writing. The checked-out branch is already the unversioned site, and the dropdown
+ * offers it as that site rather than as a version, so building it again writes a full copy nothing
+ * links to. It stays in the list every site advertises -- that is what the dropdown filters against.
+ *
+ * A detached checkout has no branch to compare with, and `getCurrentBranchName` throws there; then
+ * every resolved version is built, which is what a checkout with no branch of its own should get.
+ */
+const versionsToWrite = async (catalog: Catalog): Promise<RefInfo[]> => {
+	const resolved = catalog.props.resolvedVersions ?? [];
+	const branch = await catalog.repo.gvc.getCurrentBranchName().catch(() => null);
+	return branch ? resolved.filter((version) => version.name !== branch) : resolved;
+};
+
+const checkVersionsResolved = (catalog: Catalog) => {
+	if (!catalog.props.versions?.length)
+		throw new CliUserError(
+			[
+				"Флаг --versions передан, но у каталога не задано свойство versions",
+				"Добавьте маски веток и тегов в .doc-root.yaml.",
+			].join("\n"),
+		);
+
+	if (!catalog.props.resolvedVersions?.length)
+		throw new CliUserError(
+			[
+				"Ни одна версия не найдена",
+				`versions: ${JSON.stringify(catalog.props.versions)}, подходящих веток и тегов в репозитории нет.`,
+				"Проверьте, что каталог склонирован полностью: --depth 1 --single-branch оставляет одну ветку.",
+			].join("\n"),
+		);
+};
+
+// The version sites go under `dist/versions/<ref>/`, and the unversioned site of a catalog held in a
+// folder of that name would be written to the same place. Checked before the first write.
+const checkNoVersionsDirCollision = (catalogName: string) => {
+	if (catalogName !== StaticSiteBuilder.versionsDir) return;
+	throw new CliUserError(
+		[
+			`Папка каталога называется ${StaticSiteBuilder.versionsDir}`,
+			`Сайты версий пишутся в ${StaticSiteBuilder.versionsDir}/<реф>/, и сайт текущего состояния занял бы ту же папку.`,
+			"Переименуйте папку каталога или уберите --versions.",
+		].join("\n"),
+	);
+};
+
+/** The site of `version`, or the unversioned one: `versions/<ref>/<name>` or `<name>` in the build. */
+const siteOf = (name: string, version?: RefInfo): StaticSite => ({
+	name,
+	prefix: version ? new Path([StaticSiteBuilder.versionsDir, version.name]) : Path.empty,
+});
+
+const getStorageTree = (sitePath: Path, targetDir: Path, fp: DiskFileProvider) => async () => {
+	const baseDirPath = targetDir.join(sitePath, new Path(STORAGE_DIR_NAME));
 	const resDir: DirectoryInfoBasic = {
 		type: "dir",
 		name: STORAGE_DIR_NAME,
@@ -166,8 +242,17 @@ const getStorageTree = (catalogName: string, targetDir: Path, fp: DiskFileProvid
 };
 
 const buildCommandFunction = async (options: BuildOptions) => {
-	const { source, destination, SkipCheck, customCss, docxTemplates, baseUrl, pdfTemplates, ...configOptions } =
-		options;
+	const {
+		source,
+		destination,
+		SkipCheck,
+		customCss,
+		docxTemplates,
+		baseUrl,
+		pdfTemplates,
+		Versions: versions,
+		...configOptions
+	} = options;
 
 	const targetDir = new Path(destination);
 	const fullPath = resolve(source);
@@ -178,18 +263,26 @@ const buildCommandFunction = async (options: BuildOptions) => {
 	if (!(await fp.isFolder(new Path(fullPath)))) throw new CliUserError("The provided path is not a directory.");
 
 	validateBaseUrl(baseUrl);
+	if (versions) checkNativeGit();
 
-	const catalogName = basename(fullPath);
+	const baseName = basename(fullPath);
 	await setEnv(fullPath, configOptions);
 	setFeatureList();
 
-	const app = await getApp();
+	const appConfig = getConfig();
+	appConfig.versioning.enabled = versions;
+	const app = await getApp(appConfig);
 	const wm = app.wm.current();
-	const catalog = await wm.getContextlessCatalog(catalogName);
+	const catalog = await wm.getContextlessCatalog(baseName);
 	if (!catalog?.getItems().length) throw new CliUserError("This is an empty catalog");
+	if (versions) {
+		checkVersionsResolved(catalog);
+		checkNoVersionsDirCollision(baseName);
+	}
+	const versionsToBuild = versions ? await versionsToWrite(catalog) : [];
 
 	if (!SkipCheck) {
-		if (!(await check(catalogName, undefined, false))) process.exit(1);
+		if (!(await check(baseName, undefined, false))) process.exit(1);
 		ChalkLogger.log();
 	}
 	const assetsDir = new Path(dirname(fileURLToPath(import.meta.url)));
@@ -200,19 +293,76 @@ const buildCommandFunction = async (options: BuildOptions) => {
 
 	const customStyles = await loadCustomStyles(customCss, fp);
 
-	const getCache = {
-		tree: getStorageTree(catalogName, targetDir, fp),
+	const lfs = new CliLfsPointerPuller(
+		wm.getFileProvider(),
+		new GitCommands(wm.getFileProvider().default(), catalog.basePath),
+	);
+
+	/**
+	 * The catalog to render for a version: its own git tree, mounted where the site will be written and
+	 * therefore called `docs`, exactly like the unversioned one. The workspace's own handle for a version
+	 * carries the ref in the name (`docs~release-1.0`), and that name would then reach every logic path,
+	 * item ref and href of the page data -- the site would have to rename itself out of its own content.
+	 */
+	const versionCatalog = async (version: RefInfo, site: StaticSite) => {
+		const fs = wm.getFileStructure();
+		const path = site.prefix.join(new Path(site.name));
+		const scope = GitTreeScopeParser.parse(version.name) ?? { reference: version.name };
+		const git = new GitCommands(wm.getFileProvider().default(), catalog.basePath);
+
+		fs.fp.mount(path, new GitTreeFileProvider(git, false, { path, scope }));
+
+		const entry = await fs.getCatalogEntryByPath(path, false, {
+			resolvedVersion: version,
+			versions: catalog.props.versions,
+			resolvedVersions: catalog.props.resolvedVersions,
+		});
+		entry.setRepository(catalog.repo);
+		const loaded = await entry.load();
+		// The loaded catalog does not keep the entry's repository, and without it the site cannot name the
+		// branch its dropdown leads back to. No subscriptions: the build never writes to it.
+		loaded.setRepository(catalog.repo, false);
+		return loaded;
 	};
 
-	await new StaticSiteBuilder({ fp, app, html: templateHtml, getCache }).generate(catalog, targetDir, {
-		customStyles,
-		copyTemplate: {
-			copyWordTemplatesFunction: copyWordTemplatesInCli({ fp, catalogName, sourcePath: docxTemplates }),
-			copyPdfTemplatesFunction: copyPdfTemplatesInCli({ fp, catalogName, sourcePath: pdfTemplates }),
-		},
-		baseUrl,
-		aiPublicToken: process.env[EnvVariables.AI_PUBLIC_TOKEN],
-	});
+	const buildOne = async (siteCatalog: Catalog, site: StaticSite) => {
+		const sitePath = site.prefix.join(new Path(site.name));
+		ChalkLogger.log(`Building ${sitePath.value}`, { styles: ["bold"] });
+		const getCache = {
+			tree: getStorageTree(sitePath, targetDir, fp),
+		};
+
+		await new StaticSiteBuilder({ fp, app, html: templateHtml, getCache, lfs }).generate(siteCatalog, targetDir, {
+			site,
+			customStyles,
+			copyTemplate: {
+				copyWordTemplatesFunction: copyWordTemplatesInCli({
+					fp,
+					catalogName: site.name,
+					sourcePath: docxTemplates,
+				}),
+				copyPdfTemplatesFunction: copyPdfTemplatesInCli({
+					fp,
+					catalogName: site.name,
+					sourcePath: pdfTemplates,
+				}),
+			},
+			baseUrl,
+			aiPublicToken: process.env[EnvVariables.AI_PUBLIC_TOKEN],
+			advertiseVersions: versions,
+		});
+	};
+
+	// One site per resolved version (`versions/<ref>/docs`) plus one for HEAD (`docs`), the latter
+	// owning the root redirect page and the SEO files.
+	for (const version of [...versionsToBuild, null]) {
+		const site = siteOf(baseName, version);
+		const siteCatalog = version ? await versionCatalog(version, site) : catalog;
+		// Every site's catalog is called `docs`, and the application caches per catalog name: the
+		// navigation the previous site built would otherwise be served to this one.
+		app.cache.invalidateCatalog({ workspacePath: wm.path(), catalogName: siteCatalog.name });
+		await buildOne(siteCatalog, site);
+	}
 };
 
 export default buildCommandFunction;

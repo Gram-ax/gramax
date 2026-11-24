@@ -1,9 +1,10 @@
 import Anchor, { type AnchorProps } from "@components/controls/Anchor";
-import Path from "@core/FileProvider/Path/Path";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
-import { getNoParentResource } from "@core-ui/ContextServices/ResourceService/utils/utils";
 import { downloadFile } from "@core-ui/downloadResource";
+import { AgentSecretsSettingsLink } from "@ext/agent/components/message/AgentSecretsSettingsLink";
+import { loadAgentFile } from "@ext/agent/components/message/loadAgentFile";
+import { AgentSkillLink } from "@ext/agent/components/skills/AgentSkillLink";
 import { LinkAdapter } from "@ext/agent/mcp/parser/adapters/linkAdapter";
 import t from "@ext/localization/locale/translate";
 import { openFilePreview } from "@ext/markdown/elements/file/edit/logic/openFilePreview";
@@ -32,25 +33,16 @@ const AgentChatFileLink = ({ href, children }: { href: string; children: ReactNo
 			event.preventDefault();
 			event.stopPropagation();
 
-			const workspacePath = LinkAdapter.fromAgentFileHref(href);
-			if (!workspacePath) return onError();
+			const file = await loadAgentFile(href, apiUrlCreator);
+			if (!file) return onError();
 
-			const catalogName = new Path(workspacePath).rootDirectory.removeExtraSymbols.value;
-			const catalogRelativePath = workspacePath.slice(catalogName.length + 1);
-			const result = await getNoParentResource(
-				new Path(catalogRelativePath),
-				apiUrlCreator.fromNewArticlePath("", catalogName),
-			);
-			if (!result.buffer?.byteLength) return onError();
-
-			const path = new Path(workspacePath);
-			openFilePreview(result.buffer, path, {
+			openFilePreview(file.buffer, file.path, {
 				onError,
 				downloadResource: () =>
 					downloadFile(
-						result.buffer,
-						MimeTypes[path.extension] ?? path.extension,
-						decodeURIComponent(path.nameWithExtension),
+						file.buffer,
+						MimeTypes[file.path.extension] ?? file.path.extension,
+						decodeURIComponent(file.path.nameWithExtension),
 					),
 			});
 		} finally {
@@ -69,6 +61,15 @@ export const AgentChatLink = ({ children, href, ...rest }: AnchorProps) => {
 	if (href && LinkAdapter.fromAgentFileHref(href)) {
 		return <AgentChatFileLink href={href}>{children}</AgentChatFileLink>;
 	}
+
+	if (href && LinkAdapter.isSecretsSettingsHref(href)) {
+		return <AgentSecretsSettingsLink>{children}</AgentSecretsSettingsLink>;
+	}
+
+	const skill = href && LinkAdapter.parseSkillHref(href);
+	if (skill) return <AgentSkillLink skillName={skill.skillName}>{children}</AgentSkillLink>;
+
+	if (href && LinkAdapter.isUnopenableAgentHref(href)) return <span>{children}</span>;
 
 	return (
 		<Anchor href={href} {...rest}>

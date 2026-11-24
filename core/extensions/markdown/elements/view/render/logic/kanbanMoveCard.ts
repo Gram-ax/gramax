@@ -1,4 +1,12 @@
-import type { PropertyValue, ViewRenderData, ViewRenderGroup } from "@ext/properties/models";
+import { FLAG_UNSET } from "@ext/properties/logic/grouping/groupArticles";
+import {
+	isHasValue,
+	isManyProperty,
+	type Property,
+	type PropertyValue,
+	type ViewRenderData,
+	type ViewRenderGroup,
+} from "@ext/properties/models";
 
 export interface MoveCardParams {
 	data: ViewRenderGroup[];
@@ -9,11 +17,13 @@ export interface MoveCardParams {
 	defs?: PropertyValue[];
 	isDelete?: boolean;
 	selectedValue?: string;
+	property?: Property;
 }
 
 export interface MoveCardResult {
 	data: ViewRenderGroup[];
 	newValue: string;
+	previousValue: string | null;
 	isDelete: boolean;
 	isFilteredOut: boolean;
 }
@@ -42,7 +52,9 @@ const moveCardBetweenColumns = (
 
 		if (index === targetColumnIndex) {
 			const subgroup = grp.subgroups![0];
-			const articles = [...subgroup.articles, article];
+			const articles = subgroup.articles.some((a) => a.itemPath === article.itemPath)
+				? subgroup.articles.map((a) => (a.itemPath === article.itemPath ? article : a))
+				: [...subgroup.articles, article];
 			return { ...grp, subgroups: [{ ...subgroup, articles }] };
 		}
 
@@ -50,11 +62,12 @@ const moveCardBetweenColumns = (
 	});
 };
 
-const createColumnWithArticle = (name: string, article: ViewRenderData): ViewRenderGroup => {
+const createColumnWithArticle = (name: string, groupBy: string, article: ViewRenderData): ViewRenderGroup => {
 	return {
 		group: [name],
+		groupBy,
 		articles: [article],
-		subgroups: [{ group: [name], articles: [article] }],
+		subgroups: [{ group: [name], groupBy, articles: [article] }],
 	};
 };
 
@@ -63,31 +76,54 @@ const applyGroupbyValueToArticle = (
 	groupbyProperty: string,
 	newValue: string,
 	isDelete: boolean,
+	previousValue: string | null,
+	isMany: boolean,
 ): ViewRenderData => {
-	const indexProperty = sourceArticle.otherProps.findIndex((prop) => prop.name === groupbyProperty);
-	if (indexProperty === -1 || !sourceArticle.otherProps?.length) return { ...sourceArticle };
+	const otherProps = sourceArticle.otherProps ?? [];
+	const indexProperty = otherProps.findIndex((prop) => prop.name === groupbyProperty);
+	const kept = isMany ? (otherProps[indexProperty]?.value ?? []).filter((v) => v !== previousValue) : [];
+	const value = isDelete || !newValue || kept.includes(newValue) ? kept : [...kept, newValue];
 
-	const otherProps = sourceArticle.otherProps.map((prop, i) =>
-		i === indexProperty ? { ...prop, value: isDelete || !newValue ? [] : [newValue] } : prop,
-	);
-	return { ...sourceArticle, otherProps };
+	if (indexProperty === -1)
+		return {
+			...sourceArticle,
+			otherProps: [...otherProps, { id: groupbyProperty, name: groupbyProperty, value } as Property],
+		};
+
+	return {
+		...sourceArticle,
+		otherProps: otherProps.map((prop, i) => (i === indexProperty ? { ...prop, value } : prop)),
+	};
 };
 
 const moveCardInKanban = (params: MoveCardParams): MoveCardResult => {
-	const { data, columnID, cardID, newColumnID, groupbyProperty, defs, isDelete, selectedValue } = params;
+	const { data, columnID, cardID, newColumnID, groupbyProperty, defs, isDelete, selectedValue, property } = params;
 
 	const group = data[columnID]?.subgroups?.[0];
 	const sourceArticle = group?.articles[cardID];
-	if (!group || !sourceArticle) return { data, newValue: "", isDelete: false, isFilteredOut: false };
+	if (!group || !sourceArticle)
+		return { data, newValue: "", previousValue: null, isDelete: false, isFilteredOut: false };
+
+	const previousValue = data[columnID]?.group?.[0] ?? null;
 
 	const targetGroup = data[newColumnID];
+	const holdsNoValue = property ? !isHasValue[property.type] : false;
+	const targetKey = targetGroup?.group?.[0];
+	const isEmptyColumn = newColumnID >= 0 && (targetKey === null || (holdsNoValue && targetKey === FLAG_UNSET));
 	const newValue = targetGroup?.group?.[0] ?? (newColumnID < 0 ? selectedValue : undefined) ?? "";
 	const filteredOut = isValueFilteredOut(defs, groupbyProperty, selectedValue ?? "");
 	const shouldAddColumn = newColumnID >= 0 || (newColumnID < 0 && !!selectedValue && !filteredOut);
-	const effectiveIsDelete = isDelete || (newColumnID < 0 && !selectedValue);
+	const effectiveIsDelete = isDelete || isEmptyColumn || (newColumnID < 0 && !selectedValue);
 
-	const shouldRemoveFromUI = effectiveIsDelete || filteredOut;
-	const article = applyGroupbyValueToArticle(sourceArticle, groupbyProperty, newValue, effectiveIsDelete);
+	const shouldRemoveFromUI = (effectiveIsDelete && !isEmptyColumn) || filteredOut;
+	const article = applyGroupbyValueToArticle(
+		sourceArticle,
+		groupbyProperty,
+		newValue,
+		effectiveIsDelete,
+		previousValue,
+		property ? !!isManyProperty[property.type] : false,
+	);
 
 	let newData: ViewRenderGroup[];
 	if (shouldAddColumn && !shouldRemoveFromUI) {
@@ -100,7 +136,7 @@ const moveCardInKanban = (params: MoveCardParams): MoveCardResult => {
 				const articles = subgroup.articles.filter((_, i) => i !== cardID);
 				return { ...grp, subgroups: [{ ...subgroup, articles }] };
 			});
-			const newGroup = createColumnWithArticle(selectedValue!, article);
+			const newGroup = createColumnWithArticle(selectedValue!, groupbyProperty, article);
 			newData = [...dataWithoutCard, newGroup];
 		} else {
 			newData = data.map((grp, index) => {
@@ -123,6 +159,7 @@ const moveCardInKanban = (params: MoveCardParams): MoveCardResult => {
 	return {
 		data: newData,
 		newValue,
+		previousValue,
 		isDelete: effectiveIsDelete,
 		isFilteredOut: filteredOut,
 	};

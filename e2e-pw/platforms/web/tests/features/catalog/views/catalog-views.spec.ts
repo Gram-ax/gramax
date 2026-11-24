@@ -9,27 +9,20 @@ viewTest.use({
 });
 
 viewTest.describe("Catalog views", () => {
-	viewTest(
-		"apply view filtering correctly",
-		async ({ catalogPage, sharedPage, openViewsPopover, closeViewsPopover }) => {
-			await catalogPage.waitForLoad();
+	viewTest("apply view filtering correctly", async ({ sharedPage, openViewsPopover, closeViewsPopover }) => {
+		await openViewsPopover();
+		const viewItem = sharedPage.getByTestId("catalog-view-item").nth(0);
+		await expect(viewItem).toBeVisible();
+		await viewItem.click();
 
-			await openViewsPopover();
-			const viewItem = sharedPage.getByTestId("catalog-view-item").nth(0);
-			await expect(viewItem).toBeVisible();
-			await viewItem.click();
+		closeViewsPopover();
+		await expect(sharedPage.getByText("Second children category one")).toBeVisible();
 
-			closeViewsPopover();
-			await expect(sharedPage.getByText("Second children category one")).toBeVisible();
-
-			await expect(sharedPage.getByText("123")).toBeVisible();
-			await expect(sharedPage.getByText("John Smith")).not.toBeVisible();
-		},
-	);
+		await expect(sharedPage.getByText("123")).toBeVisible();
+		await expect(sharedPage.getByText("John Smith")).not.toBeVisible();
+	});
 
 	viewTest("apply temporary view filtering correctly", async ({ catalogPage, sharedPage, openViewsPopover }) => {
-		await catalogPage.waitForLoad();
-
 		await openViewsPopover();
 
 		const dropdown = new Dropdown(sharedPage, sharedPage.getByTestId("catalog-view-add-property-trigger").nth(0));
@@ -51,8 +44,6 @@ viewTest.describe("Catalog views", () => {
 	});
 
 	viewTest("save temporary view correctly", async ({ catalogPage, sharedPage, openViewsPopover }) => {
-		await catalogPage.waitForLoad();
-
 		await openViewsPopover();
 
 		const dropdown = new Dropdown(sharedPage, sharedPage.getByTestId("catalog-view-add-property-trigger").nth(0));
@@ -83,9 +74,7 @@ viewTest.describe("Catalog views", () => {
 		await expect(sharedPage.getByText("Test view")).toBeVisible();
 	});
 
-	viewTest("edit saved view correctly", async ({ catalogPage, sharedPage, openViewsPopover }) => {
-		await catalogPage.waitForLoad();
-
+	viewTest("edit saved view correctly", async ({ sharedPage, openViewsPopover }) => {
 		await openViewsPopover();
 		const viewItem = sharedPage.getByTestId("catalog-view-item").nth(0);
 		const dropdown = new Dropdown(sharedPage, viewItem.getByTestId("catalog-view-item-menu-trigger"));
@@ -107,9 +96,7 @@ viewTest.describe("Catalog views", () => {
 		await expect(sharedPage.getByTestId("catalog-view-item").filter({ hasText: "Test view 2" })).toBeVisible();
 	});
 
-	viewTest("delete temporary view correctly", async ({ basePage, catalogPage, sharedPage, openViewsPopover }) => {
-		await catalogPage.waitForLoad();
-
+	viewTest("delete temporary view correctly", async ({ basePage, sharedPage, openViewsPopover }) => {
 		await openViewsPopover();
 		const viewItem = sharedPage.getByTestId("catalog-view-item").nth(0);
 		// Remember which one is being deleted: counting leftover placeholders depends on how many

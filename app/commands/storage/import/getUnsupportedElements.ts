@@ -31,8 +31,12 @@ const getUnsupportedElements: Command<
 		}
 
 		if (sourceType === SourceType.confluenceCloud || sourceType === SourceType.confluenceServer) {
-			const blogs = await ConfluenceStorage.getConfluenceBlogs(data as ConfluenceStorageData);
-			const articles = await ConfluenceStorage.getConfluenceArticlesTree(data as ConfluenceStorageData);
+			const authServiceUrl = this._app.settings.resolveServices(workspace)?.auth?.endpoint;
+			const blogs = await ConfluenceStorage.getConfluenceBlogs(data as ConfluenceStorageData, authServiceUrl);
+			const articles = await ConfluenceStorage.getConfluenceArticlesTree(
+				data as ConfluenceStorageData,
+				authServiceUrl,
+			);
 			return getConfluenceUnsupportedElements(blogs, articles, data.source.sourceType);
 		}
 	},

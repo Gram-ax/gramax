@@ -108,6 +108,7 @@ const ListMenuGroup = ({ editor, isSelectionMenu = false, buttons }: ListMenuGro
 					active={states[value].isActive}
 					data-testid={`tb-${value}-list`}
 					disabled={disabled}
+					disabledReason={t("disabled-reason.editor-not-applicable")}
 					hotKey={hotKey}
 					onClick={() => onSelectList(value)}
 					tooltipText={t(label)}

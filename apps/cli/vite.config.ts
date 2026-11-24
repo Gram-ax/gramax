@@ -4,9 +4,13 @@ import { defineConfig, mergeConfig, type Plugin, type UserConfig } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import env from "../../scripts/compileTimeEnv.mjs";
 import getOutputFileNames from "../../scripts/getOutputFileNames.js";
-import browserConfig from "../web/vite.config.js";
+import { appCacheDir } from "../../vite.config";
+import { createWebConfig } from "../web/vite.config.js";
 
 const { setVersion, setBuildVersion, dynamicModules } = env;
+
+// The CLI has the app's page only: the other pages of the web build (the GES cloud "not found" one) are not its own.
+const browserConfig = createWebConfig(["index.html"]);
 
 setVersion("static");
 setBuildVersion("static");
@@ -39,6 +43,7 @@ export default defineConfig(async ({ isSsrBuild }) => {
 	const assetsDir = isSsrBuild ? undefined : getAssetPath();
 
 	return mergeConfig(browserConfig, {
+		cacheDir: appCacheDir("cli"),
 		resolve: {
 			alias: dynamicModules(),
 		},
@@ -48,6 +53,8 @@ export default defineConfig(async ({ isSsrBuild }) => {
 		},
 		...(isSsrBuild ? { publicDir: "./public" } : { publicDir: false }),
 		build: {
+			// the Node CLI is not bound to the desktop WebKit level, and below esnext esbuild drops `with: { type: "json" }`
+			...(isSsrBuild ? { target: "esnext" } : {}),
 			emptyOutDir: !isSsrBuild,
 			rollupOptions: {
 				external: ["./package.json", "sharp", "canvas"],

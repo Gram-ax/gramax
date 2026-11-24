@@ -1,0 +1,144 @@
+{
+	"before": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Список схем:"
+					}
+				]
+			},
+			{
+				"type": "bulletList",
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Первая"
+									}
+								]
+							},
+							{
+								"type": "image",
+								"attrs": {
+									"src": "missing-old.png",
+									"alt": null,
+									"crop": null,
+									"title": null,
+									"objects": [],
+									"width": null,
+									"height": null,
+									"renderSrc": null,
+									"comment": {
+										"id": null
+									},
+									"float": null,
+									"scale": null
+								}
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Вторая"
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"after": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Список схем:"
+					}
+				]
+			},
+			{
+				"type": "bulletList",
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Первая"
+									}
+								]
+							},
+							{
+								"type": "image",
+								"attrs": {
+									"src": "missing-new.png",
+									"alt": null,
+									"crop": null,
+									"title": null,
+									"objects": [],
+									"width": null,
+									"height": null,
+									"renderSrc": null,
+									"comment": {
+										"id": null
+									},
+									"float": null,
+									"scale": null
+								}
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Вторая"
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

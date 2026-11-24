@@ -1,18 +1,28 @@
 import { editName as questionEditName } from "@ext/markdown/elements/question/consts";
-import { type Editor, findParentNode } from "@tiptap/core";
+import { type Editor, findParentNodeClosestToPos } from "@tiptap/core";
 import type { MarkType } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
-import { AttrStep } from "@tiptap/pm/transform";
+import { AttrStep, Mapping } from "@tiptap/pm/transform";
 
 export default function QuestionStateUpdater(this: { name: string; editor: Editor; type: MarkType }) {
-	const updateQuestionState = (tr: Transaction, state: EditorState) => {
-		if (!tr.docChanged) return null;
-		let newTr: Transaction | null = null;
+	const updateQuestionState = (
+		tr: Transaction,
+		state: EditorState,
+		toState: Mapping,
+		appendedTr: Transaction | null,
+	): Transaction | null => {
+		if (!tr.docChanged) return appendedTr;
+		let newTr = appendedTr;
 
-		tr.steps.forEach((step) => {
+		tr.steps.forEach((step, index) => {
 			if (step instanceof AttrStep && step.attr === "correct") {
-				const node = tr.doc.nodeAt(step.pos);
-				const oldNode = tr.before.nodeAt(step.pos);
+				const mapping = tr.mapping.slice(index + 1);
+				mapping.appendMapping(toState);
+				const { pos, deleted } = mapping.mapResult(step.pos, 1);
+				if (deleted) return;
+
+				const node = state.doc.nodeAt(pos);
+				const oldNode = tr.docs[index].nodeAt(step.pos);
 				const nodeId = node.attrs.answerId || node.attrs.id;
 				if (!nodeId) return;
 
@@ -21,7 +31,10 @@ export default function QuestionStateUpdater(this: { name: string; editor: Edito
 
 				if (oldValue === newValue) return;
 
-				const questionData = findParentNode((node) => node.type.name === questionEditName)(state.selection);
+				const questionData = findParentNodeClosestToPos(
+					state.doc.resolve(pos),
+					(node) => node.type.name === questionEditName,
+				);
 				if (!questionData || questionData.node.attrs.id !== node.attrs.questionId) return;
 
 				const questionNode = questionData.node;
@@ -43,8 +56,8 @@ export default function QuestionStateUpdater(this: { name: string; editor: Edito
 
 				questionNode.content.forEach((answerNode, offset) => {
 					if (answerNode.attrs.answerId !== nodeId) {
-						if (!isAllFalse && isOneQuestionType) {
-							if ((hasNullAnswers && newValue === true) || answerNode.attrs.correct === true) {
+						if (!isAllFalse && isOneQuestionType && newValue === true) {
+							if (hasNullAnswers || answerNode.attrs.correct === true) {
 								newTr = newTr || state.tr;
 								newTr = newTr.setNodeAttribute(questionData.start + offset, "correct", false);
 							}
@@ -71,10 +84,11 @@ export default function QuestionStateUpdater(this: { name: string; editor: Edito
 		key: new PluginKey("questionStateUpdater$"),
 		// eslint-disable-next-line @typescript-eslint/no-unused-vars
 		appendTransaction(transactions, _, newState) {
-			let newTr = null;
+			let newTr: Transaction | null = null;
 
-			transactions.forEach((tr) => {
-				newTr = updateQuestionState(tr, newState);
+			transactions.forEach((tr, index) => {
+				const toNewState = new Mapping(transactions.slice(index + 1).flatMap((next) => next.mapping.maps));
+				newTr = updateQuestionState(tr, newState, toNewState, newTr);
 			});
 
 			return newTr;

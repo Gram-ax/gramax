@@ -7,6 +7,7 @@ import codeBlockToken from "@ext/markdown/elements/codeBlockLowlight/edit/model/
 import colorToken from "@ext/markdown/elements/color/edit/model/colorToken";
 import fragmentToken from "@ext/markdown/elements/fragment/edit/model/fragmentToken";
 import fragmentLinkToken from "@ext/markdown/elements/fragment-link/edit/model/fragmentLinkToken";
+import galleryToken from "@ext/markdown/elements/gallery/edit/model/galleryToken";
 import headingToken from "@ext/markdown/elements/heading/edit/model/headingToken";
 import highlightToken from "@ext/markdown/elements/highlight/edit/model/token";
 import htmlToken from "@ext/markdown/elements/html/edit/models/htmlToken";
@@ -16,10 +17,12 @@ import inlineImageToken from "@ext/markdown/elements/inlineImage/edit/models/tok
 import inlinePropertyToken from "@ext/markdown/elements/inlineProperty/edit/models/inlinePropertyToken";
 import { bulletList } from "@ext/markdown/elements/list/edit/models/bulletList/bulletListToken";
 import { listItem } from "@ext/markdown/elements/list/edit/models/listItem/model/listItemToken";
+import { orderedList } from "@ext/markdown/elements/list/edit/models/orderList/orderListToken";
 import { taskList } from "@ext/markdown/elements/list/edit/models/taskList/model/taskListToken";
 import noteToken from "@ext/markdown/elements/note/edit/model/noteToken";
 import openApiToken from "@ext/markdown/elements/openApi/edit/models/openApiToken";
 import { questionToken } from "@ext/markdown/elements/question/edit/models/questionToken";
+import sourceCommentToken from "@ext/markdown/elements/sourceComment/edit/models/sourceCommentToken";
 import tableTokens from "@ext/markdown/elements/table/edit/model/tableTokens";
 import tabToken from "@ext/markdown/elements/tabs/edit/model/tab/tabToken";
 import tabsToken from "@ext/markdown/elements/tabs/edit/model/tabs/tabsToken";
@@ -28,6 +31,7 @@ import viewToken from "@ext/markdown/elements/view/edit/models/viewToken";
 import commentToken from "../../../../elements/comment/edit/model/commentToken";
 import answer from "../../../../elements/comment/legacy/answer/edit/answerToken";
 import comment_old from "../../../../elements/comment/legacy/comment/commentToken";
+import bpmnToken from "../../../../elements/diagrams/diagrams/bpmn/bpmnToken";
 import mermaidToken from "../../../../elements/diagrams/diagrams/mermaid/mermaidToken";
 import plantUmlToken from "../../../../elements/diagrams/diagrams/plantUml/plantUmlToken";
 import diagramsToken from "../../../../elements/diagrams/edit/models/diagramsToken";
@@ -38,12 +42,6 @@ import video from "../../../../elements/video/edit/model/videoToken";
 import type PrivateParserContext from "../../../Parser/ParserContext/PrivateParserContext";
 import type { ParseSpec } from "./from_markdown";
 import tokensModifier from "./tokensModifier";
-
-function listIsTight(tokens, startIndex) {
-	let i = startIndex;
-	while (++i < tokens.length) if (tokens[i].type !== "list_item_open") return tokens[i].hidden;
-	return false;
-}
 
 const getTokensByContext = (context?: PrivateParserContext): { [name: string]: ParseSpec } => {
 	return {
@@ -65,10 +63,12 @@ export const getTokens = (context?: PrivateParserContext): { [name: string]: Par
 		mermaid: mermaidToken(context),
 		diagrams: diagramsToken(context),
 		"plant-uml": plantUmlToken(context),
+		bpmn: bpmnToken(context),
 		tab: tabToken,
 		note: noteToken,
 		unsupported: unsupportedToken,
 		tabs: tabsToken,
+		gallery: galleryToken,
 		fence: fenceToken(),
 		code_block: codeBlockToken,
 		html: htmlToken,
@@ -76,6 +76,8 @@ export const getTokens = (context?: PrivateParserContext): { [name: string]: Par
 		question: questionToken(context),
 		questionAnswer: questionAnswerToken(context),
 		"inline-property": inlinePropertyToken(),
+		"source-comment": sourceCommentToken("source-comment"),
+		"inline-source-comment": sourceCommentToken("inline-source-comment"),
 		"block-field": blockFieldToken(),
 		"block-property": blockPropertyToken(),
 		alert: alertToken(),
@@ -98,13 +100,7 @@ export const getTokens = (context?: PrivateParserContext): { [name: string]: Par
 		list_item: listItem,
 		task_list: taskList,
 		bullet_list: bulletList,
-		ordered_list: {
-			block: "orderedList",
-			getAttrs: (tok, tokens, i) => ({
-				order: +tok.attrGet("start") || 1,
-				tight: listIsTight(tokens, i),
-			}),
-		},
+		ordered_list: orderedList,
 		heading: headingToken,
 
 		hr: { node: "horizontal_rule" },

@@ -1,4 +1,6 @@
 import { span } from "@ext/loggers/opentelemetry";
+import type { PdfDestination } from "@ext/print/types";
+import type { UpdateCheckSchedule } from "@ext/settings/logic/updateCheckPolicy";
 import { type InvokeArgs, type InvokeOptions, invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, once } from "@tauri-apps/api/event";
 import { getAllWebviews } from "@tauri-apps/api/webview";
@@ -56,6 +58,19 @@ export type HttpFetchOptions = {
 	timeout?: { type: "off" } | { type: "on"; ms: number };
 };
 
+// WKWebView has AbortSignal.any only since Safari 17.4 (macOS 14.4)
+const anySignal = (signals: AbortSignal[]): AbortSignal => {
+	const controller = new AbortController();
+	for (const signal of signals) {
+		if (signal.aborted) {
+			controller.abort(signal.reason);
+			break;
+		}
+		signal.addEventListener("abort", () => controller.abort(signal.reason), { signal: controller.signal });
+	}
+	return controller.signal;
+};
+
 export const httpFetch = (
 	input: Parameters<typeof tauriFetch>[0],
 	init?: Parameters<typeof tauriFetch>[1],
@@ -66,7 +81,7 @@ export const httpFetch = (
 
 	let signal: AbortSignal | undefined;
 	if (timeout.type === "off") signal = requestSignal;
-	else if (requestSignal) signal = AbortSignal.any([requestSignal, AbortSignal.timeout(timeout.ms)]);
+	else if (requestSignal) signal = anySignal([requestSignal, AbortSignal.timeout(timeout.ms)]);
 	else signal = AbortSignal.timeout(timeout.ms);
 
 	return tauriFetch(input, {
@@ -94,6 +109,13 @@ export const mailFetch = (req: {
 export const moveToTrash = (path: string) => invoke<void>("move_to_trash", { path });
 
 export const openInExplorer = (path: string) => invoke<void>("open_in_explorer", { path });
+
+export const choosePdfDestination = (fileName: string) =>
+	invoke<PdfDestination>("choose_pdf_destination", { fileName });
+
+export const savePdf = (path: string) => invoke<void>("save_pdf", { path });
+
+export const showInFolder = (path: string) => invoke<void>("show_in_folder", { path });
 
 export const openInWeb = (url: string) => invoke<void>("open_in_web", { url });
 
@@ -138,11 +160,15 @@ export const updateCheck = async (clearCache: boolean, resolveOnFound = false): 
 
 export const updateInstall = () => invoke<void>("update_install");
 
+export const updateIsReady = () => invoke<boolean>("update_is_ready");
+
 export const updateCacheClear = () => invoke<void>("update_cache_clear");
 
 export const updateInstallByPath = () => invoke<void>("update_install_by_path");
 
 export const updateResetBytes = () => invoke<void>("update_reset_bytes");
+
+export const updateScheduleSet = (schedule: UpdateCheckSchedule) => invoke<void>("update_schedule_set", { schedule });
 
 const reloadAll = async () => {
 	const webviews = await getAllWebviews();

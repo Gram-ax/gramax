@@ -4,6 +4,7 @@ import { FileConverter } from "../parser";
 import { LinkAdapter } from "../parser/adapters/linkAdapter";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { Attachment } from "../utils/attachment";
+import { saveAttachmentAsResource } from "../utils/attachmentResource";
 import { CatalogItemLookup } from "../utils/catalogPaths";
 
 type SaveChatAttachmentInput = {
@@ -24,50 +25,40 @@ export async function runSaveChatAttachment({
 		return fail("System catalog is read-only");
 	}
 	try {
+		const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
+		if (!sessionId || !fileHandles) return fail("Session is required");
 		const parsed = Attachment.parsePath(attachmentItemPath);
-		if (parsed.kind !== "attachment") {
-			return fail("attachmentItemPath must be @attachments/<name.ext>");
-		}
-		if (!sessionId) return fail("Session is required");
-
-		const bytes = await app.agentManager.attachments.getBytes(sessionId, parsed.name);
-		if (!bytes) return fail("Attachment not found");
+		const target = parsed.kind === "file" ? fileHandles.resolve(parsed.address) : null;
+		if (target?.kind !== "attachment") return fail("attachmentItemPath must be @attachments/a<n>");
 
 		const catalog = await app.wm.current().getCatalog(catalogName, ctx);
-		if (!catalog) return fail("Item not found");
+		if (!catalog) return fail("Catalog not found");
 		const item =
 			targetItemPath === ""
 				? catalog.getRootCategory()
 				: (await CatalogItemLookup.resolve(catalog, catalogName, targetItemPath))?.item;
-		if (!item) return fail("Item not found");
+		if (!item) return fail(AgentResourcesProvider.notFoundMessage(catalogName, targetItemPath));
 
 		const lookup = CatalogItemLookup.fromCatalogItem(catalog, item);
-		const setCmd = commands.article.resource.set;
-		const args = setCmd.params(
-			ctx,
-			{
-				src: `./${parsed.name}`,
-				articlePath: item.ref.path.value,
-				catalogName,
-				force: "false",
-			},
-			{ data: Buffer.from(bytes) },
-		);
-		const res = (await setCmd.do(args)) as { path?: string } | undefined;
-		const savedPath = res?.path ?? `./${parsed.name}`;
-		const savedName = new Path(savedPath).nameWithExtension;
 		const articlePath = new Path(item.ref.path.value);
-		const href = LinkAdapter.toAgentFileHref(
+		const savedPath = await saveAttachmentAsResource(
+			{ app, ctx, commands },
+			sessionId,
+			target.storagePath,
+			catalogName,
+			articlePath,
+		);
+		const savedName = new Path(savedPath).nameWithExtension;
+		const resource = await LinkAdapter.toAgentResource(
+			catalog,
 			articlePath,
 			articlePath.parentDirectoryPath.join(new Path(savedName)),
 		);
-		const markdown = FileConverter.isImage(savedName) ? `![](${savedPath})` : `[${savedName}](${href})`;
+		if (!resource) return fail("Item is outside its catalog");
+		const href = fileHandles.issue(resource);
+		const markdown = FileConverter.isImage(savedName) ? `![](${href})` : `[${savedName}](${href})`;
 
-		return ok({
-			...lookup.asAgentJSON(),
-			href,
-			markdown,
-		});
+		return ok({ ...lookup.asAgentJSON(), href, markdown }, { navChanged: true });
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		return fail(`Failed to save attachment: ${msg}`);

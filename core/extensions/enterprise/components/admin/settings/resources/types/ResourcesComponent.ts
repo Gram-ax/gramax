@@ -1,11 +1,16 @@
 import type { RoleId } from "@ext/enterprise/components/admin/settings/components/roles/Access";
 import type { GroupSource } from "@ext/enterprise/components/admin/settings/workspace/components/access/components/group/types/GroupTypes";
+import type { AvailableCatalog } from "@ext/enterprise/types/AvailableCatalog";
 
 export interface ResourcesSettings {
 	id: string;
 	mainBranch: string;
 	mainBranchProtected: boolean;
 	access: ClientAccess;
+}
+
+export interface ResourceWithCatalog extends ResourcesSettings {
+	catalog?: AvailableCatalog;
 }
 
 export interface ClientAccess {

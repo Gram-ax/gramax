@@ -1,5 +1,4 @@
 /** biome-ignore-all lint/correctness/useHookAtTopLevel: hooks are used correctly */
-import Workspace from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 // biome-ignore lint/style/noRestrictedImports: i am lazy
 import styled from "@emotion/styled";
@@ -11,6 +10,7 @@ import type {
 	StoredQuestion,
 } from "@ext/markdown/elements/question/render/logic/QuestionsStore";
 import { GroupHeader } from "@ext/navigation/article/render/GroupHeader";
+import { useIsQuizEnabled } from "@ext/quiz/hooks/useIsQuizEnabled";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui-kit/Collapsible";
 import { Icon } from "@ui-kit/Icon";
 import { FieldLabel } from "@ui-kit/Label";
@@ -171,12 +171,7 @@ const Statistics = () => {
 };
 
 export const QuizNavigationInfo = memo(() => {
-	const { isNext } = usePlatform();
-
-	if (!isNext) return null;
-	const workspace = Workspace.current();
-
-	if (!workspace?.enterprise?.gesUrl) return null;
+	if (!useIsQuizEnabled()) return null;
 
 	const { state, questions, setFocusedQuestion } = useQuestionsStore(
 		(store) => ({
@@ -193,7 +188,7 @@ export const QuizNavigationInfo = memo(() => {
 		[questionsArray],
 	);
 
-	if (!questionsArray.length || !workspace?.enterprise?.modules?.quiz) return null;
+	if (!questionsArray.length) return null;
 
 	return (
 		<div className="flex flex-col gap-2">

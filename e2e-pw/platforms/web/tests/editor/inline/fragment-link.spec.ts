@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { HOVER_REVEAL } from "@utils/budgets";
 import { md } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
@@ -71,11 +72,10 @@ fragmentTest.describe("Fragment-link", () => {
 
 	fragmentTest(
 		"apply fragment-link then reload — mark is preserved",
-		async ({ applyFragmentLink: _, editor, catalogPage, sharedPage }) => {
+		async ({ applyFragmentLink: _, editor, sharedPage }) => {
 			await editor.forceSave();
 
 			await sharedPage.reload({ waitUntil: "domcontentloaded" });
-			await catalogPage.waitForLoad();
 
 			await editor.assertMarkdownContains(`<fragment-link id="${FRAGMENT_ID}">Hello</fragment-link>`);
 		},
@@ -88,15 +88,15 @@ fragmentTest.describe("Fragment-link", () => {
 			await editor.press("End");
 
 			const fragmentLinkMark = catalogPage.raw.locator("span.fragment-link-mark");
-			// First hover triggers the plugin to create and mount the tooltip component (React async)
-			await fragmentLinkMark.hover();
-			// Wait for React to mount and attach its mousemove listener
-			await catalogPage.raw.waitForTimeout(200);
-			// Second hover triggers mousemove → starts the 500ms open debounce → isVisible=true
-			await fragmentLinkMark.hover();
-
 			const tooltip = catalogPage.raw.locator(".tooltip-article");
-			await expect(tooltip).toBeVisible({ timeout: 5000 });
+			// The first mouseover mounts the React tooltip; a later mousemove starts its open debounce.
+			// Retry the real input until the visible DOM confirms both stages are ready.
+			await expect(async () => {
+				await fragmentLinkMark.hover();
+				await fragmentLinkMark.dispatchEvent("mousemove");
+				// Граница одной попытки: бюджет всей пары «навести и увидеть» — HOVER_REVEAL, потолок expect его бы перекрыл.
+				await expect(tooltip).toBeVisible({ timeout: 750 });
+			}).toPass({ timeout: HOVER_REVEAL });
 			await expect(tooltip).toContainText(FRAGMENT_TEXT);
 		},
 	);

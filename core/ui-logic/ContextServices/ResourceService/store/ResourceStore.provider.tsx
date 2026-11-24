@@ -4,6 +4,7 @@ import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import {
 	createResourceStore,
+	type ResourceArticle,
 	type ResourceStoreState,
 } from "@core-ui/ContextServices/ResourceService/store/ResourceStore";
 import {
@@ -28,6 +29,8 @@ export interface ResourceServiceType {
 	id?: string;
 	provider?: ArticleProviderType;
 	getResource: (src: string) => Promise<ResourceFetchResult>;
+	/** Past the cache, which keys by `src` alone and may hold another article's file of the same name. */
+	loadResource: (src: string) => Promise<ResourceFetchResult>;
 	setResource: SetResource;
 	deleteResource: DeleteResource;
 	getBuffer: (src: string) => Buffer;
@@ -40,6 +43,7 @@ export const ResourceServiceContext = createContext<ResourceServiceType>({
 	id: undefined,
 	provider: undefined,
 	getResource: () => Promise.resolve({}),
+	loadResource: () => Promise.resolve({}),
 	deleteResource: () => Promise.resolve(),
 	setResource: () => Promise.resolve(""),
 	getBuffer: () => Buffer.from(""),
@@ -51,21 +55,22 @@ export type ResourceStoreApi = ReturnType<typeof createResourceStore>;
 
 const ResourceStoreContext = createContext<ResourceStoreApi>(undefined);
 
-export interface ResourceStoreProviderProps {
+export interface ResourceStoreProviderProps extends ResourceArticle {
 	children: ReactNode;
-	id?: string;
-	provider?: ArticleProviderType;
 }
 
-interface ResourceServiceProviderProps {
-	children: ReactNode;
-	id?: string;
-	provider?: ArticleProviderType;
-}
+type ResourceServiceProviderProps = ResourceStoreProviderProps;
 
-const ResourceServiceProvider = ({ children, id, provider }: ResourceServiceProviderProps) => {
+const ResourceServiceProvider = ({
+	children,
+	id,
+	provider,
+	articleScope,
+	articleCatalog,
+}: ResourceServiceProviderProps) => {
 	const apiUrlCreator = ApiUrlCreatorService.value;
-	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const currentCatalogName = useCatalogPropsStore((state) => state.data?.name);
+	const catalogName = articleCatalog ?? currentCatalogName;
 
 	const store = useResourceStoreContext();
 	const update = useResourceStore((state) => state.update);
@@ -106,6 +111,19 @@ const ResourceServiceProvider = ({ children, id, provider }: ResourceServiceProv
 	);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: apiUrlCreator comes from context and changes per catalog; dropping it would leave a stale creator in the closure
+	const loadResource = useCallback(
+		(src: string): Promise<ResourceFetchResult> =>
+			loadInternalData({
+				src,
+				apiUrlCreator,
+				catalogName,
+				id,
+				provider,
+				articleScope,
+			}),
+		[id, provider, articleScope, catalogName, apiUrlCreator],
+	);
+
 	const getResource = useCallback(
 		async (src: string): Promise<ResourceFetchResult> => {
 			const cached = get(src);
@@ -116,15 +134,9 @@ const ResourceServiceProvider = ({ children, id, provider }: ResourceServiceProv
 				return { buffer: cached };
 			}
 
-			return loadInternalData({
-				src,
-				apiUrlCreator,
-				catalogName,
-				id,
-				provider,
-			});
+			return loadResource(src);
 		},
-		[id, provider, catalogName, apiUrlCreator, get],
+		[get, loadResource],
 	);
 	const value = useMemo<ResourceServiceType>(
 		() => ({
@@ -134,26 +146,27 @@ const ResourceServiceProvider = ({ children, id, provider }: ResourceServiceProv
 			id,
 			provider,
 			getResource,
+			loadResource,
 			setResource,
 			deleteResource,
 			getBuffer,
 			clear,
 			update,
 		}),
-		[store, id, provider, getResource, setResource, deleteResource, getBuffer, clear, update],
+		[store, id, provider, getResource, loadResource, setResource, deleteResource, getBuffer, clear, update],
 	);
 
 	return <ResourceServiceContext.Provider value={value}>{children}</ResourceServiceContext.Provider>;
 };
 
 export const ResourceStoreProvider = (props: ResourceStoreProviderProps) => {
-	const { children, id, provider } = props;
+	const { children, id, provider, articleScope, articleCatalog } = props;
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
 	const storeRef = useRef<ResourceStoreApi>(null);
-	const scopeRef = useRef({ catalogName, id, provider });
+	const scopeRef = useRef({ catalogName, id, provider, articleScope, articleCatalog });
 
 	if (storeRef.current === null) {
-		storeRef.current = createResourceStore({ id, provider });
+		storeRef.current = createResourceStore({ id, provider, articleScope, articleCatalog });
 	}
 
 	// Resource buffers are cached by path, and the store outlives navigation. A file replaced outside the app
@@ -161,15 +174,26 @@ export const ResourceStoreProvider = (props: ResourceStoreProviderProps) => {
 	// whenever the catalog changes — including on the way back into it.
 	useEffect(() => {
 		const previousScope = scopeRef.current;
-		if (previousScope.id === id && previousScope.provider === provider && previousScope.catalogName === catalogName)
+		if (
+			previousScope.id === id &&
+			previousScope.provider === provider &&
+			previousScope.articleScope === articleScope &&
+			previousScope.articleCatalog === articleCatalog &&
+			previousScope.catalogName === catalogName
+		)
 			return;
-		scopeRef.current = { catalogName, id, provider };
-		storeRef.current.getState().reset(id, provider);
-	}, [id, provider, catalogName]);
+		scopeRef.current = { catalogName, id, provider, articleScope, articleCatalog };
+		storeRef.current.getState().reset({ id, provider, articleScope, articleCatalog });
+	}, [id, provider, articleScope, articleCatalog, catalogName]);
 
 	return (
 		<ResourceStoreContext.Provider value={storeRef.current}>
-			<ResourceServiceProvider id={id} provider={provider}>
+			<ResourceServiceProvider
+				articleCatalog={articleCatalog}
+				articleScope={articleScope}
+				id={id}
+				provider={provider}
+			>
 				{children}
 			</ResourceServiceProvider>
 		</ResourceStoreContext.Provider>
@@ -194,3 +218,11 @@ export const useResourceStore = <T,>(
 };
 
 export const useResourceStoreContext = () => useContext(ResourceStoreContext);
+
+export const ExistingResourceStoreProvider = ({
+	store,
+	children,
+}: {
+	store: ResourceStoreApi;
+	children: ReactNode;
+}) => <ResourceStoreContext.Provider value={store}>{children}</ResourceStoreContext.Provider>;

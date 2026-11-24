@@ -20,7 +20,7 @@ export const CopyAnswerButton = ({ text }: CopyAnswerButtonProps) => {
 			if (!copyAllowed) return;
 			event.preventDefault();
 			// On touch there is no tooltip to switch to "copied", so confirm with a popover.
-			tryCopyToClipboard(text, { showPopover: isTouchClick(event) }).then((copied) => setIsCopied(copied));
+			void tryCopyToClipboard(text, { showPopover: isTouchClick(event) }).then((copied) => setIsCopied(copied));
 		},
 		[text, copyAllowed],
 	);
@@ -36,7 +36,7 @@ export const CopyAnswerButton = ({ text }: CopyAnswerButtonProps) => {
 				<TooltipTrigger asChild>
 					<IconButton
 						className={cn(
-							"opacity-60 transition-all duration-150",
+							"opacity-60 transition-opacity duration-150 motion-reduce:transition-none",
 							"hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
 							isCopied && "opacity-100",
 						)}
@@ -49,7 +49,9 @@ export const CopyAnswerButton = ({ text }: CopyAnswerButtonProps) => {
 						variant="ghost"
 					/>
 				</TooltipTrigger>
-				<TooltipContent>{isCopied ? t("copied") : t("click-to-copy")}</TooltipContent>
+				<TooltipContent onPointerDownOutside={(event) => event.preventDefault()}>
+					{isCopied ? t("copied") : t("click-to-copy")}
+				</TooltipContent>
 			</Tooltip>
 		</div>
 	);

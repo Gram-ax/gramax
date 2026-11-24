@@ -33,18 +33,26 @@ type DraggableSideMenuItemContentProps = Omit<
 	"draggableRef" | "dragListeners" | "dragAttributes"
 > & {
 	id: string;
+	/** Nothing on the row works meanwhile: dnd-kit marks it `aria-disabled`, which the row styles as disabled. */
 	disabled: boolean;
+	/** Only dragging is off; the row and its actions stay in use. */
+	undraggable?: boolean;
 };
 
-export const DraggableSideMenuItemContent = ({ id, disabled, ...props }: DraggableSideMenuItemContentProps) => {
-	const { attributes, listeners, setNodeRef } = useDraggable({ id, disabled });
+export const DraggableSideMenuItemContent = ({
+	id,
+	disabled,
+	undraggable,
+	...props
+}: DraggableSideMenuItemContentProps) => {
+	const { attributes, listeners, setNodeRef } = useDraggable({ id, disabled: disabled || undraggable });
 
 	return (
 		<SideMenuItemContent
 			{...props}
-			dragAttributes={attributes}
+			dragAttributes={undraggable && !disabled ? undefined : attributes}
 			draggableRef={setNodeRef}
-			dragListeners={listeners}
+			dragListeners={disabled ? undefined : listeners}
 		/>
 	);
 };

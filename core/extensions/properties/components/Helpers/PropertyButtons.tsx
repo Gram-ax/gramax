@@ -1,4 +1,4 @@
-import t, { hasTranslation, type TranslationKey } from "@ext/localization/locale/translate";
+import { getPropertyValueLabel } from "@ext/properties/logic/utils/getPropertyValueLabel";
 import { DropdownMenuCheckboxItem, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@ui-kit/Dropdown";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 
@@ -23,14 +23,12 @@ interface PropertyButtonProps extends Omit<PropertyButtonsProps, "value"> {
 }
 
 const getInput = (type: InputType, checked: boolean, props: PropertyButtonProps): React.ReactNode => {
-	const translationKey: TranslationKey = `properties.system.${props.name}.values.${props.value}`;
+	const label = getPropertyValueLabel(props.name, props.value);
 	switch (type) {
 		case "radio":
 			return (
 				<DropdownMenuRadioItem key={props.value} value={props.value}>
-					<TextOverflowTooltip>
-						{hasTranslation(translationKey) ? t(translationKey) : props.value}
-					</TextOverflowTooltip>
+					<TextOverflowTooltip>{label}</TextOverflowTooltip>
 				</DropdownMenuRadioItem>
 			);
 		case "checkbox":
@@ -43,9 +41,7 @@ const getInput = (type: InputType, checked: boolean, props: PropertyButtonProps)
 						if (props.options?.closeOnSelect) event.preventDefault();
 					}}
 				>
-					<TextOverflowTooltip>
-						{hasTranslation(translationKey) ? t(translationKey) : props.value}
-					</TextOverflowTooltip>
+					<TextOverflowTooltip>{label}</TextOverflowTooltip>
 				</DropdownMenuCheckboxItem>
 			);
 		default:

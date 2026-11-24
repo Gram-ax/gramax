@@ -1,3 +1,4 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { agentLlmConfig } from "@ext/agent/llm/agentLlmConfig";
@@ -15,10 +16,7 @@ const openModal = () => {
 };
 
 type Props = {
-	// True the instant the user hits send, before any request has round-tripped.
-	// contextWindowTokens alone would only appear after the first poll picks up
-	// what the backend stamped at turn start — this makes the ring appear with
-	// zero latency instead of waiting on that round trip.
+	// usage is filled only when the first LLM response of the session reports its tokens; until then the ring shows on send.
 	sending?: boolean;
 };
 
@@ -33,7 +31,7 @@ export const SessionContextUsage = ({ sending }: Props) => {
 
 	return (
 		<Tooltip>
-			<TooltipTrigger className="cursor-default [&_svg]:size-4 [&_path]:fill-primary-border">
+			<TooltipTrigger className="flex size-7 items-center justify-center cursor-default [&_svg]:size-4 [&_path]:fill-primary-border">
 				<ProgressCircle size="xs" value={percent} />
 			</TooltipTrigger>
 			<TooltipContent className="px-3 pb-3 pt-2.5" collisionPadding={8} side="bottom">
@@ -53,14 +51,16 @@ export const SessionContextUsage = ({ sending }: Props) => {
 								.replace("{{total}}", formatTokenCount(contextWindowTokens))}
 						</span>
 					</div>
-					<Button
-						className="p-0 h-5 text-inverse-muted lg:hover:text-inverse-primary-fg"
-						onClick={openModal}
-						size="xs"
-						variant="link"
-					>
-						{t("agent.usage.tooltip-view-context")}
-					</Button>
+					{getExecutingEnvironment() !== "next" && (
+						<Button
+							className="p-0 h-5 text-inverse-muted lg:hover:text-inverse-primary-fg"
+							onClick={openModal}
+							size="xs"
+							variant="link"
+						>
+							{t("agent.usage.tooltip-view-context")}
+						</Button>
+					)}
 				</div>
 			</TooltipContent>
 		</Tooltip>

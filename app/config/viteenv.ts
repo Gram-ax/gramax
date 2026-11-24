@@ -1,7 +1,7 @@
 const getViteEnvs = (): { [key: string]: string } => {
-	const envs = (import.meta as any).env as { [key: string]: string };
+	const envs = (import.meta as ImportMeta & { env?: { [key: string]: string } }).env;
 	if (!envs) return {};
-	const envPrefix = ["VITE", "TAURI", "GX"];
+	const envPrefix = ["VITE"];
 	const res = {};
 	for (const [key, value] of Object.entries(envs)) {
 		for (const prefix of envPrefix) {

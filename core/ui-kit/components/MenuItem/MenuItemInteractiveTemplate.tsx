@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { Icon } from "@ui-kit/Icon";
 import { MenuItemIconButton } from "@ui-kit/MenuItem/MenuItemIconButton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { DisabledReason, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import {
 	MenuItemText,
 	type MenuItemInteractiveTemplate as UiKitMenuItemInteractiveTemplate,
@@ -73,19 +73,9 @@ export const MenuItemInteractiveTemplate = (props: MenuItemInteractiveTemplatePr
 			<div>
 				{buttonIcon &&
 					(buttonDisabled ? (
-						<Tooltip>
-							<TooltipTrigger asChild>
-								<span className="inline-flex">
-									<MenuItemIconButton
-										className={"cursor-not-allowed h-6 w-6"}
-										disabled={buttonIcon !== "loader"}
-										icon={buttonIcon}
-										onClick={undefined}
-									/>
-								</span>
-							</TooltipTrigger>
-							<TooltipContent>{disabledTooltip}</TooltipContent>
-						</Tooltip>
+						<DisabledReason disabled={buttonIcon !== "loader"} reason={disabledTooltip}>
+							<MenuItemIconButton className="cursor-not-allowed h-6 w-6 opacity-50" icon={buttonIcon} />
+						</DisabledReason>
 					) : (
 						<MenuItemIconButton
 							className="h-6 w-6"

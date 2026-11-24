@@ -1,5 +1,6 @@
 import Path from "@core/FileProvider/Path/Path";
 import { agentConfig } from "../../core/agentConfig";
+import { LinkAdapter } from "../parser/adapters/linkAdapter";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { CatalogItemLookup } from "../utils/catalogPaths";
 
@@ -10,11 +11,17 @@ type GetFilesNavigationInput = {
 
 type RepoNavigationNode = {
 	path: string;
-	name: string;
 	type: "file" | "dir" | "symbolic";
+	itemPath?: string;
+	originalFilename?: string;
 };
 
-export async function runGetFilesNavigation({ app, ctx, input }: ToolExecutionContext): Promise<ToolExecutionResult> {
+export async function runGetFilesNavigation({
+	app,
+	ctx,
+	input,
+	sessionId,
+}: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { catalogName, dirPath } = input as GetFilesNavigationInput;
 
 	try {
@@ -35,27 +42,32 @@ export async function runGetFilesNavigation({ app, ctx, input }: ToolExecutionCo
 		if (!(await wmFp.isFolder(targetPath))) {
 			return fail("Target path is not a directory");
 		}
-		const children = (await wmFp.getItems(targetPath))
+		const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
+		const items = (await wmFp.getItems(targetPath))
 			.sort((a, b) => {
 				if (a.type === b.type) return a.name.localeCompare(b.name);
 				if (a.type === "dir") return -1;
 				if (b.type === "dir") return 1;
 				return a.name.localeCompare(b.name);
 			})
-			.map((item): RepoNavigationNode => {
-				const itemPath = catalog.getRepositoryRelativePath(item.path).value;
-				return {
-					path: itemPath,
-					name: item.name,
-					type: item.type,
-				};
-			})
-			.filter((item) => !agentConfig.repoExcludedPathPatterns.some((pattern) => pattern.test(item.path)));
+			.filter(
+				(item) =>
+					!agentConfig.repoExcludedPathPatterns.some((pattern) =>
+						pattern.test(catalog.getRepositoryRelativePath(item.path).value),
+					),
+			);
+		const children = await Promise.all(
+			items.map(async (item): Promise<RepoNavigationNode> => {
+				const path = catalog.getRepositoryRelativePath(item.path).value;
+				const isResource = item.type === "file" && LinkAdapter.isResourceFile(new Path(path));
+				const resource = isResource ? await LinkAdapter.toFolderResource(catalog.deref, item.path) : null;
+				if (!resource || !fileHandles) return { path, type: item.type };
+				return { path, type: item.type, ...fileHandles.list(resource) };
+			}),
+		);
 
-		const rootName = relativePath.split("/").filter(Boolean).pop() ?? catalogName;
 		const tree = {
 			path: relativePath,
-			name: rootName,
 			type: "dir",
 			children,
 		};
@@ -64,7 +76,6 @@ export async function runGetFilesNavigation({ app, ctx, input }: ToolExecutionCo
 			catalogName,
 			root: {
 				path: tree.path,
-				name: tree.name,
 				type: tree.type,
 			},
 			tree,

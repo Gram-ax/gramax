@@ -9,9 +9,12 @@ export const getEditCatalogViewSchema = () => {
 	});
 
 	return z.object({
-		name: z.string().min(1),
+		// Trim first: a name of spaces is an empty name, and the form must say so instead of
+		// leaving the user with a button that never lights up.
+		name: z.string().trim().min(1),
 		filters: z.array(propertyObjectSchema),
 		properties: z.array(propertyObjectSchema),
+		groupBy: z.array(z.string()).optional(),
 		options: z
 			.object({
 				docportalVisible: z.boolean().optional(),

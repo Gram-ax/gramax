@@ -45,8 +45,6 @@ export const ReviewDateFilter = ({ value, onChange }: ReviewDateFilterProps) => 
 		[onChange],
 	);
 
-	const formatDate = (date: Date) =>
-		date?.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "2-digit" }) ?? "";
 	const presets = DateUtils.getDatePresets().filter((preset) => preset !== "all-time");
 
 	return (
@@ -83,10 +81,8 @@ export const ReviewDateFilter = ({ value, onChange }: ReviewDateFilterProps) => 
 					containerClassName="w-full"
 					size="sm"
 				>
-					<span className="flex-1 text-left text-sm text-muted">
-						{localValue?.from && localValue?.to
-							? `${formatDate(localValue.from)} — ${formatDate(localValue.to)}`
-							: t("editor.modes.filters.date.range-placeholder")}
+					<span className="flex-1 text-left text-xs text-muted">
+						{DateUtils.formatShortDateRange(localValue)}
 					</span>
 					<Icon className="shrink-0 text-muted" icon="calendar" />
 				</PopoverTriggerButton>

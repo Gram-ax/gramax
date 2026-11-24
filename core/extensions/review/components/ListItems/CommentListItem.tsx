@@ -8,6 +8,7 @@ import { BaseListItem } from "./BaseListItem";
 import type { ReviewListItemProps } from "./ReviewListItem";
 
 export const CommentListItem = ({ author, date, commentBlock, isRead, ...props }: ReviewListItemProps) => {
+	const name = author?.name || t("comment-author-you");
 	const pluralized = pluralize(commentBlock?.answers?.length ?? 0, {
 		one: t("comments.answers.one"),
 		few: t("comments.answers.few"),
@@ -17,13 +18,11 @@ export const CommentListItem = ({ author, date, commentBlock, isRead, ...props }
 	return (
 		<BaseListItem {...props}>
 			<Avatar className="shrink-0 font-normal" size="2xs">
-				<AvatarFallback uniqueId={author?.email}>{getAvatarFallback(author?.name ?? "")}</AvatarFallback>
+				<AvatarFallback uniqueId={author?.email}>{getAvatarFallback(name)}</AvatarFallback>
 			</Avatar>
 			<div className="min-w-0 flex-1 space-y-1">
 				<div className="flex min-w-0 items-baseline gap-2 pr-4">
-					<TextOverflowTooltip className="min-w-0 font-semibold text-primary-fg">
-						{author?.name}
-					</TextOverflowTooltip>
+					<TextOverflowTooltip className="min-w-0 font-semibold text-primary-fg">{name}</TextOverflowTooltip>
 					<span className="shrink-0 text-xs font-normal text-muted">
 						<Date date={date} />
 					</span>

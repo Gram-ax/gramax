@@ -1,5 +1,5 @@
 import { getHttpsRepositoryUrl } from "@components/libs/utils";
-import { createEventEmitter } from "@core/Event/EventEmitter";
+import { createEventEmitter, type UnsubscribeToken } from "@core/Event/EventEmitter";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import gitMergeConverter from "@ext/git/actions/MergeConflictHandler/logic/GitMergeConverter";
@@ -33,12 +33,14 @@ import type GitCloneData from "./GitCloneData";
 export default class GitStorage implements Storage {
 	private _url: GitStorageUrl;
 	private _gitRepository: GitCommands;
-	private _syncCount: { pull: number; push: number; hasChanges: boolean };
+	private _syncCount: { pull: number; push: number; changed: number; hasChanges: boolean };
 	private _syncSearchInPath = "";
 	private _parsedUrl: StorageUrl;
 	private _cachedDefaultBranch: Branch;
 	private static _gitDataParser: GitDataParser = gitDataParser;
 	private _events = createEventEmitter<StorageEvents>();
+	// Held, not read: the emitter drops a listener whose token has been garbage-collected.
+	private _fetchForwardToken: UnsubscribeToken;
 
 	constructor(
 		private _path: Path,
@@ -46,7 +48,9 @@ export default class GitStorage implements Storage {
 		private _authServiceUrl?: string,
 	) {
 		this._gitRepository = new GitCommands(this._fp, this._path);
-		this._gitRepository.events.on("fetch", ({ force }) => this._events.emit("fetch", { storage: this, force }));
+		this._fetchForwardToken = this._gitRepository.events.on("fetch", ({ force, error, code, remoteHeadChanged }) =>
+			this._events.emit("fetch", { storage: this, force, error, code, remoteHeadChanged }),
+		);
 	}
 
 	@trace({ level: Level.Full })
@@ -100,10 +104,10 @@ export default class GitStorage implements Storage {
 
 	@trace({ level: Level.Internal })
 	static async init(repositoryPath: Path, fp: FileProvider, data: GitStorageData, authServiceUrl?: string) {
-		const sourceApi = makeSourceApi(data.source, authServiceUrl) as GitSourceApi;
-		assert(sourceApi, "sourceApi is missing");
-
-		await sourceApi.assertStorageExist(data);
+		// A plain Git source has no provider API: there is nothing to look up or create, and the push
+		// below tells whether the repository is there.
+		const sourceApi = makeSourceApi(data.source, authServiceUrl) as GitSourceApi | undefined;
+		await sourceApi?.assertStorageExist(data);
 
 		if (
 			data.source.sourceType === SourceType.gitHub ||

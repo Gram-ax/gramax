@@ -29,8 +29,11 @@ editorTest.describe("Basic Text", () => {
 		await editor.setMarkdown("[/note]", { skipAssertMarkdownValid: true });
 		await editor.assertMarkdown("[/note]", { skipAssertMarkdownValid: true });
 
-		await sharedPage.getByText("Edit Markdown").click();
-		await expect(sharedPage.getByText("Edit Markdown")).not.toBeVisible();
+		// Markup Gramax cannot read gives the article a page of its own. This failure is one the parser
+		// cannot place, and such a page offers no button: it would open the file at no line in
+		// particular. The way in is the one the 500 article's link used to take — the mode itself.
+		await expect(sharedPage.getByText("could not make sense of this article's markup")).toBeVisible();
+		await sharedPage.goto(`${sharedPage.url().split("?")[0]}?mode=markdown`);
 		await basePage.waitForLoad();
 
 		const monaco = sharedPage.locator("div.view-lines.monaco-mouse-cursor-text").last();

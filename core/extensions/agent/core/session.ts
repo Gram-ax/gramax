@@ -4,10 +4,15 @@ import type Context from "@core/Context/Context";
 import type { AgentBrowserSessionMeta } from "../browser/browserHost";
 import { agentLlmConfig } from "../llm";
 import type { AgentLlmClient } from "../llm/agentLlmClient";
+import type { SelectedModel } from "../llm/agentLlmModel";
+import { AgentFileHandler } from "../mcp/parser/agentFileHandler";
+import { getCurrentContextDescription } from "../prompts";
 import { AGENT_PROMPT_MAP } from "../prompts/agentPromptMap";
+import { agentConfig } from "./agentConfig";
 import { AgentErrorType, AgentWarningType, isAgentError } from "./agentError";
 import type { AgentAttachment } from "./attachmentStore";
-import type { AgentEvent, AgentQuote } from "./events";
+import { ContextCompactor } from "./compaction";
+import type { AgentEvent, AgentQuote, AgentTurnStatus } from "./events";
 import { runAgentTurn } from "./loop";
 
 export type AgentUsage = {
@@ -20,23 +25,35 @@ export type AgentUsage = {
 	contextUsagePercent: number;
 };
 
+export type AgentSessionError = Pick<
+	Extract<AgentEvent, { type: "error" }>,
+	"ts" | "turnId" | "errorType" | "message"
+> & {
+	status?: number;
+};
+
 export class AgentSession {
 	readonly id: string;
 	title: string;
 	titleManuallySet = false;
 	openCatalogName: string | null = null;
 	openItemPath: string | null = null;
+	lastUsedModel: SelectedModel | null = null;
+	browserAllowed: boolean | null = null;
+	browserAllowedChangedAt: number | null = null;
 	cancelled = false;
 	runChain: Promise<void> = Promise.resolve();
 	activeRunController: AbortController | null = null;
 	processing = false;
 	lastError: string | null = null;
+	errors: AgentSessionError[] = [];
 	catalogMutated = false;
 	events: AgentEvent[] = [];
 	browser: AgentBrowserSessionMeta = {
 		active: false,
 		visible: false,
 	};
+	private _fileHandles: AgentFileHandler | null = null;
 	usage: AgentUsage = {
 		totalUsage: 0,
 		lastTurnUsage: 0,
@@ -53,12 +70,28 @@ export class AgentSession {
 	}
 
 	toSnapshot() {
-		const { runChain, activeRunController, browser, ...snapshot } = this;
+		const { runChain, activeRunController, browser, _fileHandles, errors, ...snapshot } = this;
 		return snapshot;
 	}
 
+	get fileHandles(): AgentFileHandler {
+		this._fileHandles ??= AgentFileHandler.fromEvents(this.events);
+		return this._fileHandles;
+	}
+
 	static fromSnapshot(snapshot: ReturnType<AgentSession["toSnapshot"]>): AgentSession {
-		return Object.assign(new AgentSession(snapshot.id, snapshot.title), snapshot);
+		return Object.assign(new AgentSession(snapshot.id, snapshot.title), snapshot, {
+			events: AgentFileHandler.adoptLegacyAttachments(AgentSession._backfillLegacySystemOrigin(snapshot.events)),
+		});
+	}
+
+	// Совместимость со снапшотами, записанными до появления AgentEvent.origin (MP-16309). Удалить, когда старые сессии протухнут.
+	private static _backfillLegacySystemOrigin(events: AgentEvent[]): AgentEvent[] {
+		return events.map((event) =>
+			event.type === "tool_call_requested" && !event.origin && ContextCompactor.isSystemCall(event)
+				? { ...event, origin: "system" }
+				: event,
+		);
 	}
 
 	closeInterruptedTurn(): boolean {
@@ -99,6 +132,18 @@ export class AgentSession {
 		}
 	}
 
+	updateUsageAfterTurn(turnId: string, status: AgentTurnStatus): void {
+		if (status !== "completed") return;
+		const clearedTokens = ContextCompactor.clearedContextTokens(this.events, turnId);
+		if (clearedTokens <= 0) return;
+		this.usage.contextTokensUsed = Math.max(0, this.usage.contextTokensUsed - clearedTokens);
+		const { contextTokensUsed, contextWindowTokens } = this.usage;
+		if (contextWindowTokens > 0) {
+			const percent = (contextTokensUsed / contextWindowTokens) * 100;
+			this.usage.contextUsagePercent = Math.max(0, Math.min(100, percent));
+		}
+	}
+
 	lastAssistantReply(): string {
 		if (!this.events.length) return "";
 		for (let i = this.events.length - 1; i >= 0; i--) {
@@ -106,6 +151,14 @@ export class AgentSession {
 			if (e.type === "assistant_message") return e.content;
 		}
 		return "";
+	}
+
+	isAttachmentSent(storagePath: string): boolean {
+		return this.events.some(
+			(event) =>
+				event.type === "user_message" &&
+				event.attachments?.some((attachment) => attachment.storagePath === storagePath),
+		);
 	}
 
 	async enqueueUserMessage(
@@ -121,6 +174,11 @@ export class AgentSession {
 		quote?: AgentQuote,
 	): Promise<void> {
 		const content = userText.trim();
+		const contextDescription = await getCurrentContextDescription(app, ctx, {
+			openCatalogName,
+			openItemPath,
+			quote,
+		});
 		const isFirstUserMessage = !this.events.some((event) => event.type === "user_message");
 		if (isFirstUserMessage) {
 			this.title = content;
@@ -128,51 +186,77 @@ export class AgentSession {
 		const turnId = `turn-${globalThis.crypto.randomUUID()}`;
 		this.openCatalogName = openCatalogName ?? null;
 		this.openItemPath = openItemPath ?? null;
+		this.browserAllowed = app.agentManager.sessions.resolveBrowserAllowed(this);
 		const userEvent: AgentEvent = {
 			type: "user_message",
 			turnId,
 			ts: Date.now(),
 			content,
-			browserAllowed: app.agentManager.browserAllowed,
+			browserAllowed: this.browserAllowed,
 			attachments,
 			quote: quote,
 			useSkill,
 			openCatalogName,
 			openItemPath,
+			contextDescription,
 		};
 		this.events.push(userEvent);
+		await this._enqueueTurn(turnId, llmClient, app, ctx, commands);
+		if (isFirstUserMessage) {
+			void this._generateAutoTitle(turnId, content, llmClient, app);
+		}
+	}
+
+	async retryLastTurn(
+		llmClient: AgentLlmClient,
+		app: Application,
+		ctx: Context,
+		commands: CommandTree,
+	): Promise<void> {
+		const lastTurn = this.events.findLast(
+			(event): event is Extract<AgentEvent, { type: "turn_finished" }> => event.type === "turn_finished",
+		);
+		if (this.processing || lastTurn?.status !== "failed") return;
+		const turnId = `turn-${globalThis.crypto.randomUUID()}`;
+		this.events.push({ type: "turn_retried", turnId, ts: Date.now() });
+		await this._enqueueTurn(turnId, llmClient, app, ctx, commands);
+	}
+
+	private async _enqueueTurn(
+		turnId: string,
+		llmClient: AgentLlmClient,
+		app: Application,
+		ctx: Context,
+		commands: CommandTree,
+	): Promise<void> {
 		this.processing = true;
 		await app.agentManager.sessions.update(this.id);
-		if (isFirstUserMessage) {
-			void this._generateAutoTitle(content, llmClient, app);
-		}
 
 		this.runChain = this.runChain
 			.then(() => this._runOneTurn(turnId, llmClient, app, ctx, commands))
 			.catch((err) => {
 				this.processing = false;
-				this.lastError = err instanceof Error ? err.message : String(err);
+				this.lastError = this._recordError(turnId, err).message;
 			});
 	}
 
-	private async _generateAutoTitle(userMessage: string, llmClient: AgentLlmClient, app: Application): Promise<void> {
+	private async _generateAutoTitle(
+		turnId: string,
+		userMessage: string,
+		llmClient: AgentLlmClient,
+		app: Application,
+	): Promise<void> {
 		const content = userMessage.trim();
 		if (!content || this.titleManuallySet) return;
-		const messages = [
-			{
-				role: "system" as const,
-				content: AGENT_PROMPT_MAP.titleRequestSystemPrompt,
-			},
-			{
-				role: "user" as const,
-				content,
-			},
-		];
+		const requestBody = llmClient.mapper.buildSimpleRequestBody(
+			llmClient.adapter,
+			AGENT_PROMPT_MAP.titleRequestSystemPrompt,
+			content,
+		);
 		try {
 			const completion = await llmClient.chat.streamIteration(
 				llmClient.adapter,
-				messages,
-				undefined,
+				requestBody,
 				() => {},
 				undefined,
 			);
@@ -180,7 +264,26 @@ export class AgentSession {
 			if (!title || this.titleManuallySet) return;
 			this.title = title;
 			await app.agentManager.sessions.update(this.id);
-		} catch {}
+		} catch (err) {
+			this._recordError(turnId, err);
+		}
+	}
+
+	private _recordError(turnId: string, err: unknown): AgentSessionError {
+		const error = {
+			ts: Date.now(),
+			turnId,
+			errorType: isAgentError(err) ? err.errorType : AgentErrorType.Unexpected,
+			message: err instanceof Error ? err.message : String(err),
+			status: isAgentError(err) ? err.status : undefined,
+		};
+		this._addError(error);
+		return error;
+	}
+
+	private _addError(error: AgentSessionError): void {
+		this.errors.push(error);
+		if (this.errors.length > agentConfig.maxSessionErrors) this.errors.shift();
 	}
 
 	private async _runOneTurn(
@@ -211,6 +314,7 @@ export class AgentSession {
 						this.events.push(e);
 						if (e.type === "error") {
 							this.lastError = e.message;
+							this._addError({ ts: e.ts, turnId, errorType: e.errorType, message: e.message });
 						}
 						if (e.type === "tool_result" && e.catalogMutated) {
 							this.catalogMutated = true;
@@ -238,12 +342,10 @@ export class AgentSession {
 				signal: runAbort.signal,
 			});
 		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			const errorType = isAgentError(err) ? err.errorType : AgentErrorType.Unexpected;
 			if (!runAbort.signal.aborted) {
+				const { ts, message, errorType } = this._recordError(turnId, err);
 				this.lastError = message;
-				const ev: AgentEvent = { type: "error", turnId, ts: Date.now(), message, errorType };
-				this.events.push(ev);
+				this.events.push({ type: "error", turnId, ts, message, errorType });
 			}
 		} finally {
 			const status = runAbort.signal.aborted ? "cancelled" : this.lastError ? "failed" : "completed";
@@ -253,6 +355,7 @@ export class AgentSession {
 				ts: Date.now(),
 				status,
 			});
+			this.updateUsageAfterTurn(turnId, status);
 			if (this.activeRunController === runAbort) {
 				this.activeRunController = null;
 			}

@@ -10,11 +10,11 @@ import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 import { cn } from "@core-ui/utils/cn";
 import TiptapGramaxAi from "@ext/ai/logic/TiptapGramaxAi";
 import t from "@ext/localization/locale/translate";
-import MenuButton from "@ext/markdown/core/edit/components/Menu/Button";
 import { Button } from "@ui-kit/Button";
 import { Dialog, DialogBody, DialogContent, DialogTrigger } from "@ui-kit/Dialog";
 import { Divider } from "@ui-kit/Divider";
 import { FormFooter, FormHeader } from "@ui-kit/Form";
+import { GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
 import { type CSSProperties, type MouseEvent, useCallback, useEffect, useState } from "react";
 
 interface EditableAreaProps {
@@ -39,7 +39,7 @@ const EditableArea = ({ defaultValue, onChange, style }: EditableAreaProps) => {
 
 const CopyButton = ({ text }: { text: string }) => {
 	const [isCopied, setIsCopied] = useState(false);
-	if (!navigator || !navigator.clipboard) return null;
+	if (typeof navigator === "undefined" || !navigator.clipboard) return null;
 
 	const onClick = (e: MouseEvent<HTMLButtonElement>) => {
 		e.preventDefault();
@@ -73,6 +73,7 @@ const FileTranscription = ({ path }: { path: Path }) => {
 	}, [path]);
 
 	const transcribe = useCallback(async () => {
+		if (!editor || editor.isDestroyed) return;
 		try {
 			const res = await FetchService.fetch(apiUrlCreator.getArticleResource(path.value, null));
 			if (!res.ok) return;
@@ -86,7 +87,7 @@ const FileTranscription = ({ path }: { path: Path }) => {
 		}
 
 		setIsLoading(false);
-	}, [apiUrlCreator, path, editor.schema]);
+	}, [path, editor]);
 
 	const onClick = useCallback(
 		(e: MouseEvent<HTMLButtonElement>) => {
@@ -105,7 +106,9 @@ const FileTranscription = ({ path }: { path: Path }) => {
 	return (
 		<Dialog onOpenChange={setOpen} open={open}>
 			<DialogTrigger asChild>
-				<MenuButton icon="audio-lines" tooltipText={t("ai.transcribe.name")} />
+				<GlassToolbarButton focusable tooltipText={t("ai.transcribe.name")}>
+					<GlassToolbarIcon icon="audio-lines" />
+				</GlassToolbarButton>
 			</DialogTrigger>
 			<DialogContent>
 				<form className="contents ui-kit">

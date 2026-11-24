@@ -1,6 +1,8 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type Context from "@core/Context/Context";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import { AuthorizeMiddleware } from "../../../../core/logic/Api/middleware/AuthorizeMiddleware";
 import { Command } from "../../../types/Command";
 
@@ -9,7 +11,11 @@ const abort: Command<{ ctx: Context; catalogName: string }, void> = Command.crea
 
 	kind: ResponseKind.none,
 
-	middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+	middlewares: [
+		new AuthorizeMiddleware(),
+		new WorkspacePermissionMiddleware(configureCatalogPermission),
+		new ReloadConfirmMiddleware(),
+	],
 
 	async do({ ctx, catalogName }) {
 		const { rp, wm } = this._app;

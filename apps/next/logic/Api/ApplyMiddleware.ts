@@ -5,6 +5,7 @@ import type Application from "@app/types/Application";
 import type ApiRequest from "@core/Api/ApiRequest";
 import type ApiResponse from "@core/Api/ApiResponse";
 import ApiMiddleware from "@core/Api/middleware/ApiMiddleware";
+import buildMiddleware from "@core/Api/middleware/buildMiddleware";
 import type Middleware from "@core/Api/middleware/Middleware";
 import {
 	defaultOnError,
@@ -55,10 +56,7 @@ export const ApplyApiMiddleware = (
 				}
 				await api.bind({ app, commands })(req, res);
 			});
-			const middlewareChain = [...middlewares, apiMiddleware];
-			middlewareChain.forEach((m) => m.init({ app, commands }));
-			const middleware: Middleware = middlewareChain.reduceRight((rigth, left) => left.SetNext(rigth));
-			await middleware.Process(req, res);
+			await buildMiddleware(app, commands, middlewares, apiMiddleware).Process(req, res);
 		});
 	};
 };

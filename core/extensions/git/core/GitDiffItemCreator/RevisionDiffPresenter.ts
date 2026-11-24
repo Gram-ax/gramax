@@ -84,6 +84,11 @@ type DiffTreeItemBase = DiffTreeItemName & {
 type DiffTreeItemType = DiffTreeItemBase &
 	HasChilds & {
 		pathname: string;
+		/**
+		 * The article's pathname in the live catalog, set when the tree is read from a commit (`pathname` then names
+		 * the catalog in that commit). Comments are keyed by it.
+		 */
+		livePathname?: string;
 		type: "item";
 		logicpath: string;
 		resources: DiffResource[];
@@ -115,6 +120,7 @@ const DIFF_ITEM_ICONS = {
 	svg: "file-image",
 	puml: "file-image",
 	mermaid: "file-image",
+	bpmn: "file-image",
 	webp: "file-image",
 	ico: "file-image",
 	pdf: "file-type",
@@ -386,7 +392,7 @@ export default class RevisionDiffPresenter {
 
 		const callback = (prev: TotalOverview, curr: DiffItemOrResource) => {
 			if (curr.status === FileStatus.delete) prev.deleted++;
-			if (curr.status === FileStatus.modified) prev.modified++;
+			if (curr.status === FileStatus.modified || curr.status === FileStatus.rename) prev.modified++;
 			if (curr.status === FileStatus.new) prev.added++;
 			if (curr.type === "item") curr.resources?.reduce(callback, prev);
 

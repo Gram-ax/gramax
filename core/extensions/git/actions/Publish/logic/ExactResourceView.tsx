@@ -8,8 +8,6 @@ import resolveResourceTypeByExtension from "@ext/git/actions/Publish/logic/utils
 import LoadingWithDiffBottomBar from "@ext/git/core/Diff/components/LoadingWithDiffBottomBar";
 import {
 	setDiffEnabled,
-	setDisabledDoublePanel,
-	setDoublePanelLocked,
 	setSideBarData,
 	setSourceTextLocked,
 } from "@ext/git/core/Diff/components/store/DiffViewModeStore";
@@ -70,7 +68,6 @@ const ExactResourceView = (props: Omit<UseResourceArticleViewType, "newContent" 
 		isMountedRef.current = true;
 		setDiffEnabled(true);
 		setSourceTextLocked(type === "text");
-		setDoublePanelLocked(type !== "text" || isDeleted);
 		setSideBarData({
 			pathname: resourcePath.value,
 			isResource: true,
@@ -86,15 +83,11 @@ const ExactResourceView = (props: Omit<UseResourceArticleViewType, "newContent" 
 				deleted: undefined,
 			},
 		});
-		setDisabledDoublePanel(type !== "text");
-
 		if (type !== "image") void getNewData();
 
 		return () => {
 			setSourceTextLocked(false);
-			setDoublePanelLocked(false);
 			setDiffEnabled(false);
-			setDisabledDoublePanel(false);
 			setSideBarData(null);
 		};
 	}, []);

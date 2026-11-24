@@ -8,8 +8,8 @@ import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
 import sortMapByName from "@ext/markdown/elements/view/render/logic/sortMap";
-import getAllCatalogProperties from "@ext/properties/logic/getAllCatalogProps";
-import getDisplayValue from "@ext/properties/logic/getDisplayValue";
+import getCatalogPropertyMap from "@ext/properties/logic/grouping/getCatalogPropertyMap";
+import groupArticles, { type ArticleGroup } from "@ext/properties/logic/grouping/groupArticles";
 import ViewSorter from "@ext/properties/logic/ViewSorter";
 import {
 	type Property,
@@ -18,7 +18,6 @@ import {
 	SystemProperties,
 	type ViewRenderGroup,
 } from "@ext/properties/models";
-import { normalizeCatalogProperties } from "@ext/serach/components/utils/normalizeProperties";
 import { Display } from "../models/display";
 
 export interface ProcessedArticle {
@@ -56,14 +55,11 @@ class ViewFilter extends ViewSorter {
 	}
 
 	public async getFilteredArticles(): Promise<ViewRenderGroup[]> {
-		const groups = this._group(await this._filter());
-		return this._flattenGroups(groups);
+		return this._toRenderGroups(this._group(await this._filter()));
 	}
 
 	private async _filter(): Promise<ProcessedArticle[]> {
-		this._catalogPropMap = new Map(
-			normalizeCatalogProperties(getAllCatalogProperties(this._catalog)).map((prop) => [prop.id, prop]),
-		);
+		this._catalogPropMap = getCatalogPropertyMap(this._catalog);
 		this._orderby = this._normalizeOrderby(this._orderby);
 
 		const processedArticles = [];
@@ -162,96 +158,53 @@ class ViewFilter extends ViewSorter {
 		return newProps;
 	}
 
-	private _group(articles: ProcessedArticle[], groupIndex: number = 0): ViewRenderGroup[] {
-		const sortedArticles = this._sortArticle(articles, this._orderby);
-
-		if (groupIndex >= this._groupby.length) {
-			return [
-				{
-					group: null,
-					articles: sortedArticles.map(({ title, resourcePath, linkPath, itemPath, otherProps }) => ({
-						title,
-						resourcePath,
-						itemPath,
-						linkPath,
-						otherProps,
-					})),
-				},
-			];
-		}
-
-		let groupedArticles = sortedArticles.reduce(
-			(acc, article) => {
-				const groupValue = article.groupValues[groupIndex];
-				const groupValueType = this._catalogPropMap.get(this._groupby[groupIndex])?.type;
-				const key = this._createKey(groupValue, groupValueType);
-				if (acc[key]) {
-					acc[key].push(article);
-				} else {
-					acc[key] = [article];
-				}
-				return acc;
+	private _group(articles: ProcessedArticle[]): ArticleGroup<ProcessedArticle>[] {
+		const groupby = this._groupby ?? [];
+		return groupArticles(
+			this._sortArticle(articles, this._orderby).map((article) => ({
+				...article,
+				properties: this._toPropertyValues(article, groupby),
+			})),
+			groupby,
+			this._catalogPropMap,
+			{
+				keepEmptyGroups: this._display === Display.Kanban,
+				excludedValues: this._defs.find((prop) => prop.id === groupby[0])?.value ?? [],
+				valueOrder: Object.fromEntries(this._orderby.map((order) => [order.id, order.value ?? []])),
 			},
-			{} as Record<string, ProcessedArticle[]>,
 		);
-
-		if (this._display === Display.Kanban) {
-			const groupProp = this._groupby?.[0];
-			const values = this._catalogPropMap.get(groupProp)?.values || [];
-			const filterProp = this._defs.find((prop) => prop.id === groupProp);
-
-			values
-				.filter((value) => !filterProp?.value?.includes(value))
-				.forEach((value) => {
-					if (!groupedArticles[value]) groupedArticles[value] = [];
-				});
-
-			const sortedKeys = values.filter((value) => Object.hasOwn(groupedArticles, value));
-
-			const sortedGroupedArticles = {};
-			sortedKeys.forEach((key) => {
-				sortedGroupedArticles[key] = groupedArticles[key];
-			});
-
-			groupedArticles = sortedGroupedArticles;
-		}
-
-		const groups = Object.entries(groupedArticles).map(([groupKey, groupArticles]) => ({
-			group: groupKey === "ungrouped" ? [null] : [groupKey],
-			articles: [],
-			subgroups: this._group(groupArticles, groupIndex + 1),
-		}));
-
-		return this._sortGroup(groups, this._orderby, this._groupby[groupIndex]);
 	}
 
-	private _createKey(groupValue: string | string[], groupValueType: PropertyTypes): string {
-		if (groupValueType === PropertyTypes.blockMd) return "ungrouped";
-
-		// A flag is set exactly when the article carries the property (groupValue present) — pass that as
-		// isExists so getDisplayValue yields "yes"/"no", matching how the flag renders elsewhere (getRenderRows).
-		if (groupValueType === PropertyTypes.flag)
-			return String(getDisplayValue(groupValueType, groupValue, groupValue !== null && groupValue !== undefined));
-
-		const key =
-			groupValue !== null && groupValue !== undefined ? getDisplayValue(groupValueType, groupValue) : "ungrouped";
-		return String(key);
+	private _toPropertyValues(article: ProcessedArticle, groupby: string[]): PropertyValue[] {
+		return groupby.flatMap((id, index) => {
+			const value = article.groupValues[index];
+			if (value === null || value === undefined) return [];
+			return [{ id, value: Array.isArray(value) ? value : [value] }];
+		});
 	}
 
-	private _flattenGroups(groups: ViewRenderGroup[]): ViewRenderGroup[] {
-		return groups?.map((group) => {
-			if (group?.subgroups?.length === 0) {
+	private _toRenderGroups(groups: ArticleGroup<ProcessedArticle>[]): ViewRenderGroup[] {
+		return groups.map((group) => {
+			if (!group.subgroups?.length)
 				return {
-					...group,
-					articles: this._sortArticle(group.articles as ProcessedArticle[], this._orderby),
+					group: group.group.length ? group.group : null,
+					groupBy: group.groupBy,
+					articles: this._sortArticle(group.articles, this._orderby).map(
+						({ title, resourcePath, linkPath, itemPath, otherProps }) => ({
+							title,
+							resourcePath,
+							itemPath,
+							linkPath,
+							otherProps,
+						}),
+					),
 				};
-			}
-
-			const flattenedSubgroups = this._flattenGroups(group.subgroups);
 
 			return {
-				...group,
-				subgroups: flattenedSubgroups,
+				group: group.group,
+				groupBy: group.groupBy,
+				articles: [],
+				subgroups: this._toRenderGroups(group.subgroups),
 			};
 		});
 	}

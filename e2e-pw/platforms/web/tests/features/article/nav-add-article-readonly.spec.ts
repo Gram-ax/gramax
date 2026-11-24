@@ -20,7 +20,7 @@ catalogTest("a read-only catalog offers no creation", async ({ basePage, sharedP
 	await basePage.waitForLoad();
 
 	// A count of zero is only evidence once the tree is on screen.
-	await expect(navItem(sharedPage, "Start")).toBeVisible({ timeout: 60_000 });
+	await expect(navItem(sharedPage, "Start")).toBeVisible();
 	await expect(sharedPage.getByRole("dialog")).toHaveCount(0);
 	await expect(addRootArticleButton(sharedPage)).toHaveCount(0);
 

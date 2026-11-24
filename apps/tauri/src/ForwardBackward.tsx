@@ -1,11 +1,13 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { css } from "@emotion/react";
+// biome-ignore lint/style/noRestrictedImports: it's ok
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { IconButton } from "@ui-kit/Button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useCallback, useEffect, useState } from "react";
+import { useHistoryAvailabilityStore } from "./HistoryAvailabilityStore";
 
 interface HistoryButtonProps {
 	canGo: boolean;
@@ -35,6 +37,8 @@ const Wrapper = styled.div<{ leftPad?: number; fixedPad?: boolean }>`
 	align-items: center;
 	justify-content: center;
 	z-index: var(--z-index-forward-backward);
+	/* Modal Radix layers (the mobile navigation sheet) set pointer-events: none on body. */
+	pointer-events: auto;
 	gap: 0 0.3rem;
 
 	> * {
@@ -64,8 +68,8 @@ const ForwardBackward = () => {
 	if (!isMacOsDesktop) return null;
 
 	const [isFullscreen, setIsFullscreen] = useState(false);
-	const [canGoBack, setCanGoBack] = useState(true);
-	const [canGoForward, setCanGoForward] = useState(true);
+	const canGoBack = useHistoryAvailabilityStore((store) => store.canGoBack);
+	const canGoForward = useHistoryAvailabilityStore((store) => store.canGoForward);
 
 	useEffect(() => {
 		const w = getCurrentWindow();
@@ -75,33 +79,6 @@ const ForwardBackward = () => {
 			void unlisten.then((unlisten) => unlisten());
 		};
 	}, []);
-
-	const updateCanGo = useCallback(() => {
-		const nav =
-			"navigation" in window
-				? (window as Window & { navigation?: { canGoBack: boolean; canGoForward: boolean } }).navigation
-				: undefined;
-		if (nav) {
-			setCanGoBack(nav.canGoBack);
-			setCanGoForward(nav.canGoForward);
-		} else {
-			setCanGoBack(true);
-			setCanGoForward(false);
-		}
-	}, []);
-
-	window.onNavigate = useCallback(
-		(_path: string) => {
-			updateCanGo();
-		},
-		[updateCanGo],
-	);
-
-	useEffect(() => {
-		updateCanGo();
-		window.addEventListener("popstate", updateCanGo);
-		return () => window.removeEventListener("popstate", updateCanGo);
-	}, [updateCanGo]);
 
 	const navigate = useCallback((direction: "forward" | "backward") => {
 		if (direction === "backward") history.back();

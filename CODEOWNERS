@@ -1,0 +1,190 @@
+# Кто аппрувит изменения в Gramax.
+#
+# MR вливается, когда его аппрувнули ответственные за каждую секцию, которую он
+# затронул. Число в скобках после названия секции — сколько её владельцев должны
+# аппрувнуть; здесь оно равно числу владельцев, то есть нужны все. Автор сам себе
+# не аппрувит. Строка с `!` исключает путь из секции.
+#
+# Формат — стандартный GitLab CODEOWNERS:
+# https://docs.gitlab.com/user/project/codeowners/reference/
+# Статус MR по этому файлу считает `agent/tools/mr-status.ts` в gx/team-workspace.
+
+# У папки `app/` своего владельца нет: команды из `app/commands/` разложены по
+# секциям тех частей продукта, которым они служат. Всё остальное в `app/` —
+# общий каркас, он остаётся за секцией «Все изменения».
+#
+# Первый этап внедрения: Стас аппрувит каждый MR поверх ответственных. Он же
+# отвечает за всё, что не попало ни в одну секцию ниже.
+[Все изменения]
+* @stanislav
+
+[Агенты][3] @polina.podstavkina @arseniy.merkulov @ivan.pavlov
+/core/extensions/agent/
+/app/commands/agent/
+
+[AI-расширение] @nikita
+/core/extensions/ai/
+/app/commands/ai/
+
+[Редактор] @nikita
+/core/extensions/markdown/
+/core/extensions/quiz/
+/app/commands/elements/
+/app/commands/quiz/
+
+[Git][2] @nikita @pavel.smirnov
+/core/extensions/git/
+/core/extensions/VersionControl/
+/core/extensions/storage/
+/core/extensions/versioning/
+/core/logic/GitLfs/
+/core/logic/AutoPull/
+/crates/git/
+/app/commands/versionControl/
+/app/commands/storage/
+/app/commands/debug/
+
+[GES сервер] @egor.zaidov
+/services/target/enterprise/
+
+[Enterprise клиент и админка][2] @valentin.shulaev @egor.zaidov
+/core/extensions/enterprise/
+/core/extensions/enterpriseCommon/
+/core/extensions/admin/
+/app/commands/enterprise/
+!/core/extensions/enterprise/notifications/
+
+[Enterprise Cloud][2] @valentin.shulaev @evgeniya.antonova
+/services/target/enterprise-cloud/
+/services/target/cloud/
+/core/extensions/enterprise-cloud/
+/app/commands/enterpriseCloud/
+
+[Общий слой сервисов][3] @stanislav @valentin.shulaev @egor.zaidov
+/services/core/
+/services/extensions/
+!/services/extensions/localization/
+
+[Auth, git-proxy, diagram-renderer][2] @stanislav @egor.zaidov
+/services/target/auth/
+/services/target/git-proxy/
+/services/target/diagram-renderer/
+
+[Review и merge requests] @nikita
+/core/extensions/review/
+/app/commands/review/
+/app/commands/mergeRequests/
+
+[Каталог, статьи, навигация][2] @stanislav @pavel.smirnov
+/core/extensions/catalog/
+/core/extensions/item/
+/core/extensions/article/
+/core/extensions/navigation/
+/core/logic/FileStructue/
+/core/logic/SitePresenter/
+/app/commands/catalog/
+/app/commands/item/
+/app/commands/article/
+/app/commands/pageData/
+
+[Шаблоны и свойства] @nikita
+/core/extensions/templates/
+/core/extensions/properties/
+/app/commands/templates/
+
+[Workspace][3] @stanislav @pavel.smirnov @nikita
+/core/extensions/workspace/
+/core/extensions/workspaceTools/
+/app/commands/workspace/
+
+# serach — так называется папка
+[Поиск] @artem.andreev
+/core/extensions/serach/
+/app/commands/search/
+
+[Экспорт и импорт] @egor.zaidov
+/core/extensions/pdfExport/
+/core/extensions/wordExport/
+/core/extensions/print/
+/core/extensions/import/
+/core/extensions/confluence/
+/core/extensions/notion/
+/app/commands/pdf/
+/app/commands/word/
+
+[Права и безопасность][2] @pavel.smirnov @valentin.shulaev
+/core/extensions/security/
+/core/extensions/rules/
+
+[StyleGuide][2] @polina.podstavkina @valentin.shulaev
+/core/extensions/StyleGuide/
+
+[Главная страница] @ivan.pavlov
+/core/components/HomePage/
+
+[UI-kit, компоненты, темы] @nikita
+/core/ui-kit/
+/core/components/
+/core/styles/
+/core/ui-logic/
+/core/extensions/Theme/
+!/core/components/HomePage/
+
+[Уведомления и inbox] @nikita
+/core/extensions/inbox/
+/core/extensions/enterprise/notifications/
+/app/commands/inbox/
+
+[Плагины][3] @stanislav @nikita @pavel.smirnov
+/plugins/
+/core/plugins/
+
+[Desktop и Web] @pavel.smirnov
+/apps/tauri/
+/apps/web/
+
+[Docportal, static, CLI, SEO] @stanislav
+/apps/docportal/
+/apps/next/
+/apps/cli/
+/core/extensions/static/
+/core/extensions/seoGenerator/
+
+[Rust-ядро и FS] @pavel.smirnov
+/crates/core/
+/crates/fs/
+/crates/spa/
+/core/logic/FileProvider/
+/core/logic/Resource/
+/app/commands/fs/
+
+[Логи, healthcheck, Bugsnag] @pavel.smirnov
+/core/extensions/loggers/
+/core/extensions/healthcheck/
+/core/extensions/bugsnag/
+/core/extensions/errorHandlers/
+/crates/bugsnag/
+/crates/opentelemetry/
+/app/commands/healthcheck/
+
+[CI и сборка][3] @stanislav @pavel.smirnov @denis.ageev
+/.ci/
+/.gitlab-ci.yml
+
+[E2E] @stanislav
+/e2e-pw/
+
+[Скиллы и промпты агента][2] @stanislav @pavel.smirnov
+/.claude/
+/CLAUDE.md
+
+# Тексты интерфейса меняет почти каждый MR, их никто не аппрувит: два файла
+# с переводами исключены. Остальная локализация — логика.
+[Локализация][2] @stanislav @pavel.smirnov
+/core/extensions/localization/
+/services/extensions/localization/
+/app/commands/language/
+!/core/extensions/localization/locale/locale.ru.ts
+!/core/extensions/localization/locale/locale.en.ts
+!/services/extensions/localization/locale/locale.ru.ts
+!/services/extensions/localization/locale/locale.en.ts

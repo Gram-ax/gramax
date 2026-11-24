@@ -3,9 +3,15 @@
 import { SCALABLE_NODES } from "@ext/article/extensions/scale/models/Scale";
 import type { ParseSpec } from "@ext/markdown/core/edit/logic/Prosemirror/from_markdown";
 import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
-import { COMMENT_NODE_TYPES } from "@ext/markdown/elements/comment/edit/model/consts";
+import assignArticleComment from "@ext/markdown/elements/comment/edit/logic/assignArticleComment";
+import { COMMENT_TOKEN_TYPES } from "@ext/markdown/elements/comment/edit/model/consts";
 import { FLOAT_NODES } from "@ext/markdown/elements/float/edit/model/consts";
 import { PROPERTY_NODES } from "@ext/properties/models/consts";
+
+const readAttr = (tok: any, name: string) => {
+	if (Array.isArray(tok?.attrs)) return tok.attrs.find(([key]: [string]) => key === name)?.[1] ?? null;
+	return tok?.attrs?.[name] ?? null;
+};
 
 const tokensModifier = (
 	tokens: Record<string, ParseSpec>,
@@ -14,7 +20,7 @@ const tokensModifier = (
 	const modifiedTokens = { ...tokens };
 
 	for (const [key, tk] of Object.entries(tokens)) {
-		const needsComment = COMMENT_NODE_TYPES.includes(key);
+		const needsComment = COMMENT_TOKEN_TYPES.includes(key);
 		const needsFloat = FLOAT_NODES.includes(key);
 		const needsProperty = PROPERTY_NODES.includes(key);
 		const needsScale = SCALABLE_NODES.includes(key);
@@ -30,27 +36,25 @@ const tokensModifier = (
 					const newAttrs = await originalGetAttrs(tok, tokens, i);
 
 					if (needsComment) {
-						const comment = tok?.attrs?.comment ?? null;
+						const comment = readAttr(tok, "comment");
 						if (comment) {
 							newAttrs.comment = comment;
-							const commentProvider = context.getCatalog().customProviders.commentProvider;
-							const articlePath = context.getArticle().ref.path;
-							commentProvider.assignComment(comment.id, articlePath);
+							assignArticleComment(context, comment.id);
 						}
 					}
 
 					if (needsFloat) {
-						const float = tok?.attrs?.float ?? null;
+						const float = readAttr(tok, "float");
 						if (float) newAttrs.float = float;
 					}
 
 					if (needsProperty) {
-						const property = tok?.attrs?.property ?? null;
+						const property = readAttr(tok, "property");
 						if (property) newAttrs.property = property;
 					}
 
 					if (needsScale) {
-						const scale = tok?.attrs?.scale ?? null;
+						const scale = readAttr(tok, "scale");
 						if (scale) newAttrs.scale = scale;
 					}
 
@@ -66,22 +70,25 @@ const tokensModifier = (
 					const attrs = originalAttrs(tok);
 
 					if (needsComment) {
-						const comment = tok?.attrs?.comment ?? null;
-						if (comment) attrs.comment = comment;
+						const comment = readAttr(tok, "comment");
+						if (comment) {
+							attrs.comment = comment;
+							assignArticleComment(context, comment.id);
+						}
 					}
 
 					if (needsFloat) {
-						const float = tok?.attrs?.float ?? null;
+						const float = readAttr(tok, "float");
 						if (float) attrs.float = float;
 					}
 
 					if (needsProperty) {
-						const property = tok?.attrs?.property ?? null;
+						const property = readAttr(tok, "property");
 						if (property) attrs.property = property;
 					}
 
 					if (needsScale) {
-						const scale = tok?.attrs?.scale ?? null;
+						const scale = readAttr(tok, "scale");
 						if (scale) attrs.scale = scale;
 					}
 
@@ -95,22 +102,25 @@ const tokensModifier = (
 					const result: any = {};
 
 					if (needsComment) {
-						const comment = tok?.attrs?.comment ?? null;
-						if (comment) result.comment = comment;
+						const comment = readAttr(tok, "comment");
+						if (comment) {
+							result.comment = comment;
+							assignArticleComment(context, comment.id);
+						}
 					}
 
 					if (needsFloat) {
-						const float = tok?.attrs?.float ?? null;
+						const float = readAttr(tok, "float");
 						if (float) result.float = float;
 					}
 
 					if (needsProperty) {
-						const property = tok?.attrs?.property ?? null;
+						const property = readAttr(tok, "property");
 						if (property) result.property = property;
 					}
 
 					if (needsScale) {
-						const scale = tok?.attrs?.scale ?? null;
+						const scale = readAttr(tok, "scale");
 						if (scale) result.scale = scale;
 					}
 

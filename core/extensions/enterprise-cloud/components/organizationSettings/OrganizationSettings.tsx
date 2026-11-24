@@ -1,22 +1,21 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { PageComponents } from "@ext/enterprise-cloud/components/organizationSettings/PageComponents";
 import GesCloudOrgSettingsPage from "@ext/enterprise-cloud/types/GesCloudOrgSettingsPage";
+import { useGesCloudAnalytics } from "@ext/enterprise-cloud/ui-logic/analytics/GesCloudAnalyticsProvider";
 import t from "@ext/localization/locale/translate";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui-kit/Collapsible";
+import {
+	AppSettingsSidebarTabsRenderer,
+	type SidebarItem,
+} from "@ext/settings/components/AppSettingsSidebarTabsRenderer";
 import { Dialog, DialogContent, DialogTitle } from "@ui-kit/Dialog";
 import { Divider } from "@ui-kit/Divider";
-import { FeatureIcon, Icon } from "@ui-kit/Icon";
+import { FeatureIcon } from "@ui-kit/Icon";
 import {
 	Sidebar,
 	SidebarContent,
 	SidebarGroup,
 	SidebarGroupContent,
 	SidebarHeader,
-	SidebarMenu,
-	SidebarMenuButton,
-	SidebarMenuItem,
-	SidebarMenuSub,
-	SidebarMenuSubButton,
 	SidebarProvider,
 	SidebarRail,
 	SidebarSeparator,
@@ -37,6 +36,7 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 	const [subscription, setSubscription] = useState<GesCloudSubscription | null>(null);
 	const { url: gesCloudUrl } = PageDataContextService.value.conf.enterpriseCloud;
 	const gesCloudApi = useMemo(() => new GesCloudApi(gesCloudUrl), [gesCloudUrl]);
+	const analytics = useGesCloudAnalytics();
 
 	const onOpenChange = useCallback(
 		(open: boolean) => {
@@ -54,6 +54,72 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 
 	const component = PageComponents[page];
 
+	const sidebarItems = useMemo<SidebarItem[]>(
+		() => [
+			{
+				type: "button",
+				key: GesCloudOrgSettingsPage.ORGANIZATION,
+				icon: "building",
+				label: t("enterprise-cloud.org-settings.pages.organization"),
+			},
+			{
+				type: "button",
+				key: GesCloudOrgSettingsPage.REPOS,
+				icon: "git-branch",
+				label: t("enterprise-cloud.org-settings.pages.repos"),
+			},
+			{
+				type: "button",
+				key: GesCloudOrgSettingsPage.MEMBERS,
+				icon: "users",
+				label: t("enterprise-cloud.org-settings.pages.users"),
+			},
+			{
+				type: "button",
+				key: "billing",
+				icon: "credit-card",
+				label: t("enterprise-cloud.org-settings.pages.billing"),
+				children: [
+					{
+						type: "button",
+						key: GesCloudOrgSettingsPage.SUBSCRIPTION,
+						icon: "credit-card",
+						label: t("enterprise-cloud.org-settings.pages.subscription"),
+					},
+					{
+						type: "button",
+						key: GesCloudOrgSettingsPage.PAYMENT_METHODS,
+						icon: "wallet",
+						label: t("enterprise-cloud.org-settings.pages.payment-methods"),
+					},
+					{
+						type: "button",
+						key: GesCloudOrgSettingsPage.AI_WALLET,
+						icon: "coins",
+						label: t("enterprise-cloud.org-settings.pages.ai-wallet"),
+					},
+					...(subscription?.billingMode === "legal_entity"
+						? [
+								{
+									type: "button" as const,
+									key: GesCloudOrgSettingsPage.DOCUMENTS,
+									icon: "file-text" as const,
+									label: t("enterprise-cloud.org-settings.pages.documents"),
+								},
+							]
+						: []),
+				],
+			},
+			{
+				type: "button",
+				key: GesCloudOrgSettingsPage.TOKENS,
+				icon: "key-round",
+				label: t("enterprise-cloud.org-settings.pages.access-tokens"),
+			},
+		],
+		[subscription?.billingMode],
+	);
+
 	useEffect(() => {
 		const url = new URL(window.location.href);
 		url.search = "";
@@ -64,6 +130,10 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 		void refreshSubscription();
 	}, [refreshSubscription]);
 
+	useEffect(() => {
+		analytics?.track({ name: "org_settings_tab_opened", props: { tab: page } });
+	}, [analytics, page]);
+
 	const headerRef = useRef<HTMLElement>();
 
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -72,7 +142,7 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 		<Dialog onOpenChange={onOpenChange} open={isOpen}>
 			<DialogContent showCloseButton={false} size="FS">
 				<SidebarProvider className="[&>:first-child]:z-[20] min-h-0 h-full overflow-hidden ![--sidebar-width:17.25rem] [&_ul]:list-none [&_li]:line-height-[unset] [&_li]:mb-0">
-					<Sidebar collapsible="offcanvas">
+					<Sidebar className="h-full" collapsible="offcanvas">
 						<DialogTitle asChild className="-font-sans">
 							<SidebarHeader className="px-4 py-3 h-[3.75rem] items-center flex-row">
 								<FeatureIcon className="flex-shrink-0" icon="settings" size="sm" />
@@ -85,98 +155,11 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 						<SidebarContent className="min-h-0 p-4 [&_ul]:list-none">
 							<SidebarGroup className="p-0 font-normal">
 								<SidebarGroupContent>
-									<SidebarMenu>
-										<SidebarMenuItem>
-											<SidebarMenuButton
-												isActive={page === GesCloudOrgSettingsPage.ORGANIZATION}
-												onClick={() => tryNavigate(GesCloudOrgSettingsPage.ORGANIZATION)}
-											>
-												<Icon icon="building" />
-												<span>{t("enterprise-cloud.org-settings.pages.organization")}</span>
-											</SidebarMenuButton>
-										</SidebarMenuItem>
-										<SidebarMenuItem>
-											<SidebarMenuButton
-												isActive={page === GesCloudOrgSettingsPage.REPOS}
-												onClick={() => tryNavigate(GesCloudOrgSettingsPage.REPOS)}
-											>
-												<Icon icon="git-branch" />
-												<span>{t("enterprise-cloud.org-settings.pages.repos")}</span>
-											</SidebarMenuButton>
-										</SidebarMenuItem>
-										<SidebarMenuItem>
-											<SidebarMenuButton
-												isActive={page === GesCloudOrgSettingsPage.MEMBERS}
-												onClick={() => tryNavigate(GesCloudOrgSettingsPage.MEMBERS)}
-											>
-												<Icon icon="users" />
-												<span>{t("enterprise-cloud.org-settings.pages.users")}</span>
-											</SidebarMenuButton>
-										</SidebarMenuItem>
-										<Collapsible className="group/sidebar-menu" defaultOpen>
-											<CollapsibleTrigger asChild>
-												<SidebarMenuItem>
-													<SidebarMenuButton
-														isActive={page === GesCloudOrgSettingsPage.BILLING}
-														onClick={() => tryNavigate(GesCloudOrgSettingsPage.BILLING)}
-													>
-														<Icon icon="credit-card" />
-														<span>{t("enterprise-cloud.org-settings.pages.billing")}</span>
-														<Icon
-															className="ml-auto transition-transform group-data-[state=open]/sidebar-menu:rotate-90 !w-3 !h-3 stroke-[2.5]"
-															icon="chevron-right"
-														/>
-													</SidebarMenuButton>
-												</SidebarMenuItem>
-											</CollapsibleTrigger>
-											<CollapsibleContent>
-												<SidebarMenuSub className="border-none">
-													<SidebarMenuSubButton
-														isActive={page === GesCloudOrgSettingsPage.PAYMENT_METHODS}
-														onClick={() =>
-															tryNavigate(GesCloudOrgSettingsPage.PAYMENT_METHODS)
-														}
-													>
-														<Icon icon="wallet" />
-														<span>
-															{t("enterprise-cloud.org-settings.pages.payment-methods")}
-														</span>
-													</SidebarMenuSubButton>
-													<SidebarMenuSubButton
-														isActive={page === GesCloudOrgSettingsPage.AI_WALLET}
-														onClick={() => tryNavigate(GesCloudOrgSettingsPage.AI_WALLET)}
-													>
-														<Icon icon="coins" />
-														<span>
-															{t("enterprise-cloud.org-settings.pages.ai-wallet")}
-														</span>
-													</SidebarMenuSubButton>
-													{subscription && subscription.billingMode === "legal_entity" && (
-														<SidebarMenuSubButton
-															isActive={page === GesCloudOrgSettingsPage.DOCUMENTS}
-															onClick={() =>
-																tryNavigate(GesCloudOrgSettingsPage.DOCUMENTS)
-															}
-														>
-															<Icon icon="file-text" />
-															<span>
-																{t("enterprise-cloud.org-settings.pages.documents")}
-															</span>
-														</SidebarMenuSubButton>
-													)}
-												</SidebarMenuSub>
-											</CollapsibleContent>
-										</Collapsible>
-										<SidebarMenuItem>
-											<SidebarMenuButton
-												isActive={page === GesCloudOrgSettingsPage.TOKENS}
-												onClick={() => tryNavigate(GesCloudOrgSettingsPage.TOKENS)}
-											>
-												<Icon icon="key-round" />
-												<span>{t("enterprise-cloud.org-settings.pages.access-tokens")}</span>
-											</SidebarMenuButton>
-										</SidebarMenuItem>
-									</SidebarMenu>
+									<AppSettingsSidebarTabsRenderer
+										active={page}
+										items={sidebarItems}
+										onChange={(key) => tryNavigate(key as GesCloudOrgSettingsPage)}
+									/>
 								</SidebarGroupContent>
 							</SidebarGroup>
 						</SidebarContent>

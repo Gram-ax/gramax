@@ -5,7 +5,7 @@ import type { GesRepo, GroupMember } from "../../../members/model/Member";
 import { useBulkGroupsCard } from "../useBulkGroupsCard";
 
 jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
-	useSettings: () => ({ searchBranches: async () => [] }),
+	useSettings: () => ({ settings: { resources: [] }, searchBranches: async () => [] }),
 }));
 
 type RenderDeps = Parameters<typeof makeAggregate>[0];

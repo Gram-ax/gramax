@@ -20,6 +20,7 @@ import {
 	FeatureTarget,
 	feature as isFeatureEnabled,
 } from "@ext/toggleFeatures/features";
+import { useVisibleFeatures } from "@ext/toggleFeatures/logic/useVisibleFeatures";
 import EditWorkspaceFormBody, {
 	WORKSPACE_TABS,
 	type WorkspaceTab,
@@ -87,24 +88,31 @@ const APP_TABS: AppTab[] = [
 		icon: "code",
 		label: "experimental-features",
 	},
-	{ type: "title", key: "editor", label: "editor", features: ["new-diffs"] },
+	{ type: "title", key: "editor", label: "editor" },
 	{
 		type: "button",
 		key: "contentCompare",
 		icon: "diff",
 		label: "content-compare",
-		features: ["new-diffs"],
 	},
 ];
 
 const AppSettingsEditor = ({
 	defaultLevel = Level.app,
 	defaultAppTab = "general",
+	workspacePath,
 	onClose,
 	onCatalogSubmit,
 	modalContentProps,
 }: AppSettingsEditorProps) => {
-	const workspace = WorkspaceService.current();
+	const currentWorkspace = WorkspaceService.current();
+	const workspaces = WorkspaceService.workspaces();
+	// The switcher opens this modal for any workspace, not only the active one.
+	// An unknown path is an error, not a reason to silently edit the active workspace.
+	const workspace = useMemo(() => {
+		if (!workspacePath) return currentWorkspace;
+		return workspaces.find((w) => w.path === workspacePath) ?? null;
+	}, [workspacePath, workspaces, currentWorkspace]);
 	const { showToggle: isAgentAvailable } = useAgentChatVisibility();
 	const catalogProps = useCatalogPropsStore((state) => state.data);
 	const hasCatalog = !!catalogProps;
@@ -134,6 +142,8 @@ const AppSettingsEditor = ({
 		if (!hasGitSource && catalogActiveTab in GitSettingsTabs) setCatalogActiveTab("general");
 	}, [hasGitSource, catalogActiveTab]);
 
+	const visibleFeatures = useVisibleFeatures();
+
 	const editor = useAppSettingsEditorForm({ onClose });
 	const {
 		confirmationDialog,
@@ -144,6 +154,7 @@ const AppSettingsEditor = ({
 		open,
 		renderAppForm,
 		isDiagnosticsAvailable,
+		agentSecrets,
 	} = editor;
 
 	const header = useMemo(() => settingsLevelHeader(level), [level]);
@@ -155,7 +166,7 @@ const AppSettingsEditor = ({
 			case "services":
 				return <ServicesSection showReset />;
 			case "keys-passwords":
-				return <KeysAndPasswordsSection />;
+				return <KeysAndPasswordsSection agentSecrets={agentSecrets} />;
 			case "updates":
 				return <UpdatesSection onClose={onCloseHandler} />;
 			case "diagnostics":
@@ -175,8 +186,10 @@ const AppSettingsEditor = ({
 					(tab.features === undefined || tab.features.every(isFeatureEnabled)),
 			)
 				.filter((tab) => tab.key !== "diagnostics" || isDiagnosticsAvailable())
-				.filter((tab) => tab.key !== "ai-agent" || isAgentAvailable),
-		[isDiagnosticsAvailable, isAgentAvailable],
+				.filter((tab) => tab.key !== "ai-agent" || isAgentAvailable)
+				// Nothing to toggle — the tab would open an empty section.
+				.filter((tab) => tab.key !== "experimental-features" || visibleFeatures.length > 0),
+		[isDiagnosticsAvailable, isAgentAvailable, visibleFeatures.length],
 	);
 
 	useEffect(() => {
@@ -278,13 +291,19 @@ const AppSettingsEditor = ({
 		if (level === Level.app) return renderAppForm(renderSection());
 		if (level === Level.workspace && workspace) {
 			return (
-				<EditWorkspaceFormBody activeTab={workspaceActiveTab} onClose={onCloseHandler} workspace={workspace} />
+				<EditWorkspaceFormBody
+					activeTab={workspaceActiveTab}
+					key={workspace.path}
+					onClose={onCloseHandler}
+					workspace={workspace}
+				/>
 			);
 		}
 		if (level === Level.catalog) {
 			return (
 				<CatalogPropsEditorBody
 					activeTab={catalogActiveTab}
+					onActiveTabChange={setCatalogActiveTab}
 					onClose={onCloseHandler}
 					onSubmit={onCatalogSubmit}
 				/>

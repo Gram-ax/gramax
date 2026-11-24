@@ -49,8 +49,9 @@ const changedTokenize = (ParserBlockCtor: ParserBlock) => (state: StateBlock, st
 	}
 };
 
+// On the instance: the prototype is shared by every markdown-it, and each would run the rules of the last one set up.
 const allowNonAdvancingBlockRules = (ParserBlockCtor: ParserBlock) => {
-	ParserBlockCtor.constructor.prototype.tokenize = changedTokenize(ParserBlockCtor);
+	ParserBlockCtor.tokenize = changedTokenize(ParserBlockCtor);
 };
 
 export default allowNonAdvancingBlockRules;

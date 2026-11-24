@@ -35,30 +35,33 @@ ssh2-config = { git = "https://github.com/pashokitsme/ssh2-config" }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 futures = { version = "0.3.31" }
-git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "3dec92bd17fc81b2d76c15919028b2de868dbacb", default-features = false, features = [
+git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "42ec1a8f11a9c1ea85dfc422cc0ca045b8c9832f", default-features = false, features = [
   "vendored-libgit2",
 ] }
-git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "0ac7b74c6f5d7ceb247e48e1bf182b282d03ab98", default-features = false }
+git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "175013fbdab92215736426c077e1d93c153b1414", default-features = false }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))'.dependencies]
-git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "3dec92bd17fc81b2d76c15919028b2de868dbacb", default-features = false, features = [
+git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "42ec1a8f11a9c1ea85dfc422cc0ca045b8c9832f", default-features = false, features = [
   "https",
   "ssh",
   "use-openssl",
   "vendored-libgit2",
 ] }
-git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "0ac7b74c6f5d7ceb247e48e1bf182b282d03ab98", features = [
+git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "175013fbdab92215736426c077e1d93c153b1414", features = [
   "git2-vendored-openssl",
   "git2-use-openssl",
 ] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+openssl-sys = "0.9"
+
 [target.'cfg(any(target_os = "windows"))'.dependencies]
-git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "3dec92bd17fc81b2d76c15919028b2de868dbacb", default-features = false, features = [
+git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "42ec1a8f11a9c1ea85dfc422cc0ca045b8c9832f", default-features = false, features = [
   "https",
   "ssh",
   "vendored-libgit2",
 ] }
-git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "0ac7b74c6f5d7ceb247e48e1bf182b282d03ab98" }
+git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "175013fbdab92215736426c077e1d93c153b1414" }
 
 [dev-dependencies]
 test-utils = { path = "../test-utils", features = ["git"] }

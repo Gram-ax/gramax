@@ -16,6 +16,7 @@ use crate::creds::Creds;
 use crate::error::OrUtf8Err;
 use crate::prelude::Branch;
 use crate::repo::Repo;
+use crate::utils::blob;
 use crate::utils::md_frontmatter::MdFrontmatterParser;
 use crate::OidInfo;
 use crate::Result;
@@ -244,7 +245,9 @@ impl<C: Creds> History for Repo<'_, C> {
 
 			let diff = match path_diff {
 				Some(diff) => diff,
-				None => self.0.diff_tree_to_tree(parent_tree.as_ref(), Some(&commit_tree), None)?,
+				None => self
+					.0
+					.diff_tree_to_tree(parent_tree.as_ref(), Some(&commit_tree), Some(&mut blob::diff_options()))?,
 			};
 
 			let diff_stats = diff.stats()?;
@@ -560,7 +563,7 @@ impl PathFollower {
 }
 
 fn path_diff_opts(paths: &[String]) -> DiffOptions {
-	let mut opts = DiffOptions::new();
+	let mut opts = blob::diff_options();
 	for path in paths {
 		opts.pathspec(path);
 	}

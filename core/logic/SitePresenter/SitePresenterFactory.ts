@@ -1,3 +1,5 @@
+import type ApplicationCache from "@app/cache/ApplicationCache";
+import { createApplicationCacheKey } from "@app/cache/createApplicationCacheKey";
 import type CustomArticlePresenter from "@core/SitePresenter/CustomArticlePresenter";
 import type GitRepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
@@ -15,10 +17,15 @@ export default class SitePresenterFactory {
 		private _grp: GitRepositoryProvider,
 		private _customArticlePresenter: CustomArticlePresenter,
 		private _isReadOnly: boolean,
+		private _cache: ApplicationCache,
 	) {}
 
 	public fromContext(context: Context, isReadOnly: boolean = this._isReadOnly): SitePresenter {
-		const nav = new Navigation();
+		const nav = new Navigation({
+			cache: this._cache,
+			contextKey: createApplicationCacheKey(context, null),
+			workspacePath: this._wm.current().path(),
+		});
 		return new SitePresenter(
 			nav,
 			this._wm.current(),

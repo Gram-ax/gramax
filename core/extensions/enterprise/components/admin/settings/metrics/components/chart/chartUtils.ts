@@ -1,19 +1,18 @@
-import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
-import dayjs from "dayjs";
-import "dayjs/locale/ru";
+import DateUtils from "@core-ui/utils/dateUtils";
 // biome-ignore lint/style/noRestrictedImports: legacy styled component, migrate to Tailwind later
 import styled from "@emotion/styled";
 import { CheckboxField } from "@ui-kit/Checkbox";
+import dayjs from "dayjs";
 
 export type AxisLabelFormat = "daily" | "weekly" | "monthly";
 
 const MIN_PIXELS_PER_LABEL = 45;
 const MIN_PIXELS_PER_LABEL_WEEKLY = 30;
 
-export const AXIS_DATE_FORMATS: Record<AxisLabelFormat, string> = {
-	daily: "DD.MM",
-	weekly: "MMM DD",
-	monthly: "MMM YYYY",
+const axisDateOptions: Record<AxisLabelFormat, Intl.DateTimeFormatOptions> = {
+	daily: { day: "2-digit", month: "2-digit" },
+	weekly: { day: "2-digit", month: "short" },
+	monthly: { month: "short", year: "numeric" },
 };
 
 export const getOptimalAxisFormat = (dataLength: number, containerWidth: number): AxisLabelFormat => {
@@ -24,8 +23,7 @@ export const getOptimalAxisFormat = (dataLength: number, containerWidth: number)
 };
 
 export const formatDateForAxis = (date: string, format: AxisLabelFormat): string => {
-	const locale = getCachedSetting("general.language");
-	return dayjs(date).locale(locale).format(AXIS_DATE_FORMATS[format]);
+	return DateUtils.formatDate(dayjs(date).toDate(), axisDateOptions[format]);
 };
 
 export const aggregateByPeriod = <T extends { date: string }>(

@@ -3,8 +3,8 @@ import type { NodeSerializerSpec } from "@ext/markdown/core/edit/logic/Prosemirr
 const taskList: NodeSerializerSpec = async (state, node) => {
 	await state.renderList(
 		node,
-		() => "   ",
-		() => "* ",
+		() => "  ",
+		(_, otherMarker) => (otherMarker ? "* " : "- "),
 	);
 };
 

@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 
+import ApplicationCache from "@app/cache/ApplicationCache";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import GitCommands from "@ext/git/core/GitCommands/GitCommands";
@@ -51,7 +52,7 @@ describe("Repository", () => {
 			await GitVersionControl.init(dfp, path("testRep"), mockUserData);
 			gvc = new GitVersionControl(path("testRep"), dfp);
 			const storage = new GitStorage(path("testRep"), dfp);
-			rep = new WorkdirRepository(path("testRep"), dfp, gvc, storage);
+			rep = new WorkdirRepository(path("testRep"), dfp, gvc, storage, new ApplicationCache());
 			await dfp.write(repPath("1.txt"), "111\n222\n333");
 			await rep.publish({ commitMessage: "test", data: mockUserData, filesToPublish: [path("1.txt")] });
 		});

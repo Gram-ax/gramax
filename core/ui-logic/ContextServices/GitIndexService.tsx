@@ -28,57 +28,62 @@ type GitIndexEvents = {
 	"index-changed": (payload: { catalogName: string; changed: number }) => void;
 };
 
+const indexChangingCommands = new Set([
+	"article/updateContent",
+	"article/create",
+	"article/resource/set",
+	"article/resource/createFromPath",
+	"article/resource/remove",
+	"article/property/update",
+	"article/property/set",
+	"article/property/move",
+	"article/property/remove",
+	"article/features/setContent",
+	"item/remove",
+	"item/setPermission",
+	"item/updateProps",
+	"catalog/language/add",
+	"catalog/language/remove",
+	"catalog/updateNavigation",
+	"catalog/updateProps",
+	"catalog/reformat",
+	"catalog/setSyntax",
+	"catalog/views/create",
+	"catalog/views/delete",
+	"elements/icon/create",
+	"elements/fragment/create",
+	"elements/fragment/edit",
+	"elements/fragment/remove",
+	"mergeRequests/create",
+	"mergeRequests/deleteMr",
+	"mergeRequests/merge",
+	"mergeRequests/setApproval",
+	"storage/publish",
+	"storage/sync",
+	"versionControl/mergeConflict/resolve",
+	"versionControl/branch/checkout",
+	"versionControl/branch/create",
+	"versionControl/discard",
+	"versionControl/add",
+	"init",
+	"article/provider/create",
+	"article/provider/update",
+	"article/provider/remove",
+	"comments/copy",
+	"comments/update",
+	"comments/delete",
+	"catalog/move",
+	"article/move",
+	"fs/handleEvents",
+]);
+
+export const INDEX_CHANGING_COMMANDS: ReadonlySet<string> = indexChangingCommands;
+
 export default abstract class GitIndexService {
 	static readonly events = createEventEmitter<GitIndexEvents>();
 
 	private static _apiUrlCreator: ApiUrlCreator;
 	private static _unsubscribe: UnsubscribeToken;
-	private static _interestedCommands = new Set([
-		"article/updateContent",
-		"article/create",
-		"article/resource/set",
-		"article/resource/createFromPath",
-		"article/resource/remove",
-		"article/property/update",
-		"article/property/remove",
-		"article/features/setContent",
-		"item/remove",
-		"item/setPermission",
-		"item/updateProps",
-		"catalog/language/add",
-		"catalog/language/remove",
-		"catalog/updateNavigation",
-		"catalog/updateProps",
-		"catalog/views/create",
-		"catalog/views/delete",
-		"elements/icon/create",
-		"elements/fragment/create",
-		"elements/fragment/edit",
-		"elements/fragment/remove",
-		"mergeRequests/create",
-		"mergeRequests/deleteMr",
-		"mergeRequests/merge",
-		"mergeRequests/setApproval",
-		"storage/publish",
-		"storage/sync",
-		"versionControl/mergeConflict/resolve",
-		"versionControl/branch/checkout",
-		"versionControl/branch/create",
-		"versionControl/discard",
-		"versionControl/add",
-		"init",
-		"article/provider/create",
-		"article/provider/update",
-		"article/provider/remove",
-		"comments/copy",
-		"comments/update",
-		"comments/delete",
-		"catalog/move",
-		"article/move",
-		"agent/message/send",
-		"fs/handleEvents",
-	]);
-
 	private static _enabled = false;
 	private static _catalogName: string | undefined;
 	private static _setIndex: (index: Map<string, FileStatus>) => void;
@@ -86,6 +91,7 @@ export default abstract class GitIndexService {
 
 	private static readonly _debounceTime = 600;
 	private static _lastRun = 0;
+	private static _lastRequest = 0;
 	private static _timeout: NodeJS.Timeout;
 
 	static Provider({ children }: { children: ReactElement }): ReactElement {
@@ -109,22 +115,27 @@ export default abstract class GitIndexService {
 		GitIndexService._enabled = PageDataContextService.value.isArticle;
 
 		if (!isNext && !isStatic && !isStaticCli) {
+			const enabled = !isReadOnly || isRevision;
 			const callback = useCallback(
 				(ev: OnDidCommandEv) => {
-					if (isReadOnly && !isRevision) return;
+					if (!enabled) return;
 					GitIndexService._onDidCommand(ev);
 				},
-				[isReadOnly],
+				[enabled],
 			);
 			useApiEvent("on-did-command", callback);
 
 			useLayoutEffect(() => {
-				if (isReadOnly && !isRevision) return;
-				void GitIndexService._onDidCommand({ command: "init", args: {}, result: {} });
-			}, [isReadOnly, isRevision, catalogName]);
+				if (!enabled) return;
+				GitIndexService._updateNow();
+			}, [enabled, catalogName]);
 		}
 
 		return <GitIndexContext.Provider value={{ index, overview }}>{children}</GitIndexContext.Provider>;
+	}
+
+	static addIndexChangingCommand(command: string) {
+		indexChangingCommands.add(command);
 	}
 
 	static getStatus() {
@@ -139,23 +150,40 @@ export default abstract class GitIndexService {
 		return useContext(GitIndexContext).overview;
 	}
 
-	private static _onDidCommand({ command }: OnDidCommandEv) {
-		if (!GitIndexService._interestedCommands.has(command)) return;
-
+	static refresh() {
 		const lastRun = Date.now() - GitIndexService._lastRun;
 		if (GitIndexService._timeout || lastRun < GitIndexService._debounceTime) {
-			clearTimeout(GitIndexService._timeout);
-			GitIndexService._timeout = setTimeout(() => void GitIndexService._update(), GitIndexService._debounceTime);
+			GitIndexService._scheduleUpdate();
 			return;
 		}
 
 		void GitIndexService._update();
 	}
 
+	private static _onDidCommand({ command }: OnDidCommandEv) {
+		if (INDEX_CHANGING_COMMANDS.has(command)) GitIndexService.refresh();
+	}
+
+	private static _scheduleUpdate() {
+		clearTimeout(GitIndexService._timeout);
+		GitIndexService._timeout = setTimeout(() => {
+			GitIndexService._timeout = undefined;
+			void GitIndexService._update();
+		}, GitIndexService._debounceTime);
+	}
+
+	private static _updateNow() {
+		clearTimeout(GitIndexService._timeout);
+		GitIndexService._timeout = undefined;
+		void GitIndexService._update();
+	}
+
 	private static async _update() {
+		const request = ++GitIndexService._lastRequest;
 		const endpoint = GitIndexService._apiUrlCreator.getVersionControlStatuses();
 		const res = await FetchService.fetch<ClientGitStatus[]>(endpoint);
 		const data = await res.json();
+		if (request !== GitIndexService._lastRequest) return;
 
 		const iter: [string, FileStatus][] = data?.map?.((s) => [s.path, s.status]) || [];
 

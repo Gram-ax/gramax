@@ -4,6 +4,7 @@ enum ErrorType {
 	Git = "Git",
 	Silent = "Silent",
 	Parse = "Parse",
+	Frontmatter = "Frontmatter",
 	NetworkApi = "NetworkApi",
 	TokenValidation = "TokenValidation",
 	CliUser = "CliUser",

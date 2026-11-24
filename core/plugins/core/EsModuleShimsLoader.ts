@@ -1,4 +1,5 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
+import Url from "@core-ui/ApiServices/Types/Url";
 import assert from "assert";
 
 const GRAMAX_MODULES = [
@@ -27,32 +28,34 @@ interface ImportShimWindow extends Window {
 
 const getImportShim = () => (window as ImportShimWindow).importShim;
 
-function getSdkPath(): string {
+// Tauri serves from a custom protocol origin, so resolve against the document to keep it absolute.
+function resolvePluginAssetUrl(path: string, basePath: string): string {
+	const url = Url.fromBasePath(path, basePath).toString();
+	if (isWebRuntime && getExecutingEnvironment() === "tauri") return new URL(url, window.location.href).href;
+	return url;
+}
+
+export function getSdkUrl(basePath: string): string {
 	const isWebDev = getExecutingEnvironment() === "web" && process.env.NODE_ENV === "development";
 	if (isWebDev) return SDK_PATH_VITE_DEV;
-
-	if (isWebRuntime && getExecutingEnvironment() === "tauri") {
-		return new URL(SDK_PATH, window.location.href).href;
-	}
-
-	return SDK_PATH;
+	return resolvePluginAssetUrl(SDK_PATH, basePath);
 }
 
-function getShimUrl(): string {
-	// Tauri serves from a custom protocol origin, so resolve against the document to keep it absolute.
-	if (isWebRuntime && getExecutingEnvironment() === "tauri") {
-		return new URL(ES_MODULE_SHIM_PATH, window.location.href).href;
-	}
-
-	return ES_MODULE_SHIM_PATH;
+export function getShimUrl(basePath: string): string {
+	return resolvePluginAssetUrl(ES_MODULE_SHIM_PATH, basePath);
 }
 
-function createImportMap(): Record<string, string> {
-	const sdkPath = getSdkPath();
-	return Object.fromEntries(GRAMAX_MODULES.map((mod) => [mod, sdkPath]));
+function createImportMap(sdkUrl: string): Record<string, string> {
+	return Object.fromEntries(GRAMAX_MODULES.map((mod) => [mod, sdkUrl]));
+}
+
+function failedToLoad(what: string, url: string, cause?: unknown): Error {
+	return new Error(`Plugins are not loaded: failed to load ${what} from ${url}`, { cause });
 }
 
 export class EsModuleShimsLoader {
+	constructor(private readonly _basePath = "") {}
+
 	private get isLoaded(): boolean {
 		if (!isWebRuntime) return true;
 		const hasImportMap = !!document.head.querySelector('script[type="importmap-shim"]');
@@ -70,26 +73,44 @@ export class EsModuleShimsLoader {
 			return;
 		}
 
+		const sdkUrl = getSdkUrl(this._basePath);
+		await this._loadShim(sdkUrl);
+		await this._loadSdk(sdkUrl);
+	}
+
+	private _loadShim(sdkUrl: string): Promise<void> {
+		const shimUrl = getShimUrl(this._basePath);
 		return new Promise((resolve, reject) => {
 			const importMap = document.createElement("script");
 			importMap.type = "importmap-shim";
 			importMap.textContent = JSON.stringify({
-				imports: createImportMap(),
+				imports: createImportMap(sdkUrl),
 			});
 			document.head.appendChild(importMap);
 
 			const shimScript = document.createElement("script");
 			shimScript.async = true;
-			shimScript.src = getShimUrl();
+			shimScript.src = shimUrl;
 			shimScript.onload = () => {
 				resolve();
 			};
 			shimScript.onerror = () => {
 				document.head.removeChild(importMap);
-				reject(new Error("Failed to load es-module-shims"));
+				reject(failedToLoad("es-module-shims", shimUrl));
 			};
 			document.head.appendChild(shimScript);
 		});
+	}
+
+	// Plugins reach the SDK only through the import map, where a missing sdk.js surfaces as an opaque import error.
+	private async _loadSdk(sdkUrl: string): Promise<void> {
+		const importShim = getImportShim();
+		assert(importShim, "es-module-shims importShim is not available");
+		try {
+			await importShim(sdkUrl);
+		} catch (error) {
+			throw failedToLoad("the plugin SDK", sdkUrl, error);
+		}
 	}
 
 	async importModule<T = unknown>(scriptUrl: string): Promise<T> {

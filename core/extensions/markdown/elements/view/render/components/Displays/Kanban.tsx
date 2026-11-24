@@ -1,12 +1,15 @@
 import WidthWrapper from "@components/WidthWrapper/WidthWrapper";
+// biome-ignore lint/style/noRestrictedImports: the styled block holds the `rotate` keyframes CustomDragLayer animates, which Tailwind would push into global CSS under that generic name
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import Column from "@ext/markdown/elements/view/render/components/Displays/Helpers/Kanban/Column";
 import { CustomDragLayer } from "@ext/markdown/elements/view/render/components/Displays/Helpers/Kanban/CustomDragLayer";
+import ViewEmptyState from "@ext/markdown/elements/view/render/components/ViewEmptyState";
 import { useViewKanbanBoard } from "@ext/markdown/elements/view/render/logic/hooks/useViewKanbanBoard";
 import { useDragDrop } from "@ext/navigation/catalog/drag/logic/ModifiedBackend";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
+import getGroupTitle from "@ext/properties/logic/grouping/getGroupTitle";
 import type { PropertyValue, ViewRenderGroup } from "@ext/properties/models";
 import { DndProvider } from "react-dnd";
 
@@ -17,14 +20,18 @@ interface KanbanProps {
 	disabled: boolean;
 	className?: string;
 	commentId?: string;
-	updateArticle?: (articlePath: string, property: string, value: string, isDelete?: boolean) => void;
+	updateArticle?: (
+		articlePath: string,
+		property: string,
+		value: string,
+		isDelete?: boolean,
+		moveFrom?: string | null,
+	) => void;
 }
 
 const Kanban = (props: KanbanProps) => {
 	const { disabled, content, groupby, className, updateArticle, commentId, defs } = props;
 	const catalogProperties = PropertyServiceProvider.value?.properties;
-
-	const noGroup = t("properties.validation-errors.no-groupby");
 
 	const { backend, options } = useDragDrop();
 
@@ -39,9 +46,11 @@ const Kanban = (props: KanbanProps) => {
 
 	if (!content?.[0]?.subgroups)
 		return (
-			<div className="error-message" data-focusable="true">
-				{noGroup}
-			</div>
+			<ViewEmptyState
+				description={t("properties.view.empty-state.no-groupby.description")}
+				icon="square-kanban"
+				title={t("properties.view.empty-state.no-groupby.title")}
+			/>
 		);
 
 	return (
@@ -59,7 +68,7 @@ const Kanban = (props: KanbanProps) => {
 											disabled={disabled}
 											id={index}
 											key={group.group?.[0]}
-											name={group.group?.join(" ")}
+											name={getGroupTitle(group, catalogProperties)}
 											onCardDrop={onCardDrop}
 											updateProperty={updateHandler}
 										/>

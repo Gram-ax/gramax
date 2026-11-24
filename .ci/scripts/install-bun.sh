@@ -7,9 +7,9 @@ BUN_VERSION="${1:-}"
 
 install_once() {
 	if [[ -n "$BUN_VERSION" ]]; then
-		HTTPS_PROXY="${RUNNER_HTTPS_PROXY:-}" curl -fsSL https://bun.com/install | bash -s "$BUN_VERSION"
+		curl -fsSL https://bun.com/install | bash -s "$BUN_VERSION"
 	else
-		HTTPS_PROXY="${RUNNER_HTTPS_PROXY:-}" curl -fsSL https://bun.com/install | bash
+		curl -fsSL https://bun.com/install | bash
 	fi
 }
 

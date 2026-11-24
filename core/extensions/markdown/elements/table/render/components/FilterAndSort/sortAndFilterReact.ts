@@ -11,9 +11,11 @@ export const useWatchSort = (
 	restorecallback: () => void,
 ) => {
 	const { start: startSortRow, cancel: cancelSortRow } = useDebounce(sortcallback, 100);
-	const { start: startSortTableData } = useDebounce(sortcallback, 1000);
+	const { start: startSortTableData, cancel: cancelSortTableData } = useDebounce(sortcallback, 1000);
 
 	useWatch(() => {
+		// A sort queued for the previous table data holds the previous sort: drop it whenever the sort changes
+		cancelSortTableData();
 		if (!tableData) return;
 
 		if (hasActiveEntries(activeSort)) {

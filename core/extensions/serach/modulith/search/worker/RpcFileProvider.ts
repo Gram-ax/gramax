@@ -17,7 +17,7 @@ export class RpcFileProvider implements FileProvider {
 	constructor(
 		private readonly _root: Path,
 		private readonly _scope: FsScope,
-		private readonly _postMessage: (message: SearchWorkerOutMessage) => void,
+		private readonly _postMessage: (message: SearchWorkerOutMessage, transfer?: Transferable[]) => void,
 		private readonly _fsRpcState: FsRpcState,
 	) {}
 
@@ -74,6 +74,16 @@ export class RpcFileProvider implements FileProvider {
 	@trace({ level: Level.Files })
 	async write(path: Path, data: string | Buffer): Promise<void> {
 		await this._callFs("write", { path: this._toFsPath(path), data });
+	}
+
+	/**
+	 * Writes `data` by moving its whole buffer to the main thread, which frees it once written: `data` is empty
+	 * afterwards. Posting a view clones its whole buffer, and the index is serialized into one up to twice the size
+	 * of the index.
+	 */
+	@trace({ level: Level.Files })
+	async writeTransferring(path: Path, data: Uint8Array): Promise<void> {
+		await this._callFs("write", { path: this._toFsPath(path), data, transferred: true }, [data.buffer]);
 	}
 
 	@trace({ level: Level.Files })
@@ -142,17 +152,24 @@ export class RpcFileProvider implements FileProvider {
 		this._throwNotImplemented("stopWatch");
 	}
 
-	private async _callFs<T>(method: FsRequestMethod, args: Record<string, unknown>): Promise<T> {
+	private async _callFs<T>(
+		method: FsRequestMethod,
+		args: Record<string, unknown>,
+		transfer: Transferable[] = [],
+	): Promise<T> {
 		const requestId = this._nextRequestId();
 		return new Promise<T>((resolve, reject) => {
 			this._fsRpcState.fsPending.set(requestId, { resolve, reject });
-			this._postMessage({
-				type: "fs",
-				requestId,
-				scope: this._scope,
-				method,
-				args,
-			});
+			this._postMessage(
+				{
+					type: "fs",
+					requestId,
+					scope: this._scope,
+					method,
+					args,
+				},
+				transfer,
+			);
 		});
 	}
 

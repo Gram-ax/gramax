@@ -3,6 +3,7 @@ import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import type Context from "@core/Context/Context";
 import type { Property } from "@ext/properties/models";
+import getTemplateProperties from "@ext/templates/logic/getTemplateProperties";
 
 const getProperties: Command<
 	{
@@ -24,9 +25,7 @@ const getProperties: Command<
 		const catalog = await workspace.getCatalog(catalogName, ctx);
 		if (!catalog) return;
 
-		const provider = catalog.customProviders.templateProvider;
-		const properties = provider.getProperties(id);
-		return properties;
+		return await getTemplateProperties(catalog, id, ctx.user);
 	},
 
 	params(ctx, q) {

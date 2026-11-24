@@ -13,10 +13,12 @@ export const getNoteAttributes = (node: Node) => {
 };
 
 const noteFormatter: NodeSerializerSpec = async (state, node) => {
-	state.write(`${XmlFormatter.openTag("note", getNoteAttributes(node))}\n\n`);
-	await state.renderContent(getNoteBody(node));
-	state.write(XmlFormatter.closeTag("note"));
-	state.closeBlock(node);
+	await state.wrapContainer(
+		XmlFormatter.openTag("note", getNoteAttributes(node)),
+		XmlFormatter.closeTag("note"),
+		node,
+		async () => await state.renderContent(getNoteBody(node)),
+	);
 };
 
 export default noteFormatter;

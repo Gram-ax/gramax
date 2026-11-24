@@ -1,8 +1,9 @@
-import type {
-	ResourceParseClient,
-	ResourceParseFileArgs,
-	ResourceParseFileResult,
-	ResourceParseFormat,
+import {
+	RESOURCE_PARSE_PARALLEL_LIMIT,
+	type ResourceParseClient,
+	type ResourceParseFileArgs,
+	type ResourceParseFileResult,
+	type ResourceParseFormat,
 } from "@ext/serach/modulith/resourceParse/ResourceParseClient";
 import type {
 	ResourceParseParseResourceFileInMessage,
@@ -11,13 +12,15 @@ import type {
 	ResourceParseWorkerOutMessage,
 } from "@ext/serach/modulith/resourceParse/worker/types";
 import type { SearchArticleItems } from "@ext/serach/modulith/SearchArticle";
+import { getTransferableBuffer } from "@ext/serach/modulith/utils/getTransferableBuffer";
 import { type PoolWorker, WorkerPool } from "@ext/serach/modulith/utils/WorkerPool";
 import type { ArticleId } from "@ics/article-search/article";
 import type { Buffer } from "buffer";
 
-const MAX_WORKERS = 3;
 const WORKER_IDLE_TIMEOUT_MS = 15 * 1000;
 const WORKER_TASK_TIMEOUT_MS = 60 * 1000;
+// A worker busy through a whole indexing run keeps hundreds of MB that pdf.js left behind; a fresh one starts empty
+const WORKER_MAX_TASKS = 20;
 
 type PendingRequest = {
 	resolve: (value: WorkerParseResult | null) => void;
@@ -35,14 +38,17 @@ type ResourceParseWorkerRequest =
 	| Omit<ResourceParseParseResourceFileInMessage, "requestId">;
 
 export interface ResourceParseWorker extends PoolWorker {
-	postMessage(message: ResourceParseWorkerInMessage): void;
+	postMessage(message: ResourceParseWorkerInMessage, transfer?: Transferable[]): void;
 }
 
 export abstract class WorkerResourceParseClientBase implements ResourceParseClient {
 	private _requestSeq = 0;
 	private readonly _pending = new Map<string, PendingRequest>();
-	private readonly _workerPool = new WorkerPool<ResourceParseWorker>(MAX_WORKERS, WORKER_IDLE_TIMEOUT_MS, () =>
-		this._createWorker(),
+	private readonly _workerPool = new WorkerPool<ResourceParseWorker>(
+		RESOURCE_PARSE_PARALLEL_LIMIT,
+		WORKER_IDLE_TIMEOUT_MS,
+		() => this._createWorker(),
+		WORKER_MAX_TASKS,
 	);
 
 	async parseResource(
@@ -72,11 +78,13 @@ export abstract class WorkerResourceParseClientBase implements ResourceParseClie
 		progressCallback?: (progress: number) => void,
 	): Promise<WorkerParseResult | null> {
 		const requestId = this._nextRequestId();
+		// The file moves to the worker: a copy would stay in this thread's heap until it is collected
+		const transferable = message.type === "parseResource" ? getTransferableBuffer(message.data) : undefined;
 		try {
 			return await this._workerPool.run((worker) => {
 				return new Promise<WorkerParseResult | null>((resolve, reject) => {
 					this._pending.set(requestId, { resolve, reject, progressCallback });
-					worker.postMessage({ ...message, requestId });
+					worker.postMessage({ ...message, requestId }, transferable ? [transferable] : []);
 				});
 			}, WORKER_TASK_TIMEOUT_MS);
 		} catch (e) {

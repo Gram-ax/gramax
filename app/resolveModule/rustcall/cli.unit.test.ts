@@ -1,8 +1,13 @@
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cliCall } from "./cli";
+import type { AppConfig } from "@app/config/AppConfig";
+import { cliCall, hasNativeGit, setNativeModule } from "./cli";
 import { parseCommand } from "./index";
+
+const setVersionsEnabled = (enabled: boolean) => {
+	global.config = { versioning: { enabled } } as AppConfig;
+};
 
 const sandbox = join(tmpdir(), `cli-fs-test-${Date.now()}-${process.pid}`);
 const scope = { kind: "disk" as const, root: sandbox };
@@ -144,12 +149,88 @@ describe("cliCall (cli fs handlers) resolves scope.root + path", () => {
 		await expect(cliCall("fs.read_dir", { path: "a" })).rejects.toThrow(/unsupported scope/);
 	});
 
-	test("git.is_init returns false in cli env", async () => {
+	test("without the native module git.is_init returns false", async () => {
+		expect(hasNativeGit()).toBe(false);
 		expect(await cliCall<boolean>("git.is_init", { repoPath: "/x" })).toBe(false);
 	});
 
-	test("git.<other> throws not-supported in cli env", async () => {
-		await expect(cliCall("git.clone", {})).rejects.toThrow(/not supported in cli/);
+	test("without the native module git.<other> throws not-supported", async () => {
+		await expect(cliCall("git.clone", {})).rejects.toThrow(/not supported without the native module/);
+	});
+});
+
+describe("cliCall with a substituted native module", () => {
+	const calls: Array<{ cmd: string; args: unknown[] }> = [];
+	const fake = {
+		is_init: async (...args: unknown[]) => {
+			calls.push({ cmd: "is_init", args });
+			return true;
+		},
+		read_file: async (...args: unknown[]) => {
+			calls.push({ cmd: "read_file", args });
+			return Buffer.from("native");
+		},
+		pull_lfs_objects: async (...args: unknown[]) => {
+			calls.push({ cmd: "pull_lfs_objects", args });
+		},
+	};
+
+	beforeAll(() => {
+		setNativeModule(fake);
+		setVersionsEnabled(false);
+	});
+	afterAll(() => {
+		setNativeModule(null);
+		delete global.config;
+	});
+
+	test("module present but --versions off: hasNativeGit is true, calls still bypass it", async () => {
+		expect(hasNativeGit()).toBe(true);
+		expect(await cliCall<boolean>("git.is_init", { repoPath: "/x" })).toBe(false);
+		expect(await cliCall<boolean>("fs.exists", { scope, path: "a" })).toBe(true);
+		expect(calls).toHaveLength(0);
+	});
+
+	test("module present but --versions off: an LFS pull still goes to the module", async () => {
+		// Otherwise a single-site build of a clone without git-lfs ships pointers instead of its files.
+		await cliCall("git.pull_lfs_objects", { repoPath: "/x", paths: ["img.png"] });
+		expect(calls).toEqual([{ cmd: "pull_lfs_objects", args: ["/x", ["img.png"], undefined, undefined] }]);
+	});
+
+	test("with --versions git goes to the module", async () => {
+		setVersionsEnabled(true);
+		expect(await cliCall<boolean>("git.is_init", { repoPath: "/x" })).toBe(true);
+		expect(calls.at(-1)).toMatchObject({ cmd: "is_init", args: ["/x", undefined, undefined] });
+	});
+
+	test("with --versions an fs read of a git tree goes to the module, with positional args", async () => {
+		const buf = await cliCall<Uint8Array>("fs.read_file", {
+			scope: { kind: "git", repo: "/x", scope: "HEAD" },
+			path: "home.md",
+		});
+		expect(Buffer.from(buf).toString("utf8")).toBe("native");
+
+		const call = calls.at(-1);
+		expect(call.cmd).toBe("read_file");
+		expect(JSON.parse(call.args[0] as string)).toMatchObject({ kind: "git", repo: "/x" });
+		expect(call.args[1]).toBe("home.md");
+	});
+
+	test("with --versions ordinary disk work still goes to fs/promises", async () => {
+		// The module is here for git. Sending the plain filesystem through it too made a versioned build
+		// behave unlike an unversioned one where versions have no say -- a copy onto an existing
+		// destination refused, a read of a missing file answered with something the writer wrote back.
+		const before = calls.length;
+		expect(await cliCall<boolean>("fs.exists", { scope, path: "a" })).toBe(true);
+		expect(await cliCall<boolean>("fs.exists", { scope, path: "nope" })).toBe(false);
+		expect(calls).toHaveLength(before);
+	});
+
+	test("setNativeModule(null) restores the fs/promises path", async () => {
+		setNativeModule(null);
+		expect(hasNativeGit()).toBe(false);
+		expect(await cliCall<boolean>("git.is_init", { repoPath: "/x" })).toBe(false);
+		expect(await cliCall<boolean>("fs.exists", { scope, path: "a" })).toBe(true);
 	});
 });
 
@@ -174,5 +255,15 @@ describe("parseCommand", () => {
 
 	test("rejects empty subcommand", () => {
 		expect(() => parseCommand("fs.")).toThrow(/empty subcommand/);
+	});
+});
+
+describe("gramax-cli check and build leave the folder around the catalog as it was", () => {
+	test("a workspace config is never written, other files are", async () => {
+		setVersionsEnabled(false);
+		await cliCall("fs.write_file", { scope, path: "space/workspace.yaml", content: Buffer.from("name: Gramax") });
+		await cliCall("fs.write_file", { scope, path: "space/other.yaml", content: Buffer.from("kept") });
+		expect(await cliCall<boolean>("fs.exists", { scope, path: "space/workspace.yaml" })).toBe(false);
+		expect(await readUtf8("space/other.yaml")).toBe("kept");
 	});
 });

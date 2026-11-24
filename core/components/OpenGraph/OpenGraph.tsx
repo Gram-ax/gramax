@@ -10,7 +10,17 @@ const OpenGraphProperty = ({ property, content }: { property: string; content: s
 	return <meta content={content} property={`og:${property}`} />;
 };
 
-const OpenGraph = ({ openGraphData, domain }: { openGraphData: OpenGraphData; domain: string }) => {
+const OpenGraph = ({
+	openGraphData,
+	domain,
+	basePath,
+}: {
+	openGraphData: OpenGraphData;
+	domain: string;
+	basePath: string;
+}) => {
+	const toUrl = (pathname: string) => domain + basePath + pathname;
+	const pageUrl = openGraphData?.pathname ? toUrl(openGraphData.pathname) : "";
 	return (
 		<>
 			<OpenGraphProperty content={openGraphData?.title ?? ""} property="title" />
@@ -19,9 +29,15 @@ const OpenGraph = ({ openGraphData, domain }: { openGraphData: OpenGraphData; do
 			<OpenGraphProperty content="64" property="image:width" />
 			<OpenGraphProperty content="64" property="image:height" />
 			<OpenGraphProperty content={openGraphData?.description ?? ""} property="description" />
-			{openGraphData?.pathname && (
-				<OpenGraphProperty content={domain + (openGraphData?.pathname ?? "")} property="url" />
+			{pageUrl && (
+				<>
+					<OpenGraphProperty content={pageUrl} property="url" />
+					<link href={pageUrl} rel="canonical" />
+				</>
 			)}
+			{openGraphData?.alternates.map(({ hreflang, pathname }) => (
+				<link href={toUrl(pathname)} hrefLang={hreflang} key={hreflang} rel="alternate" />
+			))}
 		</>
 	);
 };

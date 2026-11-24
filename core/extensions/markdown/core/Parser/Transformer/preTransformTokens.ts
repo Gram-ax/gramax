@@ -24,10 +24,10 @@ const preTransformTokens = async ({
 }: PreTransformerFuncProps & { parser: MarkdownParser; scheduler?: ParseSchedule }) => {
 	const transformers: MaybeAsyncPreTransformerFunc[] = [
 		tableTransform,
+		blockCommentTransformer,
 		imageTransform,
 		htmlTagTransform,
 		htmlTransform,
-		blockCommentTransformer,
 	];
 
 	await parser.events.emit("get-pre-transformers", {
@@ -73,7 +73,7 @@ function getTokenSyntax(tokens: Token[]) {
 			if (token.tag === "img") syntax.image = true;
 			if (tag === "blockHtmlTag" || tag === "blockWithInlineHtmlTag") syntax.blockHtmlTag = true;
 			if (tag === "html") syntax.html = true;
-			if (tag === "comment" && token.type === "tag_open") syntax.blockComment = true;
+			if (tag === "comment" && (token.type === "tag_open" || token.type === "tag")) syntax.blockComment = true;
 			if (token.children) visit(token.children);
 		}
 	};

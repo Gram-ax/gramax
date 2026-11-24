@@ -8,6 +8,16 @@ import type ApiResponse from "../ApiResponse";
 import { apiUtils } from "../apiUtils";
 import Middleware from "./Middleware";
 
+// Tauri `invoke` and third-party code may reject with a string or a plain `{ name, message }` object.
+const toError = (thrown: unknown): Error => {
+	if (thrown instanceof Error) return thrown;
+	if (typeof thrown === "string") return new Error(thrown);
+	const { name, message } = (thrown ?? {}) as { name?: unknown; message?: unknown };
+	const error = new Error(typeof message === "string" ? message : (JSON.stringify(thrown) ?? String(thrown)));
+	if (typeof name === "string") error.name = name;
+	return error;
+};
+
 export class MainMiddleware extends Middleware {
 	private _ignoreErrorInstances = [DefaultError, NetworkApiError];
 
@@ -52,12 +62,14 @@ export class MainMiddleware extends Middleware {
 		}
 	}
 
-	private _getPathError(e: Error): Error {
+	private _getPathError(thrown: unknown): Error {
+		const e = toError(thrown);
 		if (!this._path) return e;
 		const command = this._path;
 		const error = new Error(`${command} ${e.message}`);
-		if (error.stack?.includes("Error:")) error.stack = e.stack.replace("Error:", `Error: ${command}`);
-		else error.stack = `Command: ${command}\nError: ${e.name}\nMessage: ${e.message}\n\n${e.stack}`;
+		// WebKit stacks carry only frames, without the `Name: message` header V8 puts first.
+		if (e.stack?.startsWith(`${e.name}:`)) error.stack = e.stack.replace(`${e.name}:`, `${e.name}: ${command}`);
+		else error.stack = `Command: ${command}\nError: ${e.name}\nMessage: ${e.message}\n\n${e.stack ?? ""}`;
 		return error;
 	}
 

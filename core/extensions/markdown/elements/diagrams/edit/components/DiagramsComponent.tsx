@@ -1,11 +1,12 @@
-import BlockActionPanel from "@components/BlockActionPanel";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
-import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
 import t from "@ext/localization/locale/translate";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
+import { BlockCaption } from "@ext/markdown/elements/article/edit/helpers/BlockCaption";
+import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
 import DiagramActions from "@ext/markdown/elements/diagrams/edit/components/DiagramActions";
+import { getDiagramDescriptor } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 import getNaturalSize from "@ext/markdown/elements/diagrams/logic/getNaturalSize";
 import { resolveFloat } from "@ext/markdown/elements/float/edit/logic/resolveFloat";
 import type { NodeViewProps } from "@tiptap/react";
@@ -27,7 +28,7 @@ const DiagramComponent = (props: NodeViewProps): ReactElement => {
 	const float = resolveFloat(node.attrs.float);
 
 	const openEditor = useCallback(() => {
-		ModalToOpenService.setValue(ModalToOpen.DiagramEditor, {
+		ModalToOpenService.setValue(getDiagramDescriptor(node.attrs.diagramName).editorModal, {
 			editor,
 			content: node.attrs.content ?? getBuffer(node.attrs.src)?.toString(),
 			src: node.attrs.src,
@@ -37,7 +38,7 @@ const DiagramComponent = (props: NodeViewProps): ReactElement => {
 	}, [editor, node.attrs.content, node.attrs.src, node.attrs.diagramName, getBuffer]);
 
 	const getNewSize = useCallback(() => {
-		if (!node.attrs.data) return;
+		if (!node.attrs.data || !node.attrs.src) return;
 		const { width, height } = getNaturalSize(getBuffer(node.attrs.src).toString());
 		if (!width || !height) return;
 		return { width: `${width}px`, height: `${height}px` };
@@ -63,6 +64,21 @@ const DiagramComponent = (props: NodeViewProps): ReactElement => {
 		[updateAttributes],
 	);
 
+	useBlockToolbar(
+		props,
+		isEditable && (
+			<DiagramActions
+				editor={editor}
+				hasSignature={hasSignature}
+				node={node}
+				openEditor={openEditor}
+				setHasSignature={setHasSignature}
+				signatureRef={signatureRef}
+			/>
+		),
+		DIAGRAMS_ACTIONS_OPTIONS,
+	);
+
 	return (
 		<NodeViewContextableWrapper
 			aria-label={t("diagram.name")}
@@ -80,28 +96,7 @@ const DiagramComponent = (props: NodeViewProps): ReactElement => {
 				scale={node.attrs.scale}
 				selected={selected}
 			>
-				<BlockActionPanel
-					actionsOptions={DIAGRAMS_ACTIONS_OPTIONS}
-					getPos={getPos}
-					hasSignature={hasSignature}
-					hoverElementRef={hoverElement}
-					isSignature={node.attrs?.title?.length > 0}
-					rightActions={
-						isEditable && (
-							<DiagramActions
-								editor={editor}
-								node={node}
-								openEditor={openEditor}
-								setHasSignature={setHasSignature}
-								signatureRef={signatureRef}
-							/>
-						)
-					}
-					setHasSignature={setHasSignature}
-					signatureRef={signatureRef}
-					signatureText={node.attrs.title}
-					updateAttributes={updateAttributes}
-				>
+				<>
 					<DiagramData
 						commentId={node.attrs.comment?.id}
 						content={node.attrs.content}
@@ -114,7 +109,16 @@ const DiagramComponent = (props: NodeViewProps): ReactElement => {
 						title={node.attrs.title}
 						width={node.attrs.width}
 					/>
-				</BlockActionPanel>
+					<BlockCaption
+						editor={editor}
+						getPos={getPos}
+						setVisible={setHasSignature}
+						signatureRef={signatureRef}
+						text={node.attrs.title}
+						updateAttributes={updateAttributes}
+						visible={hasSignature}
+					/>
+				</>
 			</ArticleComponentResizer>
 		</NodeViewContextableWrapper>
 	);

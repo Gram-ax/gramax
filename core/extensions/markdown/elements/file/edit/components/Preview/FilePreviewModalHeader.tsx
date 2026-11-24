@@ -1,4 +1,5 @@
 import type Path from "@core/FileProvider/Path/Path";
+import safeDecode from "@core/utils/safeDecode";
 import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import downloadResource from "@core-ui/downloadResource";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
@@ -35,7 +36,7 @@ export const FilePreviewModalHeader = (): ReactElement => {
 				</div>
 				<div className="min-w-0">
 					<h2 className="m-0 overflow-hidden text-ellipsis whitespace-nowrap text-lg font-semibold leading-tight tracking-normal">
-						{path.name}
+						{safeDecode(path.name)}
 					</h2>
 					<div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] leading-[1.3] text-muted">
 						<span>{getFileTypeLabel(path)}</span>

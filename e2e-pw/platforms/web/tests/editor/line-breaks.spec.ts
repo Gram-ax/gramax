@@ -20,9 +20,12 @@ editorTest.describe("Line breaks", () => {
 		await editor.press("Shift+Enter");
 		await editor.type("Вторая строка.");
 
+		// Written back in the standard layout -- one space after the marker, two per level -- whatever
+		// layout the item was set from. The line break in the middle is what this asserts, and it
+		// survives either way.
 		await editor.assertMarkdown(md`
-			-  Первая строка.\\
-			   Вторая строка.
+			- Первая строка.\\
+			  Вторая строка.
 		`);
 		await expect(editor.body.locator("li")).toHaveCount(1);
 	});

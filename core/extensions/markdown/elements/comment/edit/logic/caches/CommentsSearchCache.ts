@@ -199,7 +199,7 @@ export class CommentsSearchCache {
 		return hasher.digest();
 	}
 
-	private async _clearCache() {
+	async invalidate() {
 		this._searchCache.clear();
 		this._load = Promise.resolve();
 		await this._cache.delete(CommentsSearchCache._CACHE_KEY);
@@ -226,8 +226,8 @@ export class CommentsSearchCache {
 			foundIds.add(id);
 		};
 
-		await article.parsedContent.read((p) => {
-			this._commentProvider.countCommentsRecursively(p.editTree, articlePath, pushArticleComment);
+		await article.parsedContent.read(async (p) => {
+			await this._commentProvider.countCommentsRecursively(p.editTree, articlePath, pushArticleComment);
 		});
 
 		const allComments = foundIds.size ? await this._commentProvider.getComments(articlePath) : {};
@@ -252,9 +252,9 @@ export class CommentsSearchCache {
 	}
 
 	private _initCatalogEvents() {
-		this._fs.events.on("before-item-create", ({ mutableItem }) => {
-			const item = mutableItem.item as Article;
-			this._initArticleEvents(item);
+		this._fs.events.on("before-item-create", ({ catalog, mutableItem }) => {
+			if (!catalog.basePath.compare(this._catalog.basePath)) return;
+			this._initArticleEvents(mutableItem.item as Article);
 		});
 
 		this._catalog.events.on("item-deleted", async ({ ref }) => {
@@ -268,7 +268,7 @@ export class CommentsSearchCache {
 			this._onItemPathChanged(ref.path, item.ref.path),
 		);
 
-		this._catalog.events.on("checkout", () => this._clearCache());
-		this._catalog.events.on("sync", () => this._clearCache());
+		this._catalog.events.on("checkout", () => this.invalidate());
+		this._catalog.events.on("sync", () => this.invalidate());
 	}
 }

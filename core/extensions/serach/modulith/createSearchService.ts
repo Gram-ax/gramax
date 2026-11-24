@@ -9,13 +9,13 @@ import type { FsProvider } from "@ics/article-search/fs";
 import {
 	DefaultSearcher,
 	DefaultSearchService,
-	DefaultSearchTokenizer,
+	type DefaultSearchTokenizer,
 	IndexChunkStore,
 	type SearchTokenizer,
 } from "@ics/article-search/search";
-import { Stemmer } from "@ics/article-search-stemmer";
 import { NullLogger } from "@ics/article-search-utils";
 import { TENANT_NAME } from "./consts";
+import { createSearchTokenizer } from "./createSearchTokenizer";
 
 export type IndexFactoryResult<TChunkId, TArticleId> = {
 	reader: IndexReader<TChunkId, TArticleId>;
@@ -43,7 +43,7 @@ export const createSearchService = async <TChunkId, TArticleId, TFileProvider ex
 	args: CreateSearchServiceArgs<TChunkId, TArticleId, TFileProvider>,
 ): Promise<CreateSearchServiceResult> => {
 	const { articleStorageFileProvider, fs, indexFactory } = args;
-	const tokenizer = await createTokenizer();
+	const tokenizer = createSearchTokenizer();
 
 	// `createIndex` may delete and recreate the target directory,
 	// so it must be called before any code that relies on its contents
@@ -117,18 +117,4 @@ async function createIndex<TChunkId, TArticleId>(
 async function needReindex(storageProvider: FsCommitableArticleStorageProvider): Promise<boolean> {
 	const tenant = await storageProvider.tryGet(TENANT_NAME);
 	return tenant === undefined;
-}
-
-async function createTokenizer(): Promise<DefaultSearchTokenizer> {
-	const stemmer = new Stemmer();
-	return new DefaultSearchTokenizer({
-		processTerm: (word) => {
-			const stemmed = stemmer.stemWord(word);
-			if (stemmed === word) {
-				return [word];
-			}
-
-			return [stemmed, word];
-		},
-	});
 }

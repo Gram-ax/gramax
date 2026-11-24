@@ -1,8 +1,10 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
+import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type Context from "@core/Context/Context";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import type StorageData from "@ext/storage/models/StorageData";
 import assert from "assert";
@@ -19,7 +21,11 @@ const startRecover: Command<
 
 	kind: ResponseKind.json,
 
-	middlewares: [new AuthorizeMiddleware(), new ReloadConfirmMiddleware()],
+	middlewares: [
+		new AuthorizeMiddleware(),
+		new WorkspacePermissionMiddleware(configureCatalogPermission),
+		new ReloadConfirmMiddleware(),
+	],
 
 	async do({ ctx, catalogName }) {
 		const workspace = await this._app.wm.currentOrDefault();
@@ -47,7 +53,9 @@ const startRecover: Command<
 		assert(catalog.repo instanceof BrokenRepository, "catalog.repo must be an instance of BrokenRepository");
 
 		void rp.recover(catalog.repo, storageData, async () => {
-			await catalog.deref.update();
+			const recovered = catalog.deref;
+			recovered.setRepository(await rp.getRepositoryByPath(recovered.basePath, workspace.getFileProvider()));
+			await recovered.update();
 			return false;
 		});
 

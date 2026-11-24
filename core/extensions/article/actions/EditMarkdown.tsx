@@ -1,4 +1,5 @@
 import FileInput from "@components/Atoms/FileInput/FileInput";
+import { GRAMAX_MARKDOWN_LANGUAGE } from "@components/Atoms/FileInput/languageConfig/configs/markdown";
 import useTrigger from "@core-ui/triggers/useTrigger";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
@@ -71,7 +72,7 @@ const EditMarkdown = ({ trigger, loadContent, saveContent, onClose }: FileEditor
 					<FileInput
 						height={"100%"}
 						key={key}
-						language={"markdown"}
+						language={GRAMAX_MARKDOWN_LANGUAGE}
 						onChange={setValue}
 						style={{ padding: undefined }}
 						theme={{ dark: "new-vs-dark", light: "light" }}

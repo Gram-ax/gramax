@@ -9,6 +9,7 @@ import "@core/utils/asyncUtils";
 import type { SearchArticleResult, SearchResultItem } from "@ext/serach/Searcher";
 import { agentConfig } from "../../core/agentConfig";
 import { AgentArticleParser } from "../parser";
+import type { AgentFileListing } from "../parser/agentFileHandler";
 import { CatalogItemLookup } from "./catalogPaths";
 import { type ContentMatcher, type LineMatch, LineMatcher } from "./lines";
 
@@ -16,12 +17,17 @@ export type SearchMatch = { line: number | null; text: string; endLine?: number;
 
 export type CatalogSearchResults = { hits: CatalogSearchHit[]; hasMore: boolean };
 
-type CatalogSearchHit = ReturnType<CatalogItemLookup["asAgentJSON"]> & { matches: SearchMatch[] };
+type HitMatches = { matches: SearchMatch[]; moreMatches?: true };
+
+export type AgentViewMatches = HitMatches & { files?: AgentFileListing[] };
+
+type CatalogSearchHit = ReturnType<CatalogItemLookup["asAgentJSON"]> & AgentViewMatches;
 
 type CompactSearchResultsArgs = {
 	app: Application;
 	ctx: Context;
 	commands: CommandTree;
+	sessionId?: string;
 	raw: unknown;
 	maxHits: number;
 	maxMatchesPerHit: number;
@@ -37,6 +43,19 @@ export class SearchResults {
 		return Math.min(parsed, agentConfig.searchHitsMax);
 	}
 
+	static resolveMaxMatches(value: unknown, fallback: number, limit: number): number {
+		if (value === undefined || value === null || value === "") return fallback;
+
+		const parsed = Number(value);
+		if (!Number.isInteger(parsed) || parsed < 1) throw new Error("maxMatches must be an integer starting from 1");
+		return Math.min(parsed, limit);
+	}
+
+	static limitMatches(matches: SearchMatch[], maxMatches: number): HitMatches {
+		if (matches.length <= maxMatches) return { matches };
+		return { matches: matches.slice(0, maxMatches), moreMatches: true };
+	}
+
 	static withoutLineNumbers(matches: LineMatch[]): SearchMatch[] {
 		return matches.map(({ text, endText }) => (endText ? { line: null, text, endText } : { line: null, text }));
 	}
@@ -46,14 +65,41 @@ export class SearchResults {
 		matcher: ContentMatcher,
 		maxMatchesPerHit: number,
 		fallback: SearchMatch[],
-	): Promise<SearchMatch[]> {
+	): Promise<AgentViewMatches> {
 		try {
 			const parser = await openParser();
-			const matches = LineMatcher.findAll(await parser.getMarkdownForAgent(), matcher, maxMatchesPerHit);
-			return matches.length ? matches : fallback;
+			const markdown = await parser.getMarkdownForAgent();
+			const fileHandles = parser.fileHandles;
+			const withFileNames = SearchResults._withFileNames(matcher, fileHandles?.listIn(markdown) ?? []);
+			const found = LineMatcher.findAll(markdown, withFileNames, maxMatchesPerHit + 1);
+			if (!found.length) return SearchResults.limitMatches(fallback, maxMatchesPerHit);
+			const limited = SearchResults.limitMatches(found, maxMatchesPerHit);
+			const files = fileHandles?.listIn(
+				limited.matches.map(({ text, endText = "" }) => `${text}\n${endText}`).join("\n"),
+			);
+			return files?.length ? { ...limited, files } : limited;
 		} catch {
-			return fallback;
+			return SearchResults.limitMatches(fallback, maxMatchesPerHit);
 		}
+	}
+
+	private static _withFileNames(matcher: ContentMatcher, files: AgentFileListing[]): ContentMatcher {
+		const addresses = files
+			.filter(({ originalFilename }) => matcher(originalFilename, 0))
+			.map(({ itemPath }) => new RegExp(`${itemPath}(?!\\d)`, "g"));
+		if (!addresses.length) return matcher;
+
+		return (content, fromOffset) => {
+			let first = matcher(content, fromOffset);
+			for (const address of addresses) {
+				address.lastIndex = fromOffset;
+				const found = address.exec(content);
+				if (found && (!first || found.index < first.start)) {
+					first = { start: found.index, end: found.index + found[0].length };
+				}
+			}
+			return first;
+		};
 	}
 
 	static async compact(args: CompactSearchResultsArgs): Promise<CatalogSearchResults> {
@@ -87,8 +133,7 @@ export class SearchResults {
 		catalog: ContextualCatalog,
 		hit: SearchArticleResult,
 	): Promise<CatalogSearchHit | null> {
-		const slash = hit.refPath.indexOf("/");
-		const itemPath = slash === -1 ? "" : hit.refPath.slice(slash + 1);
+		const itemPath = catalog.toCatalogRelativePath(new Path(hit.refPath))?.value;
 		if (!itemPath) return null;
 
 		const catalogName = hit.catalog.name;
@@ -97,17 +142,27 @@ export class SearchResults {
 			? CatalogItemLookup.fromCatalogItem(catalog, item)
 			: new CatalogItemLookup(catalogName, itemPath);
 
-		const indexMatches = SearchResults._indexSnippetMatches(hit, args.maxMatchesPerHit);
-		if (!item) return { ...lookup.asAgentJSON(), matches: indexMatches };
+		const probeLimit = args.maxMatchesPerHit + 1;
+		const indexMatches = SearchResults._indexSnippetMatches(hit, probeLimit);
+		if (!item)
+			return { ...lookup.asAgentJSON(), ...SearchResults.limitMatches(indexMatches, args.maxMatchesPerHit) };
 
-		const matches = await SearchResults.resolveAgentViewMatches(
-			() => AgentArticleParser.open(args.app, args.ctx, args.commands, catalog, item as Article | Category),
+		const agentView = await SearchResults.resolveAgentViewMatches(
+			() =>
+				AgentArticleParser.open(
+					args.app,
+					args.ctx,
+					args.commands,
+					catalog,
+					item as Article | Category,
+					args.sessionId,
+				),
 			args.matcher,
 			args.maxMatchesPerHit,
 			indexMatches,
 		);
 
-		return { ...lookup.asAgentJSON(), matches };
+		return { ...lookup.asAgentJSON(), ...agentView };
 	}
 
 	private static _indexSnippetMatches(hit: SearchArticleResult, maxMatchesPerHit: number): SearchMatch[] {

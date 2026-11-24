@@ -13,8 +13,12 @@ const RENDER_SETTLE_MS = 50;
  */
 const blockSettled = (block: Element): boolean => {
 	const doc = block.querySelector<OpenApiDocElement>("openapi-doc");
-	const model = doc?.model;
-	if (doc) return model?.validationErrors.length === 0 && doc.dataset.openApiRendered === "true";
+	if (doc) {
+		if (!doc.model) return false;
+		// A spec that cannot be shown leaves the element empty and never gets the marker.
+		if (doc.model.validationErrors.length) return true;
+		return doc.hasAttribute("data-openapi-rendered");
+	}
 	// No viewer at all: either the error branch replaced the block, or the lazy chunk has not arrived yet.
 	return !block.querySelector(".openapi-block");
 };

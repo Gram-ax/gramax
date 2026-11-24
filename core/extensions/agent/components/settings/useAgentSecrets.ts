@@ -8,7 +8,7 @@ import {
 } from "@ext/agent/components/utils/secret/useAgentSecretNames";
 import type { AgentSecret } from "@ext/agent/mcp/agentSecretStore";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { type AgentSecretsFormData, agentSecretsFormSchema, normalizeSecretKey, type SecretRow } from "./secretRow";
 import { useAgentSecretDraftFocus } from "./useAgentSecretDraftFocus";
@@ -34,12 +34,10 @@ const areAgentSecretsEqual = (a: AgentSecret | undefined, b: AgentSecret): boole
 const isSecretRowBlank = (row: Pick<SecretRow, "key" | "login" | "value" | "url">): boolean =>
 	!normalizeSecretKey(row.key) && !row.login.trim() && !row.value && !row.url.trim();
 
-/**
- * Owned by AgentSecretsSection, mounted only while the keys-and-passwords tab is open. A row that
- * can't be committed (empty or duplicate key) never blocks navigation — it just doesn't persist and
- * disappears on unmount; `save`'s unmount safety-net only needs to cover the valid-but-not-yet-blurred
- * case, since an invalid row already returns `false` from `commitSecret` without throwing.
- */
+const isSecretRowChanged = (row: SecretRow): boolean =>
+	!isSecretRowBlank(row) &&
+	(normalizeSecretKey(row.key) !== row.savedKey || !areAgentSecretsEqual(row.savedSecret, toAgentSecret(row)));
+
 export const useAgentSecrets = () => {
 	const form = useForm<AgentSecretsFormData>({
 		resolver: zodResolver(agentSecretsFormSchema),
@@ -53,6 +51,7 @@ export const useAgentSecrets = () => {
 	const { fields, prepend, remove } = useFieldArray({ control, name: "rows", keyName: "rhfKey" });
 	const secrets = useWatch({ control, name: "rows" });
 	const commitPromisesRef = useRef(new Map<string, Promise<boolean>>());
+	const [pendingDeleteKeys, setPendingDeleteKeys] = useState<string[]>([]);
 
 	const { status, call: callList } = useDeferApi<SecretsListResponse>({
 		url: (api) => api.getAgentSecretsListUrl(true),
@@ -75,10 +74,9 @@ export const useAgentSecrets = () => {
 	});
 	const isLoading = status === RequestStatus.Init || status === RequestStatus.Loading;
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: run once on mount
-	useEffect(() => {
-		void callList();
-	}, []);
+	const load = useCallback(() => {
+		if (status === RequestStatus.Init) void callList();
+	}, [status, callList]);
 
 	const { call: callSet } = useDeferApi<{ ok: true }>({
 		url: (api) => api.getAgentSecretsSetUrl(),
@@ -113,16 +111,6 @@ export const useAgentSecrets = () => {
 				if (!row) return true;
 
 				if (isSecretRowBlank(row)) return true;
-
-				// `key` is the only field with any zod rule (required + cross-row duplicate) on
-				// secretRowSchema, and it must be the exact leaf path: react-hook-form's resolver
-				// return value correctly reflects invalidity for an object-level path like
-				// `rows.${rowIndex}`, but doesn't propagate that result into the field's own
-				// fieldState unless the leaf itself (or no path at all) is triggered — so a row-level
-				// trigger silently left the duplicate-key tooltip closed until some later interaction
-				// happened to validate the key directly.
-				const isValid = await form.trigger(`rows.${rowIndex}.key`);
-				if (!isValid) return false;
 
 				const key = normalizeSecretKey(row.key);
 				const oldKey = row.savedKey;
@@ -169,6 +157,25 @@ export const useAgentSecrets = () => {
 		[form, callUpdate, callSet],
 	);
 
+	const validateRows = useCallback(
+		() => form.trigger(form.getValues("rows").map((_, index) => `rows.${index}.key` as const)),
+		[form],
+	);
+
+	const moveRenamedSecretsAside = useCallback(async () => {
+		for (const row of form.getValues("rows")) {
+			if (!row.savedKey || normalizeSecretKey(row.key) === row.savedKey) continue;
+			const result = await callUpdate({
+				opts: { body: JSON.stringify({ oldKey: row.savedKey, key: row.id, secret: toAgentSecret(row) }) },
+			});
+			if (!result) return false;
+			renameAgentSecretNameInCache(row.savedKey, row.id);
+			const index = form.getValues("rows").findIndex((r) => r.id === row.id);
+			form.setValue(`rows.${index}.savedKey`, row.id);
+		}
+		return true;
+	}, [form, callUpdate]);
+
 	const commitAllSecrets = useCallback(async () => {
 		const rows = form.getValues("rows");
 		let allCommitted = true;
@@ -183,26 +190,37 @@ export const useAgentSecrets = () => {
 		(index: number) => {
 			const row = form.getValues(`rows.${index}`);
 			remove(index);
-			if (row?.savedKey) {
-				void callDelete({ url: (api) => api.getAgentSecretsDeleteUrl(row.savedKey) });
-				removeAgentSecretNameFromCache(row.savedKey);
-			}
+			const savedKey = row?.savedKey;
+			if (savedKey) setPendingDeleteKeys((keys) => [...keys, savedKey]);
 		},
-		[form, remove, callDelete],
+		[form, remove],
 	);
 
+	const deletePendingSecrets = useCallback(async () => {
+		for (const key of pendingDeleteKeys) {
+			await callDelete({ url: (api) => api.getAgentSecretsDeleteUrl(key) });
+			removeAgentSecretNameFromCache(key);
+		}
+		setPendingDeleteKeys([]);
+	}, [pendingDeleteKeys, callDelete]);
+
 	const save = useCallback(async () => {
-		const allCommitted = await commitAllSecrets();
-		if (!allCommitted) throw new Error("Some keys or passwords could not be saved");
-	}, [commitAllSecrets]);
+		if (!(await validateRows())) return false;
+		await deletePendingSecrets();
+		if (!(await moveRenamedSecretsAside())) return false;
+		return commitAllSecrets();
+	}, [validateRows, deletePendingSecrets, moveRenamedSecretsAside, commitAllSecrets]);
+
+	const isDirty = pendingDeleteKeys.length > 0 || secrets.some(isSecretRowChanged);
 
 	return {
 		form,
 		fields,
 		secrets,
 		isLoading,
+		isDirty,
+		load,
 		addDraftSecret,
-		commitSecret,
 		deleteSecret,
 		focusedDraftRowId,
 		focusedDraftField,
@@ -210,3 +228,5 @@ export const useAgentSecrets = () => {
 		save,
 	};
 };
+
+export type AgentSecrets = ReturnType<typeof useAgentSecrets>;

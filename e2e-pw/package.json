@@ -15,9 +15,13 @@
 		"ui:dev": "ROOT_PATH=$(pwd)/docportal-test-data PLAYWRIGHT_DEV=true playwright test --ui",
 
 		"web:dev": "PORT=${GX_E2E_WEB_PORT:-6001} bun run --cwd ../apps/web dev",
-		"web:build": "bun run --cwd ../apps/web build",
-		"web:ci": "PLAYWRIGHT_CI=true playwright test --project web --project web-stash",
+		"web:build": "GIT_PROXY_SERVICE_URL=${GIT_PROXY_SERVICE_URL:-https://gram.ax/git-proxy} bun run --cwd ../apps/web build",
+		"web:ci": "PLAYWRIGHT_CI=true PLAYWRIGHT_WORKERS=${PLAYWRIGHT_WORKERS:-2} playwright test --project web --project web-stash",
 		"web:enterprise:ci": "PLAYWRIGHT_CI=true playwright test --project web-enterprise",
+		"web:cloud:build": "cd ../apps/web && npm run build-sdk && vite build --outDir ges-cloud-e2e/dist --emptyOutDir",
+		"web:cloud:local": "./scripts/ges-cloud-e2e.sh",
+		"web:enterprise:build": "GES_URL=${GES_URL:-https://enterprise.gramax.local} GIT_PROXY_SERVICE_URL=null bun run --cwd ../apps/web build",
+		"web:enterprise:local": "./scripts/enterprise-e2e.sh",
 		"web:start": "IP=127.0.0.1 PORT=${GX_E2E_WEB_PORT:-6001} bun run --cwd ../apps/web start",
 		"web:stash:ci": "PLAYWRIGHT_CI=true playwright test --project=web-stash",
 		"web:timings:ci": "PLAYWRIGHT_CI=true playwright test --project=web-stash-timings",
@@ -26,7 +30,7 @@
 
 		"static:build": "echo 'not supported yet' && exit 1",
 		"static:ci": "PLAYWRIGHT_CI=true playwright test --project static",
-		"static:start": "PORT=6002 echo 'not supported yet' && exit 1",
+		"static:start": "PORT=${GX_E2E_STATIC_PORT:-6002} spa static -d ${GX_E2E_STATIC_DIST:-../apps/cli/build}",
 
 		"next:build": "bun run --cwd ../apps/next build",
 		"next:build-git": "bun run --cwd ../apps/next/crates/next-gramax-core build",

@@ -13,6 +13,7 @@ import "@gramax/openapi-viewer/style.css";
 import "@ext/markdown/elements/openApi/render/openapi-viewer-theme.css";
 import renderOpenApiCode from "@ext/markdown/elements/openApi/render/openApiCode";
 import renderOpenApiMarkdown from "@ext/markdown/elements/openApi/render/openApiMarkdown";
+import openApiRequestExecutor from "@ext/markdown/elements/openApi/render/openApiRequestExecutor";
 import watchTableScrollShadows from "@ext/markdown/elements/openApi/render/tableScrollShadows";
 import { useEffect, useRef } from "react";
 
@@ -55,47 +56,37 @@ const OpenApiViewer = ({
 	onRenderedRef.current = onRendered;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies(messages): read once at mount, matching every other localized component (t() is a plain read, not reactive) — the element itself must also only be created once
-	// biome-ignore lint/correctness/useExhaustiveDependencies(showDiagnostics): initial value only, kept in sync by the dedicated effect below
-	// biome-ignore lint/correctness/useExhaustiveDependencies(showErrorShell): initial value only, kept in sync by the dedicated effect below
 	// biome-ignore lint/correctness/useExhaustiveDependencies(isPrint): a print view is mounted for printing and never toggles back
 	useEffect(() => {
 		defineOpenApiElements({
 			messages,
 			renderMarkdown: renderOpenApiMarkdown,
 			renderCode: renderOpenApiCode,
+			requestExecutor: openApiRequestExecutor,
 		});
 		const el = document.createElement("openapi-doc") as OpenApiDocElement;
-		el.showDiagnostics = showDiagnostics;
-		el.showErrorShell = showErrorShell;
-		// The element ships its own `beforeprint`/`afterprint` handling: it drops the interactive Try it state
-		// -- fields, run button, result, and the authorization token with them -- and expands every disclosure,
-		// re-rendering itself. The first half is what keeps a secret off paper and must never be given up. The
-		// second half is what the PDF export cannot survive: the export measures each node and lifts it into a
-		// fixed page box, `beforeprint` fires after that layout is frozen, and a block that grows there no
-		// longer matches the box it was placed in.
-		//
-		// Only the export's own copy is silenced, then, and only it. `isPrint` is set by Renderer for the tree
-		// rendered into the export and never for the article the reader has open, so the reader's copy keeps
-		// its handler -- which is the single thing that strips the token when someone hits Ctrl+P. Shadowing
-		// the method on the instance is what disables it: the element's own listeners call `this.setPrintMode`,
-		// so an own-property no-op neutralizes them and the imperative path at once, without a package release.
-		// Inside the export the state is stripped anyway: the operation bodies are taken out of the flow by the
-		// print stylesheet, and the export renders a fresh copy that was never in Try it mode to begin with.
-		if (isPrint) el.setPrintMode = () => {};
+		// The authorization dialog and every list go to the page, not into the article: a modal dialog hides
+		// everything around it with `aria-hidden`, and inside the editor that is the article's own paragraphs,
+		// which ProseMirror re-reads — rebuilding this node and the dialog with it.
+		el.portalContainer = document.body;
+		// The export's copy is drawn for paper from its first paint: the layout is declared on the element before
+		// the paginator measures it, so nothing grows after a block has been placed in its page box -- which is
+		// what the element's own `beforeprint` handling used to do, and why it had to be shadowed here. Paper
+		// prints every operation open (the PO's decision) and none of the screen's own things: search, the
+		// request mode, the Try it panel and the token typed into Authorize. The reader's document is not touched:
+		// the export renders a fresh copy, and the reader's page hides `body` under `@media print`
+		// (core/styles/global.css), so nothing of it reaches paper on Ctrl+P either.
+		if (isPrint) el.setAttribute("layout", "print");
 		const handleError = (event: Event) => {
 			const { error, phase } = (event as OpenApiErrorEvent).detail;
 			onErrorRef.current?.(error, phase, el.diagnostics);
 		};
-		// Re-attached after every render: the element rewrites its subtree, so the previous watchers point at
-		// elements that no longer exist.
-		let unwatchTables = () => {};
+		const unwatchTables = watchTableScrollShadows(el);
 		const handleUpdated = () => {
-			unwatchTables();
-			unwatchTables = watchTableScrollShadows(el);
-			const model = el.model;
-			const rendered = !!model && model.validationErrors.length === 0;
+			const rendered = !!el.model && el.model.validationErrors.length === 0;
 			el.toggleAttribute("data-openapi-rendered", rendered);
-			if (rendered) onRenderedRef.current?.(el.diagnostics);
+			if (!rendered) return;
+			onRenderedRef.current?.(el.diagnostics);
 		};
 		el.addEventListener("openapi-error", handleError);
 		el.addEventListener("openapi-updated", handleUpdated);
@@ -110,30 +101,28 @@ const OpenApiViewer = ({
 		};
 	}, []);
 
+	// Everything the block decides about its own display. Properties cost nothing until something paints, so
+	// they are written straight away — and only the repaint waits a microtask: an effect runs inside React's
+	// commit, where the element's synchronous paint is refused and React says so on every toggle ("Consider
+	// moving this call to a scheduler task or micro task").
+	//
+	// A block that has no document yet needs no repaint at all: the effect below brings the spec, and it is
+	// drawn with these already set. Without that, an option the block was mounted with -- schemas off, header
+	// off -- was drawn once as if it were on and taken away a microtask later.
+	//
+	// A repaint and not the spec setter, which unconditionally resets server/serverVariables and would wipe
+	// what a reader typed into Try it.
 	useEffect(() => {
-		if (!docRef.current) return;
-		docRef.current.showDiagnostics = showDiagnostics;
-		docRef.current.showErrorShell = showErrorShell;
-		docRef.current.removeAttribute("data-openapi-rendered");
-		docRef.current.render();
-	}, [showDiagnostics, showErrorShell]);
-
-	// Both display-only effects run before the spec effect below (declaration order), so their initial values are
-	// set before the first document render. Later toggles re-render in place without going through the spec setter,
-	// which unconditionally resets server/serverVariables and would otherwise wipe reader input.
-	useEffect(() => {
-		if (!docRef.current) return;
-		docRef.current.hideInfo = !!hideInfo;
-		docRef.current.removeAttribute("data-openapi-rendered");
-		docRef.current.render();
-	}, [hideInfo]);
-
-	useEffect(() => {
-		if (!docRef.current) return;
-		docRef.current.hideSchemas = !!hideSchemas;
-		docRef.current.removeAttribute("data-openapi-rendered");
-		docRef.current.render();
-	}, [hideSchemas]);
+		const doc = docRef.current;
+		if (!doc) return;
+		doc.showDiagnostics = showDiagnostics;
+		doc.showErrorShell = showErrorShell;
+		doc.hideInfo = !!hideInfo;
+		doc.hideSchemas = !!hideSchemas;
+		if (!doc.model) return;
+		doc.removeAttribute("data-openapi-rendered");
+		queueMicrotask(() => docRef.current?.render());
+	}, [showDiagnostics, showErrorShell, hideInfo, hideSchemas]);
 
 	useEffect(() => {
 		if (!docRef.current) return;

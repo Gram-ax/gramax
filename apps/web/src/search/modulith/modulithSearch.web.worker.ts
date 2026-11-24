@@ -8,7 +8,7 @@ import type { SearchWorkerInMessage } from "@ext/serach/modulith/search/worker/t
 const ctx = self as unknown as Worker;
 
 const handlerContext: HandlerContext = {
-	postMessage: (data) => ctx.postMessage(data),
+	postMessage: (data, transfer) => ctx.postMessage(data, transfer ?? []),
 	getIndexFactory: defaultGetIndexFactory,
 };
 

@@ -32,6 +32,8 @@ const translated = (code: UpdaterErrorCode): string | null => {
 			return t("app.update.code.reqwest");
 		case "run-from-dmg":
 			return t("app.update.code.run-from-dmg");
+		case "timed-out":
+			return t("app.update.code.timed-out");
 		default:
 			return null;
 	}

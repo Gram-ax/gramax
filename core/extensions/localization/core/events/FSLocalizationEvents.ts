@@ -6,6 +6,7 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
+import setItemProp from "@core/FileStructue/Item/ItemPropsUtils";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { addExternalItems } from "@ext/localization/core/addExternalItems";
@@ -127,6 +128,7 @@ export default class FSLocalizationEvents implements EventHandlerCollection {
 		catalog,
 		makeResourceUpdater,
 		parentRef,
+		fileName,
 	}: EventArgs<FSEvents, "item-created">) => {
 		if (!catalog.props.language) return;
 		await this._applyAll(
@@ -134,7 +136,7 @@ export default class FSLocalizationEvents implements EventHandlerCollection {
 			false,
 			parentRef,
 			async (ref) => {
-				await catalog.createArticle(makeResourceUpdater, "\n\n", ref, true);
+				await catalog.createArticle(makeResourceUpdater, "\n\n", ref, true, undefined, fileName);
 			},
 			{
 				skipLanguageRoot: false,
@@ -189,7 +191,7 @@ export default class FSLocalizationEvents implements EventHandlerCollection {
 				throw new Error(msg);
 			}
 
-			item.props.order = originalItem.order;
+			setItemProp(item.props, "order", originalItem.order);
 			if (!item.props.title?.trim()) item.props.external = originalItem.props.title;
 
 			await item.updateProps(
@@ -272,7 +274,7 @@ export default class FSLocalizationEvents implements EventHandlerCollection {
 
 		// language categories has theirs own _index.md files (e.g. en/_index.md) while root category uses .doc-root.yml
 		//  and have no any related props, so we need to skip them
-		const skipPath = new Path([catalog.name, targetLanguage, CATEGORY_ROOT_FILENAME]);
+		const skipPath = new Path([catalog.basePath.value, targetLanguage, CATEGORY_ROOT_FILENAME]);
 		const skip = originalRef.path.startsWith(skipPath);
 
 		for (const language of catalog.props.supportedLanguages) {

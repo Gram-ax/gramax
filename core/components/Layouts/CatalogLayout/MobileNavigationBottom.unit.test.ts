@@ -7,6 +7,8 @@ jest.mock("@ext/errorHandlers/hooks/useIsOffline", () => ({
 	__esModule: true,
 	default: () => false,
 }));
+const mockIsStorageConnected = jest.fn(() => true);
+jest.mock("@ext/storage/logic/utils/useStorage", () => ({ useIsStorageConnected: () => mockIsStorageConnected() }));
 jest.mock("@ext/git/actions/Sync/components/Sync", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
@@ -21,6 +23,12 @@ jest.mock("./LeftNavigation/PublishButton", () => ({
 			{ "data-icon-only": iconOnly, "data-testid": "publish-control" },
 			"publish-control",
 		),
+}));
+jest.mock("./LeftNavigation/ConnectStorageToolbar", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
+	__esModule: true,
+	default: () =>
+		require("react").createElement("span", { "data-testid": "connect-storage-control" }, "connect-storage-control"),
 }));
 jest.mock("./RightNavigation/BranchButton", () => ({
 	BranchButton: ({ iconOnly }: { iconOnly?: boolean }) =>
@@ -48,6 +56,14 @@ describe("MobileNavigationBottom", () => {
 		expect(container.textContent).toBe("sync-controlbranch-controlhistory-controlpublish-control");
 		expect(container.querySelector('[data-testid="branch-control"]')?.getAttribute("data-icon-only")).toBe("true");
 		expect(container.querySelector('[data-testid="publish-control"]')?.getAttribute("data-icon-only")).toBe("true");
+	});
+
+	it("shows only the connect storage toolbar when no storage is connected", () => {
+		mockIsStorageConnected.mockReturnValueOnce(false);
+		const { container } = render(createElement(MobileNavigationBottom, { closeNavigation: jest.fn() }));
+
+		expect(container.querySelector('[data-testid="glass-toolbar"]')).toBeNull();
+		expect(container.textContent).toBe("connect-storage-control");
 	});
 
 	it("sizes the toolbar to its content", () => {

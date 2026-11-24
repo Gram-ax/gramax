@@ -7,7 +7,7 @@ export const DockedAction = ({ onUndock }: { onUndock: () => void }) => {
 		<TooltipProvider>
 			<Tooltip>
 				<TooltipTrigger asChild>
-					<FloatingIconButton icon="picture-in-picture-2" onClick={onUndock} size="xs" />
+					<FloatingIconButton icon="picture-in-picture-2 order-1" onClick={onUndock} size="xs" />
 				</TooltipTrigger>
 				<TooltipContent side="bottom">{t("floating-panel.undock")}</TooltipContent>
 			</Tooltip>

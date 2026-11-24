@@ -21,7 +21,7 @@ export type EventFn<P, R> = (payload: P) => R;
 
 export type Event<N extends string, Args extends object = object> = FilterNever<EventInner<N, Args>>;
 
-export type EventListener<E extends EventPlaceholder> = Omit<EventEmitter<E>, "emit" | "emitSync">;
+export type EventListener<E extends EventPlaceholder> = Omit<EventEmitter<E>, "emit" | "emitInOrder" | "emitSync">;
 
 export type UnsubscribeToken = { key: WeakKey };
 
@@ -51,7 +51,18 @@ export class EventEmitter<Events extends EventPlaceholder> {
 		args: Parameters<Fn>[0],
 	): Promise<void | undefined | boolean> {
 		this._ensureEventExist(event);
-		const res = await Promise.all(this._listeners.get(event).map((v) => v[1](args)));
+		const res = await Promise.all(this._snapshot(event).map((v) => v[1](args)));
+		return !res.includes(false);
+	}
+
+	/** Each listener waits for the previous one, in subscription order. */
+	async emitInOrder<Key extends keyof Events, Fn extends Events[Key]>(
+		event: Key,
+		args: Parameters<Fn>[0],
+	): Promise<void | undefined | boolean> {
+		this._ensureEventExist(event);
+		const res = [];
+		for (const [, listener] of this._snapshot(event)) res.push(await listener(args));
 		return !res.includes(false);
 	}
 
@@ -61,7 +72,7 @@ export class EventEmitter<Events extends EventPlaceholder> {
 	): void | undefined | boolean {
 		this._ensureEventExist(event);
 
-		const res = this._listeners.get(event).map((v) => {
+		const res = this._snapshot(event).map((v) => {
 			const res = v[1](args);
 			if (res instanceof Promise)
 				throw new Error(`Sync event handler expected for '${event.toString()}' but async was provided`);
@@ -73,6 +84,11 @@ export class EventEmitter<Events extends EventPlaceholder> {
 
 	private _ensureEventExist(event: keyof Events) {
 		if (!this._listeners.has(event)) this._listeners.set(event, []);
+	}
+
+	// off() splices the live list; a listener that unsubscribes while being called must not skip the next one.
+	private _snapshot(event: keyof Events) {
+		return [...this._listeners.get(event)];
 	}
 }
 

@@ -1,4 +1,5 @@
 import type { BuildConfig } from "bun";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import isProduction from "../../../scripts/isProduction.mjs";
@@ -16,6 +17,10 @@ type BuildOptions = BuildConfig & {
 	metafile: string;
 };
 
+// React and other libraries drop their development code only when NODE_ENV says production.
+const productionEnv = isProduction() ? { NODE_ENV: "production" } : {};
+const productionDefine = isProduction() ? { "process.env.NODE_ENV": JSON.stringify("production") } : {};
+
 const result = await Bun.build({
 	metafile: "../meta.json",
 	entrypoints: ["client/index.tsx", "client/Admin.tsx"],
@@ -32,10 +37,11 @@ const result = await Bun.build({
 	},
 	define: {
 		global: "window",
+		...productionDefine,
 		process: JSON.stringify({
 			version: [],
 			builtIn: [],
-			env: { NODE_DEBUG: false, VITE_ENVIRONMENT: "docportal" },
+			env: { NODE_DEBUG: false, VITE_ENVIRONMENT: "docportal", ...productionEnv },
 		}),
 	},
 	plugins: [
@@ -56,6 +62,14 @@ if (!result.success) {
 fixBrokenChunkExports(path.resolve(process.cwd(), "dist/assets"));
 
 const root = path.resolve(dirname, "../../..");
+
+// `EsModuleShimsLoader` fetches the plugin SDK and es-module-shims from `/plugins`; `build-sdk` writes them here.
+const pluginRuntimeDir = path.join(root, "core/public/plugins");
+if (!fs.existsSync(path.join(pluginRuntimeDir, "sdk.js"))) {
+	console.error(`${pluginRuntimeDir}/sdk.js is missing: run \`bun run build-sdk\` first`);
+	process.exit(1);
+}
+fs.cpSync(pluginRuntimeDir, path.resolve(dirname, "../dist/plugins"), { recursive: true });
 
 const { default: postcss } = await import("tailwindcss/node_modules/postcss/lib/postcss.js");
 const { default: tailwindcss } = await import("tailwindcss");

@@ -1,6 +1,7 @@
 import DiagramType from "@core/components/Diagram/DiagramType";
 import UiLanguage from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
+import { extractTextsBpmn } from "@ext/serach/modulith/parsing/extractTextsBpmn";
 import {
 	SearchArticleContentParserJSONBase,
 	type SearchArticleContentParserJSONBaseOptions,
@@ -53,8 +54,9 @@ export default class RemoteSearchArticleContentParser extends SearchArticleConte
 	}
 
 	protected async _handleNote(note: JSONContent): Promise<void> {
-		this._enterScope(this._getBlock(note.attrs.title));
-		await this._parseItems(note.content);
+		const { title, body } = this._splitNote(note);
+		this._enterScope(this._getBlock(title));
+		await this._parseItems(body);
 		this._exitScope();
 	}
 
@@ -84,10 +86,15 @@ export default class RemoteSearchArticleContentParser extends SearchArticleConte
 	}
 
 	protected async _handleDiagrams(item: JSONContent): Promise<void> {
-		if (item.attrs?.diagramName !== DiagramType.mermaid && item.attrs?.diagramName !== DiagramType["plant-uml"])
-			return;
+		const indexedTypes: DiagramType[] = [DiagramType.mermaid, DiagramType["plant-uml"], DiagramType.bpmn];
+		if (!indexedTypes.includes(item.attrs?.diagramName)) return;
 
-		const definition = await this._resolveDiagramDefinition(item);
+		const rawDefinition = await this._resolveDiagramDefinition(item);
+		// Исходник BPMN — это XML: целиком он засорил бы индекс разметкой.
+		const definition =
+			item.attrs?.diagramName === DiagramType.bpmn && rawDefinition
+				? (await extractTextsBpmn(rawDefinition)).join("\n")
+				: rawDefinition;
 		const title = item.attrs?.title != null ? String(item.attrs.title).trim() : "";
 
 		if (this._options.remoteVersion.compare(REMOTE_VERSION_0_0_7) < 0) {
@@ -207,6 +214,8 @@ export default class RemoteSearchArticleContentParser extends SearchArticleConte
 	}
 
 	private _parseCells(items: JSONContent[]): Promise<ArticleItem[]> {
-		return new RemoteSearchArticleContentParser({ ...this._options, items }).parse();
+		const cells = new RemoteSearchArticleContentParser({ ...this._options, items });
+		cells._expandedFragments = [...this._expandedFragments];
+		return cells.parse();
 	}
 }

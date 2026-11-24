@@ -294,11 +294,13 @@ export default class GitVersionControl {
 		return this._gitRepository.fileStatus(filePath);
 	}
 
+	// Drops the cached reads instead of starting new ones: a read nobody awaits fails unhandled once the
+	// repository is gone, and the next getter reads the state as it is then anyway.
 	update() {
-		this._initCurrentBranch();
-		this._initCurrentBranchName();
-		this._initAllBranches();
-		this._initCurrentVersion();
+		this._currentBranch = null;
+		this._currentBranchName = null;
+		this._allBranches = null;
+		this._currentVersion = null;
 	}
 
 	async restoreRepositoryState(): Promise<void> {

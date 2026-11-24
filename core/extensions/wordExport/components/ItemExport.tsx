@@ -29,6 +29,7 @@ import { type ComponentProps, useCallback, useMemo, useRef } from "react";
 
 interface ItemExportProps {
 	fileName: string;
+	title: string;
 	itemRefPath?: string;
 	isCategory?: boolean;
 	isLoading?: boolean;
@@ -71,7 +72,7 @@ const WordExport = ({ fileName, itemRefPath, isCategory, isLoading }: ItemExport
 				if (!res.ok || signal.aborted) return;
 				downloadFile(isNext || isStatic ? await res.buffer() : res.body, MimeTypes.docx, fileName);
 			}),
-		[fileName, apiUrlCreator, isCategory, itemRefPath, isNext, isStatic],
+		[fileName, isCategory, itemRefPath, isNext, isStatic],
 	);
 
 	const startDownload = useCallback(
@@ -80,7 +81,7 @@ const WordExport = ({ fileName, itemRefPath, isCategory, isLoading }: ItemExport
 
 			const cf = cancelableFunction(template);
 			currentCancelableRef.current = cf;
-			cf.start().finally(() => {
+			void cf.start().finally(() => {
 				ModalToOpenService.resetValue();
 				dismiss?.current();
 			});
@@ -134,7 +135,7 @@ const WordExport = ({ fileName, itemRefPath, isCategory, isLoading }: ItemExport
 
 			startDownload(template);
 		},
-		[apiUrlCreator, isCategory, itemRefPath, renderArticleLink, isLoading, startDownload],
+		[isCategory, itemRefPath, renderArticleLink, isLoading, startDownload],
 	);
 
 	const exportText: string = useMemo(() => {
@@ -182,7 +183,15 @@ const WordExport = ({ fileName, itemRefPath, isCategory, isLoading }: ItemExport
 	return renderExportButton;
 };
 
-const PdfExportButton = ({ itemRefPath, isCategory }: { itemRefPath?: string; isCategory?: boolean }) => {
+const PdfExportButton = ({
+	itemRefPath,
+	isCategory,
+	title,
+}: {
+	itemRefPath?: string;
+	isCategory?: boolean;
+	title: string;
+}) => {
 	const catalogProps = useCatalogPropsStore((state) => state.data);
 	const apiUrlCreator = ApiUrlCreatorService.value;
 	const pdfTemplates = PageDataContextService.value.pdfTemplates;
@@ -193,6 +202,7 @@ const PdfExportButton = ({ itemRefPath, isCategory }: { itemRefPath?: string; is
 			catalogProps,
 			itemRefPath,
 			isCategory,
+			title,
 			apiUrlCreator,
 			templates: pdfTemplates,
 		});
@@ -208,7 +218,7 @@ const PdfExportButton = ({ itemRefPath, isCategory }: { itemRefPath?: string; is
 
 export default (props: ExportProps) => {
 	if (props.exportFormat === ExportFormat.pdf) {
-		return <PdfExportButton isCategory={props.isCategory} itemRefPath={props.itemRefPath} />;
+		return <PdfExportButton isCategory={props.isCategory} itemRefPath={props.itemRefPath} title={props.title} />;
 	}
 	return <WordExport {...props} />;
 };

@@ -4,12 +4,14 @@ import { GlassToolbar } from "@ui-kit/GlassToolbar";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 import { createElement, type ReactNode } from "react";
 import { CollapsedRightNavigation } from "./CollapsedRightNavigation";
+import { useCollapsedRightNavigationContent } from "./useCollapsedRightNavigationContent";
 
 let mockHasLinksSectionContent = false;
 let mockHasPropertiesSectionContent = true;
 
 jest.mock("@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider", () => ({
-	useArticlePropsStore: () => ({ errorCode: undefined, tocItems: [{ id: "intro" }] }),
+	useArticlePropsStore: (selector: (state: { data: { errorCode?: number; tocItems: unknown[] } }) => unknown) =>
+		selector({ data: { errorCode: undefined, tocItems: [{ id: "intro" }] } }),
 }));
 
 // A real Popover trigger: the collapsed trigger is handed to it through a TooltipTrigger, and that
@@ -42,6 +44,31 @@ jest.mock("@ext/navigation/article/render/TableOfContents", () => ({
 	default: () => null,
 }));
 
+jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
+	useCatalogPropsStore: (selector: (state: { data: { resolvedVersions: unknown[] } }) => unknown) =>
+		selector({ data: { resolvedVersions: [{ name: "v1" }] } }),
+}));
+
+jest.mock("@core-ui/stores/ItemLinksStore/ItemLinksStore.provider", () => ({
+	useItemLinks: () => [],
+}));
+
+jest.mock("@core/Api/useRouter", () => ({
+	useRouter: () => ({ query: {} }),
+}));
+
+jest.mock("@ext/catalog/views/logic/hooks/useCatalogViews", () => ({
+	useCatalogViewsAccess: () => ({ canSeeCatalogViews: true }),
+}));
+
+jest.mock("@ext/item/useCurrentItemActions", () => ({
+	useCurrentItemActions: () => ({ isMenuVisible: false }),
+}));
+
+jest.mock("./CollapsedArticleActions", () => ({
+	CollapsedArticleActions: () => null,
+}));
+
 jest.mock("./sections/LinksSection", () => ({
 	LinksSectionContent: () => null,
 	useLinksSectionData: () => ({ hasContent: mockHasLinksSectionContent }),
@@ -51,36 +78,26 @@ jest.mock("./sections/ArticlePropertiesSection", () => ({
 	useArticlePropertiesSectionData: () => ({ hasContent: mockHasPropertiesSectionContent }),
 }));
 
+const Navigation = () => createElement(CollapsedRightNavigation, { content: useCollapsedRightNavigationContent() });
+
 describe("CollapsedRightNavigation", () => {
 	beforeEach(() => {
 		mockHasLinksSectionContent = false;
 		mockHasPropertiesSectionContent = true;
 	});
 
-	it("does not render actions when their section is empty", () => {
-		render(
-			createElement(
-				TooltipProvider,
-				null,
-				createElement(GlassToolbar, null, createElement(CollapsedRightNavigation)),
-			),
-		);
+	it("does not render links when their section is empty", () => {
+		render(createElement(TooltipProvider, null, createElement(GlassToolbar, null, createElement(Navigation))));
 
 		expect(screen.getByRole("button", { name: t("catalog.views.trigger") })).toBeTruthy();
 		expect(screen.getByRole("button", { name: t("in-article") })).toBeTruthy();
 		expect(screen.getByRole("button", { name: t("versions.switch") })).toBeTruthy();
 		expect(screen.getByRole("button", { name: t("properties.name") })).toBeTruthy();
-		expect(screen.queryByRole("button", { name: t("actions") })).toBeNull();
+		expect(screen.queryByRole("button", { name: t("links") })).toBeNull();
 	});
 
 	it("opens the catalog view popover from the tooltip-wrapped trigger", () => {
-		render(
-			createElement(
-				TooltipProvider,
-				null,
-				createElement(GlassToolbar, null, createElement(CollapsedRightNavigation)),
-			),
-		);
+		render(createElement(TooltipProvider, null, createElement(GlassToolbar, null, createElement(Navigation))));
 
 		fireEvent.click(screen.getByRole("button", { name: t("catalog.views.trigger") }));
 
@@ -90,28 +107,16 @@ describe("CollapsedRightNavigation", () => {
 	it("does not render properties when their section is empty", () => {
 		mockHasPropertiesSectionContent = false;
 
-		render(
-			createElement(
-				TooltipProvider,
-				null,
-				createElement(GlassToolbar, null, createElement(CollapsedRightNavigation)),
-			),
-		);
+		render(createElement(TooltipProvider, null, createElement(GlassToolbar, null, createElement(Navigation))));
 
 		expect(screen.queryByRole("button", { name: t("properties.name") })).toBeNull();
 	});
 
-	it("renders actions when their section has content", () => {
+	it("renders links when their section has content", () => {
 		mockHasLinksSectionContent = true;
 
-		render(
-			createElement(
-				TooltipProvider,
-				null,
-				createElement(GlassToolbar, null, createElement(CollapsedRightNavigation)),
-			),
-		);
+		render(createElement(TooltipProvider, null, createElement(GlassToolbar, null, createElement(Navigation))));
 
-		expect(screen.getByRole("button", { name: t("actions") })).toBeTruthy();
+		expect(screen.getByRole("button", { name: t("links") })).toBeTruthy();
 	});
 });
