@@ -1,5 +1,5 @@
 import { cachedSettingsStore, getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
-import Theme from "@ext/Theme/Theme";
+import Theme, { resolveDefaultTheme, SYSTEM_THEME, subscribeToOsTheme } from "@ext/Theme/Theme";
 import { useLayoutEffect } from "react";
 
 export const validateTheme = (data: unknown, fallback: Theme = Theme.light): Theme => {
@@ -9,6 +9,9 @@ export const validateTheme = (data: unknown, fallback: Theme = Theme.light): The
 	return fallback;
 };
 
+export const resolveTheme = (setting: unknown): Theme =>
+	setting === SYSTEM_THEME ? resolveDefaultTheme() : validateTheme(setting);
+
 export const writeToDom = (theme: Theme) => {
 	if (typeof document === "undefined") return;
 	document.body.dataset.theme = theme;
@@ -17,15 +20,20 @@ export const writeToDom = (theme: Theme) => {
 
 export const useApplyTheme = () => {
 	useLayoutEffect(() => {
-		const theme = getCachedSetting("general.theme");
-		writeToDom(validateTheme(theme));
+		let applied: Theme | undefined;
+		const apply = () => {
+			const theme = resolveTheme(getCachedSetting("general.theme"));
+			if (theme === applied) return;
+			applied = theme;
+			writeToDom(theme);
+		};
 
-		let prev = getCachedSetting("general.theme");
-		return cachedSettingsStore.subscribe((s) => {
-			const next = s.values.general.theme;
-			if (next === prev) return;
-			prev = next;
-			writeToDom(validateTheme(next));
-		});
+		apply();
+		const unsubscribeSettings = cachedSettingsStore.subscribe(apply);
+		const unsubscribeOs = subscribeToOsTheme(apply);
+		return () => {
+			unsubscribeSettings();
+			unsubscribeOs();
+		};
 	}, []);
 };

@@ -86,7 +86,7 @@ describe("GitStorage", () => {
 
 				const conflicts = await storage.pull(mockUserData);
 
-				expect(conflicts).toEqual([{ status: GitMergeStatus.BothModified, path: "main.txt" }]);
+				expect(conflicts).toMatchObject([{ path: "main.txt", status: GitMergeStatus.BothModified }]);
 
 				const newContent = await dfp.read(new Path([repNameWithoutSubmodules, "main.txt"]));
 				expect((await git.getHeadCommit()).toString()).not.toBe(hashBefore);
@@ -97,13 +97,14 @@ describe("GitStorage", () => {
 		});
 		test("push", async () => {
 			await storage.pull(mockUserData);
-			const hashBefore = (await git.getHeadCommit()).toString();
 			await dfp.write(new Path([repNameWithoutSubmodules, "new_file.txt"]), "new file content");
 			await git.add();
 			await git.commit("", mockUserData);
 
-			await expect(storage.push(mockUserData)).resolves.not.toThrow();
-			expect((await git.getHeadCommit()).toString()).not.toBe(hashBefore);
+			await storage.push(mockUserData);
+
+			// libgit2 moves the remote-tracking ref only once the remote has taken the push.
+			expect((await git.getHeadCommit("origin/master")).toString()).toBe((await git.getHeadCommit()).toString());
 		});
 	});
 });

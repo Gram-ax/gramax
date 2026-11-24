@@ -14,10 +14,35 @@ pub enum FsEventKind {
 	Created,
 	Modified,
 	Removed,
-	Renamed { from: String },
+	Renamed {
+		from: String,
+	},
 	/// The backend dropped events and the ones it lost are unrecoverable. Carries no path: the
 	/// receiver has to re-read the whole watch root.
 	Rescan,
+}
+
+/// What happened to one debounced batch on its way from the backend to `on_batch`. Travels with the
+/// events so the receiver can log why a change it expected never arrived.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchBatchStats {
+	/// Numbers delivered batches of one watcher; a gap on the receiving side is a lost delivery.
+	pub seq: u64,
+	pub raw: usize,
+	pub excluded: usize,
+	pub outside_root: usize,
+	pub unmapped: usize,
+	pub renames_coalesced: usize,
+	pub duplicates: usize,
+	pub rescan: bool,
+	pub emitted: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WatchBatch {
+	pub events: Vec<FsEvent>,
+	pub stats: WatchBatchStats,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -39,6 +64,9 @@ fn default_debounce() -> u64 {
 
 impl Default for WatchOpts {
 	fn default() -> Self {
-		Self { excludes: default_excludes(), debounce_ms: default_debounce() }
+		Self {
+			excludes: default_excludes(),
+			debounce_ms: default_debounce(),
+		}
 	}
 }

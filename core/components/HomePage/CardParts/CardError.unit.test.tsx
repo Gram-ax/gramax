@@ -10,7 +10,7 @@ jest.mock("@ext/localization/locale/translate", () => ({
 	default: (key: string) => key,
 }));
 jest.mock("@core-ui/hooks/usePlatform", () => ({
-	usePlatform: () => ({ isNext: false, isStatic: false, isDocportal: false }),
+	usePlatform: () => ({ isStatic: false, isDocportal: false }),
 }));
 jest.mock("@components/HomePage/CardParts/CardActions", () => () => null);
 jest.mock("@components/HomePage/CardParts/CardNotLoadedActions", () => () => null);

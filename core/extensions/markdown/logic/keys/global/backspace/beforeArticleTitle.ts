@@ -1,6 +1,8 @@
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type KeyboardRule from "@ext/markdown/elementsUtils/keyboardShortcuts/model/KeyboardRule";
 
 const beforeArticleTitle: KeyboardRule = ({ editor }) => {
+	if (getEditorContext(editor).hasTitle === false) return false;
 	const { state } = editor;
 	const { $anchor, from, to } = state.selection;
 

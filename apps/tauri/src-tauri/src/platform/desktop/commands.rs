@@ -2,6 +2,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use crate::error::ShowError;
+#[cfg(target_family = "unix")]
 use crate::platform::desktop::menu::MenuBuilder;
 use crate::shared::MainWindowBuilder;
 use tauri::*;
@@ -31,6 +32,28 @@ pub fn new_window<R: Runtime>(_otel: OtelContext, app: AppHandle<R>) -> Result<(
 pub fn minimize_window<R: Runtime>(_otel: OtelContext, window: WebviewWindow<R>) -> Result<()> {
 	window.minimize()?;
 	Ok(())
+}
+
+#[command]
+pub fn open_devtools<R: Runtime>(_otel: OtelContext, window: WebviewWindow<R>) {
+	window.open_devtools();
+}
+
+#[command]
+pub fn show_logs<R: Runtime>(_otel: OtelContext, app: AppHandle<R>) {
+	open_logs_dir(&app);
+}
+
+pub fn open_logs_dir<R: Runtime>(app: &AppHandle<R>) {
+	let Ok(data_dir) = app.path().app_data_dir().or_show() else {
+		return;
+	};
+
+	if data_dir.join("logs").exists() {
+		_ = open::that_detached(data_dir.join("logs")).or_show();
+	} else {
+		_ = open::that_detached(data_dir).or_show();
+	}
 }
 
 #[command(async)]
@@ -96,15 +119,8 @@ pub fn set_language<R: Runtime>(_otel: OtelContext, app: AppHandle<R>, language:
 
 	rust_i18n::set_locale(language);
 
-	#[cfg(not(target_os = "windows"))]
+	#[cfg(target_family = "unix")]
 	app.setup_menu()?;
-
-	#[cfg(target_os = "windows")]
-	{
-		for (_, wv) in app.webview_windows().iter() {
-			wv.setup_menu()?;
-		}
-	}
 
 	app.emit("on_language_changed", language)?;
 	Ok(())

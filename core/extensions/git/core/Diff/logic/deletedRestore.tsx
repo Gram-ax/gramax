@@ -111,7 +111,17 @@ const deletedRestore = (getChanges: () => DiffChange[] | undefined) =>
 			const release = (host: HTMLElement) => {
 				const root = roots.get(host);
 				roots.delete(host);
-				if (root) setTimeout(() => root.unmount(), 0);
+				// The library reinserts cached widget DOM; a host left in it would get a second root over this one's nodes.
+				host.remove();
+				if (root)
+					setTimeout(() => {
+						try {
+							root.unmount();
+						} catch {
+							// Nothing to report it with: the logger pulls in zone.js, and zone.js in this module
+							// breaks React's scheduling for every editor that mounts the plugin.
+						}
+					}, 0);
 			};
 
 			const refresh = (target: EditorView) => {

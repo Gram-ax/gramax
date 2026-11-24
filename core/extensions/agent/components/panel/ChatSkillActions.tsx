@@ -1,5 +1,5 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import AgentSkillService from "@ext/agent/components/skills/AgentSkillService";
 import type { UserAgentSkill } from "@ext/agent/core/agentResourcesProvider";
 import t from "@ext/localization/locale/translate";
@@ -15,7 +15,7 @@ type ChatSkillActionsProps = {
 };
 
 export const ChatSkillActions = ({ skill, onClose, onDeleted }: ChatSkillActionsProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { selectedID } = AgentSkillService.value;
 	const [open, setOpen] = useState(false);
 

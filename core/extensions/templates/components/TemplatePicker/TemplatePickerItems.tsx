@@ -3,6 +3,7 @@ import {
 	ProviderPickerItem,
 	ProviderPickerLoading,
 } from "@ext/articleProvider/components/ProviderPicker/ProviderPickerItem";
+import ConflictIndicator from "@ext/git/core/GitConflict/components/ConflictIndicator";
 import t from "@ext/localization/locale/translate";
 import type { TemplatePicker } from "@ext/templates/components/TemplatePicker/useTemplatePicker";
 import { TEMPLATES_PANEL_ID } from "@ext/templates/components/TemplatesPanel/types/constants";
@@ -20,7 +21,14 @@ const CatalogTemplates = ({ picker }: { picker: TemplatePicker }) => {
 
 	return filteredTemplates.map((item) => (
 		<ProviderPickerItem
+			disabled={item.hasConflict}
 			key={item.id}
+			leading={item.hasConflict ? <ConflictIndicator /> : undefined}
+			note={
+				item.hasConflict ? (
+					<span className="text-xs text-muted">{t("diff.conflict.resolve-first")}</span>
+				) : undefined
+			}
 			onSelect={() => void applyTemplate(item)}
 			textValue={item.title ?? ""}
 			title={item.title || t("article.no-name")}

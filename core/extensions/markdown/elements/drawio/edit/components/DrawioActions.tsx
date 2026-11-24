@@ -11,7 +11,7 @@ interface DrawioActionsProps {
 	hasSignature: boolean;
 	editor: Editor;
 	node: Node;
-	signatureRef: RefObject<HTMLInputElement>;
+	signatureRef: RefObject<HTMLTextAreaElement>;
 	openEditor: () => void;
 	setHasSignature: Dispatch<SetStateAction<boolean>>;
 }

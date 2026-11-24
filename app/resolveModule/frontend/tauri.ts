@@ -45,6 +45,9 @@ export const getTauriModules = (): DynamicModules => {
 		getPdfjs,
 		updateCheck: tauriCommands.updateCheck,
 		updateInstallFromCache: tauriCommands.updateInstallByPath,
+		updateInstall: tauriCommands.updateInstall,
+		getAppVersion: tauriCommands.getAppVersion,
+		showLogs: tauriCommands.showLogs,
 	};
 };
 

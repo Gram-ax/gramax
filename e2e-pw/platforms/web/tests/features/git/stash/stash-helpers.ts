@@ -71,6 +71,28 @@ export const readIndexChanges = async (page: Page, catalogName: string): Promise
 	);
 };
 
+/**
+ * What the app tells the reader about a path — the answer the left navigation and the publish panel
+ * read. Not git's own index: that keeps the path unmerged until the operation is published.
+ */
+export const readArticleStatus = async (page: Page, catalogName: string, repoPath: string): Promise<string | null> => {
+	return await evaluateOnApp(
+		page,
+		async ({ catalogName, repoPath }: { catalogName: string; repoPath: string }) => {
+			const app = await window.app!;
+			const ctx = await app.contextFactory.fromWeb({ language: "ru" });
+			const commands = await window.debug.commands();
+			const statuses = await commands.versionControl.statuses.do({ catalogName, ctx });
+			// The command answers in workspace paths, the caller asks in repository ones: the catalog
+			// the status belongs to is already known, so its name comes off before they are compared.
+			const normalize = (path: string) => path.replace(/^\/+/, "").replace(`${catalogName}/`, "");
+			const found = statuses.find((status) => normalize(status.path) === normalize(repoPath));
+			return found ? String(found.status) : null;
+		},
+		{ catalogName, repoPath },
+	);
+};
+
 /** Stash oids Gramax has created for this catalog, newest first — the `WebStashCache` log. */
 export const listStashOids = async (page: Page, catalogName: string): Promise<string[]> => {
 	return await evaluateOnApp(
@@ -347,5 +369,36 @@ export const readBranchHead = async (page: Page, catalogName: string, branch: st
 			return (await fp.read(path)).trim();
 		},
 		{ branch, catalogName },
+	);
+};
+
+/** The commit `HEAD` points at right now, read through the repository the app itself holds. */
+export const readHeadCommit = async (page: Page, catalogName: string): Promise<string> => {
+	return await evaluateOnApp(
+		page,
+		async (catalogName: string) => {
+			const { wm } = await window.app!;
+			const { gvc } = (await wm.current().getContextlessCatalog(catalogName)).repo;
+			return (await gvc.getCommitHash()).toString();
+		},
+		catalogName,
+	);
+};
+
+/**
+ * Points a standing stash conflict at another commit to abort back to. Through the state provider, not
+ * `state.json`: the provider caches what it read, so a file edit would never reach the abort.
+ */
+export const setCommitHeadBefore = async (page: Page, catalogName: string, commitHeadBefore: string): Promise<void> => {
+	await evaluateOnApp(
+		page,
+		async ({ catalogName, commitHeadBefore }: { catalogName: string; commitHeadBefore: string }) => {
+			const { wm } = await window.app!;
+			const state = await (await wm.current().getContextlessCatalog(catalogName)).repo.getState();
+			const inner = state.inner;
+			if (inner.value !== "stashConflict") throw new Error(`expected a stashConflict, got ${inner.value}`);
+			await state.saveState({ ...inner, data: { ...inner.data, commitHeadBefore } });
+		},
+		{ catalogName, commitHeadBefore },
 	);
 };

@@ -1,10 +1,10 @@
 import Path from "@core/FileProvider/Path/Path";
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import useWatch from "@core-ui/hooks/useWatch";
 import useGetArticleContextData from "@core-ui/ScopedContextWrapper/useGetArticleContextData";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import {
 	type BaseEditorContext,
@@ -17,11 +17,16 @@ import {
 import LiveDiff from "@ext/git/core/Diff/components/LiveDiff";
 import { updateEditorExtensions } from "@ext/git/core/Diff/components/store/EditorExtensionsStore";
 import { useDiffExtensions } from "@ext/git/core/Diff/logic/hooks/useDiffExtensions";
+import useGitConflictDiff from "@ext/git/core/Diff/logic/hooks/useGitConflictDiff";
 import { isRevisionSession, parseScope, useLiveDiffSession } from "@ext/git/core/Diff/logic/live/liveDiffStore";
+import { useArticleConflict } from "@ext/git/core/GitConflict/components/articleConflictContext";
 import { Level, traced } from "@ext/loggers/opentelemetry";
 import ArticleMat from "@ext/markdown/core/edit/components/ArticleMat";
 import useContentEditorHooks from "@ext/markdown/core/edit/components/UseContentEditorHooks";
-import { useShouldShowInlineToolbar } from "@ext/markdown/core/edit/logic/hooks/useShouldShowInlineToolbar";
+import {
+	subscribeToInlineToolbarChanges,
+	useShouldShowInlineToolbar,
+} from "@ext/markdown/core/edit/logic/hooks/useShouldShowInlineToolbar";
 import ElementGroups from "@ext/markdown/core/element/ElementGroups";
 import ArticleTitleHelpers from "@ext/markdown/elements/article/edit/ArticleTitleHelpers";
 import { InlineToolbar } from "@ext/markdown/elements/article/edit/helpers/InlineToolbar";
@@ -32,6 +37,7 @@ import Controllers from "@ext/markdown/elements/controllers/controllers";
 import CopyArticles from "@ext/markdown/elements/copyArticles/copyArticles";
 import { InlineLinkMenu } from "@ext/markdown/elements/link/edit/components/LinkMenu/InlineLinkMenu";
 import Placeholder from "@ext/markdown/elements/placeholder/placeholder";
+import VideoFiles from "@ext/markdown/elements/video/edit/model/videoFiles";
 import type { Range } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import type { Mark, Node } from "@tiptap/pm/model";
@@ -123,7 +129,12 @@ const ContentEditor = (props: ContentEditorProps) => {
 	});
 	const editorApiUrlCreator =
 		revisionScope && !revisionContext.isLoading ? revisionContext.apiUrlCreator : apiUrlCreatorRef.current;
-	const readOnly = !!revisionScope;
+	// An article the reader agreed to let go leaves the catalog when the operation is published; until
+	// then it is there to be read and the decision taken back, not to be written.
+	const letGo = !!useArticleConflict().data?.deleteOnFinish;
+	const letGoRef = useRef(letGo);
+	letGoRef.current = letGo;
+	const readOnly = !!revisionScope || letGo;
 
 	const { onDeleteNodes, onDeleteMarks, onAddMarks } = useContentEditorHooks();
 	const {
@@ -168,6 +179,7 @@ const ContentEditor = (props: ContentEditorProps) => {
 					callbacksRef.current.onMarkDeletedComment(id, positions),
 			}),
 			CopyArticles,
+			VideoFiles,
 			OnDeleteMark.configure({ onDeleteMarks: (marks: Mark[]) => callbacksRef.current.onDeleteMarks(marks) }),
 			ArticleTitleHelpers.configure({
 				onTitleLoseFocus: ({ newTitle, articleProps, apiUrlCreator }) =>
@@ -220,10 +232,21 @@ const ContentEditor = (props: ContentEditorProps) => {
 					articleProps: articlePropsRef.current,
 				}),
 			onCreate: ({ editor }) => onDiffEditorCreate(editor),
-			editable: true,
+			// Carried in the options, not only in the effect below: tiptap re-applies the options it was
+			// given whenever the component remounts — which is what taking the article out of the
+			// catalog does to it — and an option that says `true` puts the editor back to writable.
+			editable: !letGoRef.current,
 		},
 		[extensionsList],
 	);
+
+	// The editor reaches the comparison hook here as well as through `onCreate`: a remount hands the
+	// hook a destroyed editor until the new one announces itself, and every option asked for in
+	// between is dropped.
+	useEffect(() => {
+		if (!editor || editor.isDestroyed) return;
+		onDiffEditorCreate(editor);
+	}, [editor, onDiffEditorCreate]);
 
 	useWatch(() => {
 		if (!editor) return;
@@ -241,6 +264,15 @@ const ContentEditor = (props: ContentEditorProps) => {
 
 	// Foreign content: direct writers (comments) must not write to the file.
 	useEditorContext(editor, { noWrite: readOnly });
+
+	// Only on a real change: `setEditable` updates the view, and an update on an editor that is already
+	// in that state reaches the save pipeline as an edit — which writes the document back over whatever
+	// put the article into this state.
+	useEffect(() => {
+		if (!editor || editor.isDestroyed || editor.isEditable === !letGo) return;
+		editor.setEditable(!letGo);
+	}, [editor, letGo]);
+
 	// Resume external document updates only after LiveDiff has restored the working state.
 	useSyncEditorDocument(readOnly || hasForeignContent ? null : editor, articleId, content, extensionsList);
 
@@ -248,7 +280,7 @@ const ContentEditor = (props: ContentEditorProps) => {
 		if (!editor || editor.isDestroyed || !editor.isEditable) return;
 		if (editor && !editor.state.doc.textContent) editor.commands.focus();
 		if (editor) {
-			bindEditor(editor);
+			bindEditor(editor, flushUpdate);
 			setEditorStore({ isSmallEditor: false });
 			if (typeof window !== "undefined" && window.debug) window.debug.editor = editor;
 			editor.on("create", () => highlightFragmentInEditorByUrl());
@@ -257,9 +289,9 @@ const ContentEditor = (props: ContentEditorProps) => {
 		// The store is global and outlives this component: without this the last editor stays
 		// there after unmount, destroyed, and every getEditorStore().editor consumer gets it.
 		return () => {
-			if (getEditorStore().editor === editor) setEditorStore({ editor: null });
+			if (getEditorStore().editor === editor) setEditorStore({ editor: null, flushUpdate: null });
 		};
-	}, [editor]);
+	}, [editor, flushUpdate]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
@@ -269,11 +301,12 @@ const ContentEditor = (props: ContentEditorProps) => {
 	}, [editor, pageDataContext?.conf?.ai?.enabled]);
 
 	const shouldShow = useShouldShowInlineToolbar();
+	useGitConflictDiff(editor);
 
 	return (
 		<EditorContext.Provider value={{ editor }}>
 			<ButtonStateService.Provider editor={editor}>
-				<ApiUrlCreatorService.Provider value={editorApiUrlCreator}>
+				<ApiUrlCreatorStoreProvider value={editorApiUrlCreator}>
 					<CommentEditorProvider
 						articlePropsRef={articlePropsRef}
 						editor={editor}
@@ -282,7 +315,11 @@ const ContentEditor = (props: ContentEditorProps) => {
 					>
 						<div>
 							<InlineLinkMenu editor={editor} />
-							<InlineToolbar editor={editor} shouldShow={shouldShow} />
+							<InlineToolbar
+								editor={editor}
+								refreshOn={subscribeToInlineToolbarChanges}
+								shouldShow={shouldShow}
+							/>
 							<EditorDestroyGuard editor={editor}>
 								<ProseMirrorMountGuard editor={editor}>
 									<EditorContent
@@ -294,18 +331,20 @@ const ContentEditor = (props: ContentEditorProps) => {
 								</ProseMirrorMountGuard>
 							</EditorDestroyGuard>
 							{editor && (
-								<LiveDiff
-									articlePath={articlePropsRef.current?.ref?.path}
-									editor={editor}
-									flushUpdate={flushUpdate}
-									revisionContext={revisionScope ? revisionContext : undefined}
-									setForeignContent={setForeignContent}
-									updateDiffOptions={updateDiffOptions}
-								/>
+								<>
+									<LiveDiff
+										articlePath={articlePropsRef.current?.ref?.path}
+										editor={editor}
+										flushUpdate={flushUpdate}
+										revisionContext={revisionScope ? revisionContext : undefined}
+										setForeignContent={setForeignContent}
+										updateDiffOptions={updateDiffOptions}
+									/>
+								</>
 							)}
 						</div>
 					</CommentEditorProvider>
-				</ApiUrlCreatorService.Provider>
+				</ApiUrlCreatorStoreProvider>
 				<ArticleMat editor={editor} />
 			</ButtonStateService.Provider>
 		</EditorContext.Provider>

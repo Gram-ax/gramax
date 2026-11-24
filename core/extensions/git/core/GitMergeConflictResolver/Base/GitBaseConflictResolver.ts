@@ -18,8 +18,9 @@ export default class GitBaseConflictResolver {
 		private _pathToRep: Path,
 	) {}
 
-	async abortMerge(_state: RepositoryState, _sourceData?: GitSourceData): Promise<void> {
+	async abortMerge(_state: RepositoryState, _sourceData?: GitSourceData): Promise<GitMergeResult[]> {
 		await this._repo.gvc.reset({ mode: "hard" });
+		return [];
 	}
 
 	async convertToMergeResultContent(
@@ -32,9 +33,8 @@ export default class GitBaseConflictResolver {
 				if (await this._fp.exists(this._toRootPath(r.path)))
 					content = await this._fp.read(this._toRootPath(r.path));
 				return {
+					...r,
 					content,
-					path: r.path,
-					status: r.status,
 					title: fs ? (fs.parseMarkdown(content).props.title ?? "") : "",
 				};
 			}),
@@ -61,14 +61,26 @@ export default class GitBaseConflictResolver {
 
 	async isMergeStateValidate(files: GitMergeResult[]): Promise<boolean> {
 		if (!files.length) return false;
-		const fileContents: string[] = [];
+		const contents = await this._contentsOnDisk(files);
+		if (!contents.length) return true;
+		return contents.every(({ content }) => MergeConflictParser.containsConflict(content));
+	}
+
+	protected async _pathsSettledOnDisk(files: GitMergeResult[]): Promise<Path[]> {
+		const contents = await this._contentsOnDisk(files);
+		return contents
+			.filter(({ content }) => !MergeConflictParser.containsConflict(content))
+			.map(({ path }) => new Path(path));
+	}
+
+	private async _contentsOnDisk(files: GitMergeResult[]): Promise<{ path: string; content: string }[]> {
+		const contents: { path: string; content: string }[] = [];
 		for (const file of files) {
 			if (haveConflictWithFileDelete(file.status)) continue;
 			if (!(await this._fp.exists(this._toRootPath(file.path)))) continue;
-			fileContents.push(await this._fp.read(this._toRootPath(file.path)));
+			contents.push({ path: file.path, content: await this._fp.read(this._toRootPath(file.path)) });
 		}
-		if (!fileContents.length) return true;
-		return fileContents.every((c) => MergeConflictParser.containsConflict(c));
+		return contents;
 	}
 
 	private _toRootPath(path: string): Path {

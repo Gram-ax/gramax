@@ -7,8 +7,8 @@ import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
-import RuleProvider from "@ext/rules/RuleProvider";
 import SecurityRules from "@ext/security/logic/SecurityRules";
+import { getSearchItemFilters } from "@ext/serach/utils/getSearchItemFilters";
 import assert from "assert";
 import { agentConfig } from "../../core/agentConfig";
 import { LinkAdapter } from "../parser/adapters/linkAdapter";
@@ -66,7 +66,7 @@ export class CatalogItemLookup {
 	}
 
 	static canRead(ctx: Context, catalog: ReadonlyCatalog, item: Item): boolean {
-		return new RuleProvider(ctx).getItemFilters().every((filter) => filter(item, catalog));
+		return getSearchItemFilters(ctx).every((filter) => filter(item, catalog));
 	}
 
 	static async resolveReadable(

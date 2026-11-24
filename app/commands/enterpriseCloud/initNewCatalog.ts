@@ -2,15 +2,15 @@ import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type Context from "@core/Context/Context";
-import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
-import type GitStorageData from "@ext/git/core/model/GitStorageData";
-import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
-import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
-import assert from "assert";
 import type {
 	InitNewCatalogResult,
 	PreparedGitStorageData,
-} from "../../../core/extensions/enterprise-cloud/logic/Catalog/InitNewCatalogResult";
+} from "@ext/enterpriseCommon/logic/Catalog/InitNewCatalogResult";
+import { initNewCatalog as initPreparedCatalog } from "@ext/enterpriseCommon/logic/Catalog/publishNewCatalog";
+import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
+import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
+import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
+import assert from "assert";
 import { Command } from "../../types/Command";
 
 const initNewCatalog: Command<
@@ -24,33 +24,20 @@ const initNewCatalog: Command<
 	kind: ResponseKind.json,
 
 	async do({ ctx, repositoryName, data }) {
-		const { wm, rp, sitePresenterFactory } = this._app;
-		if (!repositoryName) throw new Error("repositoryName is required");
+		const { wm, rp } = this._app;
 
-		const workspace = wm.current();
-		const catalog = await workspace.getCatalog(repositoryName, ctx);
-		assert(catalog, `Catalog not found: ${repositoryName}`);
+		const sourceDatas = rp.getSourceDatas(ctx, wm.current().path());
+		const source = sourceDatas.find((sourceData) => sourceData.sourceType === SourceType.gitLab);
+		assert(source, "GitLab source data is required");
 
-		const sourceDatas = rp.getSourceDatas(ctx, workspace.path());
-		const gitlabSourceData = sourceDatas.find((sourceData) => sourceData.sourceType === SourceType.gitLab);
-		assert(gitlabSourceData, "GitLab source data is required");
-
-		const storageData: GitStorageData = {
-			...data,
-			source: gitlabSourceData as GitSourceData,
-		};
-
-		await this._commands.versionControl.init.do({
+		return initPreparedCatalog({
+			app: this._app,
+			commands: this._commands,
 			ctx,
-			data: storageData,
-			catalogName: repositoryName,
+			repositoryName,
+			data,
+			source: source as GitSourceData,
 		});
-
-		const currentCatalog = await workspace.getCatalog(repositoryName, ctx);
-		return {
-			success: true,
-			catalogProps: await sitePresenterFactory.fromContext(ctx).serializeCatalogProps(currentCatalog),
-		};
 	},
 
 	params(ctx, q, body) {

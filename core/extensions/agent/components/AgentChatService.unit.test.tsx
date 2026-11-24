@@ -3,7 +3,7 @@ import AgentChatService from "./AgentChatService";
 import { type AgentChatHealthcheckStatus, setAgentChatHealthcheck } from "./store/AgentChatHealthcheckStore";
 
 const mockUseAgentChatPanel = jest.fn();
-const mockPlatform = { isNext: false };
+const mockPlatform = { isDocportal: false };
 const mockConf = { isReadOnly: false };
 
 jest.mock("./hooks/useAgentChatPanel", () => ({ useAgentChatPanel: () => mockUseAgentChatPanel() }));
@@ -21,14 +21,14 @@ jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 const setHealthcheck = (status: AgentChatHealthcheckStatus) => act(() => setAgentChatHealthcheck({ status }));
 
 const openPortal = () => {
-	mockPlatform.isNext = true;
+	mockPlatform.isDocportal = true;
 	mockConf.isReadOnly = true;
 };
 
 describe("AgentChatService", () => {
 	beforeEach(() => {
 		mockUseAgentChatPanel.mockClear();
-		mockPlatform.isNext = false;
+		mockPlatform.isDocportal = false;
 		mockConf.isReadOnly = false;
 		setAgentChatHealthcheck({ status: "idle" });
 	});

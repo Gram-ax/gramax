@@ -6,7 +6,7 @@ export interface HTMLImageProps {
 	title?: string;
 }
 
-const renderImage = getExecutingEnvironment() === "next";
+const renderImage = getExecutingEnvironment() === "docportal";
 
 const HTMLImage = (html: HTMLComponents) => {
 	return (props: HTMLImageProps) => {

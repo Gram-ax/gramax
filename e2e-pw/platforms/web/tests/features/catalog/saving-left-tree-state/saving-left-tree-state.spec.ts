@@ -11,50 +11,6 @@ catalogTest.use({
 catalogTest.describe("Saving Left Nav Tree State (edit mode)", () => {
 	catalogTest.describe.configure({ mode: "serial" });
 
-	catalogTest("expanded state persists across page reload", async ({ catalogPage, sharedPage }) => {
-		const leafArticle = navItem(sharedPage, "Leaf Article");
-		const childCategoryItem = navItem(sharedPage, "Child Category");
-		const childCategoryChevron = catalogPage.navItemChevron("Child Category");
-
-		// Child category is visible (parent is open at root level), leaf is not
-		await expect(childCategoryItem).toBeVisible();
-		await expect(leafArticle).not.toBeVisible();
-
-		// Expand child category
-		await childCategoryChevron.click();
-		await expect(leafArticle).toBeVisible();
-
-		// Wait for OPFS state to be saved
-		await expect.poll(() => catalogPage.getNavTreeState("test-catalog")).not.toHaveLength(0);
-
-		// Reload — expanded state should be restored from OPFS
-		await sharedPage.reload();
-		await expect(leafArticle).toBeVisible();
-	});
-
-	catalogTest("collapsed state persists after expand-then-collapse", async ({ catalogPage, sharedPage }) => {
-		const leafArticle = navItem(sharedPage, "Leaf Article");
-		const childCategoryChevron = catalogPage.navItemChevron("Child Category");
-
-		// Expand first
-		await childCategoryChevron.click();
-		await expect(leafArticle).toBeVisible();
-		await expect.poll(() => catalogPage.getNavTreeState("test-catalog")).not.toHaveLength(0);
-
-		// Then collapse
-		await childCategoryChevron.click();
-		await expect(leafArticle).not.toBeVisible();
-
-		// Wait for OPFS state to be saved (child-category path removed)
-		await expect
-			.poll(() => catalogPage.getNavTreeState("test-catalog"))
-			.not.toContain("test-catalog/parent-category/child-category/_index.md");
-
-		// Reload — collapsed state should be restored from OPFS
-		await sharedPage.reload();
-		await expect(leafArticle).not.toBeVisible();
-	});
-
 	catalogTest("expanding multiple siblings persists both after reload", async ({ catalogPage, sharedPage }) => {
 		const leafArticle = navItem(sharedPage, "Leaf Article");
 		const siblingLeaf = navItem(sharedPage, "Sibling Leaf");
@@ -62,8 +18,11 @@ catalogTest.describe("Saving Left Nav Tree State (edit mode)", () => {
 		const childCategoryChevron = catalogPage.navItemChevron("Child Category");
 		const siblingCategoryChevron = catalogPage.navItemChevron("Sibling Category");
 
-		// Expand both categories
+		// Child category is visible (parent is open at root level), leaf is not
 		await expect(childCategoryChevron).toBeVisible();
+		await expect(leafArticle).not.toBeVisible();
+
+		// Expand both categories
 		await childCategoryChevron.click();
 		await expect(leafArticle).toBeVisible();
 

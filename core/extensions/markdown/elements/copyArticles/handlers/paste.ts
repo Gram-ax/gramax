@@ -2,9 +2,34 @@ import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
-import type { ClipboardOrigin } from "@ext/markdown/elements/copyArticles/handlers/clipboardOrigin";
+import sendBug from "@ext/bugsnag/logic/sendBug";
+import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import t from "@ext/localization/locale/translate";
+import {
+	type ClipboardOrigin,
+	isSameClipboardOrigin,
+} from "@ext/markdown/elements/copyArticles/handlers/clipboardOrigin";
 import type { GramaxClipboardData } from "@ext/markdown/elements/copyArticles/handlers/copy";
-import fetchSourceResource from "@ext/markdown/elements/copyArticles/handlers/paste/fetchSourceResource";
+import { readGramaxClipboard } from "@ext/markdown/elements/copyArticles/handlers/loneImage";
+import {
+	type CopiedFiles,
+	copyPastedFiles,
+	dropsWithLostFile,
+	getMissingFiles,
+	getUnusedCopies,
+	isLostFile,
+	type PastedFiles,
+	pointMarkToCopiedFile,
+	pointToCopiedFile,
+	withoutLostFiles,
+} from "@ext/markdown/elements/copyArticles/handlers/paste/copyPastedFiles";
+import { insertSlice } from "@ext/markdown/elements/copyArticles/handlers/paste/insertSlice";
+import {
+	finishPendingPaste,
+	type PendingPaste,
+	startPendingPaste,
+} from "@ext/markdown/elements/copyArticles/handlers/paste/pendingPaste";
 import {
 	PastedComments,
 	processMarks,
@@ -12,9 +37,13 @@ import {
 	restoreComment,
 } from "@ext/markdown/elements/copyArticles/handlers/paste/processMarks";
 import headingPasteFormatter from "@ext/markdown/elements/heading/edit/logic/headingPasteFormatter";
+import { fileOf } from "@ext/markdown/elements/onDocChange/resourceDeletions";
+import pastedVideoPath from "@ext/markdown/elements/video/edit/logic/pastedVideoPath";
+import isCatalogVideoPath from "@ext/markdown/elements/video/logic/isCatalogVideoPath";
 import { readyToPlace } from "@ext/markdown/elementsUtils/cursorFunctions";
+import { closeHistory } from "@tiptap/pm/history";
 import { type Attrs, Fragment, type Mark, Node, Slice } from "@tiptap/pm/model";
-import { Selection, type Transaction } from "@tiptap/pm/state";
+import type { Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { handlePaste } from "prosemirror-tables";
 
@@ -39,6 +68,7 @@ interface FilterProps {
 	resourceService: ResourceServiceType;
 	catalogProps: ClientCatalogProps;
 	origin: ClipboardOrigin;
+	copied: CopiedFiles;
 }
 
 interface PasteProps {
@@ -58,13 +88,9 @@ interface HandleNodesProps extends Omit<FilterProps, "catalogProps"> {
 
 type ClipboardItems = Record<string, string>;
 
-export const createResourceIfNeed = async (
-	node: Node,
-	apiUrlCreator: ApiUrlCreator,
-	resourceService: ResourceServiceType,
-	copyData?: GramaxClipboardData,
-	origin?: ClipboardOrigin,
-) => {
+type PrepareProps = Pick<FilterProps, "apiUrlCreator" | "resourceService" | "copyData" | "origin" | "copied">;
+
+const prepareAttrs = async (node: Node, { apiUrlCreator, resourceService, copyData, origin, copied }: PrepareProps) => {
 	const attrs = { ...node.attrs };
 
 	if (node.type.name === "icon" && attrs.svg) {
@@ -73,20 +99,13 @@ export const createResourceIfNeed = async (
 		attrs.code = await res.json();
 	}
 
-	if (!attrs?.resource) return { ...attrs, nodeName: node.type.name };
-	const name = attrs.resource.name;
-	// An image the user never scrolled to was copied without its bytes: take them from the source article.
-	const buffer = attrs.resource.src
-		? Buffer.from(attrs.resource.src)
-		: await fetchSourceResource(name, copyData?.source, apiUrlCreator, origin);
-	if (!buffer) return { ...attrs, nodeName: node.type.name };
+	if (node.type.name === "video") {
+		const owner = { apiUrlCreator, resourceService };
+		attrs.path = await pastedVideoPath(attrs.path, owner, copyData?.source, origin);
+		if (!isCatalogVideoPath(attrs.path)) return { ...attrs, cover: null, nodeName: node.type.name };
+	}
 
-	const newName = await resourceService.setResource(name, buffer, attrs.resource.path);
-
-	if (!newName) return;
-	attrs.resource = null;
-
-	return { ...attrs, src: newName, nodeName: node.type.name };
+	return { ...pointToCopiedFile(node, attrs, copied), nodeName: node.type.name };
 };
 
 const handleNodeCommentary = async (node: Node, props: Omit<RestoreCommentProps, "id">): Promise<Node> => {
@@ -97,27 +116,21 @@ const handleNodeCommentary = async (node: Node, props: Omit<RestoreCommentProps,
 	return node.type.create({ ...node.attrs, comment: { id: id ?? null } }, node.content, node.marks);
 };
 
-const handleNodes = async (props: HandleNodesProps): Promise<Node> => {
-	const {
-		view,
-		node,
-		attrs,
-		apiUrlCreator,
-		resourceService,
-		headingAllowed,
-		copyData,
-		isStorageConnected,
-		comments,
-		origin,
-	} = props;
+const handleNodes = async (props: HandleNodesProps): Promise<Node | null> => {
+	const { view, node, attrs, apiUrlCreator, headingAllowed, copyData, isStorageConnected, comments, copied } = props;
 	const newChildren = [];
+	let dropped = false;
 
 	for (let index = 0; index < node.content.childCount; index++) {
 		const child = node.content.child(index);
+		if (dropsWithLostFile(child) && isLostFile(fileOf(child), copied)) {
+			dropped = true;
+			continue;
+		}
 		let newChild = child;
 
 		if (Object.keys(newChild.attrs).length > 0 && !child.isText) {
-			const newAttrs = await createResourceIfNeed(child, apiUrlCreator, resourceService, copyData, origin);
+			const newAttrs = await prepareAttrs(child, props);
 			newChild = child.type.create(newAttrs, child.content, child.marks);
 		}
 
@@ -132,7 +145,7 @@ const handleNodes = async (props: HandleNodesProps): Promise<Node> => {
 
 		if (newChild.isText && newChild.marks.length > 0) {
 			const processedMarks = await processMarks({
-				marks: newChild.marks,
+				marks: newChild.marks.map((mark) => pointMarkToCopiedFile(mark, copied, apiUrlCreator)).filter(Boolean),
 				apiUrlCreator,
 				copyData,
 				comments,
@@ -140,14 +153,17 @@ const handleNodes = async (props: HandleNodesProps): Promise<Node> => {
 			});
 			newChildren.push(newChild.mark(processedMarks));
 		} else if (newChild.childCount > 0) {
-			newChildren.push(await handleNodes({ ...props, node: newChild, attrs: newChild.attrs }));
+			const handled = await handleNodes({ ...props, node: newChild, attrs: newChild.attrs });
+			if (handled) newChildren.push(handled);
+			else dropped = true;
 		} else {
 			newChildren.push(newChild);
 		}
 	}
 
 	if (node.type.name === "text") return view.state.schema.text(node.text, node.marks);
-	return node.type.create(attrs, Fragment.from(newChildren), node.marks);
+	const content = Fragment.from(newChildren);
+	return dropped ? withoutLostFiles(node, attrs, content) : node.type.create(attrs, content, node.marks);
 };
 
 const mergeMarksToTextNodes = (node: Node, marks: readonly Mark[]): Node => {
@@ -241,15 +257,19 @@ const handleNodesPaste = (data: ClipboardItems, view: EditorView, node: Node): b
 	return false;
 };
 
-const insertSlice = (tr: Transaction, view: EditorView, slice: Slice) => {
-	tr.replaceSelection(slice);
+const landWherePasted = (view: EditorView, pending: PendingPaste) => {
+	// Arriving after the files, the paste must stay its own undo step, apart from typing done meanwhile.
+	view.dispatch(closeHistory(view.state.tr.setSelection(pending.bookmark.resolve(view.state.doc))));
+};
 
-	const pos = Math.max(Math.min(view.state.selection.$from.pos + slice.content.size, tr.doc.content.size), 0);
-	tr.setSelection(Selection.near(tr.doc.resolve(pos), 1));
-
-	tr.setMeta("paste", true);
-	tr.setMeta("uiEvent", "paste");
-	view.dispatch(tr);
+const reportMissingFiles = (copied: CopiedFiles, fromElsewhere: boolean) => {
+	const missing = getMissingFiles(copied);
+	if (!missing.length) return;
+	const key = fromElsewhere ? "files-not-pasted.desc-elsewhere" : "files-not-pasted.desc";
+	const messageTemplate = { key, values: { files: missing.join(", ") } };
+	ErrorConfirmService.notify(
+		new DefaultError(t("files-not-pasted.title"), null, { messageTemplate }, true, t("files-not-pasted.title")),
+	);
 };
 
 const createNodes = async (props: CreateProps) => {
@@ -260,57 +280,79 @@ const createNodes = async (props: CreateProps) => {
 		clipboardData[item.type] = event.clipboardData.getData(item.type);
 	});
 
-	const attrs = await createResourceIfNeed(node, apiUrlCreator, resourceService, copyData, origin);
-	if (!attrs.nodeName) return;
-
-	const comments = new PastedComments();
+	// Where the paste was made decides what it may hold, not where the caret moved while files were copied.
 	const headingAllowed = readyToPlace(view.state, "heading");
-	let newNode = await proceedNodes({
-		node,
-		view,
-		attrs,
-		apiUrlCreator,
-		resourceService,
-		headingAllowed,
-		copyData,
-		catalogProps,
-		comments,
-		origin,
-	});
+	const pending = startPendingPaste(view);
+	const fromElsewhere = !isSameClipboardOrigin(copyData.source?.origin, origin);
+	let pasted: PastedFiles = { copied: new Map(), bundled: {} };
+	let landed = false;
+	try {
+		pasted = await copyPastedFiles(node, copyData, origin, apiUrlCreator, resourceService);
+		const { copied } = pasted;
+		const attrs = await prepareAttrs(node, { apiUrlCreator, resourceService, copyData, origin, copied });
+		let newNode = await proceedNodes({
+			node,
+			view,
+			attrs,
+			apiUrlCreator,
+			resourceService,
+			headingAllowed,
+			copyData,
+			catalogProps,
+			origin,
+			comments: new PastedComments(),
+			copied,
+		});
 
-	const { from, to } = view.state.selection;
-	const firstChild = node.firstChild;
-	const isCursorInSingleInlineContent =
-		from === to &&
-		node.childCount === 1 &&
-		(firstChild?.isTextblock || firstChild?.isText) &&
-		!firstChild?.type?.spec?.code;
+		if (pending.cancelled || view.isDestroyed) return;
+		if (!newNode) return reportMissingFiles(copied, fromElsewhere);
+		landWherePasted(view, pending);
 
-	if (isCursorInSingleInlineContent) {
-		const activeMarks = view.state.doc
-			.resolve(Math.min(Math.max(from + 1, 0), view.state.doc.content.size))
-			.marks();
-		newNode = mergeMarksToTextNodes(newNode, activeMarks);
+		const { from, to } = view.state.selection;
+		const firstChild = node.firstChild;
+		const isCursorInSingleInlineContent =
+			from === to &&
+			node.childCount === 1 &&
+			(firstChild?.isTextblock || firstChild?.isText) &&
+			!firstChild?.type?.spec?.code;
+
+		if (isCursorInSingleInlineContent) {
+			const activeMarks = view.state.doc
+				.resolve(Math.min(Math.max(from + 1, 0), view.state.doc.content.size))
+				.marks();
+			newNode = mergeMarksToTextNodes(newNode, activeMarks);
+		}
+
+		if (!handleNodesPaste(clipboardData, view, newNode)) {
+			const pasteSlice = handleOthers(view, newNode);
+			if (pasteSlice) insertSlice(view.state.tr, view, pasteSlice);
+		}
+		landed = true;
+		reportMissingFiles(pasted.copied, fromElsewhere);
+	} catch (e) {
+		void sendBug(e instanceof Error ? e : new Error(String(e)));
+	} finally {
+		finishPendingPaste(view, pending);
+		// Not every copy lands: a code block takes only the text, a smaller cell selection clips the table.
+		for (const file of getUnusedCopies(pasted, landed ? view.state.doc : undefined))
+			void resourceService.deleteResource(file);
 	}
-
-	const isPasted = handleNodesPaste(clipboardData, view, newNode);
-	if (isPasted) return;
-
-	const tr = view.state.tr;
-	const pasteSlice = handleOthers(view, newNode);
-	if (pasteSlice) insertSlice(tr, view, pasteSlice);
 };
 
 export const paste = (props: PasteProps) => {
 	const { view, event, apiUrlCreator, resourceService, catalogProps, origin } = props;
 	const { tr } = view.state;
 
-	const gramaxText = event.clipboardData.getData("text/gramax");
+	const gramaxText = readGramaxClipboard(event.clipboardData);
 	if (gramaxText.length === 0) return false;
 
 	try {
 		const nodes = [];
 		const data: GramaxClipboardData = JSON.parse(gramaxText);
+		// From another workspace the file cannot be looked up: a lone image is pasted from its own bytes.
+		const ownType = !!event.clipboardData.getData("text/gramax");
+		if (!ownType && event.clipboardData.files.length && !isSameClipboardOrigin(data.source?.origin, origin))
+			return false;
 
 		for (let index = 0; index < data.data.length; index++) {
 			const jsonNode = data.data[index];

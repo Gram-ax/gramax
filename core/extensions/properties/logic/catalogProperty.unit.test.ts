@@ -26,6 +26,8 @@ describe("CatalogProperty.update", () => {
 		await new CatalogProperty(makeCatalog(updated) as never).update({} as Path, "status", "done");
 
 		expect(updated).toHaveLength(1);
+		const properties = (updated[0].props as { properties: { id: string; value: string[] }[] }).properties;
+		expect(properties).toEqual([expect.objectContaining({ id: "status", value: ["done"] })]);
 	});
 
 	it("writes nothing for a property the catalog does not have, instead of wiping the article's properties", async () => {

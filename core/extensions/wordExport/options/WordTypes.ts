@@ -1,3 +1,4 @@
+import type Context from "@core/Context/Context";
 import type { ItemFilter } from "@core/FileStructue/Catalog/Catalog";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
@@ -5,7 +6,6 @@ import type LinkResourceManager from "@core/Link/LinkResourceManager";
 import type ResourceManager from "@core/Resource/ResourceManager";
 import type { ResolvedArticle } from "@ext/articleProvider/logic/ArticleScopes";
 import type UiLanguage from "@ext/localization/core/model/Language";
-import type { ExportType } from "@ext/wordExport/ExportType";
 import type { OrderedListStarts } from "@ext/wordExport/lists/orderedListStarts";
 import type { FileChild } from "@ext/wordExport/types";
 import type { JSONContent } from "@tiptap/core";
@@ -21,13 +21,14 @@ export type WordRenderContext = {
 	resourceManager?: ResourceManager;
 	linkResourceManager?: LinkResourceManager;
 	language: UiLanguage;
-	exportType?: ExportType;
 	titlesMap: Map<string, TitleInfo>;
 	orderedListStarts: OrderedListStarts;
 	articleName: string;
 	order?: string;
 	catalog: ContextualCatalog<CatalogProps>;
 	itemsFilter: ItemFilter[];
+	/** The request the export answers: reading an LFS resource needs it to reach the storage. */
+	ctx: Context;
 };
 
 export type WordBlockChild<T = Tag | JSONContent> = (params: {

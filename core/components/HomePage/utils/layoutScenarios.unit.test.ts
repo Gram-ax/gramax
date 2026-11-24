@@ -16,7 +16,11 @@ import { convertSectionToFolder, deleteGroup } from "./sectionMutations";
 /** Every catalog reachable in the layout, folders included, in a stable order. */
 const catalogNames = (sections: HomeSections) =>
 	sections
-		.flatMap((section) => section.items.flatMap((item) => (item.type === "catalog" ? [item.name] : item.items)))
+		.flatMap((section) =>
+			section.items.flatMap((item) =>
+				item.type === "catalog" ? [item.name] : item.type === "folder" ? item.items : [],
+			),
+		)
 		.sort();
 
 const folderIdIn = (sections: HomeSections, sectionId: string) =>
@@ -107,17 +111,43 @@ describe("emptying a folder catalog by catalog", () => {
 	test("the folder survives while it still holds something", () => {
 		const next = removeFromFolder(folderOfTwo(), "docs", "f", "x");
 
-		expect(next.find((section) => section.id === "docs")?.items).toHaveLength(1);
+		expect(next.find((section) => section.id === "docs")?.items).toEqual([
+			{ type: "folder", id: "f", title: "F", items: ["y"] },
+			catalogItem("x"),
+		]);
 		expect(catalogNames(next)).toEqual(["x", "y"]);
 	});
 
-	test("removing the last one drops the folder but keeps both catalogs", () => {
+	test("removing the last one drops the folder but keeps both catalogs in its section, where it stood", () => {
 		const afterFirst = removeFromFolder(folderOfTwo(), "docs", "f", "x");
 
 		const afterSecond = removeFromFolder(afterFirst, "docs", "f", "y");
 
-		expect(afterSecond.find((section) => section.id === "docs")?.items).toEqual([]);
+		expect(afterSecond.find((section) => section.id === "docs")?.items).toEqual([
+			catalogItem("y"),
+			catalogItem("x"),
+		]);
+		expect(uncategorized(afterSecond)?.items).toEqual([]);
 		expect(catalogNames(afterSecond)).toEqual(["x", "y"]);
+	});
+
+	test("a folder between two cards empties into its own spot, keeping the cards around it", () => {
+		const sections: HomeSections = [
+			{
+				id: "docs",
+				items: [catalogItem("a"), { type: "folder", id: "f", title: "F", items: ["x", "y"] }, catalogItem("b")],
+			},
+			{ id: UNCATEGORIZED_ID, items: [] },
+		];
+
+		const next = removeFromFolder(removeFromFolder(sections, "docs", "f", "y"), "docs", "f", "x");
+
+		expect(next.find((section) => section.id === "docs")?.items).toEqual([
+			catalogItem("a"),
+			catalogItem("x"),
+			catalogItem("y"),
+			catalogItem("b"),
+		]);
 	});
 
 	test("a folder living in the uncategorized section empties into that same section", () => {

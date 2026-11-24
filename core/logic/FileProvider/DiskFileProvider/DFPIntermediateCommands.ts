@@ -4,6 +4,7 @@ import type CompressOptions from "@core/FileProvider/model/CompressOptions";
 import type FileInfo from "@core/FileProvider/model/FileInfo";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import { Buffer } from "buffer";
+import { isWrittenInChunks, writeFileInChunks } from "./writeFileInChunks";
 
 export type DirStatRaw = { name: string } & FileInfo;
 
@@ -53,6 +54,11 @@ export class RustFs {
 		return Buffer.from(await rustCall("fs.read_file", { scope: this._scope, path }));
 	}
 
+	/** The web only: the OPFS `File` itself, which the wasm worker posts without reading it. */
+	storedFile(path: string): Promise<File> {
+		return rustCall<File>("fs.stored_file", { scope: this._scope, path });
+	}
+
 	readDir(path: string): Promise<string[]> {
 		return rustCall<string[]>("fs.read_dir", { scope: this._scope, path });
 	}
@@ -66,8 +72,10 @@ export class RustFs {
 		return rustCall<string>("fs.read_link", { scope: this._scope, path });
 	}
 
-	writeFile(path: string, content: string | Buffer, compress?: CompressOptions): Promise<void> {
-		return rustCall<void>("fs.write_file", { scope: this._scope, path, content, compress });
+	async writeFile(path: string, content: string | Buffer, compress?: CompressOptions, signal?: AbortSignal) {
+		signal?.throwIfAborted();
+		if (isWrittenInChunks(content, compress)) return writeFileInChunks(this._scope, path, content, signal);
+		await rustCall<void>("fs.write_file", { scope: this._scope, path, content, compress });
 	}
 
 	mv(from: string, to: string): Promise<void> {

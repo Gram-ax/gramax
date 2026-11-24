@@ -15,7 +15,6 @@ module.exports = {
 		"<rootDir>/.cargo",
 		"<rootDir>/target",
 		"<rootDir>/core/extensions/markdown/core/render/logic/Markdoc",
-		"<rootDir>/.next",
 		"<rootDir>/public",
 		"<rootDir>/docs",
 		"<rootDir>/application",
@@ -51,6 +50,6 @@ module.exports = {
 		"excelParse\\.worker(\\.ts)?$": "<rootDir>/scripts/jest/mocks/excelParseMock.js",
 		"createExcelWorker(\\.ts)?$": "<rootDir>/scripts/jest/mocks/excelParseMock.js",
 	},
-	transformIgnorePatterns: ["<rootDir>/.next", "<rootDir>/public", "<rootDir>/docs", "<rootDir>/application"],
+	transformIgnorePatterns: ["<rootDir>/public", "<rootDir>/docs", "<rootDir>/application"],
 	coveragePathIgnorePatterns: ["/node_modules/", "(.test)\\.(ts|tsx|js)$", "/distribution/.*\\.(ts|js)$"],
 };

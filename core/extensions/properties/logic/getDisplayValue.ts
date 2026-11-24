@@ -11,7 +11,7 @@ const getDisplayValue = (type: PropertyTypes, value: string[] | string, isExists
 	if (!getInputComponent(type)) return Array.isArray(value) ? value.join(", ") : value;
 
 	if (type === PropertyTypes.date) {
-		const date = value?.[0];
+		const date = Array.isArray(value) ? value[0] : value;
 		if (!date) return "";
 		return DateUtils.formatDate(date);
 	}

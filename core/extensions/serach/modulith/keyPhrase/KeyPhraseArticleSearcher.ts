@@ -24,7 +24,11 @@ export class KeyPhraseArticleSearcher {
 			this._catalogIds.set(catalogName, ids);
 		}
 		ids.add(item.id);
-		this._index.setTexts(item, item?.article?.props?.searchPhrases ?? []);
+		const phrases = item.article.props.searchPhrases;
+		this._index.setTexts(
+			item,
+			Array.isArray(phrases) ? phrases.filter((phrase) => typeof phrase === "string") : [],
+		);
 	}
 
 	removeArticle(id: string): void {

@@ -76,7 +76,6 @@ const components: Record<Environment, ({ data }: { data: HomePageData }) => Reac
 	static: ({ data }) => <StaticHomePage data={data} />,
 	web: ({ data }) => <WebHomePage data={data} />,
 	cli: () => null,
-	next: () => null,
 	test: () => null,
 	docportal: () => null,
 };

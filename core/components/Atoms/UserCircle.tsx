@@ -1,6 +1,6 @@
 // biome-ignore lint/style/noRestrictedImports: legacy styled component, migrate to Tailwind later
 import styled from "@emotion/styled";
-import { useSetting } from "@ext/settings/logic/hooks";
+import { useTheme } from "@ext/Theme/useTheme";
 import hsluv from "hsluv";
 import Theme from "../../extensions/Theme/Theme";
 
@@ -12,7 +12,7 @@ const getHue = (name: string) => {
 
 const UserCircle = styled(({ name, className }: { name: string; className?: string }) => {
 	const hue = getHue(name);
-	const [theme] = useSetting("general.theme");
+	const theme = useTheme();
 	const saturation = theme === Theme.dark ? 52 : 50;
 	const lightness = theme === Theme.dark ? 60 : 80;
 	return (

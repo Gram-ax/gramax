@@ -20,7 +20,7 @@ export class LocalQuestionsStorage implements QuestionStorage {
 		this._path = path;
 	}
 
-	getQuestion(questionId: string): SelectedAnswer {
+	getQuestion(questionId: string): unknown {
 		const questions = this._read() || {};
 		return questions[this._path]?.[questionId] ?? {};
 	}

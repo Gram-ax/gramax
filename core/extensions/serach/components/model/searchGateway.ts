@@ -4,28 +4,35 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import type { SearchParams } from "@ext/serach/components/model/searchParams";
 import { chatStream } from "@ext/serach/components/utils/chatStream";
 import { getSearchData } from "@ext/serach/components/utils/getSearchData";
-import type { ResourceFilter } from "@ext/serach/Searcher";
+import type { IndexRefresh, ResourceFilter } from "@ext/serach/Searcher";
 import type { RowSearchResult } from "@ext/serach/utils/SearchRowsModel";
 
 export interface SearchGateway {
 	/** Resolves `undefined` only when the request was aborted — a failed request throws `SearchRequestError`. */
-	search(params: SearchParams, query: string, signal: AbortSignal): Promise<RowSearchResult[] | undefined>;
+	search(
+		params: SearchParams,
+		query: string,
+		signal: AbortSignal,
+		options?: { background: boolean },
+	): Promise<RowSearchResult[] | undefined>;
 	chat(
 		params: SearchParams,
 		query: string,
 		signal: AbortSignal,
 		onChunk: (text: string) => Promise<void>,
 	): Promise<void>;
-	resetIndex(catalogName: string | undefined): Promise<void>;
+	/** Resolves `undefined` when the reindex request failed. */
+	resetIndex(catalogName: string | undefined): Promise<IndexRefresh | undefined>;
 	indexingProgress(resourceFilter: ResourceFilter, signal: AbortSignal): Promise<NDJsonReadStream | undefined>;
 	chatAvailable(): Promise<boolean>;
 }
 
 export const createSearchGateway = (apiUrlCreator: ApiUrlCreator): SearchGateway => ({
-	search: (params, query, signal) =>
+	search: (params, query, signal, options) =>
 		getSearchData({
 			url: apiUrlCreator.getSearchDataUrl(query, params.catalogName, undefined, params.articlesLanguage),
 			signal,
+			background: options?.background,
 			onlyArticles: params.onlyArticles,
 			resourceFilter: params.resourceFilter,
 			propertyFilter: params.propertyFilter,
@@ -49,7 +56,9 @@ export const createSearchGateway = (apiUrlCreator: ApiUrlCreator): SearchGateway
 		}),
 
 	resetIndex: async (catalogName) => {
-		await FetchService.fetch<unknown>(apiUrlCreator.getResetSearchDataUrl(catalogName));
+		const res = await FetchService.fetch<IndexRefresh>(apiUrlCreator.getResetSearchDataUrl(catalogName));
+		if (!res.ok) return undefined;
+		return await res.json();
 	},
 
 	indexingProgress: async (resourceFilter, signal) => {

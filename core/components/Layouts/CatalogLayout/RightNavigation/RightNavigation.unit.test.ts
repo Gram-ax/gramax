@@ -10,7 +10,7 @@ jest.mock("@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider", () => 
 	useArticlePropsStore: () => undefined,
 }));
 jest.mock("@core-ui/hooks/usePlatform", () => ({
-	usePlatform: () => ({ isNext: true }),
+	usePlatform: () => ({ isDocportal: true }),
 }));
 jest.mock("../useCanSeeNavigationBottom", () => ({
 	useCanSeeNavigationBottom: () => mockCanSeeNavigationBottom,

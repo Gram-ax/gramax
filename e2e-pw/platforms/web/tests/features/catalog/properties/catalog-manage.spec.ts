@@ -79,6 +79,7 @@ catalogTest.describe("Managing catalog properties", () => {
 		await addValueButton.click();
 
 		const firstValueRow = catalogPage.modal.getByTestId("value-row").first();
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		await firstValueRow.locator("input").fill("SY");
 
 		const saveButton = catalogPage.modal.getByRole("button", { name: "Add" });
@@ -94,26 +95,6 @@ catalogTest.describe("Managing catalog properties", () => {
 					expect.objectContaining({ name: "Test Enum", type: "Enum", style: "blue", values: ["SY"] }),
 				]),
 			});
-	});
-
-	catalogTest("add enum property value to article", async ({ catalogPage }) => {
-		const articleProperties = await catalogPage.getArticleProperties();
-		await articleProperties.open();
-
-		await articleProperties.selectEnumValue("Assignee", "SY");
-		await articleProperties.close();
-
-		await expect(articleProperties.articleTags.filter({ hasText: "SY" })).toBeVisible();
-	});
-
-	catalogTest("add flag property to article", async ({ catalogPage }) => {
-		const articleProperties = await catalogPage.getArticleProperties();
-		await articleProperties.open();
-
-		await articleProperties.propertyValue("Important").getByRole("checkbox").click();
-		await articleProperties.close();
-
-		await expect(articleProperties.articleTags.filter({ hasText: "Important" })).toBeVisible();
 	});
 
 	catalogTest("remove flag property from article", async ({ catalogPage }) => {

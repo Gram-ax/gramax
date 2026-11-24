@@ -1,0 +1,11 @@
+{
+	"note": "Round one: the paragraph both sides rewrote is left for the reader.",
+	"merged": ["Release notes", "First paragraph.", "Second paragraph.", "Third paragraph.", "Fourth paragraph."],
+	"conflicts": [
+		{
+			"base": ["Second paragraph."],
+			"mine": ["Second paragraph, mine."],
+			"incoming": ["Second paragraph, incoming."]
+		}
+	]
+}

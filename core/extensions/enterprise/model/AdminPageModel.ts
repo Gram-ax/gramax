@@ -1,4 +1,5 @@
 import GesAccessTokensComponent from "@ext/enterprise/components/admin/settings/accessTokens/GesAccessTokensComponent";
+import ErrorCheckComponent from "@ext/enterprise/components/admin/settings/errorCheck/ErrorCheckComponent";
 import GroupsComponent from "@ext/enterprise/components/admin/settings/groups/GroupsComponent";
 import GuestsComponent from "@ext/enterprise/components/admin/settings/guests/GuestsComponent";
 import LicenseComponent from "@ext/enterprise/components/admin/settings/license/LicenseComponent";
@@ -10,6 +11,7 @@ import PluginDetailComponent from "@ext/enterprise/components/admin/settings/plu
 import PluginsComponent from "@ext/enterprise/components/admin/settings/plugins/PluginPage/PluginsComponent";
 import QuizComponent from "@ext/enterprise/components/admin/settings/quiz/QuizComponent";
 import ReposComponent from "@ext/enterprise/components/admin/settings/resources/ReposComponent";
+import SearchComponent from "@ext/enterprise/components/admin/settings/search/SearchComponent";
 import StyleGuideComponent from "@ext/enterprise/components/admin/settings/styleGuide/StyleGuideComponent";
 import UsersComponent from "@ext/enterprise/components/admin/settings/users/UsersComponent";
 import WorkspaceComponent from "@ext/enterprise/components/admin/settings/workspace/WorkspaceComponent";
@@ -129,12 +131,30 @@ export const adminPageDescriptors: Record<Page, AdminPageDescriptor> = {
 			await ensureLoaded("mail");
 		},
 	},
+	[Page.ERROR_CHECK]: {
+		type: "single",
+		page: Page.ERROR_CHECK,
+		icon: "heart-pulse",
+		component: ErrorCheckComponent,
+		loader: async ({ ensureLoaded }) => {
+			await ensureLoaded("errorCheck");
+		},
+	},
 	[Page.GUESTS]: {
 		type: "single",
 		page: Page.GUESTS,
 		icon: "users",
 		component: GuestsComponent,
 		loader: membersLoader,
+	},
+	[Page.SEARCH]: {
+		type: "single",
+		page: Page.SEARCH,
+		icon: "search",
+		component: SearchComponent,
+		loader: async ({ ensureLoaded }) => {
+			await ensureLoaded("search");
+		},
 	},
 	[Page.STYLEGUIDE]: {
 		type: "single",
@@ -199,7 +219,9 @@ export const sidebarPageDescriptors: AdminPageDescriptor[] = [
 	adminPageDescriptors[Page.USERS],
 	adminPageDescriptors[Page.GROUPS],
 	adminPageDescriptors[Page.GUESTS],
+	adminPageDescriptors[Page.SEARCH],
 	adminPageDescriptors[Page.MAIL],
+	adminPageDescriptors[Page.ERROR_CHECK],
 	adminPageDescriptors[Page.METRICS],
 	adminPageDescriptors[Page.ACCESS_TOKENS],
 	adminPageDescriptors[Page.LICENSE],

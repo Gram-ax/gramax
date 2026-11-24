@@ -13,19 +13,19 @@ import { useWorkspaceToolsStore } from "../store/useWorkspaceToolsStore";
 import { toolsState } from "../testUtils/toolsState";
 
 /** The app the menu runs in: DocPortal is read-only as a whole, the web only in the catalogs a user reads. */
-type App = { isNext: boolean; readsCatalogOnly: boolean; canEditTools: boolean; isLogged: boolean };
+type App = { isDocportal: boolean; readsCatalogOnly: boolean; canEditTools: boolean; isLogged: boolean };
 
-const WEB: App = { isNext: false, readsCatalogOnly: false, canEditTools: true, isLogged: true };
+const WEB: App = { isDocportal: false, readsCatalogOnly: false, canEditTools: true, isLogged: true };
 const mockApp: App = { ...WEB };
 
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: jest.fn() }) }));
 jest.mock("@core-ui/PlatformService", () => ({
 	PlatformServiceNew: {
 		get isDocPortal() {
-			return mockApp.isNext;
+			return mockApp.isDocportal;
 		},
 		get isWeb() {
-			return !mockApp.isNext;
+			return !mockApp.isDocportal;
 		},
 		isDesktop: false,
 		isStatic: false,
@@ -33,7 +33,7 @@ jest.mock("@core-ui/PlatformService", () => ({
 	},
 }));
 jest.mock("@core-ui/hooks/usePlatform", () => ({
-	usePlatform: () => ({ isNext: mockApp.isNext, isWeb: !mockApp.isNext, isTauri: false }),
+	usePlatform: () => ({ isDocportal: mockApp.isDocportal, isWeb: !mockApp.isDocportal, isTauri: false }),
 }));
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -42,7 +42,7 @@ jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 		get value() {
 			return {
 				isLogged: mockApp.isLogged,
-				conf: { basePath: "", isReadOnly: mockApp.isNext || mockApp.readsCatalogOnly },
+				conf: { basePath: "", isReadOnly: mockApp.isDocportal || mockApp.readsCatalogOnly },
 			};
 		},
 	},
@@ -63,12 +63,17 @@ jest.mock("../api/workspaceToolsApi", () => ({
 	DISABLED_STATE: { enabled: false },
 	useWorkspaceToolsApi: () => ({}),
 }));
-jest.mock("@ext/localization/locale/translate", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: (key: string) => key,
-	getCurrentLanguage: () => "ru",
-}));
+jest.mock("@ext/localization/locale/translate", () => {
+	const actual = jest.requireActual("@ext/localization/locale/translate");
+	return {
+		...actual,
+		// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+		__esModule: true,
+		default: (key: string, values?: Record<string, string | number>) =>
+			key.startsWith("workspace-tools.") ? actual.default(key, values, "ru") : key,
+		getCurrentLanguage: () => "ru",
+	};
+});
 
 const TOOLS = "workspace-tools";
 const OPEN = "Общие материалы";
@@ -87,7 +92,7 @@ const menuOf = (catalogName: string, patch: Partial<CatalogActionsContextValue> 
 		isLegacyAiAvailable: true,
 		renderDeleteCatalog: true,
 		isMac: false,
-		isReadOnly: mockApp.isNext || mockApp.readsCatalogOnly,
+		isReadOnly: mockApp.isDocportal || mockApp.readsCatalogOnly,
 		limitedActions: catalogName === TOOLS,
 		itemLinks: [],
 		...patch,
@@ -137,7 +142,7 @@ describe("catalog menu of the tools catalog", () => {
 	});
 
 	test("on DocPortal offers Reload to an editor of the tools, which the command accepts", async () => {
-		Object.assign(mockApp, { isNext: true, canEditTools: true });
+		Object.assign(mockApp, { isDocportal: true, canEditTools: true });
 		setState();
 
 		expect(hasCatalogMenuItems(menuOf(TOOLS))).toBe(true);
@@ -146,7 +151,7 @@ describe("catalog menu of the tools catalog", () => {
 	});
 
 	test("on DocPortal is not offered to anyone else, as the command refuses them", () => {
-		Object.assign(mockApp, { isNext: true, canEditTools: false });
+		Object.assign(mockApp, { isDocportal: true, canEditTools: false });
 		setState();
 
 		expect(hasCatalogMenuItems(menuOf(TOOLS))).toBe(false);
@@ -198,7 +203,7 @@ describe("catalog menu of an ordinary catalog", () => {
 	});
 
 	test("is offered in a read-only app, for its export", () => {
-		mockApp.isNext = true;
+		mockApp.isDocportal = true;
 		setState();
 
 		expect(hasCatalogMenuItems(menuOf("docs"))).toBe(true);

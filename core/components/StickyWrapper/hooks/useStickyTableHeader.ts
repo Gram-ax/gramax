@@ -10,6 +10,56 @@ const headerRowSelector = "tbody tr:first-child";
 const controlsContainerHorizontalSelector =
 	":scope > .width-wrapper-container > .width-wrapper > .scrollableContent > .table-actions > .table-controller > .controls-container-horizontal";
 const lastRowSelector = "tbody tr:nth-last-child(-n+5)";
+const FROZEN_COLUMN_ATTRIBUTE = "data-sticky-frozen";
+
+// Measured once, while the row is still in the table: re-measured after it is stuck, the columns would have lost it.
+const frozenWidths = new WeakMap<HTMLTableElement, number[]>();
+
+// The stuck row leaves the table layout; columns laid out by content would shrink without it.
+const freezeColumns = (table: HTMLTableElement) => {
+	const cols = Array.from(table.querySelectorAll<HTMLTableColElement>(":scope > colgroup > col"));
+	if (cols.every((col) => col.style.width)) return;
+
+	let widths = frozenWidths.get(table);
+	// A column added or removed while stuck shifts the measure off its columns; the next one is taken as is.
+	if (widths && widths.length !== cols.length) widths = undefined;
+	if (!widths) {
+		const measureCells = table.tHead?.rows[0]?.cells;
+		if (!measureCells || measureCells.length !== cols.length) return;
+		widths = Array.from(measureCells, (cell) => cell.getBoundingClientRect().width);
+		frozenWidths.set(table, widths);
+	}
+
+	cols.forEach((col, i) => {
+		if (col.style.width || widths[i] === undefined) return;
+		col.setAttribute(FROZEN_COLUMN_ATTRIBUTE, "");
+		col.style.width = `${widths[i]}px`;
+	});
+};
+
+const releaseColumns = (table: HTMLTableElement | null) => {
+	if (!table) return;
+	frozenWidths.delete(table);
+	table
+		.querySelectorAll<HTMLTableColElement>(`:scope > colgroup > col[${FROZEN_COLUMN_ATTRIBUTE}]`)
+		.forEach((col) => {
+			col.removeAttribute(FROZEN_COLUMN_ATTRIBUTE);
+			col.style.removeProperty("width");
+		});
+};
+
+// A sticky element that precedes the table inside a shared container — the tab bar of a tabs block —
+// stays stuck over the rest of that container, so the table header has to stick below it.
+const findStickyElementsAbove = (from: HTMLElement, scroller: HTMLElement) => {
+	const stickyElements: HTMLElement[] = [];
+	for (let node = from; node && node !== scroller; node = node.parentElement) {
+		for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+			const style = getComputedStyle(sibling);
+			if (style.position === "sticky" && style.top !== "auto") stickyElements.push(sibling as HTMLElement);
+		}
+	}
+	return stickyElements;
+};
 
 type UseStickyTableHeaderParams = StickyTableStyleOptions & {
 	headerRowRef?: MutableRefObject<HTMLTableRowElement>;
@@ -20,13 +70,18 @@ type UseStickyTableHeaderParams = StickyTableStyleOptions & {
 
 const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 	const { enableStickyRow, headerRowRef, stickyTableWrapperRef, tableRef, topShadowContainerRef } = params;
-	const { applyStickyHeaderStyles, resetStickyHeaderStyles } = useStickyTableStyles(params);
+	const { applyStickyHeaderStyles, resetStickyHeaderStyles: resetStyles } = useStickyTableStyles(params);
+	const resetStickyHeaderStyles = useCallback(() => {
+		releaseColumns(tableRef.current);
+		resetStyles();
+	}, [resetStyles, tableRef]);
 
 	const headerHeightRef = useRef<number>(0);
 	const borderHeightRef = useRef<number>(0);
 
 	const verticalRef = useRef<HTMLElement>(null);
 	const horizontalRef = useRef<HTMLElement>(null);
+	const stickyElementsAboveRef = useRef<HTMLElement[]>([]);
 
 	const rafIdRef = useRef<number | null>(null);
 	const resizeObserverRef = useRef<ResizeObserver | null>(null);
@@ -69,7 +124,10 @@ const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 
 		verticalRef.current = vertical;
 		horizontalRef.current = horizontal;
-	}, [tableRef]);
+		stickyElementsAboveRef.current = vertical
+			? findStickyElementsAbove(stickyTableWrapperRef.current, vertical)
+			: [];
+	}, [stickyTableWrapperRef, tableRef]);
 
 	const setScrollLeft = useCallback(
 		(scrollLeft: number) => {
@@ -121,6 +179,10 @@ const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 
 		const rect = table.getBoundingClientRect();
 		const verticalRect = vertical.getBoundingClientRect();
+		const stickTop = stickyElementsAboveRef.current.reduce(
+			(bottom, element) => Math.max(bottom, element.getBoundingClientRect().bottom),
+			verticalRect.top,
+		);
 
 		const headerRect = headerRow.getBoundingClientRect();
 		const tbodyTop = rect.top - headerHeightRef.current;
@@ -131,7 +193,7 @@ const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 		const headerRectHeight = headerRect.height - borderHeight - paddingTop;
 
 		const shouldStick =
-			rect.top - headerHeightRef.current <= verticalRect.top + TOP_PADDING &&
+			rect.top - headerHeightRef.current <= stickTop + TOP_PADDING &&
 			headerRectHeight <= vertical.clientHeight / 2;
 
 		headerHeightRef.current = 0;
@@ -150,7 +212,7 @@ const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 				lastRowRect.bottom - verticalRect.top - vertical.clientHeight / 2,
 				firstRowRect.top - verticalRect.top,
 			) - headerRectHeight,
-			0,
+			stickTop - verticalRect.top,
 		);
 
 		if (shouldStick && top + TOP_PADDING >= tbodyTop && top > -headerRectHeight - 1) {
@@ -167,6 +229,7 @@ const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 				containerWidth = cRect.width;
 			}
 
+			freezeColumns(table);
 			applyStickyHeaderStyles({
 				tableMarginTop: headerRect.height - paddingTop,
 				top,
@@ -239,6 +302,7 @@ const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 		return () => {
 			resizeObserverRef.current?.disconnect();
 			mutationObserverRef.current?.disconnect();
+			releaseColumns(table);
 
 			if (vertical) {
 				vertical.removeEventListener("scroll", onVerticalScroll);

@@ -1,9 +1,9 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { type CatalogLogo, findCatalogLogo } from "@core-ui/ContextServices/CatalogLogoService/catalogLogoHooks";
 import Workspace from "@core-ui/ContextServices/Workspace";
-import { useSetting } from "@ext/settings/logic/hooks";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import type Theme from "@ext/Theme/Theme";
+import { useTheme } from "@ext/Theme/useTheme";
 import fetchLogoImage from "./fetchLogoImage";
 import useCachedLogo, { type CatalogLogoSource } from "./useCachedLogo";
 
@@ -18,9 +18,9 @@ const fetchLoadedCatalogLogo = async (
 };
 
 const useLoadedCatalogLogo = (catalogName: string | undefined): CatalogLogo | null => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const workspacePath = Workspace.current()?.path;
-	const [theme] = useSetting("general.theme");
+	const theme = useTheme();
 	const key = catalogName ? JSON.stringify(["loaded", workspacePath, catalogName, theme]) : null;
 
 	return useCachedLogo(key, () => fetchLoadedCatalogLogo(apiUrlCreator, catalogName, theme));

@@ -3,7 +3,6 @@ import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import MarkdownParser from "@ext/markdown/core/Parser/Parser";
 
 jest.mock("react", () => ({ ...jest.requireActual("react"), useLayoutEffect: jest.requireActual("react").useEffect }));
-jest.mock("next/router", () => ({ useRouter: jest.fn() }));
 jest.mock("@ext/loggers/opentelemetry", () => ({
 	...jest.requireActual("@ext/loggers/opentelemetry"),
 	addEvent: jest.fn(),

@@ -1,5 +1,5 @@
 import type { LeftNavigationTab } from "@components/Layouts/LeftNavigationTabs/LeftNavigationTab";
-import React, { type ReactElement, type SetStateAction, useContext, useState } from "react";
+import React, { type ReactElement, type SetStateAction, useContext, useMemo, useState } from "react";
 
 type NavigationTabs = {
 	topTab: LeftNavigationTab;
@@ -22,7 +22,8 @@ class NavigationTabsService {
 		this._setTopTab = setTopTab;
 		this._setBottomTab = setBottomTab;
 
-		return this.Provider({ children, value: { topTab, bottomTab } });
+		const value = useMemo(() => ({ topTab, bottomTab }), [topTab, bottomTab]);
+		return this.Provider({ children, value });
 	}
 
 	Provider({ children, value }: { children: ReactElement; value: NavigationTabs }): ReactElement {

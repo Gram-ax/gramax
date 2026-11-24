@@ -1,7 +1,7 @@
 import stopOpeningPanels from "@core-ui/utils/stopOpeningPanels ";
 import type { CellAttrs } from "@ext/markdown/elements/table/edit/model/columnResizing/CellAttrs";
 import { updateColumnsOnResize } from "@ext/markdown/elements/table/edit/model/columnResizing/updateColumns";
-import type { Attrs } from "prosemirror-model";
+import type { Attrs, Node } from "prosemirror-model";
 import { type EditorState, Plugin } from "prosemirror-state";
 import {
 	cellAround,
@@ -57,6 +57,7 @@ export function columnResizing({
 				mousedown: (view, event) => {
 					handleMouseDown(view, event, cellMinWidth);
 				},
+				dblclick: (view, event) => handleDoubleClick(view, event),
 			},
 
 			decorations: (state) => {
@@ -115,26 +116,26 @@ function handleMouseDown(view: EditorView, event: MouseEvent, cellMinWidth: numb
 	const updatePanels = () => stopOpeningPanels(navsSymbol, view, true);
 
 	const cell = view.state.doc.nodeAt(pluginState.activeHandle);
-	const width = currentColWidth(view, pluginState.activeHandle, cell.attrs);
-	// On release only the columns the drag actually changed reach the article.
-	const widthsBeforeDrag = measureColumns(view, pluginState.activeHandle);
+	const width =
+		measuredColWidth(view, pluginState.activeHandle) || currentColWidth(view, pluginState.activeHandle, cell.attrs);
 	view.dispatch(
 		view.state.tr.setMeta(columnResizingPluginKey, {
 			setDragging: { startX: event.clientX, startWidth: width },
 		}),
 	);
+	// The dragged column is marked fixed from now on; without a width of its own it would collapse.
+	displayColumnWidth(view, pluginState.activeHandle, width);
 
 	function finish(event: MouseEvent) {
 		win.removeEventListener("mouseup", finish);
 		win.removeEventListener("mousemove", move);
 		const pluginState = columnResizingPluginKey.getState(view.state);
 		if (pluginState?.dragging) {
-			updateColumnWidth(
-				view,
-				pluginState.activeHandle,
-				draggedWidth(pluginState.dragging, event, cellMinWidth),
-				widthsBeforeDrag,
-			);
+			const moved = event.clientX !== pluginState.dragging.startX;
+			// A handle of -1 means the column went away under the drag.
+			if (pluginState.activeHandle >= 0 && moved)
+				setColumnWidth(view, pluginState.activeHandle, draggedWidth(pluginState.dragging, event, cellMinWidth));
+			else if (pluginState.activeHandle >= 0) releaseColumnDom(view, pluginState.activeHandle);
 			view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setDragging: null }));
 		}
 	}
@@ -146,7 +147,7 @@ function handleMouseDown(view: EditorView, event: MouseEvent, cellMinWidth: numb
 			return;
 		}
 		const pluginState = columnResizingPluginKey.getState(view.state);
-		if (!pluginState) return;
+		if (!pluginState || pluginState.activeHandle < 0) return;
 		if (pluginState.dragging) {
 			const dragged = draggedWidth(pluginState.dragging, event, cellMinWidth);
 			displayColumnWidth(view, pluginState.activeHandle, dragged);
@@ -205,88 +206,92 @@ function edgeCell(view: EditorView, event: MouseEvent, side: "left" | "right", h
 
 function draggedWidth(dragging: Dragging, event: MouseEvent, cellMinWidth: number): number {
 	const offset = event.clientX - dragging.startX;
-	return Math.max(cellMinWidth, dragging.startWidth + offset);
+	return Math.round(Math.max(cellMinWidth, dragging.startWidth + offset));
 }
 
 function updateHandle(view: EditorView, value: number): void {
 	view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: value }));
 }
 
-function measureColumns(view: EditorView, cellPos: number): number[] {
-	const Cell = view.state.doc.resolve(cellPos);
-	let dom: Node | null = view.domAtPos(Cell.start(-1)).node;
-	while (dom && dom.nodeName !== "TABLE") {
-		dom = dom.parentNode;
-	}
-	if (!dom) return [];
+/** The column a resize handle belongs to: the last one the cell left of the handle spans. */
+export function getHandleColumn(doc: Node, cell: number) {
+	const Cell = doc.resolve(cell);
+	const table = Cell.node(-1);
+	const map = TableMap.get(table);
+	const start = Cell.start(-1);
+	const col = map.colCount(Cell.pos - start) + Cell.nodeAfter.attrs.colspan - 1;
 
-	const cols = Array.from((dom.firstChild as HTMLElement).children) as HTMLTableColElement[];
-	const thead = dom.childNodes?.[1] as HTMLTableSectionElement | null;
-
-	return cols.map((col: HTMLTableColElement, index) => {
-		const styleWidth = col.style.width ? parseFloat(col.style.width) : 0;
-		const rectWidth = col.getBoundingClientRect().width;
-
-		const fallbackWidth: number =
-			thead?.tagName === "THEAD"
-				? (thead.children[0]?.children[index] as HTMLTableCellElement)?.getBoundingClientRect().width
-				: 0;
-
-		return Math.ceil(styleWidth || rectWidth || fallbackWidth || 0);
-	});
+	return { table, map, start, col };
 }
 
-function updateColumnWidth(view: EditorView, cell: number, width: number, widthsBeforeDrag: number[]): void {
-	const Cell = view.state.doc.resolve(cell);
-	const table = Cell.node(-1),
-		map = TableMap.get(table),
-		start = Cell.start(-1);
+const getColumn = (view: EditorView, cell: number) => getHandleColumn(view.state.doc, cell);
 
-	const widths = measureColumns(view, cell);
-	if (!widths.length) return;
+function getTableDom(view: EditorView, start: number): HTMLTableElement | null {
+	let dom: globalThis.Node | null = view.domAtPos(start).node;
+	while (dom && dom.nodeName !== "TABLE") dom = dom.parentNode;
+	return dom as HTMLTableElement | null;
+}
 
-	const col = map.colCount(Cell.pos - start) + Cell.nodeAfter.attrs.colspan - 1;
-	const moved = (column: number) => column === col || widths[column] !== widthsBeforeDrag[column];
+// The width the column is laid out at now, read off the measure row the table keeps in its <thead>.
+function measuredColWidth(view: EditorView, cell: number): number {
+	const { start, col } = getColumn(view, cell);
+	// Markdown keeps a width in whole pixels.
+	return Math.round(getTableDom(view, start)?.tHead?.rows[0]?.cells[col]?.getBoundingClientRect().width ?? 0);
+}
 
+// A drag that wrote nothing leaves the width it displayed on the <col>: give it back what the article holds.
+function releaseColumnDom(view: EditorView, cell: number): void {
+	const { table, map, start, col } = getColumn(view, cell);
+	const cellPos = map.map[col];
+	const width: number = table.nodeAt(cellPos).attrs.colwidth?.[col - map.colCount(cellPos)];
+
+	const colDom = getTableDom(view, start)?.querySelector(":scope > colgroup")?.children[col] as HTMLElement;
+	if (!colDom || colDom.hasAttribute("data-sticky-frozen")) return;
+
+	if (width) {
+		colDom.style.width = `${width}px`;
+		colDom.style.minWidth = `${width}px`;
+		return;
+	}
+	colDom.style.removeProperty("width");
+	colDom.style.removeProperty("min-width");
+}
+
+function setColumnWidth(view: EditorView, cell: number, width: number): void {
+	const { table, map, start, col } = getColumn(view, cell);
 	const tr = view.state.tr;
+
 	for (let row = 0; row < map.height; row++) {
-		for (let cellIndex = 0; cellIndex < map.width; ) {
-			const pos = map.map[row * map.width + cellIndex];
-			const attrs = table.nodeAt(pos).attrs as CellAttrs;
-			const index = attrs.colspan === 1 ? 0 : cellIndex - map.colCount(pos);
+		const pos = map.map[row * map.width + col];
+		if (row > 0 && pos === map.map[(row - 1) * map.width + col]) continue;
 
-			const colwidth = attrs.colwidth ? attrs.colwidth.slice() : zeroes(attrs.colspan);
-			let changed = false;
-			for (let i = 0; i < attrs.colspan; i++) {
-				const column = cellIndex + i;
-				if (!moved(column)) continue;
+		const attrs = table.nodeAt(pos).attrs as CellAttrs;
+		const index = col - map.colCount(pos);
+		const colwidth = attrs.colwidth ? attrs.colwidth.slice() : zeroes(attrs.colspan);
+		if (colwidth[index] === width) continue;
 
-				const value = column === col ? width : widths[cellIndex - index + i];
-				if (colwidth[i] === value) continue;
-
-				colwidth[i] = value;
-				changed = true;
-			}
-
-			cellIndex += attrs.colspan;
-			if (changed) tr.setNodeMarkup(start + pos, null, { ...attrs, colwidth });
-		}
+		colwidth[index] = width;
+		tr.setNodeMarkup(start + pos, null, { ...attrs, colwidth: colwidth.some(Boolean) ? colwidth : null });
 	}
 
 	if (tr.docChanged) view.dispatch(tr);
 }
 
+function handleDoubleClick(view: EditorView, event: MouseEvent): boolean {
+	const pluginState = columnResizingPluginKey.getState(view.state);
+	if (!pluginState || pluginState.activeHandle === -1) return false;
+
+	setColumnWidth(view, pluginState.activeHandle, 0);
+	releaseColumnDom(view, pluginState.activeHandle);
+	event.preventDefault();
+	return true;
+}
+
 function displayColumnWidth(view: EditorView, cell: number, width: number): void {
-	const Cell = view.state.doc.resolve(cell);
-	const table = Cell.node(-1),
-		start = Cell.start(-1);
-	const col = TableMap.get(table).colCount(Cell.pos - start) + Cell.nodeAfter.attrs.colspan - 1;
-	let dom: Node | null = view.domAtPos(Cell.start(-1)).node;
-	while (dom && dom.nodeName !== "TABLE") {
-		dom = dom.parentNode;
-	}
+	const { table, start, col } = getColumn(view, cell);
+	const dom = getTableDom(view, start);
 	if (!dom) return;
-	updateColumnsOnResize(table, dom.firstChild as HTMLTableColElement, dom as HTMLTableElement, col, width);
+	updateColumnsOnResize(table, dom.firstChild as HTMLTableColElement, dom, col, width);
 }
 
 function zeroes(n: number): 0[] {

@@ -54,6 +54,7 @@ export const GesCloudSignIn = ({
 					gesCloudUrl={emailSignInGesCloudUrl}
 					onBack={onChangeEmail}
 					retryAfterSeconds={sentCode.retryAfterSeconds}
+					throttleReason={sentCode.throttleReason}
 				/>
 			</div>
 		);

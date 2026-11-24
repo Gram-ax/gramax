@@ -1,37 +1,42 @@
 import type { DragEndEvent, DragMoveEvent, DragOverEvent, DragStartEvent } from "@dnd-kit/core";
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, render as renderElement, renderHook, screen } from "@testing-library/react";
+import { createElement } from "react";
 import { selectHomeSections, useHomepageLayoutStore } from "../store/homepageLayoutStore";
 import { catalogItem } from "../utils/homeLayoutBuilders";
-import type { HomeSections } from "../utils/homeLayoutTypes";
+import type { HomeItem, HomeSections } from "../utils/homeLayoutTypes";
 import { useHomepageDnd } from "./useHomepageDnd";
 
-// dnd-kit's sensors and collision detection are its own machinery; this suite drives the drag callbacks directly.
-const OVER_SIZE = 100;
+jest.mock("../widgets/gridMetrics", () => ({
+	readGridMetrics: () => ({ cols: 4, colWidth: 100, rowHeight: 45, gap: 10 }),
+}));
 
 /**
- * `isMergeActive` reads the geometry of the drag, so every event carries the dragged center as a fraction of the
- * target rect. The center of the target merges; a corner is outside both merge bands and reorders instead.
+ * dnd-kit's sensors are its own machinery; this suite drives the drag callbacks directly. Items are placed against
+ * the section grids on screen: rows of 100 × 100 places, 110 px apart, the "left" section at the top and "right"
+ * 200 px below it. A box is the dragged card at `left`/`top`; `over` is what dnd-kit reports under it for merging.
  */
-const MERGE = { relX: 0.5, relY: 0.5 };
-const REORDER = { relX: 0.9, relY: 0.9 };
+const CARD = 100;
 
-const dragEvent = (activeId: string, overId: string | null, at = REORDER) =>
+const box = (activeId: string, left: number, top: number, overId?: string, overLeft = 0) =>
 	({
 		active: {
 			id: activeId,
 			rect: {
 				current: {
-					translated: {
-						left: at.relX * OVER_SIZE - 5,
-						top: at.relY * OVER_SIZE - 5,
-						width: 10,
-						height: 10,
-					},
+					initial: { width: CARD, height: CARD },
+					translated: { left, top, width: CARD, height: CARD },
 				},
 			},
 		},
-		over: overId === null ? null : { id: overId, rect: { left: 0, top: 0, width: OVER_SIZE, height: OVER_SIZE } },
-	}) as unknown as DragMoveEvent & DragOverEvent & DragEndEvent;
+		over: overId ? { id: overId, rect: { left: overLeft, top: 0, width: CARD, height: CARD } } : null,
+	}) as unknown as DragMoveEvent & DragOverEvent & DragEndEvent & DragStartEvent;
+
+const mountGrid = (sectionId: string, top: number) => {
+	const node = document.createElement("div");
+	node.dataset.homeSection = sectionId;
+	node.getBoundingClientRect = () => ({ left: 0, top, height: CARD }) as DOMRect;
+	document.body.append(node);
+};
 
 const twoSections = (): HomeSections => [
 	{ id: "left", items: [catalogItem("a"), catalogItem("b")] },
@@ -41,11 +46,6 @@ const twoSections = (): HomeSections => [
 const withFolder = (): HomeSections => [
 	{ id: "left", items: [{ type: "folder", id: "f", title: "F", items: ["x", "y"] }, catalogItem("a")] },
 	{ id: "right", items: [catalogItem("c")] },
-];
-
-const emptyRight = (): HomeSections => [
-	{ id: "left", items: [catalogItem("a"), catalogItem("b")] },
-	{ id: "right", items: [] },
 ];
 
 const seed = (sections: HomeSections) =>
@@ -59,97 +59,158 @@ const seed = (sections: HomeSections) =>
 
 const storeSections = () => selectHomeSections(useHomepageLayoutStore.getState());
 
-/** Layout as `[["a", "b"], ["c"]]`; folders show up as `[folder-id]`. */
+/** Layout as `[["a", "b"], ["c"]]`; folders and widgets show up as `[id]`. */
 const layout = (sections: HomeSections) =>
 	sections.map((section) => section.items.map((item) => (item.type === "catalog" ? item.name : `[${item.id}]`)));
 
-const render = (sections: HomeSections) => renderHook(() => useHomepageDnd(sections, {})).result;
+const links = { a: {}, b: {}, c: {} } as unknown as Parameters<typeof useHomepageDnd>[1];
+
+const render = (sections: HomeSections) => renderHook(() => useHomepageDnd(sections, links)).result;
 
 type Dnd = ReturnType<typeof render>;
 
-const dragStart = (dnd: Dnd, activeId: string) =>
-	act(() => dnd.current.onDragStart({ active: { id: activeId } } as unknown as DragStartEvent));
+const dragStart = (dnd: Dnd, activeId: string, left = 0, top = 0) =>
+	act(() => dnd.current.onDragStart(box(activeId, left, top)));
 
-const dragMove = (dnd: Dnd, activeId: string, overId: string, at = REORDER) =>
-	act(() => dnd.current.onDragMove(dragEvent(activeId, overId, at)));
+const dragMove = (dnd: Dnd, activeId: string, left: number, top: number, overId?: string, overLeft?: number) =>
+	act(() => dnd.current.onDragMove(box(activeId, left, top, overId, overLeft)));
 
-const dragOver = (dnd: Dnd, activeId: string, overId: string, at = REORDER) =>
-	act(() => dnd.current.onDragOver(dragEvent(activeId, overId, at) as DragOverEvent));
+const dragEnd = (dnd: Dnd, activeId: string, left = 0, top = 0) =>
+	act(() => dnd.current.onDragEnd(box(activeId, left, top)));
 
-const dragEnd = (dnd: Dnd, activeId: string, overId: string | null, at = REORDER) =>
-	act(() => dnd.current.onDragEnd(dragEvent(activeId, overId, at)));
-
-/** Lets the scheduled `requestAnimationFrame` of a merge exit run. */
-const nextFrame = () => act(() => void jest.advanceTimersByTime(20));
+const wait = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
 
 beforeEach(() => {
 	jest.useFakeTimers();
 	seed(twoSections());
+	mountGrid("left", 0);
+	mountGrid("right", 200);
 });
 
 afterEach(() => {
+	document.body.replaceChildren();
 	jest.useRealTimers();
 });
 
-describe("reorder", () => {
-	test("reorders items inside one section", () => {
+describe("placement", () => {
+	test("a catalog takes the place under its box only after the box has rested there", () => {
 		const dnd = render(twoSections());
 
 		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b");
+		dragMove(dnd, "card:a", 110, 0);
+		wait(100);
+
+		expect(layout(dnd.current.dndSections)).toEqual([["a", "b"], ["c"]]);
+
+		wait(100);
 
 		expect(layout(dnd.current.dndSections)).toEqual([["b", "a"], ["c"]]);
 	});
 
-	test("moves an item across sections", () => {
+	test("coming back before the pause leaves the grid alone", () => {
 		const dnd = render(twoSections());
 
 		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:c");
+		dragMove(dnd, "card:a", 110, 0);
+		wait(100);
+		dragMove(dnd, "card:a", 0, 0);
+		wait(300);
 
-		expect(layout(dnd.current.dndSections)).toEqual([["b"], ["a", "c"]]);
+		expect(layout(dnd.current.dndSections)).toEqual([["a", "b"], ["c"]]);
 	});
 
-	test("saves the reordered layout on drop", () => {
+	test("moves a catalog into another section", () => {
 		const dnd = render(twoSections());
 
 		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b");
-		dragEnd(dnd, "card:a", "card:b");
+		dragMove(dnd, "card:a", 110, 200);
+		wait(200);
+
+		expect(layout(dnd.current.dndSections)).toEqual([["b"], ["c", "a"]]);
+	});
+
+	test("a drop lands where the box is, even before the pause", () => {
+		const dnd = render(twoSections());
+
+		dragStart(dnd, "card:a");
+		dragMove(dnd, "card:a", 110, 0);
+		wait(20);
+		dragEnd(dnd, "card:a");
 
 		expect(layout(storeSections())).toEqual([["b", "a"], ["c"]]);
 	});
 
-	test("reorders sections when a section header is dragged", () => {
+	test("a dragged folder never merges, even over the center of a catalog", () => {
+		seed(withFolder());
+		const dnd = render(withFolder());
+
+		dragStart(dnd, "folder:f");
+		dragMove(dnd, "folder:f", 110, 0, "card:a", 110);
+		wait(200);
+
+		expect(dnd.current.dropIndicator).toBeNull();
+		expect(layout(dnd.current.dndSections)).toEqual([["a", "[f]"], ["c"]]);
+	});
+
+	test("ignores a new sourceSections while a drag is running", () => {
+		const { result, rerender } = renderHook(({ sections }) => useHomepageDnd(sections, links), {
+			initialProps: { sections: twoSections() },
+		});
+
+		act(() => result.current.onDragStart(box("card:a", 0, 0)));
+		act(() => result.current.onDragMove(box("card:a", 110, 0)));
+		wait(200);
+		act(() => rerender({ sections: twoSections() }));
+
+		expect(layout(result.current.dndSections)).toEqual([["b", "a"], ["c"]]);
+
+		act(() => result.current.onDragEnd(box("card:a", 110, 0)));
+
+		expect(layout(storeSections())).toEqual([["b", "a"], ["c"]]);
+	});
+
+	test("does not touch the store when nothing was moved", () => {
 		const dnd = render(twoSections());
 
-		dragStart(dnd, "group:left");
-		dragOver(dnd, "group:left", "group:right");
-		expect(dnd.current.dndSections.map((section) => section.id)).toEqual(["right", "left"]);
+		dragStart(dnd, "card:a");
+		dragEnd(dnd, "card:a");
 
-		dragEnd(dnd, "group:left", "group:right");
+		expect(useHomepageLayoutStore.getState().history).toHaveLength(0);
+		expect(layout(storeSections())).toEqual([["a", "b"], ["c"]]);
+	});
 
-		expect(storeSections().map((section) => section.id)).toEqual(["right", "left"]);
+	test("a cancelled drag restores the layout from the store", () => {
+		const dnd = render(twoSections());
+
+		dragStart(dnd, "card:a");
+		dragMove(dnd, "card:a", 110, 0);
+		wait(200);
+		act(() => dnd.current.onDragCancel());
+		wait(300);
+
+		expect(layout(dnd.current.dndSections)).toEqual([["a", "b"], ["c"]]);
+		expect(useHomepageLayoutStore.getState().history).toHaveLength(0);
 	});
 });
 
 describe("merge", () => {
-	test("raises the drop indicator while hovering the center of another card", () => {
+	test("raises the drop indicator over the center of another catalog and keeps the grid still", () => {
 		const dnd = render(twoSections());
 
 		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b", MERGE);
+		dragMove(dnd, "card:a", 110, 0, "card:b", 110);
+		wait(300);
 
 		expect(dnd.current.dropIndicator).toEqual({ targetType: "card", targetId: "b" });
 		expect(layout(dnd.current.dndSections)).toEqual([["a", "b"], ["c"]]);
 	});
 
-	test("merges the two cards into a folder on drop", () => {
+	test("merges the two catalogs into a folder on drop", () => {
 		const dnd = render(twoSections());
 
 		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b", MERGE);
-		dragEnd(dnd, "card:a", "card:b", MERGE);
+		dragMove(dnd, "card:a", 110, 0, "card:b", 110);
+		dragEnd(dnd, "card:a", 110, 0);
 
 		// the folder takes the place of the merge target, so the target comes first
 		const [left] = storeSections();
@@ -157,163 +218,144 @@ describe("merge", () => {
 		expect(left.items[0]).toMatchObject({ type: "folder", title: "b & a", items: ["b", "a"] });
 	});
 
-	test("drops the indicator and reorders on the next frame once the drag leaves the merge band", () => {
+	test("reaching a merge band before the pause cancels the waiting move", () => {
 		const dnd = render(twoSections());
 
 		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b", MERGE);
-		dragMove(dnd, "card:a", "card:b", REORDER);
+		dragMove(dnd, "card:a", 150, 40);
+		wait(100);
+		dragMove(dnd, "card:a", 110, 0, "card:b", 110);
+		wait(300);
 
-		expect(dnd.current.dropIndicator).toBeNull();
-		expect(layout(dnd.current.dndSections)).toEqual([["a", "b"], ["c"]]);
-
-		nextFrame();
-
-		expect(layout(dnd.current.dndSections)).toEqual([["b", "a"], ["c"]]);
-	});
-
-	test("saves the merge exit reorder even when the drop lands before its frame runs", () => {
-		const dnd = render(twoSections());
-
-		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b", MERGE);
-		dragMove(dnd, "card:a", "card:b", REORDER);
-		dragEnd(dnd, "card:a", "card:b", REORDER);
-
-		expect(layout(storeSections())).toEqual([["b", "a"], ["c"]]);
-	});
-});
-
-describe("drop outside any target", () => {
-	test("keeps a reorder that happened during the drag", () => {
-		const dnd = render(twoSections());
-
-		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b");
-		dragEnd(dnd, "card:a", null);
-
-		expect(layout(storeSections())).toEqual([["b", "a"], ["c"]]);
-	});
-
-	test("does not touch the store when nothing was reordered", () => {
-		const dnd = render(twoSections());
-
-		dragStart(dnd, "card:a");
-		dragEnd(dnd, "card:a", null);
-
-		expect(useHomepageLayoutStore.getState().history).toHaveLength(0);
-		expect(layout(storeSections())).toEqual([["a", "b"], ["c"]]);
-	});
-});
-
-describe("edge cases", () => {
-	/**
-	 * Only `onDragMove` owns the merge latch. If `onDragOver` armed it too, leaving the band would look like a merge
-	 * exit and defer the reorder by a frame, so this asserts the reorder lands immediately instead.
-	 */
-	test("does not arm a merge exit when only onDragOver saw the merge", () => {
-		const dnd = render(twoSections());
-
-		dragStart(dnd, "card:a");
-		dragOver(dnd, "card:a", "card:b", MERGE);
-		dragMove(dnd, "card:a", "card:b", REORDER);
-
-		expect(layout(dnd.current.dndSections)).toEqual([["b", "a"], ["c"]]);
-	});
-
-	test("keeps the pending merge exit reorder of the previous target after merging into a new one", () => {
-		const dnd = render(twoSections());
-
-		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b", MERGE);
-		dragMove(dnd, "card:a", "card:b", REORDER); // schedules the exit reorder of card:b
-		dragMove(dnd, "card:a", "card:c", MERGE); // ...while the merge target is already card:c
-
-		expect(dnd.current.dropIndicator).toEqual({ targetType: "card", targetId: "c" });
-
-		nextFrame();
-
-		expect(layout(dnd.current.dndSections)).toEqual([["b", "a"], ["c"]]);
-		expect(dnd.current.dropIndicator).toEqual({ targetType: "card", targetId: "c" });
-	});
-
-	// A dragged folder never merges — only cards do. Each case drives a single handler: `onDragMove` and `onDragOver`
-	test("reorders a dragged folder instead of merging it, even over the center of a card", () => {
-		seed(withFolder());
-		const dnd = render(withFolder());
-
-		dragStart(dnd, "folder:f");
-		dragMove(dnd, "folder:f", "card:a", MERGE);
-
-		expect(dnd.current.dropIndicator).toBeNull();
-		expect(layout(dnd.current.dndSections)).toEqual([["a", "[f]"], ["c"]]);
-
-		dragEnd(dnd, "folder:f", "card:a", MERGE);
-
-		expect(layout(storeSections())).toEqual([["a", "[f]"], ["c"]]);
-	});
-
-	/**
-	 * dnd-kit fires both handlers on the frame the target changes, both carrying the new target, so the same move is
-	 * applied twice and the items end up back where they started. That is load-bearing, not a bug: on that frame the
-	 * visible motion comes from dnd-kit's own sortable transform, and our layout catches up on the next frame.
-	 * Reordering from `onDragMove` alone was tried on 2026-07-30 and killed the reorder animation.
-	 */
-	test("cancels itself out when both handlers fire for the same target", () => {
-		const dnd = render(twoSections());
-
-		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b");
-		dragOver(dnd, "card:a", "card:b");
-
+		expect(dnd.current.dropIndicator).toEqual({ targetType: "card", targetId: "b" });
 		expect(layout(dnd.current.dndSections)).toEqual([["a", "b"], ["c"]]);
 	});
 
-	test("moves an item into an empty section through its drop zone", () => {
-		seed(emptyRight());
-		const dnd = render(emptyRight());
+	test("leaving the merge band drops the indicator, and the grid makes room after the pause", () => {
+		const dnd = render(twoSections());
 
 		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "zone:right");
+		dragMove(dnd, "card:a", 110, 0, "card:b", 110);
+		dragMove(dnd, "card:a", 170, 40, "card:b", 110);
 
 		expect(dnd.current.dropIndicator).toBeNull();
-		expect(layout(dnd.current.dndSections)).toEqual([["b"], ["a"]]);
 
-		dragEnd(dnd, "card:a", "zone:right");
+		wait(200);
 
-		expect(layout(storeSections())).toEqual([["b"], ["a"]]);
+		expect(layout(dnd.current.dndSections)).toEqual([["b", "a"], ["c"]]);
+	});
+});
+
+test("a catalog without a link keeps its place in the order but takes none on screen", () => {
+	const withHidden = (): HomeSections => [
+		{ id: "left", items: [catalogItem("a"), catalogItem("gone"), catalogItem("b")] },
+		{ id: "right", items: [catalogItem("c")] },
+	];
+	seed(withHidden());
+	const dnd = render(withHidden());
+
+	dragStart(dnd, "card:a");
+	dragMove(dnd, "card:a", 110, 0);
+	wait(200);
+
+	expect(layout(dnd.current.dndSections)).toEqual([["gone", "b", "a"], ["c"]]);
+});
+
+test("reorders sections when a section header is dragged", () => {
+	const dnd = render(twoSections());
+
+	act(() => dnd.current.onDragStart({ active: { id: "group:left" } } as unknown as DragStartEvent));
+	act(() =>
+		dnd.current.onDragOver({
+			active: { id: "group:left" },
+			over: { id: "group:right" },
+		} as unknown as DragOverEvent),
+	);
+	expect(dnd.current.dndSections.map((section) => section.id)).toEqual(["right", "left"]);
+
+	act(() => dnd.current.onDragEnd({ active: { id: "group:left" }, over: null } as unknown as DragEndEvent));
+
+	expect(storeSections().map((section) => section.id)).toEqual(["right", "left"]);
+});
+
+describe("widget", () => {
+	const group = {
+		type: "widget",
+		id: "w",
+		widget: "content",
+		w: 1,
+		h: 2,
+		props: { title: "", document: { type: "doc", content: [] } },
+	} as HomeItem;
+	const withWidget = (): HomeSections => [{ id: "left", items: [catalogItem("a"), catalogItem("b"), group] }];
+
+	beforeEach(() => seed(withWidget()));
+
+	test("never raises a merge, and takes the place under its box after the pause", () => {
+		const dnd = render(withWidget());
+
+		dragStart(dnd, "widget:w", 220, 0);
+		dragMove(dnd, "widget:w", 0, 0, "card:a", 0);
+		wait(200);
+
+		expect(dnd.current.dropIndicator).toBeNull();
+		expect(layout(dnd.current.dndSections)).toEqual([["[w]", "a", "b"]]);
 	});
 
-	test("ignores a new sourceSections while a drag is running", () => {
-		const { result, rerender } = renderHook(({ sections }) => useHomepageDnd(sections, {}), {
-			initialProps: { sections: twoSections() },
+	test("a drop lands where the box is", () => {
+		const dnd = render(withWidget());
+
+		dragStart(dnd, "widget:w", 220, 0);
+		dragMove(dnd, "widget:w", 0, 0);
+		wait(20);
+		dragEnd(dnd, "widget:w");
+
+		expect(layout(storeSections())).toEqual([["[w]", "a", "b"]]);
+	});
+});
+
+describe("editing a widget", () => {
+	const titled = (): HomeSections => [
+		{
+			id: "left",
+			items: [
+				{
+					type: "widget",
+					id: "w",
+					widget: "content",
+					w: 1,
+					h: 2,
+					props: { title: "hello", document: { type: "doc", content: [] } },
+				},
+			],
+		},
+	];
+
+	const TitleField = () => {
+		const { dndSections } = useHomepageDnd(useHomepageLayoutStore(selectHomeSections), links);
+		const widget = dndSections[0].items[0] as Extract<HomeItem, { type: "widget"; widget: "content" }>;
+		return createElement("input", {
+			"aria-label": "Title",
+			onChange: (event: { target: { value: string } }) =>
+				useHomepageLayoutStore
+					.getState()
+					.updateWidget("w", { widget: "content", props: { title: event.target.value } }),
+			value: widget.props.title,
 		});
+	};
 
-		act(() => result.current.onDragStart({ active: { id: "card:a" } } as unknown as DragStartEvent));
-		act(() => result.current.onDragMove(dragEvent("card:a", "card:b")));
-		expect(layout(result.current.dndSections)).toEqual([["b", "a"], ["c"]]);
+	const setFieldValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
 
-		act(() => rerender({ sections: twoSections() }));
+	test("a letter typed in the middle of a field keeps the caret after it", () => {
+		seed(titled());
+		renderElement(createElement(TitleField));
+		const field = screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement;
 
-		expect(layout(result.current.dndSections)).toEqual([["b", "a"], ["c"]]);
+		setFieldValue.call(field, "heXllo");
+		field.setSelectionRange(3, 3);
+		fireEvent.input(field);
 
-		act(() => result.current.onDragEnd(dragEvent("card:a", "card:b")));
-
-		expect(layout(storeSections())).toEqual([["b", "a"], ["c"]]);
-	});
-});
-
-describe("cancel", () => {
-	test("restores the layout from the store", () => {
-		const dnd = render(twoSections());
-
-		dragStart(dnd, "card:a");
-		dragMove(dnd, "card:a", "card:b");
-		expect(layout(dnd.current.dndSections)).toEqual([["b", "a"], ["c"]]);
-
-		act(() => dnd.current.onDragCancel());
-
-		expect(layout(dnd.current.dndSections)).toEqual([["a", "b"], ["c"]]);
-		expect(useHomepageLayoutStore.getState().history).toHaveLength(0);
+		expect(field.value).toBe("heXllo");
+		expect(field.selectionStart).toBe(3);
 	});
 });

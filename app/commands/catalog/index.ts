@@ -12,19 +12,11 @@ import move from "./move";
 import reformat from "./reformat";
 import remove from "./remove";
 import setSyntax from "./setSyntax";
-import getShareLink from "./share/getShareLink";
-import getShareLinkData from "./share/getShareLinkData";
-import getShareTicket from "./share/getShareTicket";
 import updateNavigation from "./updateNavigation";
 import updateProps from "./updateProps";
 import views from "./views";
 
 const catalog = {
-	review: {
-		getShareLink,
-		getShareTicket,
-		getShareLinkData,
-	},
 	logo,
 	cloud: {
 		upload,

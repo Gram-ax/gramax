@@ -9,6 +9,7 @@ export function questionAnswer(): Schema {
 			correct: { type: Boolean },
 			type: { type: String },
 			answerId: { type: String },
+			showIf: { type: String },
 		},
 		type: SchemaType.block,
 		transform: async (node: Node, config: Config) => {
@@ -17,6 +18,7 @@ export function questionAnswer(): Schema {
 				{
 					type: node.attributes.type,
 					answerId: node.attributes.answerId,
+					showIf: node.attributes.showIf,
 				},
 				await node.transformChildren(config),
 			);

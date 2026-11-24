@@ -3,8 +3,8 @@ import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import TextArea from "@components/Atoms/TextArea";
 import type Path from "@core/FileProvider/Path/Path";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { getEditorStore } from "@core-ui/stores/EditorStore";
 import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 import { cn } from "@core-ui/utils/cn";
@@ -60,7 +60,7 @@ const CopyButton = ({ text }: { text: string }) => {
 };
 
 const FileTranscription = ({ path }: { path: Path }) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const editor = getEditorStore().editor;
 
 	const [open, setOpen] = useState(false);
@@ -73,6 +73,7 @@ const FileTranscription = ({ path }: { path: Path }) => {
 	}, [path]);
 
 	const transcribe = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		if (!editor || editor.isDestroyed) return;
 		try {
 			const res = await FetchService.fetch(apiUrlCreator.getArticleResource(path.value, null));
@@ -87,7 +88,7 @@ const FileTranscription = ({ path }: { path: Path }) => {
 		}
 
 		setIsLoading(false);
-	}, [path, editor]);
+	}, [path, editor, getApiUrlCreator]);
 
 	const onClick = useCallback(
 		(e: MouseEvent<HTMLButtonElement>) => {

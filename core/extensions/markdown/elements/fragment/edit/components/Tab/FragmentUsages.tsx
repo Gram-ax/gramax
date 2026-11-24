@@ -3,7 +3,7 @@ import { highlightFragmentUsage } from "@components/Article/SearchHandler/Articl
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import { useRouter } from "@core/Api/useRouter";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
 import FragmentService from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentService";
 import {
@@ -32,7 +32,7 @@ const FragmentUsages = ({ fragmentId, trigger, isSubmenu }: FragmentUsagesProps)
 	const [list, setList] = useState<FragmentUsagesItemProps[]>([]);
 	const [isApiRequest, setIsApiRequest] = useState(false);
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const router = useRouter();
 
 	const fetchFragmentUsages = async () => {

@@ -8,18 +8,19 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
+import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import UiLanguage from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
 import getFragmentErrorMessage from "@ext/markdown/elements/fragment/render/logic/getFragmentErrorMessage";
 import { cachedSettingsStore, getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
-import SharedCloneProgressManager from "@ext/storage/logic/SharedCloneProgress";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { Workspace } from "@ext/workspace/Workspace";
 import type { ToolsError } from "@ext/workspaceTools";
 import { waitFor } from "@testing-library/react";
-import { inEveryLanguage, tw } from "../locale/tw";
 import * as ensureTools from "../logic/ensureTools";
+import { inEveryLanguage } from "../logic/inEveryLanguage";
 import ToolsRuntime from "../logic/ToolsRuntime";
 import { toolsBehavior } from "../logic/toolsBehavior";
 import { TOOLS_FOLDER } from "../model/constants";
@@ -67,8 +68,10 @@ describe("Registering the workspace tools", () => {
 			const entry = toolsEntry();
 			expect(entry.basePath.value).toBe(TOOLS_FOLDER);
 			expect(entry.behavior).toBe(toolsBehavior);
-			expect(entry.props.title).toBe(tw("catalog-title"));
-			expect(fixture.current.catalogNameError(TOOLS_NAME, new Path(TOOLS_NAME))).toBe(tw("reserved-name"));
+			expect(entry.props.title).toBe(t("workspace-tools.catalog-title"));
+			expect(fixture.current.catalogNameError(TOOLS_NAME, new Path(TOOLS_NAME))).toBe(
+				t("workspace-tools.reserved-name"),
+			);
 			expect((await resolveReq()).article.ref.path.value).toContain("fragments/req.md");
 			await fixture.app.wm.setWorkspace(fixture.current.path());
 		}
@@ -82,9 +85,9 @@ describe("Registering the workspace tools", () => {
 		try {
 			for (const language of [UiLanguage.ru, UiLanguage.en]) {
 				cachedSettingsStore.getState().set("general.language", language);
-				expect(toolsEntry().props.title).toBe(inEveryLanguage("catalog-title")[language]);
+				expect(toolsEntry().props.title).toBe(inEveryLanguage("workspace-tools.catalog-title")[language]);
 				expect(fixture.current.userCatalogNameError(TOOLS_NAME)).toBe(
-					inEveryLanguage("reserved-name")[language],
+					inEveryLanguage("workspace-tools.reserved-name")[language],
 				);
 			}
 		} finally {
@@ -153,7 +156,9 @@ describe("Registering the workspace tools", () => {
 		expect(toolsEntry().basePath.value).toBe(TOOLS_FOLDER);
 		expect((await resolveReq()).article.ref.path.value).toContain("fragments/req.md");
 		expect(await runtime().state()).toMatchObject({ enabled: true, status: "ready", catalogName: TOOLS_NAME });
-		expect(fixture.current.catalogNameError(TOOLS_NAME, new Path(TOOLS_NAME))).toBe(tw("reserved-name"));
+		expect(fixture.current.catalogNameError(TOOLS_NAME, new Path(TOOLS_NAME))).toBe(
+			t("workspace-tools.reserved-name"),
+		);
 	});
 
 	test("lets the config update through when the new path cannot be registered", async () => {
@@ -170,7 +175,7 @@ describe("Registering the workspace tools", () => {
 
 	test("on the client says the folder holds another repository when the path changes to one it does not hold", async () => {
 		fixture = new ToolsFixture(PUBLISHED, DOCS);
-		await fixture.start();
+		await fixture.start(undefined, {}, "editor");
 		const environment = jest.spyOn(env, "getExecutingEnvironment").mockReturnValue("web");
 
 		await configUpdated("tools-group/other-tools");
@@ -181,7 +186,7 @@ describe("Registering the workspace tools", () => {
 			enabled: true,
 			catalogName: "other-tools",
 			status: "error",
-			error: { kind: "mismatch", message: tw("error-mismatch") },
+			error: { kind: "mismatch", message: t("workspace-tools.error-mismatch") },
 		});
 		expect(await resolveReq()).toBeNull();
 
@@ -194,7 +199,7 @@ describe("Registering the workspace tools", () => {
 
 	test("on the client keeps the way into the catalog the folder holds, to publish its changes before a reload", async () => {
 		fixture = new ToolsFixture(PUBLISHED, DOCS);
-		await fixture.start();
+		await fixture.start(undefined, {}, "editor");
 		jest.spyOn(env, "getExecutingEnvironment").mockReturnValue("web");
 
 		await configUpdated("tools-group/other-tools");
@@ -216,8 +221,7 @@ describe("Registering the workspace tools", () => {
 
 	test("on the client says why each reload during a mismatch was refused, and reads nothing of the folder", async () => {
 		fixture = new ToolsFixture(PUBLISHED, DOCS);
-		const app = await fixture.start();
-		app.conf.isReadOnly = false;
+		const app = await fixture.start(undefined, {}, "editor");
 		Reflect.set(reload, "_app", app);
 		jest.spyOn(env, "getExecutingEnvironment").mockReturnValue("web");
 		jest.spyOn(app.rp, "getSourceDatas").mockReturnValue([]);
@@ -268,7 +272,7 @@ describe("Registering the workspace tools", () => {
 		await waitFor(async () =>
 			expect(enabled(await runtime().state()).error).toMatchObject({
 				kind: "clone",
-				message: tw("error-no-server-source"),
+				message: t("workspace-tools.error-no-server-source"),
 			}),
 		);
 	});
@@ -289,13 +293,15 @@ describe("Registering the workspace tools", () => {
 
 	test("frees the old name when the path changes", async () => {
 		fixture = new ToolsFixture(PUBLISHED, DOCS);
-		await fixture.start();
+		await fixture.start(undefined, {}, "editor");
 		jest.spyOn(env, "getExecutingEnvironment").mockReturnValue("web");
 
 		await configUpdated("tools-group/other-tools");
 
 		expect(fixture.current.catalogNameError(TOOLS_NAME, new Path(TOOLS_NAME))).toBeNull();
-		expect(fixture.current.catalogNameError("other-tools", new Path("other-tools"))).toBe(tw("reserved-name"));
+		expect(fixture.current.catalogNameError("other-tools", new Path("other-tools"))).toBe(
+			t("workspace-tools.reserved-name"),
+		);
 		jest.restoreAllMocks();
 	});
 });
@@ -359,23 +365,31 @@ describe("Cloning the workspace tools on the server", () => {
 		await waitFor(async () => expect(enabled(await runtime().state()).status).toBe("error"));
 		expect(enabled(await runtime().state()).error).toMatchObject({
 			kind: "clone",
-			message: tw("error-no-server-source"),
+			message: t("workspace-tools.error-no-server-source"),
 		});
 	});
 
 	test("leaves a clone that the previous run left unfinished to finish, instead of starting another", async () => {
 		const clone = jest.spyOn(Workspace.prototype, "cloneCatalog");
 		fixture = new ToolsFixture({}, DOCS, "none");
-		const unfinished = new Path(fixture.workspace).join(new Path(TOOLS_FOLDER)).toString();
-		SharedCloneProgressManager.instance.createProgress(unfinished, false).setStarted();
+		await fixture.start(null, { enterpriseCloud: { url: `http://${MOCK_SERVER}` } });
+		let finish: () => void;
+		jest.spyOn(GitStorage, "clone").mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+		const unfinished = cloneSubject(fixture.current.path(), SERVED_NAME);
+		const data = { source: serverSource, group: SERVED_GROUP, name: SERVED_NAME };
+		void fixture.app.rp.clone(fixture.current.getFileStructure(), new Path(TOOLS_FOLDER), unfinished, data);
+		await waitFor(() => expect(finish).toBeDefined());
 		try {
-			await fixture.start(SERVED, { enterpriseCloud: { url: `http://${MOCK_SERVER}` } });
+			fixture.current.yaml().set("toolsRepository", SERVED);
+			await fixture.app.wm.setWorkspace(fixture.current.path());
 			expect(await runtime().reader.resolve("fragment", "req")).toBeNull();
+			await new Promise((resolve) => setTimeout(resolve, 100));
 
+			expect(runtime().isCloning()).toBe(true);
 			expect(enabled(await runtime().state()).status).toBe("cloning");
 			expect(clone).not.toHaveBeenCalled();
 		} finally {
-			SharedCloneProgressManager.instance.disposeProgress(unfinished);
+			finish();
 		}
 	});
 });

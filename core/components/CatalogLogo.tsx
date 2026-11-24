@@ -8,7 +8,7 @@ import IconComponent from "@ext/markdown/elements/icon/render/components/Icon";
 import { type HTMLAttributes, useState } from "react";
 
 const LogoWrapper = ({ className, ...otherProps }: HTMLAttributes<HTMLDivElement>) => {
-	return <div className={cn("size-7 shrink-0 rounded-lg", className)} {...otherProps} />;
+	return <div className={cn("flex h-7 shrink-0 items-center rounded-lg", className)} {...otherProps} />;
 };
 
 export const SiteLogoLink = () => {
@@ -26,7 +26,7 @@ export const SiteLogoLink = () => {
 			title={title}
 		>
 			<LogoWrapper>
-				<img className="h-7 w-7" onError={() => setIsError(true)} src={imageSrc} />
+				<img className="h-7 w-auto max-w-20 object-contain" onError={() => setIsError(true)} src={imageSrc} />
 			</LogoWrapper>
 		</a>
 	);
@@ -40,7 +40,7 @@ export const CatalogLogo = ({ catalogName }: { catalogName?: string }) => {
 	if (!logo) return null;
 	if ("iconCode" in logo)
 		return (
-			<LogoWrapper>
+			<LogoWrapper className="w-7">
 				<IconComponent
 					className="w-[1.625rem] box-content shrink-0"
 					code={logo.iconCode as IconCode}
@@ -51,7 +51,7 @@ export const CatalogLogo = ({ catalogName }: { catalogName?: string }) => {
 		);
 	if ("emoji" in logo)
 		return (
-			<LogoWrapper>
+			<LogoWrapper className="w-7">
 				<span className="text-xl leading-none shrink-0 pr-[10px]" data-testid="catalog-logo-emoji">
 					{logo.emoji}
 				</span>
@@ -59,7 +59,12 @@ export const CatalogLogo = ({ catalogName }: { catalogName?: string }) => {
 		);
 	return (
 		<LogoWrapper>
-			<img alt={catalogName} className="h-7 w-7" data-testid="catalog-logo-image" src={logo.src} />
+			<img
+				alt={catalogName}
+				className="h-7 w-auto max-w-20 object-contain"
+				data-testid="catalog-logo-image"
+				src={logo.src}
+			/>
 		</LogoWrapper>
 	);
 };

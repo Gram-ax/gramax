@@ -15,24 +15,24 @@ node -e "const D=require('better-sqlite3'); new D(':memory:').close()"
 ```
 
 **Native addon `gramax-core.node`** — required by the catalog/FS/multilingual
-jest suites and by *every* next/docportal e2e. Build it with:
+jest suites and by *every* docportal e2e. Build it with:
 
 ```sh
-bun run --cwd apps/next/crates/next-gramax-core build   # == the *:build-git scripts
+bun run --cwd apps/docportal/crates/gramax-core-native build   # == the *:build-git scripts
 ```
 
 First build compiles the Rust workspace (slow); later builds are incremental.
 
-## Jest suites — CI job `tests`
+## Jest suites — CI jobs `test-unit` and `test-int`
 
 Runner: `scripts/run-tests.ts` (via `bun run test:*`). It auto-manages the
 git-http mock server and fixtures — **always go through the `test:*` scripts,
 never raw `jest`**. Flags baked in: `--runInBand --forceExit --ci`.
 
 ```sh
-bun run tsc --incremental false     # typecheck (job runs this first)
-bun run test:unit                   # **/*.unit.test.ts
-bun run test:int                    # **/*.int.test.ts
+bun run tsc --incremental false     # typecheck (CI job `biome` runs this)
+bun run test:unit                   # **/*.unit.test.ts (CI job `test-unit`)
+bun run test:int                    # **/*.int.test.ts (CI job `test-int`)
 # narrow to one file while iterating:
 bun run test:unit path/to/foo.unit.test.ts
 ```
@@ -65,21 +65,20 @@ project. Ports differ per app. Failure artifacts land in `e2e-pw/report`.
 | Job | Build | Start (bg) | Run |
 | --- | --- | --- | --- |
 | `web-e2e-pw` | `bun run --cwd e2e-pw web:build` | `bun run --cwd e2e-pw web:start &` (PORT 6001) | `bun run --cwd e2e-pw web:ci` |
-| `next-e2e-pw` | `next:build-git` then `next:build` | `next:start &` (PORT 6003) | `next:ci` |
 | `docportal-e2e-pw` | `docportal:build-git` then `docportal:build` | `docportal:start &` (PORT 6004) | `docportal:ci` |
 
 ```sh
-# next example (mirrors the job):
-bun run --cwd e2e-pw next:build-git
-bun run --cwd e2e-pw next:build
-bun run --cwd e2e-pw next:start &
-until curl -s --max-time 5 -o /dev/null http://127.0.0.1:6003/; do sleep 1; done
-bun run --cwd e2e-pw next:ci
+# docportal example (mirrors the job):
+bun run --cwd e2e-pw docportal:build-git
+bun run --cwd e2e-pw docportal:build
+bun run --cwd e2e-pw docportal:start &
+until curl -s --max-time 5 -o /dev/null http://127.0.0.1:6004/; do sleep 1; done
+bun run --cwd e2e-pw docportal:ci
 ```
 
-`next:ci`/`docportal:ci` set `ROOT_PATH=$(pwd)/<app>-test-data` and run a
+`docportal:ci` sets `ROOT_PATH=$(pwd)/<app>-test-data` and runs a
 `*-prepare` project before the main one — the package scripts already handle
-that, run them as-is. `next:start`/`docportal:start` wipe+recreate their
+that, run them as-is. `docportal:start` wipes and recreates its
 test-data dir on each start.
 
 ## GitLab fixtures — `GX_E2E_GIT_*`
@@ -113,7 +112,7 @@ it with `spa` on 6002, runs the Playwright `static` project. Needs the
 ```sh
 cd apps/cli
 git clone "https://git:$GX_E2E_GIT_TOKEN@$GX_E2E_GIT_HOST/$GX_E2E_GIT_GROUP/$GX_E2E_GIT_TEST_REPO.git"
-bun run --cwd ../next/crates/next-gramax-core build
+bun run --cwd ../docportal/crates/gramax-core-native build
 bun run build
 bun run dist/index.js build -s "$GX_E2E_GIT_TEST_REPO" --skip-check
 npx ./dist build -s "$GX_E2E_GIT_TEST_REPO" --skip-check --versions   # CI runs this under Node 20 (`n use 20`)

@@ -4,6 +4,7 @@ import type FileStructure from "@core/FileStructue/FileStructure";
 import type GitMergeResult from "@ext/git/actions/MergeConflictHandler/model/GitMergeResult";
 import type { GitMergeResultContent } from "@ext/git/actions/MergeConflictHandler/model/GitMergeResultContent";
 import type MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
+import type { PendingConflictOperation } from "@ext/git/core/GitConflict/model/ArticleConflict";
 import GitMergeConflictResolver from "@ext/git/core/GitMergeConflictResolver/Merge/GitMergeConflictResolver";
 import GitStashConflictResolver from "@ext/git/core/GitMergeConflictResolver/Stash/GitStashConflictResolver";
 import GitStash from "@ext/git/core/model/GitStash";
@@ -30,6 +31,8 @@ export type RepositoryMergeConflictState = State<
 		isMergeRequest?: boolean;
 		caller?: MergeConflictCaller;
 		stashHash?: string;
+		/** What calling the merge off goes back to; the pull has already written every file that merged. */
+		commitHeadBefore?: string;
 	}
 >;
 
@@ -48,9 +51,16 @@ export type RepositoryStashConflictState = State<
 		 * branch entirely, and the abort has to come back before it resets anything.
 		 */
 		branchNameBefore?: string;
+		/** An abort's stash replay already conflicted: the next abort drops the stash instead of replaying it again. */
+		stashReapplyFailed?: boolean;
 		/** Stashes a replay put back before this one conflicted: on disk, but still in `refs/stash` until it is resolved. */
 		landedStashes?: string[];
 	}
+>;
+
+type FailedReplay = Pick<
+	RepositoryStashConflictState["data"],
+	"stashHash" | "commitHeadBefore" | "conflictFiles" | "branchNameBefore"
 >;
 
 export type RepositoryCheckoutState = State<
@@ -129,24 +139,135 @@ export default class RepositoryStateProvider {
 	async resolveMerge(files: { path: string; content: string }[], data: SourceData) {
 		const state = await this.getState();
 		if (state.value !== "mergeConflict" && state.value !== "stashConflict") return;
+
+		const pending = await this._deferOperation(state);
 		if (state.value === "mergeConflict") {
-			await this._mergeConflictResolver.resolveConflictedFiles(files, state, data);
-			if (state.data.deleteAfterMerge) await this._repo.deleteBranch(state.data.theirs, data);
+			await this._mergeConflictResolver.resolveConflictedFiles(files, state, data, pending);
+			if (!pending && state.data.deleteAfterMerge) await this._repo.deleteBranch(state.data.theirs, data);
 		} else if (state.value === "stashConflict")
-			await this._stashConflictResolver.resolveConflictedFiles(files, state, data);
+			await this._stashConflictResolver.resolveConflictedFiles(files, state, data, pending);
+		await this._repo.events.emit("merge-resolved", {
+			files,
+			repo: this._repo,
+			sourceData: data,
+			state,
+			stateProvider: this,
+		});
 		await this._finishMergeState(state);
 	}
 
-	async abortMerge(data: SourceData) {
+	private async _deferOperation(
+		state: RepositoryMergeConflictState | RepositoryStashConflictState,
+	): Promise<boolean> {
+		const manifest = this._repo.conflictManifest;
+		if (!manifest) return false;
+
+		const { files } = await manifest.read();
+		const records = Object.values(files);
+		if (!records.length) return false;
+
+		const merge = state.value === "mergeConflict" ? state.data : null;
+		const stash = state.value === "stashConflict" ? state.data : null;
+		const stashHash = stash?.stashHash ?? merge?.stashHash;
+		await manifest.saveOperation(records[0].operationId, {
+			branchNameBefore: state.data.branchNameBefore ?? null,
+			// What calling the operation off goes back to. A merge needs it as much as a stash does: the
+			// pull that conflicted has already written every file that merged cleanly, and the reader's
+			// own work has nowhere to come back from without the stash it was put aside in.
+			commitHeadBefore: stash?.commitHeadBefore ?? merge?.commitHeadBefore ?? null,
+			deleteAfterMerge: merge?.deleteAfterMerge ?? false,
+			incomingParentOid: records[0].incomingCommit.oid,
+			isMergeRequest: merge?.isMergeRequest ?? false,
+			kind: merge ? "merge" : "stash",
+			oursBranch: (await this._repo.gvc.getCurrentBranchName(false)) ?? "",
+			squash: merge?.squash ?? false,
+			stashOids: stashHash ? [stashHash] : [],
+			theirsBranch: merge?.theirs ?? "",
+		});
+		return true;
+	}
+
+	/** Answers whether the working copy was put back, which is what tells the caller to leave it alone. */
+	async abortMerge(data: SourceData): Promise<boolean> {
 		const state = await this.getState();
+		const deferred = state.value !== "mergeConflict" && state.value !== "stashConflict";
 
-		if (state.value !== "mergeConflict" && state.value !== "stashConflict") return;
-		if (state.value === "mergeConflict") await this._mergeConflictResolver.abortMerge(state, data);
-		else if (state.value === "stashConflict") await this._stashConflictResolver.abortMerge(state, data);
+		let reapplyConflicts: GitMergeResult[] = [];
+		if (state.value === "mergeConflict")
+			reapplyConflicts = await this._mergeConflictResolver.abortMerge(state, data);
+		else if (state.value === "stashConflict")
+			reapplyConflicts = await this._stashConflictResolver.abortMerge(state, data);
 
-		await this._finishMergeState(state);
+		const { rewound, failedReplay } = await this._discardPendingOperations(data, deferred);
+
+		if (state.value === "stashConflict" && reapplyConflicts.length) {
+			await this._rearmStashConflict({
+				stashHash: state.data.stashHash,
+				commitHeadBefore: state.data.commitHeadBefore,
+				conflictFiles: reapplyConflicts,
+				branchNameBefore: state.data.branchNameBefore,
+			});
+			return true;
+		}
+		if (failedReplay) {
+			await this._rearmStashConflict(failedReplay);
+			return true;
+		}
+
+		if (state.value === "mergeConflict" || state.value === "stashConflict") await this._finishMergeState(state);
+		return !deferred || rewound;
 	}
 
+	/** A tracked conflict again, not the incoming side: nothing for the caller of `abortMerge` to overwrite. */
+	private _rearmStashConflict(replay: FailedReplay): Promise<void> {
+		return this.saveState({
+			value: "stashConflict",
+			data: { ...replay, reverseMerge: true, stashReapplyFailed: true },
+		});
+	}
+
+	private async _discardPendingOperations(
+		data: SourceData,
+		rewind: boolean,
+	): Promise<{ rewound: boolean; failedReplay: FailedReplay | null }> {
+		const manifest = this._repo.conflictManifest;
+		if (!manifest) return { rewound: false, failedReplay: null };
+
+		let rewound = false;
+		let failedReplay: FailedReplay | null = null;
+		const { operations } = await manifest.read();
+		for (const [id, operation] of Object.entries(operations)) {
+			// A merge rewinds the same way a stash does: back to the branch and the commit the operation
+			// recorded, then the reader's own work replayed on top of it. After a replay conflicted, rewinding
+			// another operation would reset its markers away, so that operation's stash stays in `refs/stash`.
+			if (rewind && !failedReplay && (operation.stashOids.length || operation.commitHeadBefore)) {
+				const conflicts = await this._stashConflictResolver.abortDeferred(operation, data);
+				if (conflicts.length) failedReplay = await this._failedReplayOf(operation, conflicts);
+				rewound = true;
+			} else if (!failedReplay) {
+				for (const oid of operation.stashOids) await this._repo.gvc.deleteStash(new GitStash(oid));
+			}
+			await manifest.removeOperation(id);
+		}
+		return { rewound, failedReplay };
+	}
+
+	private async _failedReplayOf(
+		operation: PendingConflictOperation,
+		conflicts: GitMergeResult[],
+	): Promise<FailedReplay> {
+		return {
+			stashHash: operation.stashOids.at(-1),
+			commitHeadBefore: operation.commitHeadBefore ?? (await this._repo.gvc.getCurrentVersion()).toString(),
+			conflictFiles: conflicts,
+			branchNameBefore: operation.branchNameBefore ?? undefined,
+		};
+	}
+
+	/**
+	 * A merge that stashed the reader's own work puts it back when the merge is over — resolved or
+	 * called off — and what refuses to replay becomes the next conflict rather than a lost stash.
+	 */
 	private async _finishMergeState(state: RepositoryMergeConflictState | RepositoryStashConflictState) {
 		if (state.value !== "mergeConflict" || !state.data.stashHash) {
 			await this.resetState();
@@ -184,8 +305,10 @@ export default class RepositoryStateProvider {
 		const state = await this.getState();
 		if (state.value === "mergeConflict" || state.value === "stashConflict") {
 			const isValid = await this._mergeConflictResolver.isMergeStateValidate(state.data.conflictFiles);
-			if (!isValid) await this._finishMergeState(state);
-			return isValid;
+			if (isValid) return true;
+			if (state.value === "stashConflict") await this._stashConflictResolver.settleOnDisk(state);
+			await this._finishMergeState(state);
+			return false;
 		}
 	}
 

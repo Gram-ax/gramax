@@ -32,7 +32,6 @@ export class ClientGesCloudAuthManager extends AuthManager {
 
 	async logout() {
 		this._cachedUser = undefined;
-		await this._enterpriseCloudManager.saveLastUser(undefined);
 		if (getExecutingEnvironment() === "tauri") {
 			const enterpriseCloudApi = new GesCloudApi((await this._enterpriseCloudManager.getConfig()).url);
 			await enterpriseCloudApi
@@ -51,20 +50,27 @@ export class ClientGesCloudAuthManager extends AuthManager {
 	}
 
 	async getUser(): Promise<User> {
-		if (this._cachedUser !== undefined) return this._cachedUser;
+		if (this._cachedUser !== undefined) return Promise.resolve(this._cachedUser);
+
+		let finalUser: User;
 
 		const enterpriseCloudApi = new GesCloudApi((await this._enterpriseCloudManager.getConfig()).url);
-		let userResponse: GesCloudUserWithPermissions | null;
-		try {
-			userResponse = await enterpriseCloudApi.getUser();
-		} catch (error) {
-			// Without the cloud the app still opens, with the rights the cloud gave last time; the next request asks again.
-			span()?.addEvent("cloud-user-unreachable", { error: String(error) });
-			return this._toUser(this._enterpriseCloudManager.getLastUser());
-		}
+		const userResponse = await enterpriseCloudApi.getUser();
 
-		await this._enterpriseCloudManager.saveLastUser(userResponse ?? undefined);
-		this._cachedUser = this._toUser(userResponse);
+		if (userResponse) {
+			const { workspacePermissions, catalogsPermissions, catalogsProps } =
+				this._createUserPermissions(userResponse);
+			finalUser = new GesCloudUser(
+				userResponse.info,
+				null,
+				workspacePermissions,
+				catalogsPermissions,
+				catalogsProps,
+			);
+		} else finalUser = localUser;
+
+		this._cachedUser = finalUser;
+
 		return this._cachedUser;
 	}
 
@@ -72,17 +78,10 @@ export class ClientGesCloudAuthManager extends AuthManager {
 		const enterpriseCloudApi = new GesCloudApi((await this._enterpriseCloudManager.getConfig()).url);
 		const userResponse = await enterpriseCloudApi.getUser();
 		if (!userResponse) return;
-		await this._enterpriseCloudManager.saveLastUser(userResponse);
 
 		const { catalogsPermissions, catalogsProps } = this._createUserPermissions(userResponse);
 		if (this._cachedUser instanceof GesCloudUser)
 			this._cachedUser.updateCatalogSettings({ permissions: catalogsPermissions, props: catalogsProps });
-	}
-
-	private _toUser(userResponse: GesCloudUserWithPermissions | null | undefined): User {
-		if (!userResponse) return localUser;
-		const { workspacePermissions, catalogsPermissions, catalogsProps } = this._createUserPermissions(userResponse);
-		return new GesCloudUser(userResponse.info, null, workspacePermissions, catalogsPermissions, catalogsProps);
 	}
 
 	private _createUserPermissions(userResponse: GesCloudUserWithPermissions): {

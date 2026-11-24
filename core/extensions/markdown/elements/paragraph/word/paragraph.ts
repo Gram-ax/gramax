@@ -7,13 +7,7 @@ export const paragraphWordLayout: WordBlockChild = async ({ state, tag, addOptio
 	const { Bookmark, Paragraph } = await docx();
 	const children = "children" in tag ? tag.children : tag.content;
 	const tagChild = children[0] as Tag;
-	if (tagChild?.name === "Image")
-		return imageWordLayout(
-			tagChild,
-			addOptions,
-			wordRenderContext.parserContext,
-			wordRenderContext.resourceManager,
-		);
+	if (tagChild?.name === "Image") return imageWordLayout(tagChild, addOptions, wordRenderContext);
 
 	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
 	return [

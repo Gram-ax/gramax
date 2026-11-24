@@ -1,7 +1,6 @@
-import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
-import MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
+import getCatalogMergeData from "@ext/git/actions/MergeConflictHandler/logic/getCatalogMergeData";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
 import { Command } from "../../../types/Command";
 
@@ -15,30 +14,8 @@ const getMergeData: Command<{ catalogName: string }, MergeData> = Command.create
 	async do({ catalogName }) {
 		const workspace = this._app.wm.current();
 		const catalog = await workspace.getContextlessCatalog(catalogName);
-		const storage = catalog?.repo.storage;
-		if (!storage) return;
-		const fs = workspace.getFileStructure();
-		const state = await catalog.repo.getState();
-
-		const isTauri = getExecutingEnvironment() === "tauri";
-
-		if (state.inner.value === "mergeConflict" || state.inner.value === "stashConflict") {
-			const isValid = isTauri ? await state.isMergeStateValid() : true;
-			if (!isValid) return { ok: true };
-			return {
-				ok: false,
-				caller:
-					state.inner.value === "mergeConflict"
-						? (state.inner.data.caller ?? MergeConflictCaller.Branch)
-						: MergeConflictCaller.Sync,
-				mergeFiles: await state.mergeConflictResolver.convertToMergeResultContent(
-					state.inner.data.conflictFiles,
-					fs,
-				),
-				reverseMerge: state.inner.data.reverseMerge,
-			};
-		}
-		return { ok: true, stashRestored: state.stashRestored };
+		if (!catalog?.repo.storage) return;
+		return getCatalogMergeData(catalog, workspace.getFileStructure());
 	},
 
 	params(ctx, q) {

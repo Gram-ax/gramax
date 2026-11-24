@@ -1,9 +1,9 @@
 import Path from "@core/FileProvider/Path/Path";
 import type { ArticleDiffData } from "@core/SitePresenter/types/ArticlePage";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import debounceFunction from "@core-ui/debounceFunction";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import BranchUpdaterService, {
 	type OnBranchUpdateListener,
@@ -34,7 +34,7 @@ const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDi
 	const catalogPath = useCatalogPropsStore((state) => state.data?.basePath);
 	const isRevision = useIsRevision();
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const sideBarDataRef = useRef(sideBarData);
 
 	const isAdded = sideBarData.data.status === FileStatus.new;
@@ -189,7 +189,10 @@ const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDi
 				debounceFunction(
 					DEBOUNCE_SYMBOL,
 					async () => {
-						await FetchService.fetch(apiUrlCreator.setArticleContent(fullArticlePath, true), content);
+						await FetchService.fetch(
+							apiUrlCreator.setArticleContent(fullArticlePath, true),
+							JSON.stringify(content),
+						);
 					},
 					DEBOUNCE_TIME,
 				);

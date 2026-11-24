@@ -10,7 +10,7 @@ interface TocLinkProps {
 	children: React.ReactNode;
 }
 
-const tocLinkStyles = tv({
+export const tocLinkStyles = tv({
 	base: "flex h-7 w-full items-center whitespace-nowrap text-xs leading-7 no-underline transition-colors text-muted hover:text-primary-accent",
 	variants: {
 		level: {

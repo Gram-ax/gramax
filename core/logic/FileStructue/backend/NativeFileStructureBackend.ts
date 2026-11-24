@@ -24,6 +24,7 @@ type NativeScanOpts = {
 	maxConcurrency: number;
 	followSymlinks: boolean;
 	knownWorkspacePaths: string[];
+	ignoreWorkdir: boolean;
 };
 
 /**
@@ -39,6 +40,7 @@ export default class NativeFileStructureBackend implements FileStructureBackend 
 	constructor(
 		private _fp: MountFileProvider,
 		private _knownWorkspacePaths: string[],
+		private _ignoreWorkdir = false,
 	) {}
 
 	@trace({ level: Level.Internal, omitArgs: true, omitResult: true })
@@ -101,6 +103,7 @@ export default class NativeFileStructureBackend implements FileStructureBackend 
 			maxConcurrency: 1,
 			followSymlinks: false,
 			knownWorkspacePaths: this._knownWorkspacePaths,
+			ignoreWorkdir: this._ignoreWorkdir,
 			...overrides,
 		};
 	}

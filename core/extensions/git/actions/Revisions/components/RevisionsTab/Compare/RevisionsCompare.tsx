@@ -19,12 +19,9 @@ import { DiffCount } from "@ext/git/core/Diff/components/helpers/DiffCount";
 import type { DiffFlattenTreeItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import t, { pluralize } from "@ext/localization/locale/translate";
 import { Divider } from "@ui-kit/Divider";
-import { FloatingTriggerButton } from "@ui-kit/FloatingPanel";
-import { Icon } from "@ui-kit/Icon";
-import { Indicator } from "@ui-kit/Indicator";
+import { PanelHeaderPopover } from "@ui-kit/FloatingPanel";
 import { Loader } from "@ui-kit/Loader";
-import { Popover, PopoverAnchor, PopoverContent } from "@ui-kit/Popover";
-import { TextOverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const CompareItemContent = ({ variant, circle }: { variant: RevisionVariant; circle: RevisionCommit }) => {
@@ -189,7 +186,7 @@ export const RevisionsCompare = ({
 		const to = revisionsCompare?.to;
 		if (!from || !to) return;
 		const [older, newer] = from.timestamp < to.timestamp ? [from, to] : [to, from];
-		gotoRevision(newer.oid, older.oid);
+		void gotoRevision(newer.oid, older.oid);
 	}, [revisionsCompare, gotoRevision]);
 
 	const onReset = useCallback(() => {
@@ -213,79 +210,65 @@ export const RevisionsCompare = ({
 	}, []);
 
 	return (
-		<>
-			<Tooltip>
-				<TooltipTrigger asChild>
-					<FloatingTriggerButton
-						aria-controls="revisions-compare-popover"
-						className="relative shrink-0 ml-auto"
-						data-state={isOpen ? "open" : "closed"}
-						onClick={() => handleOpenChange(!isOpen)}
+		<PanelHeaderPopover
+			anchorRef={anchorRef}
+			contentProps={{
+				align: "start",
+				className: "p-0 w-72 pb-0 overflow-hidden",
+				onInteractOutside,
+				side: "right",
+				sideOffset: -4,
+			}}
+			icon="git-compare-arrows"
+			indicator={hasAny}
+			label={t("git.history.revisions.title")}
+			onOpenChange={handleOpenChange}
+			open={isOpen}
+		>
+			<div className="flex items-center justify-between px-3 py-2.5 h-10">
+				<span className="text-sm font-semibold">{t("git.history.revisions.title")}</span>
+				<div className="flex items-center gap-2">
+					<TooltipIconButton
+						disabled={!hasFrom || !hasTo}
+						disabledReason={t("disabled-reason.revisions-pick-two")}
+						icon="git-compare-arrows"
+						onClick={onOpenCatalogCompare}
 						size="xs"
-					>
-						<Icon className="h-3.5 w-3.5" icon="git-compare-arrows" />
-						{hasAny && (
-							<Indicator className="rounded-full absolute right-1.5 top-1 bg-status-info" size="xs" />
-						)}
-					</FloatingTriggerButton>
-				</TooltipTrigger>
-				<TooltipContent>{t("git.history.revisions.title")}</TooltipContent>
-			</Tooltip>
-			<Popover onOpenChange={handleOpenChange} open={isOpen}>
-				<PopoverAnchor virtualRef={anchorRef} />
-				<PopoverContent
-					align="start"
-					className="p-0 w-72 pb-0 overflow-hidden"
-					onInteractOutside={onInteractOutside}
-					side="right"
-					sideOffset={-4}
-				>
-					<div className="flex items-center justify-between px-3 py-2.5 h-10">
-						<span className="text-sm font-semibold">{t("git.history.revisions.title")}</span>
-						<div className="flex items-center gap-2">
-							<TooltipIconButton
-								disabled={!hasFrom || !hasTo}
-								disabledReason={t("disabled-reason.revisions-pick-two")}
-								icon="git-compare-arrows"
-								onClick={onOpenCatalogCompare}
-								size="xs"
-								tooltip={t("git.revisions.open-catalog-compare")}
-								variant="text"
-							/>
-							{/* Nothing selected -- nothing to reset: the button appears when it has work to do. */}
-							{hasAny && (
-								<TooltipIconButton
-									icon="rotate-ccw"
-									onClick={onReset}
-									size="xs"
-									tooltip={t("git.history.revisions.reset")}
-									variant="text"
-								/>
-							)}
-						</div>
-					</div>
-					<Divider />
-					<div className="p-3">
-						<CompareItemContent circle="A" variant="yellow" />
-						<Divider
-							className="ml-[1.4rem] h-4 w-0 bg-transparent border border-dashed border-primary-border border-r-0"
-							orientation="vertical"
+						tooltip={t("git.revisions.open-catalog-compare")}
+						variant="text"
+					/>
+					{/* Nothing selected -- nothing to reset: the button appears when it has work to do. */}
+					{hasAny && (
+						<TooltipIconButton
+							icon="rotate-ccw"
+							onClick={onReset}
+							size="xs"
+							tooltip={t("git.history.revisions.reset")}
+							variant="text"
 						/>
-						<CompareItemContent circle="B" variant="green" />
-					</div>
-					{!hasFrom || !hasTo ? (
-						<>
-							<Divider />
-							<div className="p-3 py-6 text-muted text-center">
-								<div className="text-xs font-normal">{t("git.history.revisions.hint1")}</div>
-								<div className="text-xs font-normal">{t("git.history.revisions.hint2")}</div>
-							</div>
-						</>
-					) : (
-						<CompareResults />
 					)}
-				</PopoverContent>
-			</Popover>
-		</>
+				</div>
+			</div>
+			<Divider />
+			<div className="p-3">
+				<CompareItemContent circle="A" variant="yellow" />
+				<Divider
+					className="ml-[1.4rem] h-4 w-0 bg-transparent border border-dashed border-primary-border border-r-0"
+					orientation="vertical"
+				/>
+				<CompareItemContent circle="B" variant="green" />
+			</div>
+			{!hasFrom || !hasTo ? (
+				<>
+					<Divider />
+					<div className="p-3 py-6 text-muted text-center">
+						<div className="text-xs font-normal">{t("git.history.revisions.hint1")}</div>
+						<div className="text-xs font-normal">{t("git.history.revisions.hint2")}</div>
+					</div>
+				</>
+			) : (
+				<CompareResults />
+			)}
+		</PanelHeaderPopover>
 	);
 };

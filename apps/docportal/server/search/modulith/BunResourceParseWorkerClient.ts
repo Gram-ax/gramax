@@ -9,8 +9,9 @@ import {
 import type { ProgressCallback } from "@ics/article-search-utils";
 
 export class BunResourceParseWorkerClient extends WorkerResourceParseClientBase {
+	// Under Bun a terminated worker does not give its memory back, each new one adds to it: 3.3 GB on a portal of 78 catalogs.
 	private constructor() {
-		super();
+		super({ idleTimeoutMs: Number.POSITIVE_INFINITY, maxTasks: Number.POSITIVE_INFINITY });
 	}
 
 	static async create(): Promise<BunResourceParseWorkerClient> {

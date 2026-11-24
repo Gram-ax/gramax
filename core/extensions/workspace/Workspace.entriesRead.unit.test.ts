@@ -37,8 +37,8 @@ const makeFs = () => {
 
 const makeRp = (savedClones: Path[]) => ({
 	getSavedClonePaths: () => savedClones,
-	tryReviveCloneProgress: (_: unknown, path: Path, props: { isCloning?: boolean }) => {
-		if (savedClones.some((saved) => saved.compare(path))) props.isCloning = true;
+	reviveClone: (_: unknown, entry: CatalogEntry) => {
+		if (savedClones.some((saved) => saved.compare(entry.basePath))) entry.props.isCloning = true;
 	},
 	cleanupProgressCache: jest.fn(),
 	getRepositoryByPath: async () => ({}),
@@ -66,7 +66,7 @@ const initWith = (savedClones: Path[], watchers: ((workspace: Workspace) => { mo
 	});
 
 describe("Reading the catalogs of a workspace", () => {
-	beforeEach(() => jest.spyOn(GitStorage, "getAllCancelTokens").mockResolvedValue([]));
+	beforeEach(() => jest.spyOn(GitStorage, "listRunning").mockResolvedValue([]));
 
 	test("revives a clone of a registered catalog after the catalog is registered", async () => {
 		const workspace = await initWith([FOLDER]);

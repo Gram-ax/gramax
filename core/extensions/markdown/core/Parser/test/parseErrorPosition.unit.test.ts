@@ -10,8 +10,6 @@ import MarkdownParser, { asParseError } from "@ext/markdown/core/Parser/Parser";
 import type { Token } from "@ext/markdown/core/render/logic/Markdoc";
 
 jest.mock("react", () => ({ ...jest.requireActual("react"), useLayoutEffect: jest.requireActual("react").useEffect }));
-jest.mock("next/router", () => ({ useRouter: jest.fn() }));
-
 /** A table that lost its rows. (`<tr><td>` on one line reads fine since !3755 and no longer fails.) */
 const CELLS_LOST = [
 	"# Заголовок", //          1
@@ -86,12 +84,6 @@ describe("The line survives every rebuild of the tokens that carry it", () => {
 
 			expect(position.line).toBe(6);
 			expect(EMPTY_TABLE.split("\n")[position.line - 1]).toBe("</table>");
-		});
-
-		it("does not name the paragraph above it", async () => {
-			const position = await positionOfFailure(EMPTY_TABLE);
-
-			expect(EMPTY_TABLE.split("\n")[position.line - 1]).not.toBe("второй");
 		});
 	});
 

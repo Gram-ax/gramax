@@ -1,5 +1,7 @@
 import DiagramType from "@core/components/Diagram/DiagramType";
 import Path from "@core/FileProvider/Path/Path";
+import isSaltSource from "@ext/markdown/elements/diagrams/diagrams/salt/isSaltSource";
+import saltText from "@ext/markdown/elements/diagrams/diagrams/salt/saltText";
 import { extractTextsBpmn } from "@ext/serach/modulith/parsing/extractTextsBpmn";
 import { extractTextsMermaid } from "@ext/serach/modulith/parsing/extractTextsMermaid";
 import { extractTextsSvg } from "@ext/serach/modulith/parsing/extractTextsSvg";
@@ -24,9 +26,12 @@ export interface SearchArticleContentParserOptions extends SearchArticleContentP
 	title: string;
 	getDiagramRendererServerUrl?: () => Promise<string | undefined>;
 	getDbDiagramTexts?: (src: string, tags: string, primary: string) => Promise<string[] | undefined>;
+	getDrawioTexts?: (src: string) => Promise<string[]>;
 	getLinkId: (fileName: Path) => string | undefined;
 	lang: ArticleLanguage;
 }
+
+const diagramTitle = (item: JSONContent) => (item.attrs?.title != null ? String(item.attrs.title).trim() : "");
 
 export default class SearchArticleContentParser extends SearchArticleContentParserJSONBase<SearchArticleContentParserOptions> {
 	private readonly _collector: ArticleItemCollector<SearchArticleItemMetadata>;
@@ -46,6 +51,15 @@ export default class SearchArticleContentParser extends SearchArticleContentPars
 		this._collector.addText(text);
 	}
 
+	protected async _parseInlineFragment(items: JSONContent[]): Promise<void> {
+		this._collector.enterBlock("");
+		try {
+			await this._parseItems(items);
+		} finally {
+			this._collector.exitBlock();
+		}
+	}
+
 	protected _handleHeading(title: string, level?: number): void {
 		this._collector.enterHeading(title ?? "", level ?? this._collector.curLevel() + 1);
 	}
@@ -60,6 +74,12 @@ export default class SearchArticleContentParser extends SearchArticleContentPars
 	protected async _handleTab(tab: JSONContent): Promise<void> {
 		this._collector.enterBlock(tab.attrs?.title ?? tab.attrs?.name ?? "");
 		await this._parseItems(tab.content);
+		this._collector.exitBlock();
+	}
+
+	protected async _handleStep(step: JSONContent): Promise<void> {
+		this._collector.enterBlock(step.attrs?.title ?? "");
+		await this._parseItems(step.content);
 		this._collector.exitBlock();
 	}
 
@@ -105,17 +125,34 @@ export default class SearchArticleContentParser extends SearchArticleContentPars
 		if (item.attrs?.diagramName === DiagramType.bpmn) {
 			await this._addDiagramTexts(item, item.attrs.diagramName, (def) => extractTextsBpmn(def));
 		}
-		if (item.attrs?.diagramName === DiagramType["plant-uml"]) {
-			const diagramRendererServerUrl = await this._options.getDiagramRendererServerUrl?.();
-			if (!diagramRendererServerUrl) return;
-			await this._addDiagramTexts(item, item.attrs.diagramName, async (def) => {
-				const svg = await plantUmlToSvg(def, diagramRendererServerUrl);
-				return extractTextsSvg(svg);
-			});
+		if (item.attrs?.diagramName === DiagramType.salt) {
+			await this._addDiagramTexts(item, item.attrs.diagramName, async (def) => saltText(def));
 		}
+		if (item.attrs?.diagramName === DiagramType["plant-uml"]) await this._addPlantUmlTexts(item);
+	}
+
+	// Salt is drawn by Gramax itself; only the rest of PlantUML needs the diagram service.
+	private async _addPlantUmlTexts(item: JSONContent): Promise<void> {
+		const definition = await this._resolveDiagramDefinition(item);
+		const type = DiagramType["plant-uml"];
+		if (definition && isSaltSource(definition))
+			return this._addDiagram(diagramTitle(item), type, saltText(definition));
+
+		const diagramRendererServerUrl = await this._options.getDiagramRendererServerUrl?.();
+		if (!diagramRendererServerUrl) return;
+		const texts = definition
+			? await extractTextsSvg(await plantUmlToSvg(definition, diagramRendererServerUrl))
+			: [];
+		this._addDiagram(diagramTitle(item), type, texts);
 	}
 
 	protected async _handleDrawio(item: JSONContent): Promise<void> {
+		const { content, src } = item.attrs ?? {};
+		const inline = typeof content === "string" && content.trim();
+		if (this._options.getDrawioTexts && !inline && typeof src === "string" && src.trim()) {
+			this._addDiagram(diagramTitle(item), "drawio", await this._options.getDrawioTexts(src));
+			return;
+		}
 		await this._addDiagramTexts(item, "drawio", (def) => extractTextsSvg(def));
 	}
 
@@ -154,10 +191,9 @@ export default class SearchArticleContentParser extends SearchArticleContentPars
 		resolveDisplayTexts: (definition: string) => Promise<string[]>,
 	): Promise<void> {
 		const definition = await this._resolveDiagramDefinition(item);
-		const title = item.attrs?.title != null ? String(item.attrs.title).trim() : "";
 		const displayTexts = definition ? await resolveDisplayTexts(definition) : [];
 
-		this._addDiagram(title, diagramType, displayTexts);
+		this._addDiagram(diagramTitle(item), diagramType, displayTexts);
 	}
 
 	private async _addDbDiagram(attributes: Record<string, string>): Promise<void> {

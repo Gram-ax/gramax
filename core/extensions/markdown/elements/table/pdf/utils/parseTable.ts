@@ -1,5 +1,5 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { aggregateTable, setCellAlignment } from "@ext/markdown/elements/table/edit/logic/exportUtils";
+import type { TableHeaderTypes } from "@ext/markdown/elements/table/edit/model/tableTypes";
 import { parseRow } from "@ext/markdown/elements/table/pdf/tableRow";
 import { MAX_WIDTH } from "@ext/pdfExport/config";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
@@ -7,7 +7,8 @@ import type { JSONContent } from "@tiptap/core";
 import type { TableBody } from "../types";
 
 export const parseTable = async (
-	rows: Tag[] | JSONContent[],
+	rows: JSONContent[],
+	header: TableHeaderTypes,
 	context: pdfRenderContext,
 	options: NodeOptions,
 ): Promise<{ body: TableBody; widths: (number | string)[] }> => {
@@ -18,7 +19,7 @@ export const parseTable = async (
 	setCellAlignment(rows);
 
 	for (const row of rows) {
-		const { tableRow, widths } = await parseRow(row, tableBody.length, context, options);
+		const { tableRow, widths } = await parseRow(row, tableBody.length, header, context, options);
 		tableBody.push(tableRow);
 		widths.forEach((width, index) => {
 			colWidths[index] = width;

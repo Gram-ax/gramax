@@ -21,9 +21,8 @@ export async function runSaveChatAttachment({
 	sessionId,
 }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { attachmentItemPath, catalogName, targetItemPath } = input as SaveChatAttachmentInput;
-	if (AgentResourcesProvider.isSystemCatalog(catalogName)) {
-		return fail("System catalog is read-only");
-	}
+	const readOnlyError = AgentResourcesProvider.readOnlyError(catalogName);
+	if (readOnlyError) return fail(readOnlyError);
 	try {
 		const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
 		if (!sessionId || !fileHandles) return fail("Session is required");

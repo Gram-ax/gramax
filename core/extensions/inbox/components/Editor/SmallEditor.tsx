@@ -3,30 +3,47 @@ import { useSaveArticle } from "@components/Article/useSaveArticle";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { useResourceStoreContext } from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
+import {
+	ApiUrlCreatorStoreProvider,
+	useApiUrlCreator,
+} from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { timing } from "@core-ui/timings";
 import { cn } from "@core-ui/utils/cn";
+import { pasteFragmentOrFiles } from "@core-ui/utils/EditorCallbacks";
 // biome-ignore lint/style/noRestrictedImports: refactor in future releases
 import styled from "@emotion/styled";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import { useDiffExtensions } from "@ext/git/core/Diff/logic/hooks/useDiffExtensions";
+import useGitConflictDiff from "@ext/git/core/Diff/logic/hooks/useGitConflictDiff";
+import useProviderItemDiff from "@ext/git/core/Diff/logic/hooks/useProviderItemDiff";
+import { useIsPublishPanelOpen } from "@ext/git/core/GitPublish/PublishPanel/usePublishPanel";
 import SmallEditorToolbar from "@ext/inbox/components/Editor/SmallEditorToolbar";
 import ArticleMat from "@ext/markdown/core/edit/components/ArticleMat";
 import type { ToolbarMenuProps } from "@ext/markdown/core/edit/components/Menu/Menus/Toolbar";
 import useContentEditorHooks from "@ext/markdown/core/edit/components/UseContentEditorHooks";
-import { useShouldShowInlineToolbar } from "@ext/markdown/core/edit/logic/hooks/useShouldShowInlineToolbar";
+import {
+	subscribeToInlineToolbarChanges,
+	useShouldShowInlineToolbar,
+} from "@ext/markdown/core/edit/logic/hooks/useShouldShowInlineToolbar";
 import type { InlineToolbarButtons } from "@ext/markdown/elements/article/edit/helpers/InlineEditPanel";
 import { InlineToolbar } from "@ext/markdown/elements/article/edit/helpers/InlineToolbar";
 import CopyArticles from "@ext/markdown/elements/copyArticles/copyArticles";
-import deleteFiles from "@ext/markdown/elements/file/edit/logic/deleteFiles";
 import imageHandlePaste from "@ext/markdown/elements/image/edit/logic/imageHandlePaste";
 import { InlineLinkMenu } from "@ext/markdown/elements/link/edit/components/LinkMenu/InlineLinkMenu";
 import OnDeleteMark from "@ext/markdown/elements/onDocChange/OnDeleteMark";
 import OnDeleteNode from "@ext/markdown/elements/onDocChange/OnDeleteNode";
+import { deleteMarkFiles } from "@ext/markdown/elements/onDocChange/resourceDeletions";
+import { withoutVideoPlaceholders } from "@ext/markdown/elements/video/edit/logic/videoUploads";
+import VideoFiles, { VIDEO_FILES } from "@ext/markdown/elements/video/edit/model/videoFiles";
+import { setEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type { Mark } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { type Editor, EditorContent, type Extensions, type JSONContent, useEditor } from "@tiptap/react";
-import { memo, useCallback, useEffect, useMemo } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 type MiniProps<T> = T extends { title: string; content: JSONContent } ? T : { title: string; content: JSONContent };
 
@@ -81,6 +98,7 @@ interface SmallEditorProps<T> {
 	props: MiniProps<T>;
 	content: JSONContent;
 	articleType: ArticleProviderType;
+	diffPath?: string;
 	extensions?: Extensions;
 	options?: SmallEditorOptions;
 	className?: string;
@@ -109,6 +127,7 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 		props,
 		content = defaultContent,
 		articleType,
+		diffPath,
 		extensions = [],
 		updateCallback,
 		options,
@@ -119,15 +138,14 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 		disableArticleMat = false,
 		disableInlineToolbar = false,
 	} = proprs;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const resourceService = ResourceService.value;
+	const resourceStore = useResourceStoreContext();
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const newApiUrlCreator = useMemo(() => {
 		return ApiUrlCreator.createFrom(apiUrlCreator, id, articleType);
 	}, [apiUrlCreator, id, articleType]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const updateContent = useCallback(
 		async (content: JSONContent, title: string) => {
 			const url = apiUrlCreator.updateFileInGramaxDir(id, articleType);
@@ -158,7 +176,7 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 
 	const onUpdateContent = useCallback(
 		({ editor }: { editor: Editor }) => {
-			const json = editor.getJSON();
+			const json = withoutVideoPlaceholders(editor.state).toJSON();
 			const title = editor.state.doc.firstChild?.textContent?.trim();
 			json.content.shift();
 			if (manualSave) {
@@ -187,28 +205,51 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 		return extensions;
 	}, [extensions, updateLinkExtansion]);
 
+	// Its own, not the one the context offers: the inbox mounts this editor over an article, and the
+	// nearest ref there belongs to that article rather than to the note being written.
+	const articleRef = useRef<HTMLDivElement>(null);
 	const { onDeleteNodes } = useContentEditorHooks();
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const onDeleteMarks = useCallback(
 		(marks: Mark[]): void => {
 			if (!resourceService?.id) return;
-			void deleteFiles(marks, resourceService);
+			deleteMarkFiles(marks, resourceService);
 		},
 		[resourceService],
 	);
+
+	const catalogProps = useCatalogPropsStore((state) => state.data);
+	const pageDataContext = PageDataContextService.value;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const handlePaste = useCallback(
 		(view: EditorView, event: ClipboardEvent) => {
 			if (!resourceService?.id) return false;
-			if (!event.clipboardData) return false;
-			if (event.clipboardData.files.length !== 0) return imageHandlePaste(view, event, id, resourceService);
+			const args = {
+				view,
+				event,
+				apiUrlCreator: newApiUrlCreator,
+				resourceService,
+				catalogProps,
+				pageDataContext,
+			};
+			return pasteFragmentOrFiles(args, () => imageHandlePaste(view, event, id, resourceService));
 		},
-		[resourceService, id],
+		[resourceService, id, newApiUrlCreator, catalogProps, pageDataContext],
 	);
 
 	const editorDependency = manualSave ? id : content;
+	// A conflict is shown the same way wherever the article is edited, and the stripe that shows it
+	// is drawn from the diff lines model: without these the node renders as my version alone.
+	const {
+		extensions: diffExtensions,
+		onEditorCreate: onDiffEditorCreate,
+		updateDiffOptions,
+	} = useDiffExtensions({
+		enabled: false,
+		isLeftPinned: true,
+	});
 	const editor = useEditor(
 		{
 			onUpdate: onUpdateContent,
@@ -216,37 +257,77 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 			injectCSS: false,
 			extensions: [
 				...editorExtensions,
+				...diffExtensions,
 				OnDeleteNode.configure({ onDeleteNodes }),
 				OnDeleteMark.configure({ onDeleteMarks }),
-				CopyArticles.configure({ apiUrlCreator, resourceService }),
+				CopyArticles.configure({ apiUrlCreator: newApiUrlCreator, resourceService }),
+				VideoFiles.configure({ apiUrlCreator, resourceService }),
 			],
 			editable: true,
 			editorProps: {
 				handlePaste,
 			},
+			onCreate: ({ editor }) => onDiffEditorCreate(editor),
 			autofocus: content?.content?.length === 2,
 		},
 		[editorDependency],
 	);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: shouldn't be removed
+	useLayoutEffect(() => {
+		if (!editor || editor.isDestroyed) return;
+		setEditorContext(editor, {
+			articleRef,
+			apiUrlCreator: newApiUrlCreator,
+			catalogProps,
+			pageDataContext,
+			resourceService,
+			resourceStore,
+		});
+	}, [editor, newApiUrlCreator, catalogProps, pageDataContext, resourceService, resourceStore]);
+
+	useGitConflictDiff(editor);
+	const isPublishOpen = useIsPublishPanelOpen();
+	const [showDiff, setShowDiff] = useState(isPublishOpen);
+	const diffToggle = useMemo(
+		() => ({
+			active: showDiff,
+			onToggle: () => setShowDiff((show) => !show),
+			disabled: !diffPath,
+		}),
+		[showDiff, diffPath],
+	);
+
+	useEffect(() => {
+		setShowDiff(isPublishOpen);
+	}, [isPublishOpen]);
+
+	useProviderItemDiff({ editor, enabled: showDiff, path: diffPath, title: props.title, updateDiffOptions });
+
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
-		if (!editor || !resourceService) return;
+		if (!editor || editor.isDestroyed || !resourceService) return;
 
-		const copyArticlesExtension = editor.extensionManager.extensions.find((ext) => ext.name === "copyArticles");
-		if (copyArticlesExtension) copyArticlesExtension.options.resourceService = resourceService;
+		for (const extension of editor.extensionManager.extensions)
+			if (extension.name === "copyArticles" || extension.name === VIDEO_FILES)
+				extension.options.resourceService = resourceService;
 	}, [resourceService?.data]);
 
 	const shouldShow = useShouldShowInlineToolbar();
 
 	return (
-		<ApiUrlCreatorService.Provider value={newApiUrlCreator}>
-			<SmallEditorWrapper className={cn("article", className)}>
+		<ApiUrlCreatorStoreProvider value={newApiUrlCreator}>
+			<SmallEditorWrapper className={cn("article", className)} ref={articleRef}>
 				<div className="mini-article">
 					<div className="mini-article-body">
 						{!disableInlineToolbar && <InlineLinkMenu editor={editor} />}
 						{!disableInlineToolbar && (
-							<InlineToolbar buttons={inlineToolbarButtons} editor={editor} shouldShow={shouldShow} />
+							<InlineToolbar
+								buttons={inlineToolbarButtons}
+								editor={editor}
+								refreshOn={subscribeToInlineToolbarChanges}
+								shouldShow={shouldShow}
+							/>
 						)}
 						<EditorContent
 							className={"article-body"}
@@ -258,9 +339,11 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 						{!disableArticleMat && <ArticleMat editor={editor} />}
 					</div>
 				</div>
-				{editor && !disableToolbar && <SmallEditorToolbar editor={editor} {...options?.menuProps} />}
+				{editor && !disableToolbar && (
+					<SmallEditorToolbar editor={editor} {...options?.menuProps} diffToggle={diffToggle} />
+				)}
 			</SmallEditorWrapper>
-		</ApiUrlCreatorService.Provider>
+		</ApiUrlCreatorStoreProvider>
 	);
 };
 

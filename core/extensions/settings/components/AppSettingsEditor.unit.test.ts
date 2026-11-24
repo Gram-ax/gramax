@@ -10,6 +10,18 @@ const mockWorkspaceFormBody = jest.fn();
 const CURRENT_WORKSPACE = { path: "/current", name: "Current" };
 const OTHER_WORKSPACE = { path: "/other", name: "Other" };
 
+const mockPageDataContext = { conf: { isReadOnly: false } };
+
+jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+	__esModule: true,
+	default: {
+		get value() {
+			return mockPageDataContext;
+		},
+	},
+}));
+
 jest.mock("@core-ui/ContextServices/Workspace", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
@@ -211,6 +223,7 @@ describe("AppSettingsEditor", () => {
 	beforeEach(() => {
 		mockVisibleFeatures = [{ name: "cloud" }];
 		mockWorkspaceFormBody.mockClear();
+		mockPageDataContext.conf.isReadOnly = false;
 	});
 
 	it("edits the workspace it was opened for, not the active one", () => {

@@ -4,9 +4,11 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import type { ProviderContextService, ProviderItemProps } from "@ext/articleProvider/models/types";
+import { providerItemOf, registerPublishEntryOpener } from "@ext/git/core/GitPublish/logic/publishEntryOpeners";
 import ArticleFragment from "@ext/markdown/elements/fragment/edit/components/Article/ArticleFragment";
+import { mergeFragmentItems } from "@ext/markdown/elements/fragment/edit/logic/updateFragmentItem";
 import type { FragmentItemProps } from "@ext/markdown/elements/fragment/edit/model/types";
-import { createContext, useContext, useState } from "react";
+import { createContext, type Dispatch, type SetStateAction, useContext, useMemo, useState } from "react";
 
 export type FragmentContextType = {
 	fragments: Map<string, FragmentItemProps>;
@@ -19,20 +21,21 @@ export const FragmentContext = createContext<FragmentContextType>({
 });
 
 class FragmentService implements ProviderContextService {
-	private _setFragments: (fragments: Map<string, FragmentItemProps>) => void = () => {};
+	private _setFragments: Dispatch<SetStateAction<Map<string, FragmentItemProps>>> = () => {};
 	private _setSelectedID: (selectedID: string) => void = () => {};
-	private _isNext: boolean;
+	private _isDocportal: boolean;
 
 	Init = ({ children }: { children: JSX.Element }): JSX.Element => {
 		const [fragments, setFragments] = useState<Map<string, FragmentItemProps>>(new Map());
 		const [selectedID, setSelectedID] = useState<string>(null);
-		const { isNext } = usePlatform();
+		const { isDocportal } = usePlatform();
 
-		this._isNext = isNext;
+		this._isDocportal = isDocportal;
 		this._setFragments = setFragments;
 		this._setSelectedID = setSelectedID;
 
-		return <FragmentContext.Provider value={{ fragments, selectedID }}>{children}</FragmentContext.Provider>;
+		const value = useMemo(() => ({ fragments, selectedID }), [fragments, selectedID]);
+		return <FragmentContext.Provider value={value}>{children}</FragmentContext.Provider>;
 	};
 
 	get value(): FragmentContextType {
@@ -50,12 +53,15 @@ class FragmentService implements ProviderContextService {
 	}
 
 	setItems(fragments: FragmentItemProps[]) {
-		this._setFragments(new Map(fragments.map((fragment) => [fragment.id, fragment])));
+		this._setFragments((current) => {
+			const merged = mergeFragmentItems(Array.from(current.values()), fragments);
+			return new Map(merged.map((fragment) => [fragment.id, fragment]));
+		});
 	}
 
-	closeItem() {
+	closeItem({ refresh = true } = {}) {
 		ArticleViewService.setDefaultView();
-		if (!this._isNext) refreshPage();
+		if (refresh && !this._isDocportal) refreshPage();
 		this._setSelectedID(null);
 	}
 
@@ -79,4 +85,12 @@ class FragmentService implements ProviderContextService {
 	}
 }
 
-export default new FragmentService();
+const service = new FragmentService();
+registerPublishEntryOpener((entry) => {
+	const item = providerItemOf(entry, "fragment");
+	if (!item) return false;
+	service.openItem(item);
+	return true;
+});
+
+export default service;

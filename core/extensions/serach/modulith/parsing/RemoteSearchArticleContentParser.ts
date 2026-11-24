@@ -1,6 +1,8 @@
 import DiagramType from "@core/components/Diagram/DiagramType";
 import UiLanguage from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
+import isSaltSource from "@ext/markdown/elements/diagrams/diagrams/salt/isSaltSource";
+import saltText from "@ext/markdown/elements/diagrams/diagrams/salt/saltText";
 import { extractTextsBpmn } from "@ext/serach/modulith/parsing/extractTextsBpmn";
 import {
 	SearchArticleContentParserJSONBase,
@@ -31,6 +33,14 @@ export interface RemoteSearchArticleContentParserOptions extends SearchArticleCo
 	lang: ArticleLanguage;
 }
 
+/** BPMN and Salt sources are markup: whole, they would fill the index with tags. Their visible texts go instead. */
+const readableDefinition = async (diagramName: DiagramType, definition: string): Promise<string> => {
+	if (!definition) return definition;
+	if (diagramName === DiagramType.bpmn) return (await extractTextsBpmn(definition)).join("\n");
+	if (diagramName === DiagramType.salt || isSaltSource(definition)) return saltText(definition).join("\n");
+	return definition;
+};
+
 export default class RemoteSearchArticleContentParser extends SearchArticleContentParserJSONBase<RemoteSearchArticleContentParserOptions> {
 	private _children: ArticleItem[] = [];
 	private _curBlock: LeveledBlock | undefined;
@@ -39,6 +49,15 @@ export default class RemoteSearchArticleContentParser extends SearchArticleConte
 	async parse(): Promise<ArticleItem[]> {
 		await this._parseItems(this._options.items);
 		return this._children;
+	}
+
+	protected async _parseInlineFragment(items: JSONContent[]): Promise<void> {
+		this._enterScope(this._getBlock(""));
+		try {
+			await this._parseItems(items);
+		} finally {
+			this._exitScope();
+		}
 	}
 
 	protected _handleHeading(title: string, level: number): void {
@@ -66,6 +85,12 @@ export default class RemoteSearchArticleContentParser extends SearchArticleConte
 		this._exitScope();
 	}
 
+	protected async _handleStep(step: JSONContent): Promise<void> {
+		this._enterScope(this._getBlock(step.attrs?.title));
+		await this._parseItems(step.content);
+		this._exitScope();
+	}
+
 	protected _addText(text: string): void {
 		this._addItem(this._getTextItem(text));
 	}
@@ -86,15 +111,16 @@ export default class RemoteSearchArticleContentParser extends SearchArticleConte
 	}
 
 	protected async _handleDiagrams(item: JSONContent): Promise<void> {
-		const indexedTypes: DiagramType[] = [DiagramType.mermaid, DiagramType["plant-uml"], DiagramType.bpmn];
+		const indexedTypes: DiagramType[] = [
+			DiagramType.mermaid,
+			DiagramType["plant-uml"],
+			DiagramType.bpmn,
+			DiagramType.salt,
+		];
 		if (!indexedTypes.includes(item.attrs?.diagramName)) return;
 
 		const rawDefinition = await this._resolveDiagramDefinition(item);
-		// Исходник BPMN — это XML: целиком он засорил бы индекс разметкой.
-		const definition =
-			item.attrs?.diagramName === DiagramType.bpmn && rawDefinition
-				? (await extractTextsBpmn(rawDefinition)).join("\n")
-				: rawDefinition;
+		const definition = await readableDefinition(item.attrs?.diagramName, rawDefinition);
 		const title = item.attrs?.title != null ? String(item.attrs.title).trim() : "";
 
 		if (this._options.remoteVersion.compare(REMOTE_VERSION_0_0_7) < 0) {
@@ -152,9 +178,10 @@ export default class RemoteSearchArticleContentParser extends SearchArticleConte
 	}
 
 	private _exitScope(): void {
-		while (this._curBlock?.level !== -1) {
+		while (this._curBlock && this._curBlock.level !== -1) {
 			this._exitBlock();
 		}
+		this._exitBlock();
 	}
 
 	private _exitBlock(): void {
@@ -213,9 +240,11 @@ export default class RemoteSearchArticleContentParser extends SearchArticleConte
 		};
 	}
 
-	private _parseCells(items: JSONContent[]): Promise<ArticleItem[]> {
+	private async _parseCells(items: JSONContent[]): Promise<ArticleItem[]> {
 		const cells = new RemoteSearchArticleContentParser({ ...this._options, items });
 		cells._expandedFragments = [...this._expandedFragments];
-		return cells.parse();
+		const parsed = await cells.parse();
+		if (!cells.complete) this._complete = false;
+		return parsed;
 	}
 }

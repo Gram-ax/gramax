@@ -20,16 +20,24 @@ const isMount = (fp: FileProvider): fp is MountFileProvider =>
 const isGitTree = (fp: FileProvider | ReadOnlyFileProvider): fp is GitTreeFileProvider =>
 	typeof (fp as Partial<GitTreeFileProvider>).getNativeScope === "function";
 
+export type GitTreeTarget = LfsPullTarget & { repo: string };
+
+/** The repository, tree-relative path and scope of `absolutePath` when a GitTreeFileProvider serves it. */
+export const resolveGitTreeTarget = (fp: FileProvider, absolutePath: Path): GitTreeTarget | null => {
+	const treeFp = isMount(fp) ? fp.at(absolutePath) : fp;
+	if (!isGitTree(treeFp)) return null;
+
+	const { scope, scopedPath } = treeFp.getNativeScope(absolutePath);
+	if (scope.kind !== "git") return null;
+	return { repo: scope.repo, path: new Path(scopedPath), scope: normalizeTreeScope(scope.scope) };
+};
+
 /**
  * When `absolutePath` is served by a GitTreeFileProvider (scoped catalogs, bare repos), the LFS
  * pointer must be pulled from that provider's git tree with a tree-relative path. Returns null for
  * any other provider, so the caller falls back to its own repo-relative workdir pull.
  */
 export const resolveLfsPullTarget = (fp: FileProvider, absolutePath: Path): LfsPullTarget | null => {
-	const treeFp = isMount(fp) ? fp.at(absolutePath) : fp;
-	if (!isGitTree(treeFp)) return null;
-
-	const { scope, scopedPath } = treeFp.getNativeScope(absolutePath);
-	const treeScope = scope.kind === "git" ? normalizeTreeScope(scope.scope) : undefined;
-	return { path: new Path(scopedPath), scope: treeScope };
+	const target = resolveGitTreeTarget(fp, absolutePath);
+	return target && { path: target.path, scope: target.scope };
 };

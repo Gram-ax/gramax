@@ -1,6 +1,6 @@
 import { useRouter } from "@core/Api/useRouter";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { useApiUrlCreator, useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BaseArticleView from "@ext/articleProvider/components/BaseArticleView";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import t from "@ext/localization/locale/translate";
@@ -14,27 +14,33 @@ import { useEffect } from "react";
 
 const ArticleFragment = ({ item }: { item: ProviderItemProps }) => {
 	const { fragments } = FragmentService.value;
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const router = useRouter();
 
 	useEffect(() => {
-		const listener = async ({ path, mutable }: { path: string; mutable: { preventGoto?: boolean } }) => {
-			mutable.preventGoto = true;
+		const apiUrlCreator = getApiUrlCreator();
+		const close = async (refresh: boolean) => {
 			await FragmentUpdateService.updateContent(item.id, apiUrlCreator);
-			FragmentService.closeItem();
-			void router.pushPath(path, undefined, { keepSticky: true });
+			FragmentService.closeItem({ refresh });
 		};
 
-		const clickToken = NavigationEvents.on("item-click", listener);
-		const createToken = NavigationEvents.on("item-create", listener);
-		const deleteToken = NavigationEvents.on("item-delete", listener);
+		// A click does not wait for its listeners, so it is held until the fragment reaches the articles that
+		// show it. Creating and deleting wait, then go on by themselves: a deletion to the article that is left.
+		const clickToken = NavigationEvents.on("item-click", async ({ path, isCurrentLink, mutable }) => {
+			mutable.preventGoto = true;
+			await close(isCurrentLink);
+			await router.pushPath(path, undefined, { keepSticky: true });
+		});
+		const createToken = NavigationEvents.on("item-create", () => close(false));
+		const deleteToken = NavigationEvents.on("item-delete", () => close(false));
 
 		return () => {
 			NavigationEvents.off(clickToken);
 			NavigationEvents.off(createToken);
 			NavigationEvents.off(deleteToken);
 		};
-	}, [item.id, router.pushPath]);
+	}, [item.id, router.pushPath, getApiUrlCreator]);
 
 	const updateContent = (id: string, content: JSONContent, title: string) => {
 		const fragment = fragments.get(id);

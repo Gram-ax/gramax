@@ -10,6 +10,11 @@ if (typeof globalThis.structuredClone === "undefined") {
 	globalThis.structuredClone = (val) => deserialize(serialize(val));
 }
 
+// jsdom 20 has no Web Crypto digest, which browsers, Tauri and Node all have.
+if (!globalThis.crypto?.subtle) {
+	Object.defineProperty(globalThis, "crypto", { value: require("crypto").webcrypto, configurable: true });
+}
+
 // jsdom's `window` is unforgeable: the plain assignment that used to stand here never took
 // effect (silently, in sloppy mode) and under bun it throws instead. Replacing it outright is
 // not the fix — react-dom reads `window.HTMLIFrameElement` on every commit. Stub only when
@@ -108,6 +113,15 @@ if (!AbortSignal.prototype.throwIfAborted) {
 	};
 }
 
+// jsdom 20 has no AbortSignal.timeout either.
+if (!AbortSignal.timeout) {
+	AbortSignal.timeout = (ms) => {
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(new DOMException("The operation timed out.", "TimeoutError")), ms).unref?.();
+		return controller.signal;
+	};
+}
+
 // jsdom has no pointer, yet nwsapi matches `:hover` on every element.
 if (typeof Element !== "undefined") {
 	const matchesSelector = Element.prototype.matches;
@@ -115,3 +129,6 @@ if (typeof Element !== "undefined") {
 		return selectors === ":hover" ? false : matchesSelector.call(this, selectors);
 	};
 }
+
+// The apps initialise it before they create a parser; parses record dependencies with it.
+beforeAll(() => jest.requireActual("./core/logic/Hash/Hasher").XxHash.init());

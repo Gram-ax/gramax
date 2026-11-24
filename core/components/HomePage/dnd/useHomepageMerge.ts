@@ -1,7 +1,6 @@
 import type { DragMoveEvent, DragOverEvent } from "@dnd-kit/core";
 import { useMemo, useRef, useState } from "react";
-import type { HomeSections } from "../utils/homeLayoutTypes";
-import type { ItemKind } from "./ids";
+import { isCardKind, itemKind, rawIdOf } from "./ids";
 import type { DropIndicator } from "./types";
 
 const MERGE_INSET = 0.3;
@@ -61,118 +60,41 @@ export const createMergeDetector = () => {
 	};
 };
 
-/**
- * Which item the drag is latched onto and what that latch means. `merging` is the target the drop would merge into;
- * `reordered-off` is the target the drag just left, locked out of merging until the drag moves to another one.
- * A target is never in both phases at once, so one latch describes them.
- */
-type TargetLatch = { targetId: string; phase: "merging" | "reordered-off" };
+type MergeDetector = ReturnType<typeof createMergeDetector>;
 
-/**
- * A reorder deferred by one frame, so the item that left a merge target animates instead of snapping. Kept apart
- * from `TargetLatch`: the frame scheduled for one target has to survive the drag latching onto the next one.
- */
-type PendingExitReorder = { targetId: string; frame: number; updater: (prev: HomeSections) => HomeSections };
+/** The catalog or folder a dragged catalog would merge into: only while its box is in the target's merge band. */
+const mergeTargetOf = (event: DragMoveEvent, detector: MergeDetector): DropIndicator => {
+	const activeId = String(event.active.id);
+	if (itemKind(activeId) !== "card" || !event.over) return null;
+	const overId = String(event.over.id);
+	detector.reset(overId);
+	const overKind = itemKind(overId);
+	if (overId === activeId || !isCardKind(overKind) || !detector.isMergeActive(event, overId)) return null;
+	return { targetType: overKind, targetId: rawIdOf(overId, overKind) };
+};
 
-export const useHomepageMerge = ({
-	applyReorder,
-}: {
-	applyReorder: (updater: (prev: HomeSections) => HomeSections) => void;
-}) => {
+const isSameTarget = (a: DropIndicator, b: DropIndicator) =>
+	a?.targetType === b?.targetType && a?.targetId === b?.targetId;
+
+export const useHomepageMerge = () => {
 	const detectorRef = useRef(createMergeDetector());
-	const latchRef = useRef<TargetLatch | null>(null);
-	const pendingExitReorderRef = useRef<PendingExitReorder | null>(null);
 	const [dropIndicator, setDropIndicator] = useState<DropIndicator>(null);
-	const [layoutAnimationTick, setLayoutAnimationTick] = useState(0);
 
-	/**
-	 * Every action reads and writes refs only, so `applyReorder` is their single dependency. Building them in one memo
-	 * keeps the whole set identity-stable, which is what lets `useHomepageDnd` memoize its drag handlers.
-	 */
-	const actions = useMemo(() => {
-		const cancelMergeExitReorderFrame = () => {
-			const pending = pendingExitReorderRef.current;
-			if (!pending) return;
-			cancelAnimationFrame(pending.frame);
-			pendingExitReorderRef.current = null;
-		};
+	const actions = useMemo(
+		() => ({
+			/** Raises or drops the merge indicator for this drag frame; true while the drop would merge. */
+			track(event: DragMoveEvent) {
+				const target = mergeTargetOf(event, detectorRef.current);
+				setDropIndicator((prev) => (isSameTarget(prev, target) ? prev : target));
+				return target !== null;
+			},
+			reset() {
+				detectorRef.current.reset();
+				setDropIndicator(null);
+			},
+		}),
+		[],
+	);
 
-		const flushMergeExitReorder = () => {
-			const pending = pendingExitReorderRef.current;
-			if (!pending) return;
-			cancelMergeExitReorderFrame();
-			applyReorder(pending.updater);
-			setLayoutAnimationTick((s) => s + 1);
-		};
-
-		const scheduleMergeExitReorder = (overId: string, updater: (prev: HomeSections) => HomeSections) => {
-			cancelMergeExitReorderFrame();
-			const frame = requestAnimationFrame(() => {
-				pendingExitReorderRef.current = null;
-				applyReorder(updater);
-				setLayoutAnimationTick((s) => s + 1);
-			});
-			pendingExitReorderRef.current = { targetId: overId, frame, updater };
-		};
-
-		const reset = () => {
-			cancelMergeExitReorderFrame();
-			detectorRef.current.reset();
-			latchRef.current = null;
-			setDropIndicator(null);
-		};
-
-		/** Moving off a target releases its `reordered-off` lock, so it can be merged into again on a later pass. */
-		const noteOverTarget = (overId: string) => {
-			detectorRef.current.reset(overId);
-			const latch = latchRef.current;
-			if (latch?.phase === "reordered-off" && latch.targetId !== overId) latchRef.current = null;
-		};
-
-		const isMergeExitReorderTarget = (overId: string) => pendingExitReorderRef.current?.targetId === overId;
-
-		const markMerging = (overId: string) => {
-			latchRef.current = { targetId: overId, phase: "merging" };
-		};
-
-		/** Was the previous drag tick merging into `overId`? Clears the latch, so it only ever holds for one tick. */
-		const takeExitedMerge = (overId: string) => {
-			const latch = latchRef.current;
-			if (latch?.phase !== "merging") return false;
-			latchRef.current = null;
-			return latch.targetId === overId;
-		};
-
-		const markReorderedOff = (overId: string) => {
-			latchRef.current = { targetId: overId, phase: "reordered-off" };
-		};
-
-		const isReorderedOff = (overId: string) =>
-			latchRef.current?.phase === "reordered-off" && latchRef.current.targetId === overId;
-
-		const setMergeTarget = (targetType: ItemKind, targetId: string) =>
-			setDropIndicator((prev) =>
-				prev && prev.targetType === targetType && prev.targetId === targetId ? prev : { targetType, targetId },
-			);
-
-		const clearMergeTarget = () => setDropIndicator(null);
-
-		return {
-			cancelMergeExitReorderFrame,
-			flushMergeExitReorder,
-			isMergeExitReorderTarget,
-			noteOverTarget,
-			reset,
-			isMergeActive: detectorRef.current.isMergeActive,
-			markMerging,
-			takeExitedMerge,
-			markReorderedOff,
-			isReorderedOff,
-			scheduleMergeExitReorder,
-			setMergeTarget,
-			clearMergeTarget,
-		};
-	}, [applyReorder]);
-
-	return { dropIndicator, layoutAnimationTick, actions };
+	return { dropIndicator, ...actions };
 };

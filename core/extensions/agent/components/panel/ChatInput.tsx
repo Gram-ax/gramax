@@ -7,6 +7,7 @@ import { ChatModelMenu } from "@ext/agent/components/panel/ChatModelMenu";
 import { ChatToolsMenu } from "@ext/agent/components/panel/ChatToolsMenu";
 import { SessionContextUsage } from "@ext/agent/components/panel/SessionContextUsage";
 import useChatStore, { setQuote, useChatDraft, useChatQuote } from "@ext/agent/components/store/ChatStore";
+import type { SelectedSkill } from "@ext/agent/components/types/chat";
 import { getAgentFileErrorText } from "@ext/agent/components/utils/agentErrorMessages";
 import { agentConfig } from "@ext/agent/core/agentConfig";
 import { getAgentMode } from "@ext/agent/core/agentMode";
@@ -29,9 +30,9 @@ type Props = {
 	disabled?: boolean;
 	sending?: boolean;
 	catalogName?: string | null;
-	selectedSkillName: string | null;
+	selectedSkill: SelectedSkill | null;
 	browserAllowed: boolean;
-	onSkillChange: (name: string | null) => void;
+	onSkillChange: (skill: SelectedSkill | null) => void;
 	onBrowserAllowedChange: (allowed: boolean) => void;
 	onSkillTagClick?: () => void;
 	models: AiAgentModel[];
@@ -48,7 +49,7 @@ const ChatInput = ({
 	disabled,
 	sending,
 	catalogName = null,
-	selectedSkillName,
+	selectedSkill,
 	browserAllowed,
 	onSkillChange,
 	onBrowserAllowedChange,
@@ -61,7 +62,7 @@ const ChatInput = ({
 	const { draft: value, onDraftChange: onChange } = useChatDraft();
 	const quote = useChatQuote();
 	const quotedText = quote?.text;
-	const { isTauri, isNext } = usePlatform();
+	const { isTauri, isDocportal } = usePlatform();
 	const agentMode = getAgentMode();
 	const activeSessionId = useChatStore((s) => s.activeSessionId);
 	const containerRef = useAutoFocusTextarea(disabled);
@@ -202,12 +203,12 @@ const ChatInput = ({
 									catalogName={catalogName}
 									onFileChange={onFileChange}
 									onSkillChange={onSkillChange}
-									selectedSkillName={selectedSkillName}
+									selectedSkill={selectedSkill}
 								/>
 							</div>
 						)}
 
-						{!isNext && (
+						{!isDocportal && (
 							<div className="shrink-0 h-7">
 								<Tooltip>
 									<TooltipTrigger asChild>
@@ -253,7 +254,7 @@ const ChatInput = ({
 							</div>
 						)}
 
-						{selectedSkillName && (
+						{selectedSkill && (
 							<div className="flex items-center gap-1 text-primary ml-1 min-w-0">
 								<Tag
 									buttonClassName="min-w-0 max-w-full overflow-hidden !shadow-none shadow-soft-none hover:!shadow-none hover:shadow-soft-none active:!shadow-none active:shadow-soft-none focus:!shadow-none focus:shadow-soft-none"
@@ -265,7 +266,7 @@ const ChatInput = ({
 									status="info"
 								>
 									<OverflowTooltip className="truncate h-6 py-1 min-w-0">
-										{selectedSkillName}
+										{selectedSkill.name}
 									</OverflowTooltip>
 								</Tag>
 							</div>
@@ -277,6 +278,7 @@ const ChatInput = ({
 						<Tooltip>
 							<TooltipTrigger asChild>
 								<IconButton
+									aria-label={sending ? t("cancel") : t("send")}
 									className="h-auto"
 									disabled={isDisabled}
 									icon={sendButtonIcon}

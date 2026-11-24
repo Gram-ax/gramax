@@ -167,7 +167,7 @@ describe("resolveLlmErrorType", () => {
 	});
 
 	test("classifies a bare 401 on the docportal as a rejected upstream, not an expired session", () => {
-		getExecutingEnvironment.mockReturnValueOnce("next");
+		getExecutingEnvironment.mockReturnValueOnce("docportal");
 		expect(resolveLlmErrorType(OPENAI_COMPLETIONS, "enterprise", 401, {})).toBe(AgentErrorType.UpstreamRejected);
 	});
 

@@ -9,10 +9,14 @@ import NativeFileStructureBackend from "@core/FileStructue/backend/NativeFileStr
  * a directory listing embedded in the page, and the CLI answers them from Node's `fs`. Both walk the
  * tree in JS; every other environment reads it natively.
  */
-const resolveFileStructureBackend = (fp: MountFileProvider, knownWorkspacePaths: string[]): FileStructureBackend => {
+const resolveFileStructureBackend = (
+	fp: MountFileProvider,
+	knownWorkspacePaths: string[],
+	isReadOnly: boolean,
+): FileStructureBackend => {
 	const env = getExecutingEnvironment();
 	if (env === "static" || env === "cli") return new JsFileStructureBackend(fp, knownWorkspacePaths);
-	return new NativeFileStructureBackend(fp, knownWorkspacePaths);
+	return new NativeFileStructureBackend(fp, knownWorkspacePaths, env === "docportal" && isReadOnly);
 };
 
 export default resolveFileStructureBackend;

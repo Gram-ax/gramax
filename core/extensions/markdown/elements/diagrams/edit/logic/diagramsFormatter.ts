@@ -1,4 +1,5 @@
 import type { FormatterType } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/getFormatterType";
+import { saltFenceInfo } from "@ext/markdown/elements/diagrams/diagrams/salt/isSaltSource";
 import { formatBraceAttrs } from "@ext/markdown/logic/braceAttrs";
 import { getFence } from "@ext/markdown/logic/fence";
 import type { NodeSerializerSpec } from "../../../../core/edit/logic/Prosemirror/to_markdown";
@@ -38,7 +39,10 @@ const DiagramsFormatter =
 			float: node.attrs.float,
 		});
 
-		state.write(`${fence}${name}${attrs ? ` ${attrs}` : ""}\n`);
+		// Salt read from a PlantUML block goes back under that block's info string.
+		const info = node.attrs.language ? saltFenceInfo(node.attrs) : `${name}${attrs ? ` ${attrs}` : ""}`;
+
+		state.write(`${fence}${info}\n`);
 		state.text(node.attrs.content, false);
 		state.ensureNewLine();
 		state.write(fence);

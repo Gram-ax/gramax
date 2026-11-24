@@ -11,7 +11,7 @@
     APPLE_SIGNING_IDENTITY: 'Developer ID Application: INTELLEKTUALNYE KORPORATIVNYE RESHENIYA, OOO (V9C959AY94)'
 
 .template.build.desktop-dev:
-  extends: .template.build.apps
+  extends: [.template.build.apps, .template.node-heap-8gb]
   interruptible: true
   needs: []
   dependencies: []
@@ -22,6 +22,7 @@
   when: manual
   before_script:
     - rm -rf ./services
+    - . ./.ci/scripts/cargo-nexus-crates.sh
     - ./install-deps.sh
   artifacts:
     when: on_success
@@ -31,7 +32,7 @@
 ################## JOBS ##################
 
 build-desktop-web:
-  extends: .template.build.apps
+  extends: [.template.build.apps, .template.node-heap-8gb]
   image: gitlab.ics-it.ru:4567/ics/doc-reader/base-image:$USE_IMAGE_TAG
   tags:
     - kubernetes01-gramax-5ghz
@@ -39,7 +40,6 @@ build-desktop-web:
     KUBERNETES_MEMORY_REQUEST: '8Gi'
     KUBERNETES_CPU_REQUEST: '1.5'
     KUBERNETES_CPU_LIMIT: '2'
-    NODE_OPTIONS: '--max-old-space-size=8192'
   before_script:
     - !reference [.template.github-ssh-key, before_script]
   script:
@@ -60,6 +60,7 @@ build-desktop-windows:
   tags:
     - shell-macos-arm64v8
   script:
+    - . ./.ci/scripts/cargo-nexus-crates.sh
     - ./gx make-icons
     - ./gx build --windows-x86_64 --upload
 
@@ -71,6 +72,7 @@ build-desktop-macos:
   tags:
     - shell-macos-arm64v8
   script:
+    - . ./.ci/scripts/cargo-nexus-crates.sh
     - ./gx make-icons
     - ./gx build --darwin-aarch64 --darwin-x86_64 --upload
 
@@ -91,10 +93,67 @@ build-desktop-linux:
     # `failed to run linuxdeploy` shows up depending on which node the job lands on. Falling back
     # to extract-and-run makes the bundle step deterministic everywhere.
     APPIMAGE_EXTRACT_AND_RUN: '1'
+    # Route tauri-bundler GitHub tool downloads through Nexus raw-github.
+    TAURI_BUNDLER_TOOLS_GITHUB_MIRROR_TEMPLATE: '$NEXUS_REPOSITORY/raw-github/<owner>/<repo>/releases/download/<version>/<asset>'
+    LDAI_RUNTIME_FILE: /opt/appimage/runtime-x86_64
+    APPIMAGETOOL_RUNTIME_FILE: /opt/appimage/runtime-x86_64
   script:
     - !reference [.template.github-ssh-key, before_script]
+    - ./.ci/scripts/fetch-appimage-runtime.sh
     - ./gx make-icons
     - ./gx build --linux-x86_64 --upload
+
+# MR-only: desktop jobs normally run only on develop/release (build.base).
+build-desktop-web-mr:
+  extends: build-desktop-web
+  interruptible: true
+  needs: []
+  rules:
+    # The web half of build-desktop-linux-mr: it starts on the same changes.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop" && $DRAFT_MR != "true"'
+      changes:
+        - apps/tauri/**/*
+        - crates/**/*
+        - Cargo.toml
+        - Cargo.lock
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
+      when: manual
+      allow_failure: true
+
+build-desktop-linux-mr:
+  extends: build-desktop-linux
+  interruptible: true
+  needs:
+    - job: build-desktop-web-mr
+      artifacts: true
+  rules:
+    # An MR into develop that touches the desktop app or the Rust core builds it
+    # for Linux on its own: develop breaks on build-desktop-linux more often than
+    # on anything else.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop" && $DRAFT_MR != "true"'
+      changes:
+        - apps/tauri/**/*
+        - crates/**/*
+        - Cargo.toml
+        - Cargo.lock
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
+      when: manual
+      allow_failure: true
+
+# Smoke-check: Nexus serves the same GitHub release assets tauri-bundler / appimagetool need.
+# Full build-desktop-linux may be red for unrelated Rust reasons; this job validates the mirror path.
+verify-tauri-bundler-mirrors:
+  stage: test
+  image: ${NEXUS_DOCKERHUB}/curlimages/curl:8.12.1
+  tags:
+    - kubernetes01-gramax
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/
+  variables:
+    TAURI_BUNDLER_TOOLS_GITHUB_MIRROR_TEMPLATE: '$NEXUS_REPOSITORY/raw-github/<owner>/<repo>/releases/download/<version>/<asset>'
+  script:
+    - ./.ci/scripts/verify-tauri-bundler-mirrors.sh
 
 build-mobile-android:
   extends: .template.build.apps

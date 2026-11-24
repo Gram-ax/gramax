@@ -4,6 +4,8 @@ import { fillMarkdownTemplate } from "@ext/templates/logic/utils";
 const TABLE = "|   |   |\n|---|---|\n|   |   |";
 
 describe("fillMarkdownTemplate", () => {
+	// gh#937: `^\s*` captured the line break in front of the tag, so every content line got a
+	// stray one — a table inside the block came back as separate paragraphs of raw markdown.
 	it("puts the property value between the block tags as it was written", () => {
 		const template = "text\n\n[block-property:HHkTb]\n\n[/block-property]\n";
 		const properties: PropertyValue[] = [{ id: "HHkTb", value: [TABLE] }];
@@ -11,15 +13,6 @@ describe("fillMarkdownTemplate", () => {
 		expect(fillMarkdownTemplate(null, properties, template)).toBe(
 			`text\n\n[block-property:HHkTb]\n${TABLE}\n[/block-property]\n`,
 		);
-	});
-
-	// gh#937: `^\s*` captured the line break in front of the tag, so every content line got a
-	// stray one — a table inside the block came back as separate paragraphs of raw markdown.
-	it("does not put a blank line between the lines of the value", () => {
-		const template = "text\n\n[block-property:HHkTb]\n\n[/block-property]\n";
-		const properties: PropertyValue[] = [{ id: "HHkTb", value: [TABLE] }];
-
-		expect(fillMarkdownTemplate(null, properties, template)).not.toContain("|\n\n|");
 	});
 
 	it("keeps the indentation of an indented block", () => {

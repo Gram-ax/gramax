@@ -78,7 +78,7 @@ const makeRp = (
 	let isInit = true;
 	return {
 		getSavedClonePaths: (): Path[] => [],
-		tryReviveCloneProgress: jest.fn(),
+		reviveClone: jest.fn(),
 		cleanupProgressCache: jest.fn(),
 		tryInitEntryCloningStatus: jest.fn(),
 		getRepositoryByPath: async (path: Path, _fp: unknown, error?: Error) => {
@@ -122,7 +122,7 @@ const withinSecond = <T>(promise: Promise<T>) =>
 	]);
 
 describe("A repository that fails its healthcheck", () => {
-	beforeEach(() => jest.spyOn(GitStorage, "getAllCancelTokens").mockResolvedValue([]));
+	beforeEach(() => jest.spyOn(GitStorage, "listRunning").mockResolvedValue([]));
 
 	test("does not keep its catalog from loading when it was broken from the start", async () => {
 		const workspace = await initWith(brokenRepository);

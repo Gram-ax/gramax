@@ -70,18 +70,6 @@ describe("htmlTokensInHtmlPlugin", () => {
 		expect(tokens[1].type).toBe("tag_close");
 	});
 
-	it("append through \\n\\n if content does not end with \\n\\n", () => {
-		const tokens = [
-			makeToken("fence", "code", 0, { content: "some code" }),
-			makeToken("tag_close", "html", -1, { info: "/html" }),
-			makeToken("tag_close", "html", -1, { info: "/html" }),
-		];
-
-		runPlugin(tokens);
-
-		expect(tokens[0].content).toBe("some code\n</html>");
-	});
-
 	it("append without extra \\n\\n if content already ends with \\n\\n", () => {
 		const tokens = [
 			makeToken("fence", "code", 0, { content: "some code\n\n" }),

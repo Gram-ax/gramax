@@ -14,11 +14,11 @@ jest.mock("@ext/enterprise-cloud/utils/initEnterpriseCloud", () => ({
 	__esModule: true,
 	default: jest.fn(),
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { value: { switchGesCloudOrganization: (url: string, id: string) => `${url}#${id}` } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { switchGesCloudOrganization: (url: string, id: string) => `${url}#${id}` };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ environment: "tauri" }) }));
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({}) }));
 

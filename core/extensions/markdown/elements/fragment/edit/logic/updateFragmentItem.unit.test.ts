@@ -32,6 +32,29 @@ describe("updateFragmentItem", () => {
 });
 
 describe("mergeFragmentItems", () => {
+	it("keeps loaded descriptions when the picker refreshes titles and removes deleted fragments", () => {
+		const current = [
+			{ id: "kept", title: "Old title", description: "Loaded body", revision: 2 },
+			{ id: "deleted", title: "Deleted", description: "Deleted body" },
+		];
+		const incoming = [
+			{ id: "kept", title: "New title" },
+			{ id: "new", title: "New fragment" },
+		];
+
+		expect(mergeFragmentItems(current, incoming)).toEqual([
+			{ id: "kept", title: "New title", description: "Loaded body", revision: 2 },
+			incoming[1],
+		]);
+	});
+
+	it("clears a previous description when refreshed content is empty", () => {
+		const current = [{ id: "empty", title: "Title", description: "Old body" }];
+		const incoming = [{ id: "empty", title: "Title", description: "" }];
+
+		expect(mergeFragmentItems(current, incoming)).toEqual(incoming);
+	});
+
 	it("preserves the locally edited selected fragment and refreshes other fragments", () => {
 		const current = [
 			{ id: "selected", title: "Local title", description: "Local body", revision: 2 },

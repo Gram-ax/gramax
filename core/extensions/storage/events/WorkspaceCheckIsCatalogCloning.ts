@@ -21,10 +21,9 @@ export default class WorkspaceCheckIsCatalogCloning implements EventHandlerColle
 
 	async tryReviveCloneProgress(mutableEntries: { entries: CatalogEntry[] }) {
 		const fs = this._workspace.getFileStructure();
-		const cancelTokens = await GitStorage.getAllCancelTokens(fs.fp.default(), fs.fp.default().rootPath);
+		const running = await GitStorage.listRunning(fs.fp.default(), fs.fp.default().rootPath);
 
-		const revive = (entry: CatalogEntry) =>
-			this._rp.tryReviveCloneProgress(this._workspace, entry.basePath, entry.props, cancelTokens);
+		const revive = (entry: CatalogEntry) => this._rp.reviveClone(this._workspace, entry, running);
 
 		// A clone waiting for a free slot has created nothing on disk, so the entry scan misses it entirely.
 		// Rebuild those entries from the saved clone list before anything looks at the scan result — without

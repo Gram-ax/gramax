@@ -16,3 +16,6 @@ export class GitVersion implements Version {
 		return value;
 	}
 }
+
+/** The two versions a change set lies between: what was checked out before it and after it. */
+export type GitVersionRange = { before: GitVersion; after: GitVersion };

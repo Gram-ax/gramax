@@ -1,7 +1,7 @@
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type { CommentBlock } from "@core-ui/CommentBlock";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { getEditorStore } from "@core-ui/stores/EditorStore";
 import useCurrentAuthor from "@ext/markdown/elements/comment/edit/logic/hooks/useCurrentAuthor";
 import { addComment, deleteComment } from "@ext/markdown/elements/comment/edit/logic/stores/CommentsStore";
@@ -13,7 +13,7 @@ import { type RefObject, useCallback, useRef } from "react";
 
 const useCommentCallbacks = (articlePropsRef: RefObject<ClientArticleProps>) => {
 	const author = useCurrentAuthor();
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const pendingPersistenceRef = useRef(new Map<string, Promise<unknown>>());
 
 	const enqueueCommentPersistence = useCallback(<T>(id: string, operation: () => Promise<T>) => {
@@ -38,7 +38,7 @@ const useCommentCallbacks = (articlePropsRef: RefObject<ClientArticleProps>) => 
 			const comment = await res.json();
 			return comment;
 		},
-		[articlePropsRef],
+		[articlePropsRef, apiUrlCreator.getComment],
 	);
 
 	const toReviewItem = useCallback(
@@ -90,7 +90,7 @@ const useCommentCallbacks = (articlePropsRef: RefObject<ClientArticleProps>) => 
 			deleteComment(articlePropsRef.current.pathname, data.comment.user, id);
 			deleteReviewItem(id);
 		},
-		[articlePropsRef, enqueueCommentPersistence, toReviewItem],
+		[articlePropsRef, enqueueCommentPersistence, toReviewItem, apiUrlCreator.updateComment],
 	);
 
 	const onMarkDeleted = useCallback(
@@ -115,7 +115,7 @@ const useCommentCallbacks = (articlePropsRef: RefObject<ClientArticleProps>) => 
 			deleteComment(articlePropsRef.current.pathname, user, id);
 			deleteReviewItem(id);
 		},
-		[loadComment, articlePropsRef, author, enqueueCommentPersistence],
+		[loadComment, articlePropsRef, author, enqueueCommentPersistence, apiUrlCreator.deleteComment],
 	);
 
 	return {

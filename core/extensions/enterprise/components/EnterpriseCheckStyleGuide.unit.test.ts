@@ -17,7 +17,11 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	__esModule: true,
 	default: { fetch: jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) }) },
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({ value: {} }));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ContextServices/ModalToOpenService/ModalToOpenService", () => ({
 	setValue: (...args: unknown[]) => mockSetValue(...args),
 	resetValue: () => mockResetValue(),

@@ -119,9 +119,11 @@ export default class FSLocalizationEvents implements EventHandlerCollection {
 		}
 	};
 
-	private _onItemDeleted = async ({ catalog, ref, parser }: EventArgs<FSEvents, "item-deleted">) => {
+	private _onItemDeleted = async ({ catalog, ref, deleteAlong }: EventArgs<FSEvents, "item-deleted">) => {
 		if (!catalog.props.language) return;
-		await this._applyAll(catalog, false, ref, (ref) => catalog.deleteItem(ref, parser, true));
+		await this._applyAll(catalog, false, ref, (ref) =>
+			deleteAlong ? deleteAlong(ref) : catalog.deleteItem(ref, true),
+		);
 	};
 
 	private _onItemCreated = async ({

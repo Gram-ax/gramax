@@ -5,12 +5,12 @@ import { useMemo } from "react";
 
 export const useIsRevision = () => {
 	const router = useRouter();
-	const { isNext, isStatic, isStaticCli } = usePlatform();
+	const { isDocportal, isStatic, isStaticCli } = usePlatform();
 
 	const hasCommit = useMemo(
 		() => getCommitOidFromPathname(router.query?.scope) || getCommitOidFromPathname(router.path),
 		[router.path, router.query?.scope],
 	);
 
-	return !isNext && !isStatic && !isStaticCli && !!hasCommit;
+	return !isDocportal && !isStatic && !isStaticCli && !!hasCommit;
 };

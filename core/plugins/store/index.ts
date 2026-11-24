@@ -1,7 +1,7 @@
 import type { MenuItemDescriptorApp } from "@components/Actions/CatalogActions/buildCatalogMenu";
 import type { PluginProps } from "@gramax/sdk";
 import type { MenuContext } from "@gramax/sdk/ui";
-import { ServiceKey } from "@plugins/core/PluginContainer";
+import { ServiceKey } from "@plugins/core/ServiceKey";
 import { PluginStore, type PluginStoreType } from "@plugins/store/PluginStore";
 import { ExtensionType, type PluginConfig } from "@plugins/types";
 import type { Extensions } from "@tiptap/core";
@@ -81,6 +81,9 @@ export const usePluginComponents = () => {
 	const manager = PluginStore((state) => state.manager);
 	return manager?.container.get(ServiceKey.Extensions).getAllExtensions(ExtensionType.Component) ?? [];
 };
+
+export const findPluginCommand = (path: string) =>
+	PluginStore.getState().manager?.container.get(ServiceKey.Commands).find(path);
 
 export const modifyEditorExtensions = (extensions: Extensions): Extensions => {
 	const pluginExtensions =

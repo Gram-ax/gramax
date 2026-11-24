@@ -42,9 +42,9 @@ export interface BubbleMenuPluginProps {
 
 	/**
 	 * A source whose changes re-evaluate a hidden menu over a selected node.
-	 * Returns the unsubscribe function.
+	 * Call refresh(true) to recheck visibility for any selection. Returns the unsubscribe function.
 	 */
-	refreshOn?: (refresh: () => void) => () => void;
+	refreshOn?: (refresh: (force?: boolean) => void) => () => void;
 
 	/**
 	 * A function that determines whether the menu should be shown or not.
@@ -140,8 +140,9 @@ export class CustomBubbleMenuView {
 		this.element.style.visibility = "visible";
 	}
 
-	refreshHandler = () => {
-		if (this._isVisible || !(this.view.state.selection instanceof NodeSelection)) return;
+	refreshHandler = (force = false) => {
+		if (this.editor.isDestroyed) return;
+		if (!force && (this._isVisible || !(this.view.state.selection instanceof NodeSelection))) return;
 		this.updateHandler(this.view, true, false);
 	};
 

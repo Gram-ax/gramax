@@ -1,7 +1,7 @@
 import isURL from "@core-ui/utils/isURL";
 import type { Mark } from "@tiptap/pm/model";
 
-export const getHref = (mark: Mark) => {
+export const getHref = (mark: Pick<Mark, "attrs">) => {
 	const { attrs } = mark;
 	if (attrs?.newHref) return attrs.newHref;
 
@@ -11,5 +11,5 @@ export const getHref = (mark: Mark) => {
 	}
 
 	const isUrl = isURL(href);
-	return (isUrl || href.startsWith("/") ? href : "/" + href) + (mark?.attrs?.hash ?? "");
+	return (isUrl || href.startsWith("/") ? href : `/${href}`) + (mark?.attrs?.hash ?? "");
 };

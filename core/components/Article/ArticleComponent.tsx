@@ -20,8 +20,10 @@ export const ArticleComponent = ({ data, isReadOnly }: ArticleComponentProps<Art
 	const Component = Components[data.mode];
 	if (!Component) throw new DefaultError("Invalid article mode", null, { errorCode: "invalid-article-mode" });
 
+	// Editable articles use LiveDiff in the mounted editor. Markdown owns its Monaco fallback,
+	// including non-live diffs that cannot be opened in the interactive editor.
 	const liveDiff = isLiveDiffPage(data);
-	if (data?.diff && !liveDiff) {
+	if (data?.diff && data.mode !== "markdown" && !liveDiff) {
 		return <ArticleDiffViewWrapper data={data.diff} isReadOnly={isReadOnly} />;
 	}
 

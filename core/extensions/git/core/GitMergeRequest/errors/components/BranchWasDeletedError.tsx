@@ -1,32 +1,28 @@
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
-import { DialogErrorHeader } from "@ext/errorHandlers/client/components/DialogErrorHeader";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import { ErrorDialog, Paragraphs } from "@ext/errorHandlers/client/components/ErrorDialog";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import t from "@ext/localization/locale/translate";
-import { DialogBody, DialogFooterTemplate } from "@ui-kit/Dialog";
 import type { GetErrorComponentProps } from "../../../../../errorHandlers/logic/GetErrorComponent";
 
 const BranchWasDeletedErrorComponent = ({ onCancelClick }: GetErrorComponentProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const onOk = () => {
-		BranchUpdaterService.updateBranch(apiUrlCreator);
-		ArticleUpdaterService.update(apiUrlCreator);
+		void BranchUpdaterService.updateBranch(apiUrlCreator);
+		void ArticleUpdaterService.update(apiUrlCreator);
 		onCancelClick();
 	};
 
 	return (
-		<>
-			<DialogErrorHeader
-				color="var(--color-danger)"
-				icon="circle-x"
-				title={t("git.branch.error.has-been-deleted.title")}
-			/>
-			<DialogBody>
-				<p>{t("git.branch.error.has-been-deleted.body")}</p>
-			</DialogBody>
-			<DialogFooterTemplate primaryButton={t("ok")} primaryButtonProps={{ onClick: onOk }} />
-		</>
+		<ErrorDialog
+			kind="notice"
+			onCancelClick={onCancelClick}
+			primaryButton={{ text: t("close"), onClick: onOk }}
+			title={t("git.branch.error.has-been-deleted.title")}
+		>
+			<Paragraphs nodes={t("git.branch.error.has-been-deleted.body")} />
+		</ErrorDialog>
 	);
 };
 

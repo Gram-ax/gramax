@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useCallback, useRef } from "react";
+import { PanelList } from "../FloatingPanel/components/Panel/Common/PanelList";
 import { VirtualList } from ".";
 
 const items = Array.from({ length: 10000 }, (_, id) => ({ id: String(id) }));
@@ -53,6 +54,60 @@ describe("VirtualList", () => {
 			fireEvent.scroll(scrollElement);
 			jest.advanceTimersByTime(20);
 		});
+		expect(screen.getByText("Row 5000")).toBeTruthy();
+		expect(screen.queryByText("Row 0")).toBeNull();
+		expect(screen.getAllByRole("button").length).toBeLessThan(50);
+	});
+
+	it("positions variable-height rows using their measured height", () => {
+		jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+			return this.getAttribute("data-index") === "0" ? 90 : 30;
+		});
+		render(createElement(VirtualList<{ id: string }>, { ...list().props, measureItems: true }), {
+			container: scrollElement,
+		});
+		expect(screen.getByText("Row 1").parentElement.style.transform).toBe("translateY(90px)");
+		expect(screen.getByText("Row 0").parentElement.style.height).toBe("");
+		expect(screen.getAllByRole("button").length).toBeLessThan(50);
+	});
+
+	it("keeps scrolling after a fragment is selected and its editor is closed", () => {
+		jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+			return this.hasAttribute("data-index") ? 30 : 300;
+		});
+		const Panel = ({ selected }: { selected?: string }) => {
+			const containerRef = useRef<HTMLDivElement>(null);
+			const getScrollElement = useCallback(() => containerRef.current, []);
+			return createElement(PanelList, {
+				ref: containerRef,
+				"aria-label": "Fragments",
+				// biome-ignore lint/correctness/noChildrenProp: createElement requires children in the props type
+				children: createElement(VirtualList<{ id: string }>, {
+					...list().props,
+					getScrollElement,
+					measureItems: true,
+					scrollToKey: selected,
+				}),
+			});
+		};
+		const { rerender } = render(createElement(Panel, {}));
+		const owner = screen.getByLabelText("Fragments");
+		owner.scrollTo = (options: ScrollToOptions | number) => {
+			owner.scrollTop = typeof options === "number" ? options : options.top;
+			fireEvent.scroll(owner);
+		};
+		act(() => jest.advanceTimersByTime(40));
+		rerender(createElement(Panel, { selected: "2" }));
+		act(() => jest.advanceTimersByTime(40));
+		rerender(createElement(Panel, {}));
+		act(() => jest.advanceTimersByTime(40));
+
+		act(() => {
+			owner.scrollTop = 150000;
+			fireEvent.scroll(owner);
+			jest.advanceTimersByTime(40);
+		});
+
 		expect(screen.getByText("Row 5000")).toBeTruthy();
 		expect(screen.queryByText("Row 0")).toBeNull();
 		expect(screen.getAllByRole("button").length).toBeLessThan(50);

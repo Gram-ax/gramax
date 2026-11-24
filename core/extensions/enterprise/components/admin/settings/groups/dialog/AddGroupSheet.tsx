@@ -10,15 +10,17 @@ interface AddGroupSheetProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	existingKeys?: Set<string>;
+	archivedKeys?: Set<string>;
 	onCreate: (id: string) => void;
 }
 
 export const AddGroupSheet = (props: AddGroupSheetProps) => {
-	const { open, onOpenChange, existingKeys, onCreate } = props;
+	const { open, onOpenChange, existingKeys, archivedKeys, onCreate } = props;
 	const { value, error, handleBlur, handleChange, handleAdd } = useAddGroupSheet({
 		open,
 		onOpenChange,
 		existingKeys,
+		archivedKeys,
 		onCreate,
 	});
 

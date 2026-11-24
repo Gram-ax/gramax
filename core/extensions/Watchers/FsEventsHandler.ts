@@ -6,13 +6,22 @@ import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { Item } from "@core/FileStructue/Item/Item";
 import type { ClientItemRef } from "@core/SitePresenter/SitePresenter";
 import type SitePresenterFactory from "@core/SitePresenter/SitePresenterFactory";
-import { Level, span, traced } from "@ext/loggers/opentelemetry";
+import { addEvent, Level, span, traced } from "@ext/loggers/opentelemetry";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import type { FsEventDto } from "@ext/Watchers/FsEvent";
 import { shouldSkipFsEventsForRepositoryState } from "@ext/Watchers/fsEventPause";
 import { PendingSelfWrites } from "@ext/Watchers/PendingSelfWrites";
 import type { Workspace } from "@ext/workspace/Workspace";
 import { classifyFsEvent } from "./classifyFsEvent";
+import {
+	type CatalogEventsSummary,
+	catalogSummaryAttributes,
+	countClassification,
+	createCatalogEventsSummary,
+	type GroupingSummary,
+	groupingAttributes,
+	MAX_LISTED,
+} from "./fsEventsSummary";
 
 export type FsHandleResult = {
 	changedArticles: string[];
@@ -41,13 +50,23 @@ export const handleFsEvents = async (params: {
 	ctx: Context;
 }): Promise<FsHandleResult> => {
 	const { events, catalogName, workspace } = params;
-	if (!workspace || !events.length) return EMPTY_FS_HANDLE_RESULT;
+	if (!events.length) return EMPTY_FS_HANDLE_RESULT;
+	if (!workspace) {
+		addEvent("dropped", Level.Important, { reason: "no-workspace", events: events.length });
+		return EMPTY_FS_HANDLE_RESULT;
+	}
 
 	const uniqueEvents = dedupeEvents(events);
-	const byCatalog = groupByCatalog(workspace, uniqueEvents);
+	const { byCatalog, summary: grouping } = groupByCatalog(workspace, uniqueEvents);
+	addEvent("grouping", Level.Important, groupingAttributes({ ...grouping, received: events.length }));
 
 	const openCatalog = catalogName ? await workspace.getContextlessCatalog(catalogName) : undefined;
-	const result = await applyToOpenCatalog({ ...params, catalog: openCatalog, events: uniqueEvents });
+	const { result, summary } = await applyToOpenCatalog({ ...params, catalog: openCatalog, events: uniqueEvents });
+	addEvent("open-catalog", Level.Important, {
+		catalogName,
+		resolved: !!openCatalog,
+		...(summary && catalogSummaryAttributes(summary)),
+	});
 
 	// The UI only renders the open catalog, but every loaded catalog caches its item tree in memory. An event
 	// for a catalog that is not open (home page, another catalog) must still reach it, or it keeps serving
@@ -63,7 +82,7 @@ export const handleFsEvents = async (params: {
  * shows, and swapping that tree under the editor loses the typing, so no catalog tree is touched here.
  */
 export const handleBroadcastFsEvents = async (workspace: Workspace, events: FsEventDto[]): Promise<void> => {
-	await notifyCatalogSubscribers(workspace, groupByCatalog(workspace, dedupeEvents(events)));
+	await notifyCatalogSubscribers(workspace, groupByCatalog(workspace, dedupeEvents(events)).byCatalog);
 };
 
 const applyToOpenCatalog = async (params: {
@@ -73,9 +92,9 @@ const applyToOpenCatalog = async (params: {
 	workspace: Workspace;
 	sitePresenterFactory: SitePresenterFactory;
 	ctx: Context;
-}): Promise<FsHandleResult> => {
+}): Promise<{ result: FsHandleResult; summary: CatalogEventsSummary | null }> => {
 	const { catalog, events, currentPath, workspace, sitePresenterFactory, ctx } = params;
-	if (!catalog) return EMPTY_FS_HANDLE_RESULT;
+	if (!catalog) return { result: EMPTY_FS_HANDLE_RESULT, summary: null };
 
 	const isCurrentArticleResource = async (workspaceRel: string): Promise<boolean> => {
 		if (!currentPath) return false;
@@ -95,12 +114,12 @@ const applyToOpenCatalog = async (params: {
 		return content.includes(target.nameWithExtension) || content.includes(encodeURI(target.nameWithExtension));
 	};
 
-	const applied = await applyCatalogEvents(catalog, events, {
+	const { applied, summary } = await applyCatalogEvents(catalog, events, {
 		workspace,
 		currentPath,
 		isCurrentArticleResource,
 	});
-	if (!applied) return EMPTY_FS_HANDLE_RESULT;
+	if (!applied) return { result: EMPTY_FS_HANDLE_RESULT, summary };
 	const { changedArticles, navChanged, renamedCurrentTo } = applied;
 
 	const sp = sitePresenterFactory.fromContext(ctx);
@@ -111,11 +130,14 @@ const applyToOpenCatalog = async (params: {
 		: null;
 
 	return {
-		changedArticles: [...changedArticles],
-		navChanged,
-		itemLinks,
-		currentArticleRedirectTo,
-		modifiedArticleProps,
+		result: {
+			changedArticles: [...changedArticles],
+			navChanged,
+			itemLinks,
+			currentArticleRedirectTo,
+			modifiedArticleProps,
+		},
+		summary,
 	};
 };
 
@@ -127,16 +149,21 @@ type ApplyDeps = {
 
 type AppliedEvents = { changedArticles: Set<string>; navChanged: boolean; renamedCurrentTo: string | null };
 
-// Applies the events to one catalog's in-memory state. Returns null when the repository is mid-operation
-// (merge, rebase…) and the catalog must not be touched.
+// Applies the events to one catalog's in-memory state. `applied` is null when the repository is
+// mid-operation (merge, rebase…) and the catalog must not be touched.
 const applyCatalogEvents = async (
 	catalog: Catalog,
 	events: FsEventDto[],
 	deps: ApplyDeps,
-): Promise<AppliedEvents | null> => {
+): Promise<{ applied: AppliedEvents | null; summary: CatalogEventsSummary }> => {
 	const { workspace, currentPath, isCurrentArticleResource } = deps;
+	const summary = createCatalogEventsSummary(catalog.basePath.value);
 
-	if (shouldSkipFsEventsForRepositoryState((await catalog.repo.peekState()).value)) return null;
+	const state = (await catalog.repo.peekState()).value;
+	if (shouldSkipFsEventsForRepositoryState(state)) {
+		summary.skipped = state ?? null;
+		return { applied: null, summary };
+	}
 
 	const fp = workspace.getFileProvider();
 	const isSelfWrite = (workspaceRel: string) =>
@@ -150,6 +177,7 @@ const applyCatalogEvents = async (
 		// The watcher lost events and cannot say which. Nothing about this one is path-scoped, so it
 		// skips classification entirely: reload the catalog and re-read the open article.
 		if (event.kind.type === "rescan") {
+			countClassification(summary, event.relPath, { type: "rescan" });
 			navChanged = true;
 			if (currentPath) changedArticles.add(currentPath);
 			continue;
@@ -162,6 +190,7 @@ const applyCatalogEvents = async (
 			currentArticlePath: currentPath,
 			isCurrentArticleResource,
 		});
+		countClassification(summary, event.relPath, classified);
 		if (classified.type === "structural") {
 			navChanged = true;
 			if (currentPath && event.kind.type === "renamed" && event.kind.from === currentPath)
@@ -177,9 +206,14 @@ const applyCatalogEvents = async (
 		}
 	}
 
-	if (navChanged) await catalog.update();
+	if (navChanged) {
+		await catalog.update();
+		summary.updated = true;
+	}
 
-	return { changedArticles, navChanged, renamedCurrentTo };
+	summary.navChanged = navChanged;
+	summary.changedArticles = changedArticles.size;
+	return { applied: { changedArticles, navChanged, renamedCurrentTo }, summary };
 };
 
 // Returns whether any background catalog changed.
@@ -189,6 +223,7 @@ const syncBackgroundCatalogs = async (
 	byCatalog: EventsByCatalog,
 ): Promise<boolean> => {
 	let changed = false;
+	const log = { names: [] as string[], changed: [] as boolean[], skipped: [] as string[], notLoaded: 0, errors: 0 };
 
 	for (const [name, own] of byCatalog) {
 		// Without `load` this yields only an already loaded catalog. One that was never opened has no
@@ -196,17 +231,29 @@ const syncBackgroundCatalogs = async (
 		const catalog = workspace.getAllCatalogs().get(name)?.upgrade("catalog");
 		// Compared by object, not by name: an open version of a catalog is read from a git ref and ignores
 		// disk events, so the workdir catalog behind it still has to be synced here.
-		if (!catalog || catalog === openCatalog) continue;
+		if (!catalog) {
+			log.notLoaded += 1;
+			continue;
+		}
+		if (catalog === openCatalog) continue;
 
 		try {
-			const applied = await applyCatalogEvents(catalog, own, { workspace });
-			if (applied && (applied.navChanged || applied.changedArticles.size > 0)) changed = true;
+			const { applied, summary } = await applyCatalogEvents(catalog, own, { workspace });
+			const catalogChanged = !!applied && (applied.navChanged || applied.changedArticles.size > 0);
+			if (catalogChanged) changed = true;
+			if (log.names.length < MAX_LISTED) {
+				log.names.push(name);
+				log.changed.push(catalogChanged);
+				log.skipped.push(summary.skipped ?? "");
+			}
 		} catch (e) {
+			log.errors += 1;
 			// A catalog nobody is looking at must not fail the batch for the one that is open.
 			span()?.recordException(e);
 		}
 	}
 
+	if (log.names.length || log.notLoaded || log.errors) addEvent("background", Level.Important, log);
 	return changed;
 };
 
@@ -235,7 +282,10 @@ const notifyCatalogSubscribers = async (workspace: Workspace, byCatalog: EventsB
 
 type EventsByCatalog = Map<string, FsEventDto[]>;
 
-const groupByCatalog = (workspace: Workspace, events: FsEventDto[]): EventsByCatalog => {
+const groupByCatalog = (
+	workspace: Workspace,
+	events: FsEventDto[],
+): { byCatalog: EventsByCatalog; summary: Omit<GroupingSummary, "received"> } => {
 	const catalogs = workspace.getAllCatalogs();
 	const nameByBasePath = new Map<string, string>();
 	for (const [name, catalog] of catalogs) nameByBasePath.set(catalog.basePath.removeExtraSymbols.value, name);
@@ -247,20 +297,35 @@ const groupByCatalog = (workspace: Workspace, events: FsEventDto[]): EventsByCat
 		byCatalog.set(name, own);
 	};
 
+	const unowned: string[] = [];
+	let gitInternal = 0;
+
 	for (const event of events) {
 		if (event.kind.type === "rescan") {
 			for (const name of catalogs.keys()) add(name, event);
 			continue;
 		}
 		const paths = event.kind.type === "renamed" ? [event.relPath, event.kind.from] : [event.relPath];
+		let owned = false;
+		let ownerless = false;
 		for (const raw of paths) {
 			const owner = findOwner(nameByBasePath, new Path(raw).removeExtraSymbols.value);
+			if (!owner) ownerless = true;
 			// The repository's own files are not the catalog's; another tab writes `.git/gramax/state.json` mid-sync.
-			if (owner && !isGitInternal(owner.relativePath)) add(owner.name, event);
+			else if (!isGitInternal(owner.relativePath)) {
+				add(owner.name, event);
+				owned = true;
+			}
 		}
+		if (owned) continue;
+		if (ownerless) unowned.push(event.relPath);
+		else gitInternal += 1;
 	}
 
-	return new Map([...byCatalog].map(([name, own]) => [name, [...own]]));
+	return {
+		byCatalog: new Map([...byCatalog].map(([name, own]) => [name, [...own]])),
+		summary: { unique: events.length, catalogs: byCatalog.size, gitInternal, unowned },
+	};
 };
 
 // The deepest base path over the path wins, so a nested catalog's files are not its parent's, and `a` never

@@ -1,4 +1,5 @@
 import safeDecode from "@core/utils/safeDecode";
+import revealTabsOf from "@ext/markdown/elements/tabs/logic/revealTabsOf";
 
 /**
  * How long the article goes on putting the anchor back after it last changed.
@@ -44,7 +45,14 @@ const holdArticleAnchor = (article: HTMLElement, anchorId: string): (() => void)
 		// By id and not by selector: an id is unique in the document, so there is nothing to escape, and what
 		// the anchor names has to be in this article — `getElementById` would find one in a floating panel too.
 		const anchor = document.getElementById(anchorId);
-		if (article.contains(anchor)) anchor?.scrollIntoView({ behavior: "smooth", block: "start" });
+		if (!anchor || !article.contains(anchor)) return;
+
+		if (revealTabsOf(anchor)) {
+			frame = requestAnimationFrame(apply);
+			return;
+		}
+
+		anchor.scrollIntoView({ behavior: "smooth", block: "start" });
 	};
 
 	const onChanged = () => {

@@ -9,6 +9,7 @@ import trimRoutePrefix from "@core-ui/ApiServices/trimRoutePrefix";
 import { events } from "@core-ui/hooks/useApi";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import ErrorCode from "@ext/errorHandlers/model/ErrorCode";
 import t from "@ext/localization/locale/translate";
 import type FetchResponse from "./Types/FetchResponse";
 import Method from "./Types/Method";
@@ -95,7 +96,7 @@ export default class FetchService {
 				error = new DefaultError(
 					t("app.error.command-failed.body"),
 					null,
-					{ html: true },
+					{ errorCode: ErrorCode.CommandFailed },
 					false,
 					t("app.error.command-failed.title"),
 				);

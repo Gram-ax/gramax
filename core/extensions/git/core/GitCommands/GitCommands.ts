@@ -1,4 +1,5 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
+import type { RunningOperation } from "@app/resolveModule/rustcall/running";
 import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
 import fixConflictLibgit2 from "@ext/git/actions/MergeConflictHandler/logic/FixConflictLibgit2";
 import { GitAutoMerger } from "@ext/git/core/GitAutoMerger/GitAutoMerger";
@@ -34,7 +35,8 @@ import GitStash from "../model/GitStash";
 import type GitStorageData from "../model/GitStorageData";
 import { GitVersion } from "../model/GitVersion";
 import GitError from "./errors/GitError";
-import { LibGit2Error } from "./errors/LibGit2Error";
+import { healthcheckEvents } from "./errors/HealthcheckEvents";
+import { isBrokenRepositoryError, LibGit2Error } from "./errors/LibGit2Error";
 import type GitCommandsModel from "./model/GitCommandsModel";
 import type {
 	CancelToken,
@@ -45,6 +47,7 @@ import type {
 	FileStat,
 	GcOptions,
 	GetCommitInfoOpts,
+	LfsObjectFile,
 	MergeOptions,
 	RefInfo,
 	RemoteProgress,
@@ -65,6 +68,8 @@ export type CloneOptions = {
 };
 
 const isMoved = (before: string | null, after: string | null): boolean => !!before && !!after && before !== after;
+
+const withoutTrailingSeparator = (path: string): string => path.replace(/[\\/]+$/, "");
 
 export class GitCommands {
 	private _impl: GitCommandsModel;
@@ -140,17 +145,28 @@ export class GitCommands {
 		await this.push(data.source);
 	}
 
+	/** Only a failure that proves the repository broken sends the catalog to recovery; a busy one is just thrown. */
+	private async _branchNotFound(cause: Error): Promise<GitError> {
+		const repositoryBroken = isBrokenRepositoryError(cause);
+		const error = new GitError(
+			GitErrorCode.CurrentBranchNotFoundError,
+			cause,
+			{ repositoryPath: this._repoPath.value, repositoryBroken },
+			"branch",
+		);
+		if (repositoryBroken) {
+			const repoPath = this._fp.rootPath.join(this._repoPath).value;
+			await healthcheckEvents.emit("healthcheck-failed", { repoPath, error });
+		}
+		return error;
+	}
+
 	@trace({ level: Level.Full })
 	async getCurrentBranch(data?: GitSourceData): Promise<GitBranch> {
 		try {
 			return await this._impl.getCurrentBranch(data);
 		} catch (err) {
-			throw new GitError(
-				GitErrorCode.CurrentBranchNotFoundError,
-				err,
-				{ repositoryPath: this._repoPath.value },
-				"branch",
-			);
+			throw await this._branchNotFound(err);
 		}
 	}
 
@@ -159,12 +175,7 @@ export class GitCommands {
 		try {
 			return await this._impl.getCurrentBranchName();
 		} catch (err) {
-			throw new GitError(
-				GitErrorCode.CurrentBranchNotFoundError,
-				err,
-				{ repositoryPath: this._repoPath.value },
-				"branch",
-			);
+			throw await this._branchNotFound(err);
 		}
 	}
 
@@ -195,15 +206,17 @@ export class GitCommands {
 
 	@trace({ level: Level.Full })
 	async getBranch(branchName: string): Promise<GitBranch> {
-		const branch = await this._impl.getBranch(branchName);
-		if (!branch)
+		try {
+			return await this._impl.getBranch(branchName);
+		} catch (e) {
+			// libgit2 reports a missing branch by throwing, never with an empty result.
 			throw new GitError(
 				GitErrorCode.NotFoundError,
-				null,
+				e,
 				{ repositoryPath: this._repoPath.value, what: branchName },
 				"branch",
 			);
-		return branch;
+		}
 	}
 
 	@trace({ level: Level.Full })
@@ -342,8 +355,6 @@ export class GitCommands {
 				e instanceof GitError ? e.cause || e : e,
 				{ repositoryPath: this._repoPath.value, remoteUrl: newUrl, branchName: opts.branch },
 				"clone",
-				null,
-				t("git.clone.error.cannot-clone"),
 			);
 		}
 	}
@@ -362,12 +373,42 @@ export class GitCommands {
 		return await this._impl.cancel(cancelToken);
 	}
 
+	/** The calls the desktop backend is still running, of this repository and of any other. */
 	@trace({ level: Level.Full })
-	async getAllCancelTokens(): Promise<number[]> {
+	listRunning(): Promise<RunningOperation[]> {
+		return this._impl.listRunning();
+	}
+
+	/** A running call names its repository by the path this repository's own calls send. */
+	isRunningHere(operation: RunningOperation): boolean {
+		return withoutTrailingSeparator(operation.repoPath) === withoutTrailingSeparator(this.absoluteRepoPath.value);
+	}
+
+	/** Follows a push from {@link listRunning} to its end; it fails the way {@link push} fails. */
+	@trace({ level: Level.Internal })
+	async followRunningPush(
+		operation: RunningOperation,
+		onProgress: (progress: RemoteProgress) => void,
+	): Promise<boolean> {
 		try {
-			return this._impl.getAllCancelTokens();
+			return await this._impl.attachRunning(operation, onProgress);
 		} catch (e) {
-			throw getGitError(e, { repositoryPath: this._repoPath.value });
+			const origin = await this.getRemoteUrl();
+			throw getGitError(e, { repositoryPath: this._repoPath.value, remoteUrl: origin }, "push");
+		}
+	}
+
+	/** Follows a clone or a recovery from {@link listRunning} to its end; it fails the way its own call fails. */
+	@trace({ level: Level.Internal })
+	async followRunningClone(
+		operation: RunningOperation,
+		onProgress: (progress: RemoteProgress) => void,
+	): Promise<boolean> {
+		try {
+			return await this._impl.attachRunning(operation, onProgress);
+		} catch (e) {
+			if (operation.kind === "recover") throw e;
+			throw getGitError(e, { repositoryPath: this._repoPath.value }, "clone");
 		}
 	}
 
@@ -396,6 +437,20 @@ export class GitCommands {
 				cancelToken,
 				scope,
 			);
+		} catch (e) {
+			throw getGitError(e, { repositoryPath: this._repoPath.value });
+		}
+	}
+
+	@trace({ level: Level.Internal })
+	async lfsObjectFile(
+		data: GitSourceData,
+		path: Path,
+		cancelToken: CancelToken,
+		scope?: TreeReadScope,
+	): Promise<LfsObjectFile | null> {
+		try {
+			return await this._impl.lfsObjectFile(data, path.value, cancelToken, scope);
 		} catch (e) {
 			throw getGitError(e, { repositoryPath: this._repoPath.value });
 		}
@@ -478,9 +533,13 @@ export class GitCommands {
 	}
 
 	@trace({ level: Level.Internal })
-	async push(data: GitSourceData): Promise<void> {
+	async push(
+		data: GitSourceData,
+		cancelToken?: CancelToken,
+		onProgress?: (progress: RemoteProgress) => void,
+	): Promise<void> {
 		try {
-			await this._impl.push(data);
+			await this._impl.push(data, cancelToken, onProgress);
 		} catch (e) {
 			const origin = await this.getRemoteUrl();
 			throw getGitError(e, { repositoryPath: this._repoPath.value, remoteUrl: origin }, "push");
@@ -560,9 +619,13 @@ export class GitCommands {
 	}
 
 	@trace({ level: Level.Full })
-	async status(type: "index" | "workdir" = "workdir"): Promise<GitStatus[]> {
+	async status(
+		type: "index" | "workdir" = "workdir",
+		withStats = false,
+		withArticleConflicts = false,
+	): Promise<GitStatus[]> {
 		try {
-			return await this._impl.status(type);
+			return await this._impl.status(type, withStats, withArticleConflicts);
 		} catch (e) {
 			throw getGitError(e, { repositoryPath: this._repoPath.value });
 		}
@@ -651,20 +714,6 @@ export class GitCommands {
 		} catch (e) {
 			throw getGitError(e, { repositoryPath: this._repoPath.value });
 		}
-	}
-
-	@trace({ level: Level.Internal })
-	async haveConflictsWithBranch(branch: GitBranch | string, data: GitSourceData): Promise<boolean> {
-		// temp implementation
-		const before = await this.getHeadCommit();
-		const isWeb = getExecutingEnvironment() === "web";
-		if (!isWeb) await this.add();
-
-		assert((await this.status("index")).length === 0, "Can't check conflicts if there are local changes");
-
-		const haveConflicts = (await this.merge(data, { theirs: branch.toString() })).length > 0;
-		await this.reset({ mode: "hard", head: before });
-		return haveConflicts;
 	}
 
 	@trace({ level: Level.Full })

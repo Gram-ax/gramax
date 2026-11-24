@@ -6,7 +6,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import TauriCookie from "./cookie/TauriCookie";
 import { attachConsole } from "./logging";
-import { initSpellcheck, toggleSpellcheck } from "./spellcheck";
 import { initZoom } from "./window/zoom";
 
 const initSettings = async () => {
@@ -17,7 +16,6 @@ const initSettings = async () => {
 
 const subscribeEvents = async () => {
 	const setLanguage = (lang: UiLanguage) => cachedSettingsStore.getState().set("general.language", lang);
-	initSpellcheck();
 	await attachConsole();
 	TauriCookie.onCookieUpdated(
 		async (encoded) => await invoke("set_settings", { data: encoded ? Object.fromEntries(encoded) : {} }),
@@ -30,7 +28,6 @@ const subscribeEvents = async () => {
 	await Promise.all([
 		initZoom(current),
 		current.listen("on_language_changed", (ev) => setLanguage(UiLanguage[ev.payload as string])),
-		current.listen("on_toggle_spellcheck", toggleSpellcheck),
 		current.listen("reload", () => location.reload()),
 		current.listen("refresh", () => void refreshPage()),
 		current.listen("settings-data-updated", (ev) => {
@@ -42,8 +39,7 @@ const subscribeEvents = async () => {
 
 	if (!isTauriMobile()) {
 		setOnLanguageChangeCallback((language) => void invoke("set_language", { language }));
-		// Boot-time call is what builds the per-window top menu on Windows (macOS/Linux set
-		// the app menu in Rust at startup); dropping it in !3194 made the menu disappear.
+		// Boot-time call sets the Rust-side locale for native dialogs; on macOS/Linux it also rebuilds the app menu.
 		await invoke("set_language", { language: resolveLanguage(getCachedSetting("general.language")) });
 	}
 };

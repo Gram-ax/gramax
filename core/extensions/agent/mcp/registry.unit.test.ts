@@ -4,7 +4,7 @@ let mockMode: AgentMode = "full";
 
 jest.mock("@app/resolveModule/env", () => ({
 	...jest.requireActual("@app/resolveModule/env"),
-	getExecutingEnvironment: jest.fn(() => "next"),
+	getExecutingEnvironment: jest.fn(() => "docportal"),
 }));
 
 jest.mock("../core/agentMode", () => ({ getAgentMode: () => mockMode }));

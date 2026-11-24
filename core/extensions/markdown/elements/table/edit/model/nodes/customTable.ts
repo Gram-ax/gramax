@@ -6,6 +6,8 @@ import {
 import aggregationPlugin from "@ext/markdown/elements/table/edit/model/aggregationPlugin/plugin";
 import { columnResizing } from "@ext/markdown/elements/table/edit/model/columnResizing/columnResizing";
 import decorationPlugin from "@ext/markdown/elements/table/edit/model/decorationPlugin/plugin";
+import fixedColumnsPlugin from "@ext/markdown/elements/table/edit/model/fixedColumns/fixedColumnsPlugin";
+import pastedTablePartsPlugin from "@ext/markdown/elements/table/edit/model/pastedTableParts";
 import getExtensionOptions from "@ext/markdown/logic/getExtensionOptions";
 import type { Editor } from "@tiptap/core";
 import { Table } from "@tiptap/extension-table";
@@ -15,7 +17,8 @@ import { ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CellSelection, deleteColumn, deleteRow, isInTable, selectedRect, TableView } from "prosemirror-tables";
 import { table } from "../tableSchema";
-export const COL_MIN_WIDTH = 48; // CELL_MIN_WIDTH
+// A cell can't be narrower than its 2×1rem padding and borders.
+export const COL_MIN_WIDTH = 34;
 
 const deleteSelectedRowsOrColumns = (editor: Editor) => {
 	const { selection } = editor.state;
@@ -188,7 +191,9 @@ const CustomTable = Table.extend({
 					]
 				: []),
 			decorationPlugin,
+			fixedColumnsPlugin,
 			aggregationPlugin,
+			pastedTablePartsPlugin,
 			...this.parent().filter((plagin) => (plagin as Plugin & { key: string }).key !== "tableColumnResizing$"),
 		];
 	},

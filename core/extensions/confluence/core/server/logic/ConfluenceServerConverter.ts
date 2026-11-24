@@ -11,6 +11,7 @@ import convertHTMLUnsupportedNode from "@ext/confluence/core/server/logic/conver
 import getServerConvertors from "@ext/confluence/core/server/logic/getServerConvertors";
 import type ConfluenceServerSourceData from "@ext/confluence/core/server/model/ConfluenceServerSourceData.schema";
 import type HTMLNodeConverter from "@ext/confluence/core/server/model/HTMLNodeConverter";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
 import t from "@ext/localization/locale/translate";
 import type { JSONContent } from "@tiptap/core";
@@ -81,14 +82,23 @@ export default class ConfluenceServerConverter implements ConfluenceConverter {
 			const api = makeSourceApi(this._data) as ConfluenceServerAPI;
 			const attachment = await api.getAttachmentData(fileName, articleId);
 
-			if (!attachment) throw new Error(`${t("confluence.error.couldnt-find-file")}: ${fileName}`);
+			if (!attachment) {
+				const values = { fileName };
+				throw new DefaultError(t("confluence.error.couldnt-find-file", values), null, {
+					messageTemplate: { key: "confluence.error.couldnt-find-file", values },
+				});
+			}
 
 			assertMaxFileSize(attachment.fileSize);
 
 			const { fileNameWithoutExtension, extension } = getConfluenceExtension(attachment.title);
 
-			if (!extension)
-				throw new Error(`${t("import.error.ext-not-supported")} ${(attachment.title, attachment.mediaType)}`);
+			if (!extension) {
+				const values = { ext: attachment.mediaType };
+				throw new DefaultError(t("import.error.ext-not-supported", values), null, {
+					messageTemplate: { key: "import.error.ext-not-supported", values },
+				});
+			}
 
 			const blob = await api.downloadAttachment(attachment.downloadLink);
 			const newName = fileNameUtils.getNewName(this._allFileNames, fileNameWithoutExtension, extension);
@@ -105,7 +115,7 @@ export default class ConfluenceServerConverter implements ConfluenceConverter {
 
 export const confFixBadHTML = (content: string): string => {
 	const emoticonRegex = /<ac:emoticon[^>]*ac:emoji-id="([^"]+)"[^>]*\/>/g;
-	return content.replace(emoticonRegex, (match, emojiId) => {
+	return content.replace(emoticonRegex, (_match, emojiId) => {
 		return `<emoji id="${emojiId}"></emoji>`;
 	});
 };

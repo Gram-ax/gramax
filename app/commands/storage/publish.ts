@@ -5,9 +5,12 @@ import { NetworkConnectMiddleware } from "@core/Api/middleware/NetworkConnectMid
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
+import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
+import catalogSubject from "@core/Operations/catalogSubject";
 import { getWorkspaceGesUrl } from "@ext/enterprise/utils/getWorkspaceEnterpriseConfig";
 import { grantReviewersOnPublish } from "@ext/enterprise/utils/grantReviewersOnPublish";
 import initReviewers from "@ext/enterprise/utils/initReviewers";
+import { type PublishProgress, reportPublishProgress } from "@ext/git/core/GitPublish/logic/PublishProgress";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import PublishHealthcheckMiddleware from "../../../core/extensions/enterprise/middleware/PublishHealthcheckMiddleware";
 import { Command } from "../../types/Command";
@@ -42,33 +45,44 @@ const publish: Command<
 
 		const data = rp.getSourceData(ctx, await storage.getSourceName());
 		const isCreated = await catalog.repo.mergeRequests.isCreated();
-		await catalog.repo.publish({
-			commitMessage: message,
-			filesToPublish: filePaths?.map((p) => new Path(p)),
-			data,
-			onAdd: () => addEvent("add", Level.Important, { paths: filePaths }),
-			onCommit: () => addEvent("commit", Level.Important, { message }),
-			onPush: async () => {
-				addEvent("push", Level.Important, { message });
+		const subject = catalogSubject(workspace.path(), BaseCatalog.parseName(catalogName).name);
 
-				await catalog.repo.gc({
-					looseObjectsLimit: 600,
-				});
+		await this._app.operations.run<void, PublishProgress>(
+			{ kind: "publish", subject, cancellable: true },
+			(operation) =>
+				catalog.repo.publish({
+					commitMessage: message,
+					filesToPublish: filePaths?.map((p) => new Path(p)),
+					data,
+					signal: operation.signal,
+					onProgress: reportPublishProgress(operation),
+					onAdd: () => addEvent("add", Level.Important, { paths: filePaths }),
+					onCommit: () => addEvent("commit", Level.Important, { message }),
+					onPush: async () => {
+						addEvent("push", Level.Important, { message });
 
-				const branch = await catalog.repo.gvc.getCurrentBranchName();
-				await grantReviewersOnPublish({
-					isCreated,
-					branch,
-					gvc: catalog.repo.gvc,
-					grant: async () => {
-						const mr = await catalog.repo.mergeRequests.findBySource(branch, false);
-						if (!mr?.approvers?.length) return;
-						addEvent("initReviewers", Level.Important, { approvers: JSON.stringify(mr.approvers), branch });
-						await initReviewers(gesUrl, data, storage, mr.approvers, branch);
+						await catalog.repo.gc({
+							looseObjectsLimit: 600,
+						});
+
+						const branch = await catalog.repo.gvc.getCurrentBranchName();
+						await grantReviewersOnPublish({
+							isCreated,
+							branch,
+							gvc: catalog.repo.gvc,
+							grant: async () => {
+								const mr = await catalog.repo.mergeRequests.findBySource(branch, false);
+								if (!mr?.approvers?.length) return;
+								addEvent("initReviewers", Level.Important, {
+									approvers: JSON.stringify(mr.approvers),
+									branch,
+								});
+								await initReviewers(gesUrl, data, storage, mr.approvers, branch);
+							},
+						});
 					},
-				});
-			},
-		});
+				}),
+		);
 	},
 
 	params(ctx, q, body) {

@@ -61,6 +61,7 @@ const Image = forwardRef((props: ImageProps, ref?: MutableRefObject<HTMLImageEle
 			<img
 				alt={alt}
 				className={className}
+				draggable={false}
 				id={id}
 				onDoubleClick={onDoubleClick}
 				onError={onError}

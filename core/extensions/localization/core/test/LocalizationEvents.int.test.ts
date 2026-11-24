@@ -63,9 +63,9 @@ describe("LocalizationEvents", () => {
 		await dfp.write(
 			p("catalog/.doc-root.yaml"),
 			`language: ru
-    supportedLanguages:
-      - ru
-      - en`,
+supportedLanguages:
+  - ru
+  - en`,
 		);
 		const { wm } = await app();
 
@@ -73,7 +73,8 @@ describe("LocalizationEvents", () => {
 		expect(await catalog.findArticle("catalog/a", [])?.getContent()).toBe("ru");
 		expect(await catalog.findArticle("catalog/en/a", [])?.getContent()).toBe("en");
 		expect(await catalog.findArticle("catalog/fr/a", [])?.getContent()).toBe("fr");
-		expect(await catalog.findArticle("catalog/not-exist", [])?.getContent()).toBeUndefined();
+		expect(catalog.props.supportedLanguages).toEqual(["ru", "en", "fr"]);
+		expect(await dfp.read(p("catalog/.doc-root.yaml"))).toMatch(/- fr/);
 	});
 
 	test("добавляет стандартный удаляет ненужные языки из .doc-root.yaml supportedLanguages", async () => {

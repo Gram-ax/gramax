@@ -1,7 +1,7 @@
 import type PageDataContext from "@core/Context/PageDataContext";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import parseContent from "@ext/bugsnag/logic/parseContent";
 import sendBug from "@ext/bugsnag/logic/sendBug";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
@@ -21,10 +21,9 @@ type BugsnagDetails = {
 };
 
 export const useBugsnag = (itemLogicPath: string) => {
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const pageDataContext = PageDataContextService.value;
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: context service values can change between renders
 	const getPageData = useCallback(async (): Promise<JSONContent> => {
 		const res = await FetchService.fetch(apiUrlCreator.getPageData(itemLogicPath));
 		if (!res.ok) return;

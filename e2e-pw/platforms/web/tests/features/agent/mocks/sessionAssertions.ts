@@ -23,10 +23,11 @@ export async function getSuccessfulToolNames(page: Page): Promise<string[]> {
 		.map((e) => e.name);
 }
 
-export async function getToolResultContent(page: Page, toolName: string): Promise<string | null> {
+/** Every tool result of the latest session, in the order the tools ran. */
+export async function getToolResults(page: Page): Promise<{ name: string; content: string }[]> {
 	const session = await getLatestSession(page);
-	const result = session?.events.findLast((e) => e.type === "tool_result" && e.name === toolName);
-	return result && "content" in result ? (result.content ?? null) : null;
+	if (!session) return [];
+	return session.events.filter(isToolResult).map((e) => ({ name: e.name, content: e.content ?? e.contentPreview }));
 }
 
 export async function getInvokedToolNames(page: Page): Promise<string[]> {

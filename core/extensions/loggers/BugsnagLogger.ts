@@ -1,5 +1,6 @@
 import type { AppConfig } from "@app/config/AppConfig";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
+import type { Event } from "@bugsnag/js";
 import bugsnag from "@dynamicImports/bugsnag";
 import normalizeStacktrace from "@ext/bugsnag/logic/normalizeStacktrace";
 import { REDACTED } from "@ext/loggers/redactSecrets";
@@ -28,6 +29,7 @@ export default class BugsnagLogger extends BaseLogger implements Logger {
 			apiKey: config.bugsnagApiKey,
 			appVersion: config.buildVersion,
 			onError: (e) => {
+				if (this._isBrowserNoise(e)) return false;
 				e.errors.forEach((e) => {
 					if (!e.errorMessage.includes(target)) e.errorMessage = `[${target}] ${e.errorMessage}`;
 					normalizeStacktrace(e.stacktrace);
@@ -38,6 +40,11 @@ export default class BugsnagLogger extends BaseLogger implements Logger {
 			},
 		});
 		return true;
+	}
+
+	// Browsers raise this as a window error when a ResizeObserver callback resizes what it observes; nothing breaks.
+	private static _isBrowserNoise(event: Event): boolean {
+		return event.errors.some((error) => error.errorMessage.startsWith("ResizeObserver loop"));
 	}
 
 	private static _getSanitizedConfig(config: AppConfig) {

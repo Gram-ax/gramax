@@ -19,12 +19,12 @@ type PanelHeaderProps = {
 	title: string;
 	onClose: () => void;
 	drag?: PanelHeaderDragProps;
-	action: React.ReactNode;
 };
 
-export const PanelHeader = ({ id, title, onClose, drag, action }: PanelHeaderProps) => {
+export const PanelHeader = ({ id, title, onClose, drag }: PanelHeaderProps) => {
 	const [isPressed, setIsPressed] = useState(false);
 	const actionsRef = usePanelSlotRef(id, "header");
+	const titleBoxRef = usePanelSlotRef(id, "title");
 
 	return (
 		<div
@@ -45,16 +45,14 @@ export const PanelHeader = ({ id, title, onClose, drag, action }: PanelHeaderPro
 				touchAction: "none",
 			}}
 		>
-			<TextOverflowTooltip className="min-w-0 flex-1 text-base font-semibold">{title}</TextOverflowTooltip>
-			<div
-				className="flex shrink-0 gap-0.5 flex-row items-center"
-				onPointerDown={(e) => e.stopPropagation()}
-				ref={actionsRef}
-			>
-				{action}
+			<div className="flex min-w-0 flex-1" ref={titleBoxRef}>
+				<TextOverflowTooltip className="min-w-0 text-base font-semibold">{title}</TextOverflowTooltip>
+			</div>
+			<div className="flex shrink-0 flex-row items-center" onPointerDown={(e) => e.stopPropagation()}>
+				<div className="relative flex flex-row items-center" ref={actionsRef} />
 				<FloatingIconButton
 					aria-label={t("close")}
-					className="stroke-[1.75px] order-1"
+					className="stroke-[1.75px]"
 					data-testid="floating-panel-close"
 					icon="x"
 					onClick={onClose}

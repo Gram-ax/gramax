@@ -1,9 +1,9 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import OnNetworkApiErrorService from "@ext/errorHandlers/client/OnNetworkApiErrorService";
 import { getStorageDataByForm } from "@ext/git/actions/Clone/logic/getStorageDataByForm";
 import { useCloneRepo } from "@ext/git/actions/Clone/logic/useCloneRepo";
@@ -49,7 +49,7 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 	const [isLoading, setIsLoading] = useState(false);
 
 	const sourceDatas = useFilteredSourceData();
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const { startClone: startCloneRepo } = useCloneRepo({
 		onError: () => {
 			refreshPage();
@@ -59,7 +59,7 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 		},
 	});
 
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const sourceDatasContext = SourceDataService.value;
 
 	const onOpenChange = useCallback(
@@ -92,15 +92,14 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 			void startCloneRepo({
 				storageData: data,
 				skipCheck: true,
-				isBare: isNext,
+				isBare: isDocportal,
 			});
 
 			onOpenChange(false);
 		},
-		[startCloneRepo, isNext, onOpenChange, form],
+		[startCloneRepo, isDocportal, onOpenChange, form],
 	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: api url creator is from the context
 	const loadUnsupportedElements = useCallback(
 		async (sourceData: SourceData) => {
 			setIsLoading(true);
@@ -137,12 +136,12 @@ const ImportModal = ({ trigger, onClose }: ImportModalProps) => {
 				void startCloneRepo({
 					storageData,
 					skipCheck: true,
-					isBare: isNext,
+					isBare: isDocportal,
 				});
 				onOpenChange(false);
 			})(e);
 		},
-		[loadUnsupportedElements, startCloneRepo, onOpenChange, form, sourceData, isNext],
+		[loadUnsupportedElements, startCloneRepo, onOpenChange, form, sourceData, isDocportal],
 	);
 
 	useWatch(() => {

@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::ops::Deref;
+use std::path::Path;
 
 use git2::*;
 use serde::Serialize;
@@ -8,14 +9,51 @@ use crate::creds::ActualCreds;
 use crate::remote_callback::*;
 
 use crate::creds::Creds;
-use crate::error::OrUtf8Err;
-use crate::error::Result;
+use crate::error::{Error as RepoError, OrUtf8Err, Result};
 use crate::prelude::Repo;
-use crate::ShortInfo;
+use crate::{ShortInfo, ShortPathExt};
 
 use super::remote::RemoteConnect;
 
 const TAG: &str = "git:branch";
+
+fn default_branch_http_status(error: &git2::Error) -> Option<u16> {
+	if error.class() != ErrorClass::Http {
+		return None;
+	}
+
+	let status = [
+		"unexpected http status code: ",
+		"request failed with status code: ",
+		"proxy returned unexpected status: ",
+	]
+	.into_iter()
+	.find_map(|prefix| error.message().strip_prefix(prefix))?;
+	status.parse().ok().filter(|status| (100..=599).contains(status))
+}
+
+fn log_default_branch_lookup_failure(repo: &Path, stage: &str, error: &RepoError) {
+	let (git_code, git_class, http_status, http_retry_limit_reached) = match error {
+		RepoError::Git(error) => (
+			Some(error.code()),
+			Some(error.class()),
+			default_branch_http_status(error),
+			error.class() == ErrorClass::Http && error.message() == "too many redirects or authentication replays",
+		),
+		RepoError::Network { status, .. } => (None, None, Some(*status), false),
+		_ => (None, None, None, false),
+	};
+	warn!(
+		target: TAG,
+		repo = %repo.short(),
+		stage,
+		git_code = ?git_code,
+		git_class = ?git_class,
+		http_status = http_status.map(u64::from),
+		http_retry_limit_reached = http_retry_limit_reached.then_some(true),
+		"default-branch-lookup-failed",
+	);
+}
 
 pub trait Branch {
 	fn branches(&self, branch_type: Option<BranchType>) -> Result<Branches<'_>>;
@@ -214,25 +252,23 @@ impl<C: ActualCreds> RemoteBranch for Repo<'_, C> {
 	}
 
 	fn default_branch_name(&self) -> Result<Option<String>> {
-		let Ok(mut remote) = self.0.find_remote("origin") else { return Ok(None) };
-		let Ok(()) = self.ensure_remote_connected(&mut remote, Direction::Fetch) else {
-			warn!(target: TAG, "failed to connect to remote & get default branch");
+		let Ok(mut remote) = self.0.find_remote("origin").map_err(|error| {
+			log_default_branch_lookup_failure(self.0.path(), "find-origin", &error.into());
+		}) else {
 			return Ok(None);
 		};
-
-		let branch_buf = match remote.default_branch() {
-			Ok(b) => b,
-			Err(e) => {
-				warn!(target: TAG, "failed to get default branch: {e:?}");
-				return Ok(None);
-			}
-		};
-
-		let Some(branch) = branch_buf.as_str() else {
+		if let Err(error) = self.ensure_remote_connected(&mut remote, Direction::Fetch) {
+			log_default_branch_lookup_failure(self.0.path(), "connect", &error);
 			return Ok(None);
-		};
+		}
 
-		Ok(Some(branch.strip_prefix("refs/heads/").unwrap_or(branch).to_string()))
+		let branch = remote.default_branch().map_err(|error| {
+			log_default_branch_lookup_failure(self.0.path(), "read-default-branch", &error.into());
+		});
+		if let Ok(branch) = branch {
+			return Ok(branch.as_str().map(|name| name.strip_prefix("refs/heads/").unwrap_or(name).to_string()));
+		}
+		Ok(None)
 	}
 
 	fn create_branch_remote<S: AsRef<str>>(&self, shorthand: S) -> Result<()> {
@@ -270,5 +306,23 @@ impl<C: ActualCreds> RemoteBranch for Repo<'_, C> {
 		};
 
 		Ok(())
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use rstest::rstest;
+
+	#[rstest]
+	#[case::http(ErrorClass::Http, "unexpected http status code: 403", Some(403))]
+	#[case::winhttp(ErrorClass::Http, "request failed with status code: 403", Some(403))]
+	#[case::proxy(ErrorClass::Http, "proxy returned unexpected status: 502", Some(502))]
+	#[case::non_http(ErrorClass::Net, "unexpected http status code: 403", None)]
+	#[case::invalid(ErrorClass::Http, "proxy returned unexpected status: invalid", None)]
+	#[case::out_of_range(ErrorClass::Http, "unexpected http status code: 999", None)]
+	fn reports_status_only_for_known_http_errors(#[case] class: ErrorClass, #[case] message: &str, #[case] expected: Option<u16>) {
+		let error = git2::Error::new(ErrorCode::GenericError, class, message);
+		assert_eq!(default_branch_http_status(&error), expected);
 	}
 }

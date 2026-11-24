@@ -1,9 +1,11 @@
-/** biome-ignore-all lint/suspicious/noDocumentCookie: <Next.js support> */
+/** biome-ignore-all lint/suspicious/noDocumentCookie: <portal SSR support> */
+
 import { withRetries } from "@core/utils/withRetries";
-import type { GroupValue } from "@ext/enterprise/components/admin/settings/components/roles/Access";
 import type { EditorsSettings } from "@ext/enterprise/components/admin/settings/editors/types/EditorsComponentTypes";
+import type { ErrorCheckSettings } from "@ext/enterprise/components/admin/settings/errorCheck/ErrorCheckComponent";
 import type { GuestsSettings } from "@ext/enterprise/components/admin/settings/guests/types/GuestsComponent";
 import type { MailSettings } from "@ext/enterprise/components/admin/settings/MailComponent";
+import type { AccessSave } from "@ext/enterprise/components/admin/settings/members/model/AccessSave";
 import type { AnonymousFilter } from "@ext/enterprise/components/admin/settings/metrics/filters";
 import type { ArticleRatingsResponse } from "@ext/enterprise/components/admin/settings/metrics/search/ratings/ArticleRatingsTableConfig";
 import type { SearchTableDataResponse } from "@ext/enterprise/components/admin/settings/metrics/search/table/SearchMetricsTableConfig";
@@ -28,14 +30,17 @@ import type {
 	SearchedQuizTest,
 	SearchedQuizTestResponse,
 } from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
-import type { ResourcesSettings } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
+import type { SearchSettings } from "@ext/enterprise/components/admin/settings/search/types/SearchComponent";
 import type { StyleGuideSettings } from "@ext/enterprise/components/admin/settings/styleGuide/StyleGuideComponent";
-import type { WorkspaceSettings } from "@ext/enterprise/components/admin/settings/workspace/types/WorkspaceComponent";
+import type {
+	GitGroup,
+	WorkspaceSettings,
+} from "@ext/enterprise/components/admin/settings/workspace/types/WorkspaceComponent";
 import type {
 	RequestCursor,
 	RequestData,
 } from "@ext/enterprise/components/admin/ui-kit/table/LazyInfinityTable/LazyInfinityTable";
-import { GesError, gesErrorCodeByStatus } from "@ext/enterprise/errors/GesError";
+import { GesError, gesErrorCodeByResponse, gesErrorCodeByStatus } from "@ext/enterprise/errors/GesError";
 import type { Settings } from "@ext/enterprise/types/EnterpriseAdmin";
 import t from "@ext/localization/locale/translate";
 import { addEvent, Level, trace } from "@ext/loggers/opentelemetry";
@@ -114,13 +119,27 @@ type ConfigTabMap = Omit<Settings, "searchMetrics">;
 
 const specialConfigNameMap: Partial<Record<keyof ConfigTabMap, string>> = {
 	styleGuide: "style-guide",
+	errorCheck: "error-check",
 	metrics: "metrics-config",
 };
 
 const REQUEST_RETRY_COUNT = 3;
 const REQUEST_RETRY_DELAY_MS = 1000;
 
-const isRetryableStatus = (status: number): boolean => status === 408 || status === 429 || status >= 500;
+type RetryPolicy = { serverErrors: boolean };
+
+const isRetryableStatus = (status: number, retry: RetryPolicy): boolean =>
+	status === 408 || status === 429 || (retry.serverErrors && status >= 500);
+
+const REQUEST_RETRY: RetryPolicy = { serverErrors: true };
+
+// GES may have applied a save that answers 5xx (a proxy timed out on it), or refuses it for an outage a retry meets too.
+const SAVE_RETRY: RetryPolicy = { serverErrors: false };
+
+/** Where GES finds users: a user directory, its own registry of SSO sign-ins, or nowhere. */
+export type UsersConnector = "none" | "directory" | "registry";
+
+export type ConfigStorageStatus = { available: boolean; unavailableSince: string | null };
 
 class EnterpriseService {
 	constructor(private _url: string) {}
@@ -147,6 +166,10 @@ class EnterpriseService {
 		});
 		this._checkUnauthorized(res);
 		return res.status !== 401 && res.status !== 403;
+	}
+
+	async getConfigStorageStatus(token: string): Promise<ConfigStorageStatus> {
+		return this._fetchGet<ConfigStorageStatus>("/enterprise/config/storage-status", token);
 	}
 
 	async getLicenseInfo(token: string): Promise<LicenseInfo> {
@@ -487,32 +510,41 @@ class EnterpriseService {
 		return this._fetchGet<string[]>(`/enterprise/git/get-branches?${params}`, token, signal);
 	}
 
+	async getGitGroups(token: string, search: string, signal?: AbortSignal): Promise<GitGroup[]> {
+		const params = new URLSearchParams({ search });
+		const { groups } = await this._fetchGet<{ groups: GitGroup[] }>(
+			`/enterprise/git/get-groups?${params}`,
+			token,
+			signal,
+		);
+		return groups;
+	}
+
+	async getGitGroup(token: string, id: number, signal?: AbortSignal): Promise<GitGroup | null> {
+		const { group } = await this._fetchGet<{ group: GitGroup | null }>(
+			`/enterprise/git/get-group?${new URLSearchParams({ id: String(id) })}`,
+			token,
+			signal,
+		);
+		return group;
+	}
+
 	setWorkspace(token: string, workspace: WorkspaceSettings) {
 		return this._postConfig("workspace/set", token, workspace);
-	}
-
-	addGroup(token: string, group: { groupId: string; groupValue: GroupValue[]; groupName?: string }) {
-		return this._postConfig("groups/add", token, group);
-	}
-
-	deleteGroups(token: string, groupIds: string[]) {
-		return this._postConfig("groups/delete", token, { groupIds });
-	}
-
-	renameGroup(token: string, groupId: string, newName: string) {
-		return this._postConfig("groups/rename", token, { groupId, newName });
 	}
 
 	setEditors(token: string, editors: EditorsSettings) {
 		return this._postConfig("editors/set", token, editors);
 	}
 
-	addResource(token: string, { id, mainBranch, mainBranchProtected, access }: ResourcesSettings) {
-		return this._postConfig("resources/add", token, { id, mainBranch, mainBranchProtected, access });
-	}
-
-	deleteResources(token: string, resourceIds: string[]) {
-		return this._postConfig("resources/delete", token, { resourceIds });
+	saveAccess(token: string, save: AccessSave) {
+		const upserts = save.resources.upserts.map(({ id, mainBranch, mainBranchProtected, access }) => ({
+			id,
+			mainBranch,
+			mainBranchProtected,
+			access,
+		}));
+		return this._postConfig("access/set", token, { ...save, resources: { ...save.resources, upserts } });
 	}
 
 	setMail(token: string, mail: MailSettings) {
@@ -521,6 +553,14 @@ class EnterpriseService {
 
 	setGuests(token: string, guests: GuestsSettings) {
 		return this._postConfig("guests/set", token, guests);
+	}
+
+	setErrorCheck(token: string, errorCheck: ErrorCheckSettings) {
+		return this._postConfig("error-check/set", token, errorCheck);
+	}
+
+	setSearch(token: string, search: SearchSettings) {
+		return this._postConfig("search/set", token, search);
 	}
 
 	setStyleGuide(token: string, styleGuide: StyleGuideSettings) {
@@ -571,14 +611,16 @@ class EnterpriseService {
 		return this._postConfig("plugins/set", token, plugins);
 	}
 
-	async checkConnector(): Promise<boolean> {
-		if (!this._url) return false;
+	async checkConnector(): Promise<UsersConnector> {
+		if (!this._url) return "none";
 		try {
 			const res = await fetch(`${this._url}/sso/connectors/enabled`, { credentials: "include" });
-			return res.ok;
+			if (!res.ok) return "none";
+			const body = await res.json().catch((): { type?: string } => ({}));
+			return body?.type === "db" ? "registry" : "directory";
 		} catch (error) {
 			console.error(error);
-			return false;
+			return "none";
 		}
 	}
 
@@ -811,20 +853,24 @@ class EnterpriseService {
 	private async _postConfig(endpoint: string, token: string, body: unknown): Promise<void> {
 		if (!this._url) throw new GesError("not-configured");
 
-		const res = await this._request(`${this._url}/enterprise/config/${endpoint}`, {
-			method: "POST",
-			headers: {
-				Authorization: `Bearer ${token}`,
-				"Content-Type": "application/json",
+		const res = await this._request(
+			`${this._url}/enterprise/config/${endpoint}`,
+			{
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${token}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify(body),
+				credentials: "include",
 			},
-			body: JSON.stringify(body),
-			credentials: "include",
-		});
+			SAVE_RETRY,
+		);
 		this._checkUnauthorized(res);
-		if (!res.ok) throw new GesError(gesErrorCodeByStatus(res.status));
+		if (!res.ok) throw new GesError(await gesErrorCodeByResponse(res));
 	}
 
-	private async _request(url: string, init: RequestInit): Promise<Response> {
+	private async _request(url: string, init: RequestInit, retry: RetryPolicy = REQUEST_RETRY): Promise<Response> {
 		let lastResponse: Response;
 		let lastError: unknown;
 
@@ -833,7 +879,7 @@ class EnterpriseService {
 				init.signal?.throwIfAborted();
 				try {
 					const res = await fetch(url, init);
-					if (!isRetryableStatus(res.status)) return { type: "success", value: res };
+					if (!isRetryableStatus(res.status, retry)) return { type: "success", value: res };
 					lastResponse = res;
 				} catch (error) {
 					init.signal?.throwIfAborted();

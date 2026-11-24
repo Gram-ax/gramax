@@ -2,6 +2,7 @@ import {
 	type HandlerContext,
 	handleMessage,
 } from "@ext/serach/modulith/resourceParse/worker/resourceParse.base.worker";
+import { staticResourceParsers } from "@ext/serach/modulith/resourceParse/worker/staticResourceParsers";
 import type {
 	ResourceParseWorkerInMessage,
 	ResourceParseWorkerOutMessage,
@@ -17,6 +18,7 @@ const ctx = self as unknown as Worker;
 
 const handlerContext: HandlerContext = {
 	isNode: false,
+	...staticResourceParsers,
 	postMessage: (message: ResourceParseWorkerOutMessage) => {
 		ctx.postMessage(message);
 	},

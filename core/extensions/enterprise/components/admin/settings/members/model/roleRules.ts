@@ -5,10 +5,8 @@ import {
 } from "@ext/enterprise/components/admin/settings/components/roles/Access";
 import type { MemberAccess } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import type { ClientAccessUser } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
-import type { GroupSource } from "@ext/enterprise/components/admin/settings/workspace/components/access/components/group/types/GroupTypes";
 import t from "@ext/localization/locale/translate";
 import { useMemo } from "react";
-import { isSsoGroupRoleRestricted } from "./ssoGroupRoleRestrictions";
 
 export const MIXED_ROLE = "__mixed__";
 export type RoleValue = RoleId | typeof MIXED_ROLE;
@@ -20,22 +18,11 @@ export interface RoleRules {
 	disabledReason: (role: RoleId) => string | undefined;
 }
 
-export const getGroupRules = (source?: GroupSource): RoleRules => {
-	if (isSsoGroupRoleRestricted(source)) {
-		return {
-			roles: ["reader"],
-			locked: true,
-			lockedReason: t("enterprise.admin.groups.sso-reader-only-hint"),
-			disabledReason: () => undefined,
-		};
-	}
-
-	return {
-		roles: REPOSITORY_USER_ROLES,
-		locked: false,
-		disabledReason: (role) => role === "reviewer" && t("enterprise.admin.users.user-only-role-hint"),
-	};
-};
+export const getGroupRules = (): RoleRules => ({
+	roles: REPOSITORY_USER_ROLES,
+	locked: false,
+	disabledReason: (role) => role === "reviewer" && t("enterprise.admin.users.user-only-role-hint"),
+});
 
 export const getGuestRules = (): RoleRules => {
 	const reasons: Partial<Record<RoleId, string>> = {};
@@ -85,8 +72,8 @@ export const limitRepositoryEditorRoles = (rules: RoleRules, isWorkspaceEditor: 
 export const getRepositoryEditorAccesses = (accesses: MemberAccess[]): MemberAccess[] =>
 	accesses.filter((access) => requiresWorkspaceEditor(access.role));
 
-export const useGroupRoleRules = (source?: GroupSource) => {
-	const roleRules = useMemo(() => getGroupRules(source), [source]);
+export const useGroupRoleRules = () => {
+	const roleRules = useMemo(() => getGroupRules(), []);
 	return { roleRules };
 };
 

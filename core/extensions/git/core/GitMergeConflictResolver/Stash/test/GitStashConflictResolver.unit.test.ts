@@ -1,4 +1,5 @@
 import ApplicationCache from "@app/cache/ApplicationCache";
+import type { PendingConflictOperation } from "@ext/git/core/GitConflict/model/ArticleConflict";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type { RepositoryStashConflictState } from "@ext/git/core/Repository/state/RepositoryState";
@@ -87,8 +88,9 @@ describe("GitStashConflictResolver", () => {
 			},
 		};
 
-		await resolver.abortMerge(state, mockUserData);
+		const conflicts = await resolver.abortMerge(state, mockUserData);
 
+		expect(conflicts).toEqual([]);
 		expect(await gvc.getChanges()).toEqual(statusBefore);
 		expect((await gvc.getCommitHash()).toString()).toEqual(hashBefore);
 		expect(await dfp.read(repPath("1.txt"))).toEqual("conflict content theirs");
@@ -117,5 +119,105 @@ describe("GitStashConflictResolver", () => {
 		await expect(resolver.resolveConflictedFiles(resolvedMergeFiles, state, mockUserData)).resolves.toBeUndefined();
 		expect(await dfp.read(repPath("1.txt"))).toBe("conflict content ours and theirs :)");
 		expect((await gvc.getCommitHash()).toString()).not.toEqual(hashBefore);
+	});
+
+	test("Не теряет stash и сообщает о повторном конфликте, если накат стеша тоже конфликтует", async () => {
+		await writeFile("1.txt", "user's local edit");
+		const stashHash = await gvc.stash();
+
+		// `commitHeadBefore` is not the commit the stash was taken from, so the replay conflicts.
+		await commit(gvc, { "1.txt": "diverged content" });
+		const commitHeadBefore = (await gvc.getCommitHash()).toString();
+
+		const state: RepositoryStashConflictState = {
+			value: "stashConflict",
+			data: {
+				conflictFiles: null,
+				reverseMerge: null,
+				stashHash: stashHash.toString(),
+				commitHeadBefore,
+			},
+		};
+
+		const conflicts = await resolver.abortMerge(state, mockUserData);
+
+		expect(conflicts.length).toBeGreaterThan(0);
+		expect(await dfp.read(repPath("1.txt"))).toEqual(
+			`<<<<<<< Updated upstream\ndiverged content\n=======\nuser's local edit\n>>>>>>> Stashed changes\n`,
+		);
+
+		const stashes = await gvc.listStashes();
+		expect(stashes.some((s) => s.oid === stashHash.toString())).toBe(true);
+	});
+
+	test("не накатывает stash повторно и удаляет его, когда stashReapplyFailed уже выставлен", async () => {
+		await writeFile("1.txt", "user's local edit");
+		const stashHash = await gvc.stash();
+
+		await commit(gvc, { "1.txt": "diverged content" });
+		const commitHeadBefore = (await gvc.getCommitHash()).toString();
+
+		const state: RepositoryStashConflictState = {
+			value: "stashConflict",
+			data: {
+				conflictFiles: null,
+				reverseMerge: null,
+				stashHash: stashHash.toString(),
+				commitHeadBefore,
+				stashReapplyFailed: true,
+			},
+		};
+
+		const conflicts = await resolver.abortMerge(state, mockUserData);
+
+		expect(conflicts).toEqual([]);
+		expect(await dfp.read(repPath("1.txt"))).toBe("diverged content");
+
+		const stashes = await gvc.listStashes();
+		expect(stashes.some((s) => s.oid === stashHash.toString())).toBe(false);
+	});
+
+	const deferredOperation = (commitHeadBefore: string, stashOid: string): PendingConflictOperation => ({
+		branchNameBefore: null,
+		commitHeadBefore,
+		deleteAfterMerge: false,
+		incomingParentOid: "",
+		isMergeRequest: false,
+		kind: "stash",
+		oursBranch: "",
+		squash: false,
+		stashOids: [stashOid],
+		theirsBranch: "",
+	});
+
+	test("abortDeferred удаляет stash после чистого наката", async () => {
+		const commitHeadBefore = (await gvc.getCommitHash()).toString();
+		await writeFile("1.txt", "user's local edit");
+		const stashHash = await gvc.stash();
+
+		const conflicts = await resolver.abortDeferred(
+			deferredOperation(commitHeadBefore, stashHash.toString()),
+			mockUserData,
+		);
+
+		expect(conflicts).toEqual([]);
+		expect(await dfp.read(repPath("1.txt"))).toBe("user's local edit");
+		expect((await gvc.listStashes()).some((s) => s.oid === stashHash.toString())).toBe(false);
+	});
+
+	test("abortDeferred отдаёт конфликт повторного наката и оставляет stash", async () => {
+		await writeFile("1.txt", "user's local edit");
+		const stashHash = await gvc.stash();
+		await commit(gvc, { "1.txt": "diverged content" });
+		const commitHeadBefore = (await gvc.getCommitHash()).toString();
+
+		const conflicts = await resolver.abortDeferred(
+			deferredOperation(commitHeadBefore, stashHash.toString()),
+			mockUserData,
+		);
+
+		expect(conflicts.map((conflict) => conflict.path)).toEqual(["1.txt"]);
+		expect(await dfp.read(repPath("1.txt"))).toContain("<<<<<<< Updated upstream");
+		expect((await gvc.listStashes()).some((s) => s.oid === stashHash.toString())).toBe(true);
 	});
 });

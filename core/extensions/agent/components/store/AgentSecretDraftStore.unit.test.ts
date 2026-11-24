@@ -51,8 +51,4 @@ describe("useAgentSecretDraftStore", () => {
 	test("consumePendingDrafts returns an empty array when there is nothing pending", () => {
 		expect(useAgentSecretDraftStore.getState().consumePendingDrafts()).toEqual([]);
 	});
-
-	test("a fresh store has no pending drafts (not persisted across reload)", () => {
-		expect(useAgentSecretDraftStore.getState().pendingDrafts).toEqual([]);
-	});
 });

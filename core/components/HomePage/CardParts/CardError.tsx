@@ -1,5 +1,5 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
@@ -8,7 +8,7 @@ import { ProgressIconButton } from "@ui-kit/Button";
 import type { MouseEvent } from "react";
 
 export const useCardError = (link: CatalogLink, error: DefaultError) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const onClick = async () => {
 		ErrorConfirmService.notify(error);
 		await FetchService.fetch(apiUrlCreator.getRemoveCloneCatalogUrl(link.name));

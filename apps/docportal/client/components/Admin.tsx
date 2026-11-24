@@ -4,7 +4,7 @@ import AdminLoginLayout from "@ext/admin/AdminLayout";
 
 export function Admin({ data }: { data: PageProps }) {
 	return (
-		<ContextProviders pageProps={data} platform="docportal" refreshPage={() => {}}>
+		<ContextProviders isAdmin pageProps={data} platform="docportal" refreshPage={() => {}}>
 			<AdminLoginLayout />
 		</ContextProviders>
 	);

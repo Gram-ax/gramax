@@ -7,9 +7,11 @@ use gramaxcore::scan::workspace::ScanOpts;
 use gramaxcore::scan::workspace::WorkspaceEntryDto;
 
 use gramaxcore::Result as CoreResult;
+use gramaxfs::backend::sandbox_resolve;
 use gramaxfs::commands as fs;
 use gramaxfs::commands::FsScope;
 use gramaxfs::compress::CompressOptions;
+use gramaxfs::error::IoError;
 use gramaxfs::error::Result;
 use gramaxfs::DirStat;
 use gramaxfs::FileInfo;
@@ -26,10 +28,33 @@ pub fn read_file(scope: FsScope, path: String) -> Result<Vec<u8>> {
 	fs::read(scope, path.as_ref())
 }
 
+/// The folders and name of a file of `scope` in the origin's OPFS; the worker answers the `File` there.
+#[em_bindgen(json)]
+pub fn stored_file(scope: FsScope, path: String) -> Result<Vec<String>> {
+	match scope {
+		FsScope::Disk { root } => sandbox_resolve(&root, path.as_ref()).and_then(|resolved| {
+			let stored = resolved.strip_prefix(crate::MOUNTPOINT).map_err(|_| IoError::not_supported("stored_file outside OPFS"))?;
+			if stored.as_os_str().is_empty() {
+				return Err(IoError::not_supported("stored_file of the OPFS mount itself"));
+			}
+			Ok(stored.iter().map(|part| part.to_string_lossy().into_owned()).collect())
+		}),
+		FsScope::Git { .. } => Err(IoError::not_supported("stored_file of a git tree")),
+	}
+}
+
 #[em_bindgen]
 pub fn write_file(scope: FsScope, path: String, content_ptr: usize, content_len: usize, compress: Option<CompressOptions>) -> Result<()> {
 	let data = unsafe { std::slice::from_raw_parts(content_ptr as *const u8, content_len) };
 	let res = fs::write(scope, path.as_ref(), data, compress);
+	unsafe { crate::ffi::rfree(content_ptr as *mut _, content_len) };
+	res
+}
+
+#[em_bindgen]
+pub fn append_file(scope: FsScope, path: String, content_ptr: usize, content_len: usize) -> Result<()> {
+	let data = unsafe { std::slice::from_raw_parts(content_ptr as *const u8, content_len) };
+	let res = fs::append(scope, path.as_ref(), data);
 	unsafe { crate::ffi::rfree(content_ptr as *mut _, content_len) };
 	res
 }

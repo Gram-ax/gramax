@@ -5,20 +5,26 @@ import { gesCloudTest } from "../fixtures/gesCloud.fixture";
 import { GesCloudMembersPom } from "../pom/members.pom";
 import { GesCloudSignInPom } from "../pom/signIn.pom";
 import { waitForInviteUrl, waitForSignInCode } from "../utils/mailpit";
+import { seedMember } from "../utils/runDatabase";
+import { excludeMembers } from "../utils/seedAccount";
 
 const newEmail = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
 
-// A worker shares its organization; seed through the same UI as an owner and use unique emails for later invites.
+// Prepare the directory without sending invitations; the tests below exercise the actual invitation UI.
 const membersTest = gesCloudTest.extend<Record<never, never>, { directory: { reader: string; editor: string } }>({
 	directory: [
-		async ({ member }, use) => {
+		async ({ member, seedAccount }, use) => {
 			const settings = new GesCloudMembersPom(member.page);
 			await settings.open();
 			const reader = newEmail("reader");
 			const editor = newEmail("editor");
-			await settings.invite(reader);
-			await settings.invite(editor, "editor");
-			await use({ reader, editor });
+			await seedMember(member.page, seedAccount, { email: reader });
+			await seedMember(member.page, seedAccount, { email: editor, editor: true });
+			try {
+				await use({ reader, editor });
+			} finally {
+				await excludeMembers(member.page, [reader, editor]);
+			}
 		},
 		{ scope: "worker" },
 	],
@@ -59,7 +65,7 @@ membersTest.describe("GES Cloud organization settings, Users tab", () => {
 		).toBeVisible();
 	});
 
-	membersTest("refreshes members added from another page", async ({ member }) => {
+	membersTest("refreshes members added from another page", async ({ member, disposableMembers }) => {
 		const settings = new GesCloudMembersPom(member.page);
 		await settings.open();
 		// Reuse the owner's cookies but keep the current tab's list untouched.
@@ -67,6 +73,7 @@ membersTest.describe("GES Cloud organization settings, Users tab", () => {
 		try {
 			await gotoWhenReady(otherPage, member.organizationUrl);
 			const email = newEmail("refresh");
+			disposableMembers.push(email);
 			const otherSettings = new GesCloudMembersPom(otherPage);
 			await otherSettings.open();
 			await otherSettings.invite(email);
@@ -107,34 +114,39 @@ membersTest.describe("GES Cloud organization settings, Users tab", () => {
 
 		await settings.searchInput.fill("no-such-member");
 		await expect(settings.rows).toHaveCount(0);
-		await expect(settings.table.getByText("Empty", { exact: true })).toBeVisible();
+		await expect(settings.emptySearchState).toBeVisible();
 		await settings.searchInput.fill("");
 
 		await expect(settings.rows).toHaveCount(count);
 	});
 
 	for (const role of ["reader", "editor"] as const) {
-		membersTest(`invites a ${role} and keeps the invitation after a reload`, async ({ member }) => {
-			const settings = new GesCloudMembersPom(member.page);
-			await settings.open();
-			const email = newEmail(role);
+		membersTest(
+			`invites a ${role} and keeps the invitation after a reload`,
+			async ({ member, disposableMembers }) => {
+				const settings = new GesCloudMembersPom(member.page);
+				await settings.open();
+				const email = newEmail(role);
+				disposableMembers.push(email);
 
-			await settings.invite(email, role);
+				await settings.invite(email, role);
 
-			await expect(member.page.getByText("The invitation has been sent", { exact: true })).toBeVisible();
-			await expect(settings.row(email).getByRole("cell", { name: "Invited", exact: true })).toBeVisible();
-			await member.page.reload();
-			await settings.open();
-			await expect(settings.row(email)).toBeVisible();
-			await expect(settings.row(email).getByText("Editor", { exact: true })).toHaveCount(
-				role === "editor" ? 1 : 0,
-			);
-		});
+				await expect(member.page.getByText("The invitation has been sent", { exact: true })).toBeVisible();
+				await expect(settings.row(email).getByRole("cell", { name: "Invited", exact: true })).toBeVisible();
+				await member.page.reload();
+				await settings.open();
+				await expect(settings.row(email)).toBeVisible();
+				await expect(settings.row(email).getByText("Editor", { exact: true })).toHaveCount(
+					role === "editor" ? 1 : 0,
+				);
+			},
+		);
 
-		membersTest(`accepts a ${role} invitation from the email`, async ({ member, page }) => {
+		membersTest(`accepts a ${role} invitation from the email`, async ({ member, page, disposableMembers }) => {
 			const settings = new GesCloudMembersPom(member.page);
 			await settings.open();
 			const email = newEmail(`accept-${role}`);
+			disposableMembers.push(email);
 			await settings.invite(email, role);
 			const inviteUrl = await waitForInviteUrl(email);
 
@@ -197,10 +209,11 @@ membersTest.describe("GES Cloud organization settings, Users tab", () => {
 		});
 	}
 
-	membersTest("trims spaces around a valid email before inviting", async ({ member }) => {
+	membersTest("trims spaces around a valid email before inviting", async ({ member, disposableMembers }) => {
 		const settings = new GesCloudMembersPom(member.page);
 		await settings.open();
 		const email = newEmail("trimmed");
+		disposableMembers.push(email);
 
 		await settings.invite(`  ${email}  `);
 
@@ -209,36 +222,44 @@ membersTest.describe("GES Cloud organization settings, Users tab", () => {
 	});
 });
 
-// Filling every seat must not consume the editor seats of the other tests' shared organization.
-gesCloudTest("cannot invite an editor when all editor seats are occupied", async ({ page, signUp }) => {
-	await signUp();
-	const settings = new GesCloudMembersPom(page);
-	await settings.open();
-	const seatsHeading = settings.dialog.getByRole("heading", { name: /^Editor seats / });
-	const seats = (await seatsHeading.innerText()).match(/(\d+)\/(\d+)/);
-	expect(seats).not.toBeNull();
-	const occupiedSeats = Number(seats[1]);
-	const maxSeats = Number(seats[2]);
-	expect(maxSeats).toBeGreaterThan(occupiedSeats);
+// This project runs sequentially; every record added to fill seats is removed by the fixture afterwards.
+gesCloudTest(
+	"cannot invite an editor when all editor seats are occupied",
+	async ({ member: { page }, homePage: _homePage, disposableMembers }) => {
+		const settings = new GesCloudMembersPom(page);
+		await settings.open();
+		// A reader takes no seat but replaces the owner-only empty state with the table and its seat counter.
+		const reader = newEmail("reader");
+		disposableMembers.push(reader);
+		await settings.invite(reader);
+		const seats = (await settings.seatsHeading.innerText()).match(/(\d+)\/(\d+)/);
+		expect(seats).not.toBeNull();
+		const occupiedSeats = Number(seats[1]);
+		const maxSeats = Number(seats[2]);
+		expect(maxSeats).toBeGreaterThan(occupiedSeats);
 
-	for (let used = occupiedSeats; used < maxSeats; used++) {
-		await settings.invite(newEmail("fill-seat"), "editor");
-		await expect(seatsHeading).toHaveAccessibleName(`Editor seats ${used + 1}/${maxSeats}`);
-	}
-	await expect(seatsHeading).toHaveAccessibleName(`Editor seats ${maxSeats}/${maxSeats}`);
+		for (let used = occupiedSeats; used < maxSeats; used++) {
+			const email = newEmail("fill-seat");
+			disposableMembers.push(email);
+			await settings.invite(email, "editor");
+			await expect(settings.seatsHeading).toHaveAccessibleName(`Editor seats ${used + 1}/${maxSeats}`);
+		}
+		await expect(settings.seatsHeading).toHaveAccessibleName(`Editor seats ${maxSeats}/${maxSeats}`);
 
-	await settings.openInvite();
-	await expect(settings.editorSwitch).not.toBeChecked();
-	await expect(settings.editorSwitch).toBeDisabled();
-	const email = newEmail("reader-at-seat-limit");
-	await settings.emailInput.fill(email);
-	await expect(settings.editorSwitch).not.toBeChecked();
-	await expect(settings.editorSwitch).toBeDisabled();
+		await settings.openInvite();
+		await expect(settings.editorSwitch).not.toBeChecked();
+		await expect(settings.editorSwitch).toBeDisabled();
+		const email = newEmail("reader-at-seat-limit");
+		disposableMembers.push(email);
+		await settings.emailInput.fill(email);
+		await expect(settings.editorSwitch).not.toBeChecked();
+		await expect(settings.editorSwitch).toBeDisabled();
 
-	// The limit prevents selecting Editor, but a reader can still be invited.
-	await settings.submitInvite.click();
-	await expect(settings.inviteForm).toBeHidden({ timeout: REMOTE_LIST });
-	await expect(settings.row(email).getByRole("cell", { name: "Invited", exact: true })).toBeVisible();
-	await expect(settings.row(email).getByText("Editor", { exact: true })).toHaveCount(0);
-	await expect(seatsHeading).toHaveAccessibleName(`Editor seats ${maxSeats}/${maxSeats}`);
-});
+		// The limit prevents selecting Editor, but a reader can still be invited.
+		await settings.submitInvite.click();
+		await expect(settings.inviteForm).toBeHidden({ timeout: REMOTE_LIST });
+		await expect(settings.row(email).getByRole("cell", { name: "Invited", exact: true })).toBeVisible();
+		await expect(settings.row(email).getByText("Editor", { exact: true })).toHaveCount(0);
+		await expect(settings.seatsHeading).toHaveAccessibleName(`Editor seats ${maxSeats}/${maxSeats}`);
+	},
+);

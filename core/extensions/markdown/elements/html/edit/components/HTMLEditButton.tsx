@@ -1,15 +1,24 @@
 import FileInput from "@components/Atoms/FileInput/FileInput";
 import t from "@ext/localization/locale/translate";
-import type { Editor } from "@tiptap/core";
 import { Button } from "@ui-kit/Button";
 import { Dialog, DialogBody, DialogContent } from "@ui-kit/Dialog";
 import { FormFooter, FormHeader } from "@ui-kit/Form";
 import { useCallback, useEffect, useState } from "react";
 
-const HTMLEditor = ({ content, editor, onClose }: { content?: string; editor: Editor; onClose: () => void }) => {
+interface HTMLEditorProps {
+	content?: string;
+	description?: string;
+	onSave: (content: string) => void;
+	/** Why the code cannot be saved, or `null`; the window stays open with the reason under the code. */
+	validate?: (content: string) => string | null;
+	onClose: () => void;
+}
+
+const HTMLEditor = ({ content, description, onSave, validate, onClose }: HTMLEditorProps) => {
 	const [isOpen, setIsOpen] = useState(true);
 	const [startContent, setStartContent] = useState(content ?? "");
 	const [value, setValue] = useState(content ?? "");
+	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
 		setStartContent(content ?? "");
@@ -24,11 +33,18 @@ const HTMLEditor = ({ content, editor, onClose }: { content?: string; editor: Ed
 		[onClose],
 	);
 
+	const change = useCallback((next: string) => {
+		setValue(next);
+		setError(null);
+	}, []);
+
 	const save = useCallback(() => {
-		const newContent = value.length === 0 ? "<p>HTML</p>" : value;
-		editor.commands.updateAttributes("html", { content: newContent });
+		const reason = validate?.(value) ?? null;
+		setError(reason);
+		if (reason) return;
+		onSave(value);
 		onOpenChange(false);
-	}, [value, editor, onOpenChange]);
+	}, [value, validate, onSave, onOpenChange]);
 
 	const cancel = useCallback(() => {
 		setValue(startContent);
@@ -47,16 +63,25 @@ const HTMLEditor = ({ content, editor, onClose }: { content?: string; editor: Ed
 	return (
 		<Dialog onOpenChange={onOpenChange} open={isOpen}>
 			<DialogContent data-modal-root size="L">
-				<FormHeader description={t("edit-html-description")} icon="code" title={t("edit-html")} />
+				<FormHeader
+					description={description ?? t("edit-html-description")}
+					icon="code"
+					title={t("edit-html")}
+				/>
 				<DialogBody className="space-y-4">
 					<FileInput
 						height={"100%"}
 						language={"html"}
-						onChange={setValue}
+						onChange={change}
 						style={{ padding: undefined }}
 						theme={{ dark: "new-vs-dark", light: "light" }}
 						value={value}
 					/>
+					{error && (
+						<p className="text-sm text-status-error" role="alert">
+							{error}
+						</p>
+					)}
 				</DialogBody>
 				<FormFooter
 					primaryButton={<Button onClick={save}>{t("save")}</Button>}

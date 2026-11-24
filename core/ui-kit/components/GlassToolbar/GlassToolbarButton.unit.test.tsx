@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { GlassToolbar, GlassToolbarButton } from "@ui-kit/GlassToolbar";
+import { GlassToolbar, GlassToolbarButton, GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 import type { ReactElement } from "react";
 
@@ -52,5 +52,14 @@ describe("GlassToolbarButton", () => {
 		renderInApp(<GlassToolbarButton aria-label="Синхронизировать" tooltipText="Синхронизировать" />);
 
 		expect(button().getAttribute("aria-disabled")).toBe(null);
+	});
+});
+
+describe("GlassToolbarToggleButton", () => {
+	test("renders a warning state without leaving the glass toolbar", () => {
+		renderInApp(<GlassToolbarToggleButton aria-label="Конфликт" status="warning" />);
+
+		expect(screen.getByRole("button", { name: "Конфликт" }).className).toContain("text-status-warning-fg");
+		expect(screen.getByRole("button", { name: "Конфликт" }).className).toContain("bg-status-warning-bg");
 	});
 });

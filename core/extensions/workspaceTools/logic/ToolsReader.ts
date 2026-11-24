@@ -5,21 +5,35 @@ import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import type { ResolvedArticle } from "@ext/articleProvider/logic/ArticleScopes";
+import GitTreeReadError from "@ext/git/core/GitCommands/errors/GitTreeReadError";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import type { GitStatus } from "@ext/git/core/GitWatcher/model/GitStatus";
 import GitStash from "@ext/git/core/model/GitStash";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import type Repository from "@ext/git/core/Repository/Repository";
+import t from "@ext/localization/locale/translate";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
-import { tw } from "../locale/tw";
 import { GROUP_FOLDER, TOOLS_BRANCH } from "../model/constants";
 import type { ToolsLinks, ToolsTreeNode, ToolsType } from "../model/types";
 import type ToolsRuntime from "./ToolsRuntime";
-import { buildToolsTree, readToolContent, readToolsTreeSource, type ToolsTreeChange } from "./ToolsTree";
+import {
+	buildToolsTree,
+	listSelectableTools,
+	readToolContent,
+	readToolsTreeSource,
+	type ToolsTreeChange,
+	type ToolsTreeOverlay,
+	type ToolsTreeSource,
+} from "./ToolsTree";
 import { parseToolsFile } from "./toolsPaths";
 
 type Published = Catalog | "missing" | "unreadable" | "gone";
+
+/** A tool with content: a folder of tools and an empty article are not listed. */
+export type ListedTool = { id: string; article: Article; owner: Catalog };
+
+type ToolsLayers = { published: Catalog | null; base: ToolsTreeSource[]; overlay: ToolsTreeOverlay };
 
 type Worktree = { changed: Map<string, string>; changedPaths: string[]; deleted: Set<string> };
 
@@ -32,10 +46,8 @@ const repoPathIn = (catalog: Catalog, item: Item): string => catalog.basePath.su
 const isUsable = (repo: Repository): boolean => !!repo.gvc && !(repo instanceof BrokenRepository);
 
 /** The full name: a bare `master` would be the local branch, which falls behind. */
-export const toolsReference = (repo: Repository): string =>
-	repo.isBare ? `refs/heads/${TOOLS_BRANCH}` : `refs/remotes/origin/${TOOLS_BRANCH}`;
-
-const toolsBranchName = (repo: Repository): string => (repo.isBare ? TOOLS_BRANCH : `origin/${TOOLS_BRANCH}`);
+export const toolsReference = async (repo: Repository): Promise<string> =>
+	(await repo.gvc.isBare()) ? `refs/heads/${TOOLS_BRANCH}` : `refs/remotes/origin/${TOOLS_BRANCH}`;
 
 export const findGroup = (catalog: Catalog, type: ToolsType): Category | undefined =>
 	catalog
@@ -82,6 +94,10 @@ export default class ToolsReader {
 		return this._runtime.read(() => this._tree(type), []);
 	}
 
+	list(type: ToolsType): Promise<ListedTool[]> {
+		return this._runtime.read(() => this._list(type), []);
+	}
+
 	link(type: ToolsType, id: string): Promise<{ pathname: string } | null> {
 		return this._runtime.read(() => this._link(type, id), null);
 	}
@@ -99,6 +115,20 @@ export default class ToolsReader {
 			const repo = await this._readyRepository();
 			if (repo) await this._readPublishedOnce(repo);
 		}, undefined);
+	}
+
+	private async _list(type: ToolsType): Promise<ListedTool[]> {
+		const layers = await this._layers(type);
+		if (!layers) return [];
+
+		const changedPaths = new Set(layers.overlay.changed.map(({ path }) => path));
+		const tools: ListedTool[] = [];
+		for (const { id, path } of listSelectableTools(layers.base, layers.overlay)) {
+			const owner = changedPaths.has(path) ? await this._runtime.workingTree() : layers.published;
+			const article = owner?.findItemByItemPath<Article>(owner.basePath.join(new Path(path)));
+			if (article) tools.push({ id, article, owner });
+		}
+		return tools;
 	}
 
 	private async _resolve(type: ToolsType, id: string): Promise<ResolvedArticle | null> {
@@ -121,8 +151,13 @@ export default class ToolsReader {
 	}
 
 	private async _tree(type: ToolsType): Promise<ToolsTreeNode[]> {
+		const layers = await this._layers(type);
+		return layers ? buildToolsTree(layers.base, layers.overlay) : [];
+	}
+
+	private async _layers(type: ToolsType): Promise<ToolsLayers | null> {
 		const repo = await this._readyRepository();
-		if (!repo) return [];
+		if (!repo) return null;
 
 		const published = await this._readPublishedOnce(repo);
 		const group = published && findGroup(published, type);
@@ -146,7 +181,7 @@ export default class ToolsReader {
 		}
 		const deleted = Array.from(worktree.deleted).filter((path) => parseToolsFile(path).type === type);
 
-		return buildToolsTree(base, { changed, deleted });
+		return { published, base, overlay: { changed, deleted } };
 	}
 
 	private async _link(type: ToolsType, id: string): Promise<{ pathname: string } | null> {
@@ -273,8 +308,8 @@ export default class ToolsReader {
 			return result;
 		}
 		if (this._publishedByRepo.get(repo) === published) this._publishedByRepo.delete(repo);
-		if (result === "missing") this._runtime.failOnce("empty", tw("error-empty"));
-		if (result === "unreadable") this._runtime.failOnce("read", tw("error-unreadable"));
+		if (result === "missing") this._runtime.failOnce("empty", t("workspace-tools.error-empty"));
+		if (result === "unreadable") this._runtime.failOnce("read", t("workspace-tools.error-unreadable"));
 		return null;
 	}
 
@@ -289,8 +324,9 @@ export default class ToolsReader {
 
 	/** `null` when the branch is missing: asking a missing branch for its commit is an error. */
 	private async _publishedOid(repo: Repository): Promise<string | null> {
-		if (!(await repo.gvc.getReferencesByGlob([toolsReference(repo)])).length) return null;
-		return (await repo.gvc.getCommitHash(toolsBranchName(repo))).toString();
+		const reference = await toolsReference(repo);
+		if (!(await repo.gvc.getReferencesByGlob([reference])).length) return null;
+		return (await repo.gvc.getCommitHash(reference.replace(/^refs\/(heads|remotes)\//, ""))).toString();
 	}
 
 	invalidate(repo: Repository): void {
@@ -312,8 +348,8 @@ export default class ToolsReader {
 		const fs = this._runtime.workspace.getFileStructure();
 		const entry = this._runtime.entry();
 		if (!entry) return "gone";
-		const reference = toolsReference(repo);
 		try {
+			const reference = await toolsReference(repo);
 			const oid = await this._publishedOid(repo);
 			this._publishedOids.set(repo, oid);
 			if (!oid) return "missing";
@@ -328,7 +364,10 @@ export default class ToolsReader {
 	private async _readyRepository(): Promise<Repository | null> {
 		const runtime = this._runtime;
 		if (!runtime.repository || runtime.error?.kind === "mismatch" || !(await this._isOnDisk())) return null;
-		return await this._repositoryOnDisk();
+		const repo = await this._repositoryOnDisk();
+		// A shared fragment may be read before its catalog is opened, where interrupted stashes are restored.
+		if (repo && !repo.isBare) await this._inOrder(repo, () => repo.getState());
+		return repo;
 	}
 
 	/** Opens even a broken repository or one of the previous path: the user reloads or publishes from here. */
@@ -349,6 +388,11 @@ export default class ToolsReader {
 		const entry = this._runtime.entry();
 		if (!entry || !(await this._runtime.isOnDisk())) return null;
 		if (isUsable(entry.repo)) return entry.repo;
+		if (this._runtime.workspace.getFileStructure().isReadOnly && entry.repo instanceof BrokenRepository) {
+			if (entry.repo.error instanceof GitTreeReadError) return entry.repo;
+			this._runtime.broken();
+			return null;
+		}
 		const repo = (await this._runtime.workingTree())?.repo;
 		if (repo instanceof BrokenRepository) this._runtime.broken();
 		return repo && isUsable(repo) ? repo : null;

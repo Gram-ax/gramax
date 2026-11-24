@@ -23,12 +23,18 @@ export default {
 		resolve(root, "core/**/*.{ts,tsx}"),
 		resolve(root, "app/**/*.{ts,tsx}"),
 		resolve(root, "apps/**/*.{ts,tsx}"),
+		resolve(root, "storybook/**/*.{ts,tsx}"),
 		resolve(root, "node_modules/ics-ui-kit/dist/**/*.js"),
 	],
 	theme: {
 		screens: tailwindScreens,
 		extend: {
 			colors: {
+				// Already a finished colour rather than the `hsl(var(--x))` the kit tokens use, so
+				// it is spelled without the wrapper. It exists as a CSS variable because the
+				// article stylesheet has always painted links with it; this makes the same colour
+				// reachable from a utility class outside `.article`.
+				link: "var(--color-link)",
 				status: {
 					purple: {
 						DEFAULT: "hsl(var(--status-purple))",

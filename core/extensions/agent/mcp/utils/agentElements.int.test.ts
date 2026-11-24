@@ -75,6 +75,10 @@ const ELEMENTS: Record<string, string> = {
 	module: '<module id="m1" />',
 	question:
 		'<question id="q1" type="one">\n  Вопрос?\n\n  <questionAnswer answerId="a1" correct="true">\n    Да\n  </questionAnswer>\n  <questionAnswer answerId="a2">\n    Нет\n  </questionAnswer>\n</question>',
+	matrixQuestion:
+		'<question id="q2" type="matrix">\n  Оцените\n\n  <questionColumn columnId="no">\n    Нет\n  </questionColumn>\n  <questionColumn columnId="yes">\n    Да\n  </questionColumn>\n  <questionAnswer answerId="r1" correct="yes">\n    Понятно\n  </questionAnswer>\n</question>',
+	scenario:
+		'<scenario title="Сценарий">\n  <step id="s1" title="Начало">\n    Текст шага\n\n    <choice to="s2" text="Дальше" />\n  </step>\n  <step id="s2" title="Конец">\n    Финал\n  </step>\n</scenario>',
 	"block-field": '<block-field bind="name" placeholder="Имя">\n  Значение\n</block-field>',
 	"block-property": '<block-property bind="x">\n  Текст\n\n  - пункт\n</block-property>',
 	"inline-property": 'Статус: <inline-property bind="status" />',
@@ -88,6 +92,9 @@ const PARTS_OF_OTHER_ELEMENTS = new Set([
 	"col",
 	"colgroup",
 	"questionAnswer",
+	"questionColumn",
+	"step",
+	"choice",
 	"property",
 	"answer",
 	"error",

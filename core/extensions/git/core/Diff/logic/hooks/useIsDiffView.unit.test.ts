@@ -1,31 +1,41 @@
-/** biome-ignore-all lint/style/useNamingConvention: __esModule is the jest default-export mock convention */
+import type PageDataContext from "@core/Context/PageDataContext";
+import type { ArticleDiffData } from "@core/SitePresenter/types/ArticlePage";
+import { PageDataContextContext } from "@core-ui/ContextServices/PageDataContext";
+import { DiffStoreProvider } from "@core-ui/stores/DiffStore/DiffStore.provider";
+import { setDiffEnabled } from "@ext/git/core/Diff/components/store/DiffViewModeStore";
 import { renderHook } from "@testing-library/react";
-
-jest.mock("@core/Api/useRouter", () => ({ useRouter: jest.fn() }));
-jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
-	__esModule: true,
-	default: { value: { conf: { isReadOnly: false } } },
-}));
-jest.mock("@core-ui/ContextServices/views/articleView/ArticleViewService", () => ({
-	__esModule: true,
-	default: { value: undefined },
-}));
-jest.mock("@core-ui/stores/DiffStore/DiffStore.provider", () => ({ useDiffStore: () => false }));
-jest.mock("@ext/git/core/Diff/components/store/DiffViewModeStore", () => ({ useResourceDiffEnabled: () => false }));
-
-import { useRouter } from "@core/Api/useRouter";
+import { createElement, type ReactNode } from "react";
 import { useIsDiffView } from "./useIsDiffView";
 
-describe("useIsDiffView", () => {
-	// docportal / SSR: resolveModule("Router") can yield null — the hook must not deref router blindly.
-	it("does not throw when router is null", () => {
-		(useRouter as jest.Mock).mockReturnValue(null);
-		expect(() => renderHook(() => useIsDiffView())).not.toThrow();
-	});
+const ARTICLE_DIFF: ArticleDiffData = { sideBarData: null, scope: null, oldScope: null };
 
-	it("returns false when nothing enables diff and router is present", () => {
-		(useRouter as jest.Mock).mockReturnValue({ query: {} });
-		const { result } = renderHook(() => useIsDiffView());
-		expect(result.current).toBe(false);
-	});
+const renderIsDiffView = (hasArticleDiff: boolean, isReadOnly: boolean) => {
+	const pageData = { conf: { isReadOnly } } as PageDataContext;
+	const diff = hasArticleDiff ? ARTICLE_DIFF : undefined;
+	const wrapper = ({ children }: { children: ReactNode }) =>
+		createElement(
+			PageDataContextContext.Provider,
+			{ value: pageData },
+			createElement(DiffStoreProvider, { diff, children }),
+		);
+	return renderHook(() => useIsDiffView(), { wrapper }).result.current;
+};
+
+describe("useIsDiffView", () => {
+	afterEach(() => setDiffEnabled(false));
+
+	it.each([
+		{ resourceDiff: false, articleDiff: false, readOnly: false, expected: false },
+		{ resourceDiff: true, articleDiff: false, readOnly: false, expected: true },
+		{ resourceDiff: true, articleDiff: false, readOnly: true, expected: true },
+		{ resourceDiff: false, articleDiff: true, readOnly: false, expected: true },
+		{ resourceDiff: false, articleDiff: true, readOnly: true, expected: false },
+	])(
+		"resource diff $resourceDiff, article diff $articleDiff, read-only $readOnly → $expected",
+		({ resourceDiff, articleDiff, readOnly, expected }) => {
+			setDiffEnabled(resourceDiff);
+
+			expect(renderIsDiffView(articleDiff, readOnly)).toBe(expected);
+		},
+	);
 });

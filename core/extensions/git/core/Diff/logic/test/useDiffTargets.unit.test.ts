@@ -11,8 +11,18 @@ jest.mock("@ext/git/core/Diff/logic/commentsDiff/getCommentDiffLines", () => ({
 	__esModule: true,
 	default: () => mockCommentLines(),
 }));
+const mockFetch = jest.fn();
+jest.mock("@core-ui/ApiServices/FetchService", () => ({
+	__esModule: true,
+	default: { fetch: (...args: unknown[]) => mockFetch(...args) },
+}));
+const mockApiUrlCreator = { getVersionControlDiffItemContentUrl: jest.fn(() => "/diff") };
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => ({
+	useApiUrlCreator: () => mockApiUrlCreator,
+}));
 
 import useDiff from "@ext/git/core/Diff/logic/hooks/useDiff";
+import useProviderItemDiff from "@ext/git/core/Diff/logic/hooks/useProviderItemDiff";
 import { onlyChangesKey } from "@ext/git/core/Diff/logic/onlyChanges";
 import DocCreator from "@ext/git/core/Diff/logic/test/utils/DocCreator";
 import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror/schema";
@@ -32,6 +42,8 @@ const mainEditor = (state: EditorState) => {
 		updateMovedMarkers: jest.fn(),
 		updateDiffLinesModel: jest.fn(),
 		updateDiffChanges: jest.fn(),
+		updateDiffContext: jest.fn(),
+		setDiffEnabled: jest.fn(),
 	};
 	const chain = () => {
 		const tr = editor.state.tr;
@@ -55,7 +67,7 @@ const mainEditor = (state: EditorState) => {
 	const editor = {
 		schema,
 		state,
-		view: { dispatch },
+		view: { dispatch, state },
 		storage: { diff: { changes: [] } },
 		commands,
 		chain,
@@ -74,6 +86,30 @@ const wrapper = ({ children }: { children: ReactNode }) =>
 const apiUrlCreator = {} as never;
 
 describe("useDiff on a baseline document", () => {
+	it("publishes an added list item without a comments provider", () => {
+		const item = (text: string) => DocCreator.listItem(DocCreator.p(text));
+		const before = doc([DocCreator.p("Title"), DocCreator.bulletList(item("Existing"))]);
+		const after = doc([DocCreator.p("Title"), DocCreator.bulletList(item("Existing"), item("123"), item(""))]);
+		const main = mainEditor(EditorState.create({ schema, doc: after }));
+
+		const { unmount } = renderHook(() =>
+			useDiff({
+				newEditor: main.editor,
+				baseline: () => before,
+				newApiUrlCreator: apiUrlCreator,
+				oldApiUrlCreator: null,
+			}),
+		);
+
+		expect(main.commands.updateDiffLinesModel).toHaveBeenCalledWith([
+			{ type: "added", pos: { from: expect.any(Number), to: expect.any(Number) } },
+			{ type: "added", pos: { from: expect.any(Number), to: expect.any(Number) } },
+		]);
+		expect(main.editor.on).toHaveBeenCalledWith("transaction", expect.any(Function));
+		unmount();
+		expect(main.editor.off).toHaveBeenCalledWith("transaction", expect.any(Function));
+	});
+
 	it("publishes bars, markers, changes and stops to the editor", async () => {
 		const main = mainEditor(EditorState.create({ schema, doc: after }));
 
@@ -170,5 +206,52 @@ describe("useDiff on a baseline document", () => {
 
 		expect(main.commands.updateDiffLinesModel).toHaveBeenCalledTimes(3);
 		expect(main.commands.updateDiffLinesModel.mock.calls[2][0]).toContainEqual(commentLine);
+	});
+});
+
+describe("provider item diff lines", () => {
+	it("builds the lines from the published baseline and clears them when disabled", async () => {
+		const before = doc([
+			DocCreator.p("Title"),
+			DocCreator.bulletList(DocCreator.listItem(DocCreator.p("Existing"))),
+		]);
+		const after = doc([
+			DocCreator.p("Title"),
+			DocCreator.bulletList(
+				DocCreator.listItem(DocCreator.p("Existing")),
+				DocCreator.listItem(DocCreator.p("123")),
+			),
+		]);
+		const main = mainEditor(EditorState.create({ schema, doc: after }));
+		const updateDiffOptions = jest.fn();
+		mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ editTree: before.toJSON() }) });
+
+		const { rerender } = renderHook(
+			({ enabled }) =>
+				useProviderItemDiff({
+					editor: main.editor,
+					enabled,
+					path: ".gramax/snippets/test.md",
+					title: "Title",
+					updateDiffOptions,
+				}),
+			{ initialProps: { enabled: true } },
+		);
+
+		await waitFor(() =>
+			expect(main.commands.updateDiffLinesModel).toHaveBeenCalledWith([
+				{ type: "added", pos: { from: expect.any(Number), to: expect.any(Number) } },
+			]),
+		);
+		expect(main.commands.updateDiffContext).toHaveBeenCalledWith({
+			articlePath: ".gramax/snippets/test.md",
+			oldScope: "HEAD",
+			newScope: null,
+		});
+
+		rerender({ enabled: false });
+		expect(main.commands.updateDiffLinesModel).toHaveBeenLastCalledWith([]);
+		expect(main.commands.updateDiffChanges).toHaveBeenLastCalledWith([]);
+		expect(updateDiffOptions).toHaveBeenLastCalledWith({ enabled: false, baseline: undefined });
 	});
 });

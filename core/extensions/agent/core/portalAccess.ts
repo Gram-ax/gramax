@@ -1,4 +1,3 @@
-import { env } from "@app/resolveModule/env";
 import { createRateLimiter } from "@core/utils/rateLimit";
 import type User from "@ext/security/logic/User/User";
 
@@ -21,12 +20,6 @@ const PORTAL_AGENT_COMMANDS = new Set([
 
 export const isPortalCommandAllowed = (commandPath: string): boolean =>
 	!commandPath.startsWith("agent/") || PORTAL_AGENT_COMMANDS.has(commandPath);
-
-export const resolveClientAddress = (forwardedFor: string | null, remoteAddress: string | null): string | null => {
-	const trustedProxyHops = Number(env("TRUSTED_PROXY_HOPS")) || 0;
-	if (trustedProxyHops <= 0) return remoteAddress;
-	return forwardedFor?.split(",").at(-trustedProxyHops)?.trim() || remoteAddress;
-};
 
 export const isPortalRequestWithinLimit = (commandPath: string, user: User, clientAddress: string | null): boolean => {
 	if (!AGENT_MESSAGE_COMMANDS.has(commandPath)) return true;

@@ -198,21 +198,6 @@ describe("CommentsDiff", () => {
 			expect(haveDiff).toHaveBeenCalledTimes(2);
 		});
 
-		it("should filter out undefined values from mapAsync results", async () => {
-			const oldComments: AstComment = {
-				comment1: createPos(0, 10),
-			};
-			const newComments: AstComment = {
-				comment1: createPos(0, 10),
-			};
-			const haveDiff: HaveDiffFunction = jest.fn().mockResolvedValue(false);
-
-			const result = await CommentsDiff.getDiff(oldComments, newComments, haveDiff);
-
-			expect(result).toEqual([]);
-			expect(result.every((item) => item !== undefined)).toBe(true);
-		});
-
 		it("should handle all comments being modified", async () => {
 			const oldComments: AstComment = {
 				comment1: createPos(0, 10),

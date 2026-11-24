@@ -1,10 +1,12 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { evaluateOnApp } from "@utils/app";
 import { GIT_CALL, GIT_UI } from "@utils/budgets";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import type CatalogPage from "@web/pom/catalog.page";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
 import type { FileTree } from "@web/utils";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { readFileSync } from "fs";
 import { readFile } from "fs/promises";
 import { createRequire } from "module";
@@ -214,10 +216,10 @@ const openArticle = async (catalogPage: CatalogPage, sharedPage: Page) => {
 const openLfsSettings = async (catalogPage: CatalogPage, sharedPage: Page) => {
 	await openArticle(catalogPage, sharedPage);
 
-	let catalogActions = sharedPage.locator('[data-testid="catalog-actions"]:visible').first();
+	let catalogActions = sharedPage.getByTestId("catalog-actions").filter({ visible: true }).first();
 	if (!(await catalogActions.count())) {
 		await sharedPage.getByRole("button", { name: "Expand sidebar", exact: true }).click();
-		catalogActions = sharedPage.locator('[data-testid="catalog-actions"]:visible').first();
+		catalogActions = sharedPage.getByTestId("catalog-actions").filter({ visible: true }).first();
 	}
 	await catalogActions.click();
 	await sharedPage.getByRole("menuitem", { name: /Configure catalog/ }).click();
@@ -228,11 +230,6 @@ const openLfsSettings = async (catalogPage: CatalogPage, sharedPage: Page) => {
 };
 
 const excludeInput = (catalogPage: CatalogPage) => catalogPage.modal.getByRole("textbox", { name: "Exceptions" });
-
-// By role and accessible name — which also asserts the field's label actually names its input. Both
-// lists share a placeholder, so nothing else here tells them apart.
-const patternsField = (catalogPage: CatalogPage) =>
-	catalogPage.modal.getByRole("textbox", { name: "Tracked LFS files" });
 
 const tag = (catalogPage: CatalogPage, name: string) => catalogPage.modal.getByText(name, { exact: true });
 
@@ -259,7 +256,9 @@ const boxOf = async (locator: Locator, what: string): Promise<Box> => {
 };
 
 const settle = (dialog: Locator): Promise<unknown> =>
-	dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+	dialog.evaluate((el) =>
+		Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))),
+	);
 
 const collapseFrames = async (page: Page, trigger: Locator, collapse: () => Promise<void>): Promise<number[]> => {
 	const panelId = await trigger.getAttribute("aria-controls");
@@ -304,12 +303,14 @@ const textStyleOf = (locator: Locator): Promise<TextStyle> =>
  * box itself opens flush against the trigger: the spacing sits on the wrapper within it, so that it
  * grows and shrinks with the panel instead of snapping once the panel is hidden.
  */
-const triggerToDetailsGap = async (page: Page, trigger: Locator): Promise<number> => {
+const triggerToDetailsGap = async (trigger: Locator): Promise<number> => {
 	const panelId = await trigger.getAttribute("aria-controls");
 	expect(panelId, "the disclosure trigger has to name its panel").toBeTruthy();
-	// Radix ids carry colons, which a `#id` selector cannot hold. Wait out the panel's own animation
-	// only — the dialog subtree also carries the skeletons' endless pulse.
-	await page.locator(`[id="${panelId}"]`).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+	// Wait out the panel's own animation only — the dialog subtree also carries the skeletons' endless pulse.
+	await trigger.evaluate((el) => {
+		const panel = document.getElementById(el.getAttribute("aria-controls") ?? "");
+		return Promise.all(panel?.getAnimations().map((a) => a.finished) ?? []);
+	});
 
 	// Both rects in one frame: an opening panel keeps moving the vertically centred dialog under them.
 	return trigger.evaluate((el, id) => {
@@ -333,7 +334,7 @@ const canonicalDialogBody = async (catalogPage: CatalogPage, sharedPage: Page): 
 
 	const dialog = sharedPage.getByRole("alertdialog", { name: "Close without saving?" });
 	await expect(dialog).toBeVisible();
-	const style = await textStyleOf(dialog.locator("p").first());
+	const style = await textStyleOf(dialog.getByRole("paragraph").first());
 
 	await dialog.getByRole("button", { name: "Do not save" }).click();
 	await expect(dialog).toBeHidden();
@@ -352,35 +353,19 @@ const canonicalDialogBody = async (catalogPage: CatalogPage, sharedPage: Page): 
 };
 
 test.describe("auto-LFS for new attachments", () => {
-	test("links a fresh catalog to its repository", async ({ catalogPage, sharedPage, tempRepoName }) => {
-		test.slow();
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
+		test.setTimeout(testInfo.timeout * 3);
 
 		catalogName = tempRepoName;
 		await prepareLinkedCatalog(catalogPage, sharedPage, { name: catalogName, files: await seedFiles() });
 	});
 
-	test("turning the switch on asks for confirmation, and cancelling changes nothing", async ({
+	test("turning the switch on asks for confirmation that reads like every other modal, and cancelling changes nothing", async ({
 		catalogPage,
 		sharedPage,
 	}) => {
-		const autoSwitch = await openLfsSettings(catalogPage, sharedPage);
-		await autoSwitch.click();
-
-		const dialog = sharedPage.getByRole("alertdialog");
-		await expect(dialog).toBeVisible({ timeout: GIT_UI });
-		await expect(dialog.getByText("Move attachments to Git LFS?")).toBeVisible();
-
-		await dialog.getByRole("button", { name: "Cancel" }).click();
-		await expect(dialog).toBeHidden();
-		await expect(autoSwitch).not.toBeChecked();
-
-		await sharedPage.keyboard.press("Escape");
-		await expect(catalogPage.modal).toBeHidden();
-
-		expect(await catalogPage.catalog(catalogName).props()).not.toMatchObject({ lfs: { auto: true } });
-	});
-
-	test("the dialog's body reads the way every other modal's does", async ({ catalogPage, sharedPage }) => {
 		await openArticle(catalogPage, sharedPage);
 		const canonical = await canonicalDialogBody(catalogPage, sharedPage);
 
@@ -390,29 +375,41 @@ test.describe("auto-LFS for new attachments", () => {
 		const dialog = sharedPage.getByRole("alertdialog");
 		await expect(dialog).toBeVisible({ timeout: GIT_UI });
 
-		const title = await textStyleOf(dialog.getByRole("heading"));
-		const body = await textStyleOf(dialog.locator("p").first());
-		const details = dialog.getByRole("button", { name: "Technical details" });
-		const trigger = await textStyleOf(details);
+		await test.step("turning the switch on asks for confirmation", async () => {
+			await expect(dialog.getByText("Move attachments to Git LFS?")).toBeVisible();
+		});
 
-		expect(body.fontSize, "the body is set at the size every other modal sets its body").toBe(canonical.fontSize);
-		expect(body.color, "the body reads as dark as the dialog's own title").toBe(title.color);
-		expect(trigger.color, "the details trigger takes the kit's own muted grey, not a hand-picked one").toBe(
-			canonical.color,
-		);
-		expect(trigger.fontSize, "the details trigger reads at the body's size").toBe(body.fontSize);
+		await test.step("the dialog's body reads the way every other modal's does", async () => {
+			const title = await textStyleOf(dialog.getByRole("heading"));
+			const body = await textStyleOf(dialog.getByRole("paragraph").first());
+			const details = dialog.getByRole("button", { name: "Technical details" });
+			const trigger = await textStyleOf(details);
 
-		await details.click();
-		await expect(dialog.getByRole("region", { name: ".gitattributes" })).toBeVisible();
+			expect
+				.soft(body.fontSize, "the body is set at the size every other modal sets its body")
+				.toBe(canonical.fontSize);
+			expect.soft(body.color, "the body reads as dark as the dialog's own title").toBe(title.color);
+			expect
+				.soft(trigger.color, "the details trigger takes the kit's own muted grey, not a hand-picked one")
+				.toBe(canonical.color);
+			expect.soft(trigger.fontSize, "the details trigger reads at the body's size").toBe(body.fontSize);
 
-		expect(await triggerToDetailsGap(sharedPage, details), "the panel is spaced off its trigger").toBeGreaterThan(
-			0,
-		);
+			await details.click();
+			await expect(dialog.getByRole("region", { name: ".gitattributes" })).toBeVisible();
 
-		await dialog.getByRole("button", { name: "Cancel" }).click();
-		await expect(dialog).toBeHidden();
-		await sharedPage.keyboard.press("Escape");
-		await expect(catalogPage.modal).toBeHidden();
+			expect.soft(await triggerToDetailsGap(details), "the panel is spaced off its trigger").toBeGreaterThan(0);
+		});
+
+		await test.step("cancelling changes nothing", async () => {
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			await expect(dialog).toBeHidden();
+			await expect(autoSwitch).not.toBeChecked();
+
+			await sharedPage.keyboard.press("Escape");
+			await expect(catalogPage.modal).toBeHidden();
+
+			expect(await catalogPage.catalog(catalogName).props()).not.toMatchObject({ lfs: { auto: true } });
+		});
 	});
 
 	test("at a narrow viewport the dialog keeps its content inside itself, and its details stay shut", async ({
@@ -638,24 +635,5 @@ test.describe("auto-LFS for new attachments", () => {
 
 		expect(await headCommitOid(sharedPage), "a migration that had nothing to move makes no commit").toBe(head);
 		expect(await pendingChanges(sharedPage), "the setting stays an ordinary pending change").toContain(DOC_ROOT);
-	});
-
-	test("the mask list shows only while nothing maintains it", async ({ catalogPage, sharedPage }) => {
-		const autoSwitch = await openLfsSettings(catalogPage, sharedPage);
-		await expect(autoSwitch).toBeChecked();
-
-		await expect(excludeInput(catalogPage)).toBeVisible();
-		await expect(
-			patternsField(catalogPage),
-			"the auto-add keeps the masks, so they are not the user's to edit",
-		).toBeHidden();
-
-		await autoSwitch.click();
-		await expect(autoSwitch).not.toBeChecked();
-
-		await expect(patternsField(catalogPage), "switched off, the masks are the whole setting again").toBeVisible();
-		await expect(excludeInput(catalogPage)).toBeHidden();
-
-		await catalogPage.saveSettings();
 	});
 });

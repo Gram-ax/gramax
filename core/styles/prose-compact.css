@@ -1,0 +1,47 @@
+/** biome-ignore-all lint/complexity/noImportantStyles: compact typography overrides the legacy article styles */
+.prose-compact :where(h2):not(:where(.not-prose, .not-prose *)) {
+	font-size: 1.2em !important;
+}
+
+.prose-compact :where(h3):not(:where(.not-prose, .not-prose *)) {
+	font-size: 1.1em !important;
+}
+
+.prose-compact :where(.annotation):not(:where(.not-prose, .not-prose *)) {
+	font-size: 0.875em !important;
+}
+
+.prose-compact :where(h4, h5, h6):not(:where(.not-prose, .not-prose *)) {
+	font-size: 1em !important;
+}
+
+.prose-compact :where(h2, h3, h4, h5, h6):not(:where(.not-prose, .not-prose *)) {
+	margin-top: 0.5em !important;
+	margin-bottom: 0.25em !important;
+}
+
+.prose-compact :where(blockquote):not(:where(.not-prose, .not-prose *)) {
+	margin: 0.575em 0 !important;
+}
+
+.prose-compact :where(.admonition):not(:where(.not-prose, .not-prose *)) {
+	margin: 0.5em 0 !important;
+}
+
+.prose-compact :where(li > p:empty):not(:where(.not-prose, .not-prose *)) {
+	height: 1.5em !important;
+}
+
+.prose-compact :where(ol > li):not(:where(.not-prose, .not-prose *))::before {
+	margin-top: 0.2em !important;
+}
+
+.prose-compact :where(pre):not(:where(.not-prose, .not-prose *)) {
+	margin: 1em 0 !important;
+	font-size: 1em;
+}
+
+.prose-compact :where(ol, ul, p):not(:where(.not-prose, .not-prose *)) {
+	margin: 0 0 0.35em !important;
+	line-height: 1.5em !important;
+}

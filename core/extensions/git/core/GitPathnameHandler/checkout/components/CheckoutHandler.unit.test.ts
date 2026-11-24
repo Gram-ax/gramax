@@ -1,6 +1,6 @@
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import type { UseApiProps } from "@core-ui/hooks/useApi";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useBranchCheckoutSettingsStore } from "@ext/git/actions/Branch/BranchPanel/logic/BranchCheckoutSettingsStore";
 import t from "@ext/localization/locale/translate";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -23,7 +23,7 @@ const mount = () =>
 		createElement(TooltipProvider, {
 			delayDuration: 0,
 			// biome-ignore lint/correctness/noChildrenProp: Provider requires children in its props type
-			children: createElement(ApiUrlCreatorService.Provider, {
+			children: createElement(ApiUrlCreatorStoreProvider, {
 				value: new ApiUrlCreator("/", "catalog", "article.md"),
 				// biome-ignore lint/correctness/noChildrenProp: Provider requires children in its props type
 				children: createElement(CheckoutHandler, {

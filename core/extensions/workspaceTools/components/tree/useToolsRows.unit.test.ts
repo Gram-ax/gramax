@@ -45,7 +45,7 @@ const rowsOf = (nodes: ToolsTreeNode[], query = "") => {
 	return { toggle, outline, keys };
 };
 
-beforeEach(() => act(() => useToolsExpansionStore.setState({ opened: { fragment: {}, template: {} } })));
+beforeEach(() => act(() => useToolsExpansionStore.setState({ opened: { fragment: {}, template: {}, skill: {} } })));
 
 describe("folders with one file name in different branches", () => {
 	test("open one at a time", () => {
@@ -123,9 +123,14 @@ describe("the key of a row", () => {
 		expect(opened()).toEqual({
 			fragment: { "/a": true, "/a/intro": true, "/b": true, "/b/intro": true },
 			template: {},
+			skill: {},
 		});
 
 		toggle("a");
-		expect(opened()).toEqual({ fragment: { "/a": false, "/b": true, "/b/intro": true }, template: {} });
+		expect(opened()).toEqual({
+			fragment: { "/a": false, "/b": true, "/b/intro": true },
+			template: {},
+			skill: {},
+		});
 	});
 });

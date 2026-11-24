@@ -7,10 +7,9 @@ import { MAXIMIZED_PANEL_Z_INDEX, PANEL_MAX_WIDTH, PANEL_MIN_HEIGHT, PANEL_MIN_W
 import { usePanelActivation } from "../../../hooks/usePanelActivation";
 import type { PanelDragState } from "../../../hooks/usePanelDrag";
 import { usePanelResize } from "../../../hooks/usePanelResize";
-import type { PanelAnimationOrigin, PanelId, Position, SideZoneSide } from "../../../types/FloatingPanelTypes";
+import type { PanelAnimationOrigin, PanelId, Position } from "../../../types/FloatingPanelTypes";
 import { getFloatingPanelAnimationClassName } from "../../../utils/getFloatingPanelAnimationClassName";
 import { PanelBody } from "../Common/PanelBody";
-import { FloatingAction } from "./FloatingAction";
 
 type FloatingPanelViewProps = {
 	id: PanelId;
@@ -24,10 +23,6 @@ type FloatingPanelViewProps = {
 	drag: PanelDragState;
 	onActivate: () => void;
 	onClose: () => void;
-	onDock: (side: SideZoneSide) => void;
-	onMaximize: () => void;
-	onRestore: () => void;
-	onResetSize: () => void;
 };
 
 export const FloatingPanelView = ({
@@ -42,10 +37,6 @@ export const FloatingPanelView = ({
 	drag,
 	onActivate,
 	onClose,
-	onDock,
-	onMaximize,
-	onRestore,
-	onResetSize,
 }: FloatingPanelViewProps) => {
 	const { attributes, listeners, setNodeRef, transform, isDragging } = drag;
 	const activationRef = usePanelActivation(isMaximized || interactionDisabled ? undefined : onActivate, setNodeRef);
@@ -103,15 +94,6 @@ export const FloatingPanelView = ({
 			}
 		>
 			<PanelBody
-				action={
-					<FloatingAction
-						isMaximized={isMaximized}
-						onDock={onDock}
-						onMaximize={onMaximize}
-						onResetSize={onResetSize}
-						onRestore={onRestore}
-					/>
-				}
 				drag={isMaximized ? undefined : { listeners, attributes, isDragging }}
 				id={id}
 				onClose={onClose}

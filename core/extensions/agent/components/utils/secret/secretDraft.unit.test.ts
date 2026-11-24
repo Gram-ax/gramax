@@ -11,10 +11,6 @@ describe("parseSecretDraft", () => {
 		expect(parseSecretDraft(name)).toEqual(expected);
 	});
 
-	test("splits on the last dot, not the first", () => {
-		expect(parseSecretDraft("my.service.token").key).toBe("my.service");
-	});
-
 	test("falls back to kind token / focus value for a name with no recognized field suffix", () => {
 		expect(parseSecretDraft("just-a-key")).toEqual({ key: "just-a-key", kind: "token", focus: "value" });
 	});

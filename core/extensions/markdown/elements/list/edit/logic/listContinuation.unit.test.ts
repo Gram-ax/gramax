@@ -6,12 +6,13 @@ import CustomListItem from "@ext/markdown/elements/list/edit/models/listItem/mod
 import CustomOrderList from "@ext/markdown/elements/list/edit/models/orderList/model/customOrderList";
 import getMoveNode from "@ext/markdown/elements/moveNode/edit/logic/moveFunctions";
 import Paragraph from "@ext/markdown/elements/paragraph/edit/model/paragraph";
-import { Editor, type Extensions, type JSONContent } from "@tiptap/core";
+import { Editor, type Extensions, type JSONContent, Node as TiptapNode } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Text from "@tiptap/extension-text";
 import { UndoRedo } from "@tiptap/extensions";
 import { undoDepth } from "@tiptap/pm/history";
 import type { Node } from "@tiptap/pm/model";
+import { NodeSelection } from "@tiptap/pm/state";
 
 const paragraph = (text = ""): JSONContent => ({
 	type: "paragraph",
@@ -342,6 +343,14 @@ describe("Ordered list continuation survives edits that keep the list", () => {
 		expect(counts()).toEqual([1, 1, 2, 1]);
 	});
 
+	test("the only item of a list moved down past a paragraph keeps the caret in that item", () => {
+		open(doc(bullet(paragraph("a")), paragraph("x"), paragraph("y")));
+		cursorAfterText("a");
+		getMoveNode("Mod-ArrowDown").rules[0]({ editor } as never);
+		expect(json().content.map((node) => node.type)).toEqual(["paragraph", "bulletList", "paragraph"]);
+		expect(editor.state.selection.$from.parent.textContent).toBe("a");
+	});
+
 	test("pasting a paragraph into the empty only item keeps the list", () => {
 		open(doc(ordered(1, ""), paragraph("x"), ordered(2, "b")));
 		cursorIntoItem(0, 0);
@@ -564,5 +573,69 @@ describe("Ordered list continuation joins only real parts of a split", () => {
 		expect(starts()).toEqual([1, 1]);
 		appendItem(0);
 		expect(starts()).toEqual([1, 1]);
+	});
+});
+
+/** An image node without a NodeView: moving needs only atomicity and node selection. */
+const ImageStub = TiptapNode.create({
+	name: "image",
+	group: "block listItemContent",
+	atom: true,
+	selectable: true,
+	draggable: true,
+	parseHTML: () => [{ tag: "img" }],
+	renderHTML: () => ["img"],
+});
+const image: JSONContent = { type: "image" };
+const items = (...content: JSONContent[][]): JSONContent => ({
+	type: "bulletList",
+	content: content.map((itemContent) => ({ type: "listItem", content: itemContent })),
+});
+/** Structure without attributes: listItem JSON carries service checked/isTaskItem. */
+const shape = () => editor.state.doc.toString();
+const shapeOf = (content: JSONContent) => editor.schema.nodeFromJSON(content).toString();
+const selectImage = () => {
+	let imagePos = -1;
+	editor.state.doc.descendants((node, at) => {
+		if (node.type.name === "image") imagePos = at;
+	});
+	editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, imagePos)));
+};
+
+describe("Moving a node-selected image item", () => {
+	const openWithImage = (content: JSONContent) => open(content, [...listExtensions(), ImageStub]);
+
+	test("moving a nested image item up swaps whole items and keeps the image selected", () => {
+		openWithImage(doc(items([paragraph("a"), items([paragraph("n")], [image])])));
+		selectImage();
+		getMoveNode("Mod-ArrowUp").rules[0]({ editor } as never);
+		expect(shape()).toBe(shapeOf(doc(items([paragraph("a"), items([image], [paragraph("n")])]))));
+		expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+		expect((editor.state.selection as NodeSelection).node.type.name).toBe("image");
+	});
+
+	test("moving a nested image item down swaps whole items and keeps the image selected", () => {
+		openWithImage(doc(items([paragraph("a"), items([image], [paragraph("n")])])));
+		selectImage();
+		getMoveNode("Mod-ArrowDown").rules[0]({ editor } as never);
+		expect(shape()).toBe(shapeOf(doc(items([paragraph("a"), items([paragraph("n")], [image])]))));
+		expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+		expect((editor.state.selection as NodeSelection).node.type.name).toBe("image");
+	});
+
+	test("moving a top-level image item down keeps the image selected", () => {
+		openWithImage(doc(items([image], [paragraph("n")])));
+		selectImage();
+		getMoveNode("Mod-ArrowDown").rules[0]({ editor } as never);
+		expect(shape()).toBe(shapeOf(doc(items([paragraph("n")], [image]))));
+		expect((editor.state.selection as NodeSelection).node.type.name).toBe("image");
+	});
+
+	test("moving a top-level image item up keeps the image selected", () => {
+		openWithImage(doc(items([paragraph("n")], [image])));
+		selectImage();
+		getMoveNode("Mod-ArrowUp").rules[0]({ editor } as never);
+		expect(shape()).toBe(shapeOf(doc(items([image], [paragraph("n")]))));
+		expect((editor.state.selection as NodeSelection).node.type.name).toBe("image");
 	});
 });

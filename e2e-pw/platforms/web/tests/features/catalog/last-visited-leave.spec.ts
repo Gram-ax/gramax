@@ -1,12 +1,15 @@
 import { expect, type Page } from "@playwright/test";
-import { articleActionsButton, navItem } from "@utils/catalogTree";
+import type BaseSharedPage from "@shared-pom/page";
+import { navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
+import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { openAgentSkills } from "../agent/agent.fixture";
 
-// The catalog card leads to the article its reader was last shown. A page is often read again on the
-// way out of it — closing a template does that — and such a read races the read of the next page: it
-// must not take the card back, and leaving through the navigation alone must not cause one. The race is
-// won or lost by milliseconds, so reads of the page being left are slowed down here: they start on time
-// and land last, on every run, not only when the page is heavy.
+// The catalog card leads to the article its reader was last shown. A page read again on the way out of
+// it races the read of the next page: it must not take the card back, and leaving must not cause one —
+// not through the navigation alone, and not with a template, a skill or a fragment open in place of the
+// article. The race is won or lost by milliseconds, so reads of the page being left are slowed down
+// here: they start on time and land last, on every run, not only when the page is heavy.
 
 type Reads = { started: number; landed: number };
 
@@ -35,6 +38,18 @@ const slowReads = (page: Page) => page.evaluate(() => ({ ...(window as unknown a
 const slowReadsLanded = (page: Page) =>
 	expect.poll(async () => ((reads) => reads.started - reads.landed)(await slowReads(page))).toBe(0);
 
+const leaveFirstForSecond = async (basePage: BaseSharedPage, page: Page) => {
+	await slowDownReadsOf(page, "/card-leave/first");
+
+	await navItem(page, "Second").click();
+	await expect(page.getByText("second body")).toBeVisible();
+	await slowReadsLanded(page);
+	expect((await slowReads(page)).started, "the page being left is not read again").toBe(0);
+
+	await basePage.navigate("/");
+	await expect(page.getByRole("link", { name: "Card Leave" })).toHaveAttribute("href", /\/card-leave\/second$/);
+};
+
 catalogTest.use({
 	startUrl: "/card-leave/first",
 	files: {
@@ -42,7 +57,11 @@ catalogTest.use({
 			"doc-root.yml": "title: Card Leave\n",
 			"first.md": "---\ntitle: First\norder: 1\n---\n\nfirst body",
 			"second.md": "---\ntitle: Second\norder: 2\n---\n\nsecond body",
-			".gramax": { templates: { "leave.md": "---\ntitle: Leave Template\n---\n\ntemplate body" } },
+			".gramax": {
+				templates: { "leave.md": "---\ntitle: Leave Template\n---\n\ntemplate body" },
+				agent: { skills: { "leave.md": "---\ntitle: Leave Skill\n---\n\nskill body" } },
+				fragments: { "leave.md": "---\ntitle: Leave Fragment\n---\n\nfragment body" },
+			},
 		},
 	},
 });
@@ -52,18 +71,7 @@ catalogTest.describe("Catalog card after leaving an article", () => {
 		"leaving an article through the navigation puts the card on the next one",
 		async ({ basePage, sharedPage }) => {
 			await expect(sharedPage.getByText("first body")).toBeVisible();
-			await slowDownReadsOf(sharedPage, "/card-leave/first");
-
-			await navItem(sharedPage, "Second").click();
-			await expect(sharedPage.getByText("second body")).toBeVisible();
-			await slowReadsLanded(sharedPage);
-			expect((await slowReads(sharedPage)).started, "the page being left is not read again").toBe(0);
-
-			await basePage.navigate("/");
-			await expect(sharedPage.getByRole("link", { name: "Card Leave" })).toHaveAttribute(
-				"href",
-				/\/card-leave\/second$/,
-			);
+			await leaveFirstForSecond(basePage, sharedPage);
 		},
 	);
 
@@ -86,24 +94,38 @@ catalogTest.describe("Catalog card after leaving an article", () => {
 		"leaving an article with a template open puts the card on the next one",
 		async ({ basePage, sharedPage }) => {
 			await expect(sharedPage.getByText("first body")).toBeVisible();
-			await navItem(sharedPage, "First").hover();
-			await articleActionsButton(sharedPage, "First").click();
-			await sharedPage.getByRole("menuitem", { name: "Choose template" }).click();
+			await sharedPage.getByTestId("article-templates").click();
 			await sharedPage.getByRole("menuitem", { name: "Manage templates" }).click();
 			await sharedPage.getByRole("dialog", { name: "Templates" }).getByText("Leave Template").click();
 			await expect(sharedPage.getByText("first body")).toBeHidden();
-			await slowDownReadsOf(sharedPage, "/card-leave/first");
 
-			await navItem(sharedPage, "Second").click();
-			await expect(sharedPage.getByText("second body")).toBeVisible();
-			await slowReadsLanded(sharedPage);
-			expect((await slowReads(sharedPage)).started, "closing the template read the page being left").toBe(1);
+			await leaveFirstForSecond(basePage, sharedPage);
+		},
+	);
 
-			await basePage.navigate("/");
-			await expect(sharedPage.getByRole("link", { name: "Card Leave" })).toHaveAttribute(
-				"href",
-				/\/card-leave\/second$/,
-			);
+	catalogTest(
+		"leaving an article with an agent skill open puts the card on the next one",
+		async ({ basePage, sharedPage }) => {
+			await expect(sharedPage.getByText("first body")).toBeVisible();
+			await openAgentSkills(sharedPage);
+			await sharedPage.getByRole("dialog", { name: "Skills" }).getByText("Leave Skill").click();
+			await expect(sharedPage.getByText("first body")).toBeHidden();
+
+			await leaveFirstForSecond(basePage, sharedPage);
+		},
+	);
+
+	catalogTest(
+		"leaving an article with a fragment open puts the card on the next one",
+		async ({ basePage, catalogPage, sharedPage }) => {
+			await expect(sharedPage.getByText("first body")).toBeVisible();
+			await new ArticleEditorPom(catalogPage).clickToolbar("semiBlocks");
+			await sharedPage.getByRole("menuitem", { name: "Fragments" }).hover();
+			await sharedPage.getByRole("menuitem", { name: "Manage fragments" }).click();
+			await sharedPage.getByRole("dialog", { name: "Fragments" }).getByText("Leave Fragment").click();
+			await expect(sharedPage.getByText("first body")).toBeHidden();
+
+			await leaveFirstForSecond(basePage, sharedPage);
 		},
 	);
 });

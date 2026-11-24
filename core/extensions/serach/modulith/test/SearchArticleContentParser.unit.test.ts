@@ -108,6 +108,32 @@ describe("SearchArticleContentParser", () => {
 		expect(toHierarchical(actual)).toEqual(testModel3Expected);
 	});
 
+	it("indexes every scenario step under its title", async () => {
+		const step = (id: string, title: string, text: string): JSONContent => ({
+			type: "step",
+			attrs: { id, title, choices: [] },
+			content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+		});
+		const actual = await new SearchArticleContentParser({
+			items: [
+				{
+					type: "scenario",
+					content: [step("card", "Card type", "Ask which card"), step("theft", "Theft", "Call the police")],
+				},
+			],
+			getFragmentItems,
+			getPropertyValue,
+			getLinkId,
+			lang: "none",
+			articleId: "test-scenario",
+			title: "",
+		}).parse();
+		expect(toHierarchical(actual)).toEqual([
+			{ type: "block", title: "Card type", items: [{ type: "text", text: "Ask which card" }] },
+			{ type: "block", title: "Theft", items: [{ type: "text", text: "Call the police" }] },
+		]);
+	});
+
 	it("indexes mermaid as diagram item", async () => {
 		jest.spyOn(extractTextsMermaidModule, "extractTextsMermaid").mockResolvedValue(["Search", "Done"]);
 		const content: JSONContent[] = [
@@ -502,6 +528,58 @@ describe("SearchArticleContentParser", () => {
 		expect(toHierarchical(await new SearchArticleContentParser(options).parse())).toEqual(expected);
 	});
 
+	it.each(["paragraph", "heading"])("indexes the fragment behind a fragment link in a %s", async (type) => {
+		const owner = {} as ReadonlyCatalog;
+		const getFragmentItems = jest.fn(async ({ id }: FragmentReference) => ({
+			items: [{ type: "paragraph", content: [{ type: "text", text: "Fragment tooltip text" }] }],
+			owner,
+			path: `fragments/${id}.md`,
+		}));
+
+		const actual = await new SearchArticleContentParser({
+			items: [
+				{
+					type,
+					attrs: type === "heading" ? { level: 2 } : undefined,
+					content: [
+						{
+							type: "text",
+							text: "Link text",
+							marks: [{ type: "fragment-link", attrs: { id: "tooltip" } }],
+						},
+					],
+				},
+				{ type: "paragraph", content: [{ type: "text", text: "After" }] },
+			],
+			getFragmentItems,
+			getPropertyValue,
+			getLinkId,
+			lang: "none",
+			articleId: "test-fragment-link",
+			title: "",
+		}).parse();
+
+		expect(getFragmentItems).toHaveBeenCalledWith({ id: "tooltip", type: undefined }, undefined);
+		expect(toHierarchical(actual)).toEqual(
+			type === "heading"
+				? [
+						{
+							type: "block",
+							title: "Link text",
+							items: [
+								{ type: "block", title: "", items: [{ type: "text", text: "Fragment tooltip text" }] },
+								{ type: "text", text: "After" },
+							],
+						},
+					]
+				: [
+						{ type: "text", text: "Link text" },
+						{ type: "block", title: "", items: [{ type: "text", text: "Fragment tooltip text" }] },
+						{ type: "text", text: "After" },
+					],
+		);
+	});
+
 	it("looks a nested fragment up in the catalog that owns the enclosing one", async () => {
 		const owner = {} as ReadonlyCatalog;
 		const calls: [FragmentReference, ReadonlyCatalog | undefined][] = [];
@@ -646,42 +724,138 @@ describe("SearchArticleContentParser", () => {
 	});
 });
 
-describe("RemoteSearchArticleContentParser", () => {
-	it("remoteVersion stores diagram definition and does not extract display texts", async () => {
-		const extractSpy = jest
-			.spyOn(extractTextsMermaidModule, "extractTextsMermaid")
-			.mockResolvedValue(["Should not be used"]);
-		const content: JSONContent[] = [
-			{
-				type: "diagrams",
-				attrs: {
-					diagramName: DiagramType.mermaid,
-					content: "graph TD\nA[Remote] --> B[Index]",
-					title: "Remote diagram",
-				},
-			},
-		];
-		const actual = await new RemoteSearchArticleContentParser({
-			items: content,
-			getFragmentItems,
+describe.each(["local", "remote"])("%s fragment links", (target) => {
+	const parse = async (items: JSONContent[], fragmentItems?: JSONContent[]) => {
+		const options = {
+			items,
+			articleId: "formatted-fragment-link",
+			title: "",
+			lang: "none" as const,
 			getPropertyValue,
-			lang: "none",
-			remoteVersion: new SemVer("0.0.6"),
-		}).parse();
-		expect(extractSpy).not.toHaveBeenCalled();
+			getLinkId,
+			getFragmentItems: async ({ id, type }: FragmentReference) => ({
+				items: fragmentItems ?? [
+					{ type: "paragraph", content: [{ type: "text", text: `${type ?? "catalog"} ${id}` }] },
+				],
+				owner: {} as ReadonlyCatalog,
+				path: `${type ?? "catalog"}/${id}.md`,
+			}),
+		};
+		return target === "local"
+			? toHierarchical(await new SearchArticleContentParser(options).parse())
+			: new RemoteSearchArticleContentParser({ ...options, remoteVersion: new SemVer("0.0.7") }).parse();
+	};
+	const link = (text: string, type?: string, bold = false): JSONContent => ({
+		type: "text",
+		text,
+		marks: [{ type: "fragment-link", attrs: { id: "tooltip", type } }, ...(bold ? [{ type: "strong" }] : [])],
+	});
+
+	it.each(["paragraph", "heading"])("restores article headings after a tooltip in a %s", async (type) => {
+		const heading = (text: string, level: number): JSONContent => ({
+			type: "heading",
+			attrs: { level },
+			content: [{ type: "text", text }],
+		});
+		const paragraph = (text: string): JSONContent => ({ type: "paragraph", content: [{ type: "text", text }] });
+		const actual = await parse(
+			[
+				heading("Article section", 2),
+				{ type, attrs: type === "heading" ? { level: 3 } : undefined, content: [link("Link")] },
+				paragraph("Article continuation"),
+				heading("Next section", 4),
+				paragraph("Next content"),
+			],
+			[heading("Tooltip heading", 1), paragraph("Tooltip body")],
+		);
+		const content = [
+			{
+				type: "block",
+				title: "",
+				items: [{ type: "block", title: "Tooltip heading", items: [{ type: "text", text: "Tooltip body" }] }],
+			},
+			{ type: "text", text: "Article continuation" },
+			{ type: "block", title: "Next section", items: [{ type: "text", text: "Next content" }] },
+		];
 		expect(actual).toEqual([
 			{
-				type: "text",
-				text: "Remote diagram",
-			},
-			{
-				type: "text",
-				text: "graph TD\nA[Remote] --> B[Index]",
+				type: "block",
+				title: "Article section",
+				items:
+					type === "heading"
+						? [{ type: "block", title: "Link", items: content }]
+						: [{ type: "text", text: "Link" }, ...content],
 			},
 		]);
 	});
 
-	it("remoteVersion uses src definition when available", async () => {
+	it("restores the article section when tooltip content fails to parse", async () => {
+		const paragraph = (text: string): JSONContent => ({ type: "paragraph", content: [{ type: "text", text }] });
+		const actual = await parse(
+			[
+				{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Article section" }] },
+				{ type: "paragraph", content: [link("Link")] },
+				paragraph("Article continuation"),
+			],
+			[
+				{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Tooltip heading" }] },
+				{ type: "paragraph", content: [{ type: "inline-property", attrs: { bind: "missing" } }] },
+			],
+		);
+		expect(actual).toEqual([
+			{
+				type: "block",
+				title: "Article section",
+				items: [
+					{ type: "text", text: "Link" },
+					{ type: "block", title: "", items: [{ type: "block", title: "Tooltip heading", items: [] }] },
+					{ type: "text", text: "Article continuation" },
+				],
+			},
+		]);
+	});
+
+	it.each(["paragraph", "heading"])("expands one formatted link once in a %s", async (type) => {
+		const actual = await parse([
+			{
+				type,
+				attrs: type === "heading" ? { level: 2 } : undefined,
+				content: [link("See "), link("this", undefined, true), link(" definition")],
+			},
+		]);
+		const tooltip = { type: "block", title: "", items: [{ type: "text", text: "catalog tooltip" }] };
+		expect(actual).toEqual(
+			type === "heading"
+				? [{ type: "block", title: "See this definition", items: [tooltip] }]
+				: [{ type: "text", text: "See this definition" }, tooltip],
+		);
+	});
+
+	it("keeps separate links to the same fragment on either side of plain text", async () => {
+		expect(
+			await parse([
+				{ type: "paragraph", content: [link("First"), { type: "text", text: " / " }, link("Second")] },
+			]),
+		).toEqual([
+			{ type: "text", text: "First / Second" },
+			{ type: "block", title: "", items: [{ type: "text", text: "catalog tooltip" }] },
+			{ type: "block", title: "", items: [{ type: "text", text: "catalog tooltip" }] },
+		]);
+	});
+
+	it("keeps adjacent links with the same id in different scopes", async () => {
+		expect(
+			await parse([{ type: "paragraph", content: [link("Catalog "), link("Workspace", "workspace")] }]),
+		).toEqual([
+			{ type: "text", text: "Catalog Workspace" },
+			{ type: "block", title: "", items: [{ type: "text", text: "catalog tooltip" }] },
+			{ type: "block", title: "", items: [{ type: "text", text: "workspace tooltip" }] },
+		]);
+	});
+});
+
+describe("RemoteSearchArticleContentParser", () => {
+	it("remoteVersion <0.0.7 loads the definition from src and keeps only the title when the file is missing", async () => {
 		const readResource = jest.fn(async (src: string) => {
 			if (src === "./exists.mermaid") return "flowchart LR\nA --> B";
 			return undefined;
@@ -726,50 +900,6 @@ describe("RemoteSearchArticleContentParser", () => {
 			{
 				type: "text",
 				text: "Missing",
-			},
-		]);
-	});
-
-	it("remoteVersion 0.0.7+ stores diagram in diagram type", async () => {
-		const content: JSONContent[] = [
-			{
-				type: "diagrams",
-				attrs: {
-					diagramName: DiagramType.mermaid,
-					content: "graph TD\nA[Remote] --> B[Index]",
-					title: "Remote diagram",
-				},
-			},
-		];
-		const actual = await new RemoteSearchArticleContentParser({
-			items: content,
-			getFragmentItems,
-			getPropertyValue,
-			lang: "none",
-			remoteVersion: new SemVer("0.0.7"),
-		}).parse();
-		expect(actual).toEqual([
-			{
-				type: "diagram",
-				diagramType: DiagramType.mermaid,
-				title: "Remote diagram",
-				items: [{ type: "text", text: "graph TD\nA[Remote] --> B[Index]" }],
-			},
-		]);
-
-		const actual2 = await new RemoteSearchArticleContentParser({
-			items: content,
-			getFragmentItems,
-			getPropertyValue,
-			lang: "none",
-			remoteVersion: new SemVer("0.1.6"),
-		}).parse();
-		expect(actual2).toEqual([
-			{
-				type: "diagram",
-				diagramType: DiagramType.mermaid,
-				title: "Remote diagram",
-				items: [{ type: "text", text: "graph TD\nA[Remote] --> B[Index]" }],
 			},
 		]);
 	});

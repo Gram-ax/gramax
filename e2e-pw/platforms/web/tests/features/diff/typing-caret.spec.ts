@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { prepareLinkedCatalog, remoteCatalogUrl } from "../git/catalog-setup";
 
 test.use({ isolated: false });
@@ -9,7 +11,9 @@ test.describe.configure({ mode: "serial" });
 let catalogName: string;
 
 test.describe("typing next to a deletion", () => {
-	test("links a catalog", async ({ catalogPage, sharedPage, tempRepoName }) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareLinkedCatalog(catalogPage, sharedPage, {
 			name: catalogName,

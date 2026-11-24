@@ -1,7 +1,8 @@
 import { expect } from "@playwright/test";
+import { skillsTest } from "../../../fixtures/workspaceSkills.fixture";
 import { toolsTest as test } from "../../../fixtures/workspaceTools.fixture";
 import { discardAll, expectToolsState, toolLink } from "../../../utils/toolsApp";
-import { TOOLS } from "../../../utils/toolsData";
+import { SKILL, TOOLS } from "../../../utils/toolsData";
 
 /**
  * Who may change the workspace tools. Everyone signed in reads them; the workspace editors (the
@@ -30,4 +31,39 @@ export const describeToolsAccess = (who: string, edits: boolean) =>
 			await editor.forceSave();
 			await expectToolsState(sharedPage, { unpublished: 1 });
 		});
+	});
+
+/**
+ * A workspace skill follows the same rule: everyone with the workspace attaches it in the agent chat, and its
+ * article, reached from the chat, is editable for the workspace editors alone.
+ */
+export const describeSkillsAccess = (who: string, edits: boolean) =>
+	skillsTest.describe(`A workspace skill opened by ${who}`, () => {
+		skillsTest.afterEach(async ({ sharedPage, toolsCatalog }) => {
+			if (edits) await discardAll(sharedPage, toolsCatalog);
+		});
+
+		skillsTest(
+			`is offered in the chat's skills menu and opens ${edits ? "editable" : "read-only"}`,
+			async ({ sharedPage, chat, editor, openArticle }) => {
+				await openArticle();
+				await chat.open();
+				await chat.attachWorkspaceSkill(TOOLS.skill.id, TOOLS.skill.title);
+
+				const target = await toolLink(sharedPage, "skill", TOOLS.skill.id);
+				await chat.skillTag(TOOLS.skill.title).click();
+				await expect(sharedPage).toHaveURL((current) => current.pathname === target);
+				await expect(sharedPage.getByText(SKILL.instruction, { exact: true })).toBeVisible();
+
+				if (!edits) {
+					await expect(editor.body).toHaveCount(0);
+					return;
+				}
+
+				await editor.focusAtEnd();
+				await editor.type(" edited by the role");
+				await editor.forceSave();
+				await expectToolsState(sharedPage, { unpublished: 1 });
+			},
+		);
 	});

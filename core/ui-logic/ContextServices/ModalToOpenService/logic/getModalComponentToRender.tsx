@@ -1,3 +1,4 @@
+import ExportDocx from "@components/Actions/Modal/ExportDocx";
 import ExportPdf from "@components/Actions/Modal/ExportPdf";
 import ActionConfirm from "@components/Atoms/ActionConfirm";
 import MediaPreview from "@components/Atoms/Image/modalImage/MediaPreview";
@@ -14,7 +15,6 @@ import ShareModal from "@ext/catalog/actions/share/components/ShareModal";
 import NotificationSettingsModal from "@ext/enterprise/components/NotificationSettingsModal";
 import { SignInEnterpriseTauriForm } from "@ext/enterprise/components/SingInOut/SignInEnterpriseTauriForm";
 import SignOutEnterprise from "@ext/enterprise/components/SingInOut/SignOutEnterprise";
-import { GesCloudInitCatalog } from "@ext/enterprise-cloud/components/Catalog/GesCloudInitCatalog";
 import GesCloudLinkOrganizationSwitch from "@ext/enterprise-cloud/components/GesCloudLinkOrganizationSwitch";
 import { GesCloudSignInFormModal } from "@ext/enterprise-cloud/components/GesCloudSignInFormModal";
 import { InviteMismatchModal } from "@ext/enterprise-cloud/components/InviteMismatchModal";
@@ -24,12 +24,12 @@ import { GesCloudOrganizationSettingsModal } from "@ext/enterprise-cloud/compone
 import { LegalEntitySwitchModal } from "@ext/enterprise-cloud/components/organizationSettings/settings/billing/LegalEntitySwitchModal";
 import { PayerTypeChooseModal } from "@ext/enterprise-cloud/components/organizationSettings/settings/components/PayerTypeChooseModal";
 import { TariffChooseModal } from "@ext/enterprise-cloud/components/organizationSettings/settings/components/TariffChooseModal";
-import { ChangePeriodPayModal } from "@ext/enterprise-cloud/components/payModals/ChangePeriodPayModal";
 import { PurchaseSeatPayModal } from "@ext/enterprise-cloud/components/payModals/PurchaseSeatPayModal";
 import { RecoverPayModal } from "@ext/enterprise-cloud/components/payModals/RecoverPayModal";
 import GesCloudSignOutModal from "@ext/enterprise-cloud/components/SignInOut/GesCloudSignOutModal";
 import { CreateAccessTokenModal } from "@ext/enterpriseCommon/components/accessTokens/CreateAccessTokenModal";
 import { ShowAccessTokenModal } from "@ext/enterpriseCommon/components/accessTokens/ShowAccessTokenModal";
+import { PublishNewCatalogModal } from "@ext/enterpriseCommon/components/PublishNewCatalogModal";
 import MergeModal from "@ext/git/actions/Branch/components/MergeModal";
 import CreateMergeRequestModal from "@ext/git/actions/Branch/components/MergeRequest/CreateMergeRequest";
 import CloneModal from "@ext/git/actions/Clone/components/CloneModal";
@@ -51,10 +51,12 @@ import DiagramsEditor from "@ext/markdown/elements/diagrams/edit/components/Diag
 import FilePreviewModal from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewModal";
 import FragmentAlreadyUseWarn from "@ext/markdown/elements/fragment/edit/components/FragmentAlreadyUseWarn";
 import HTMLEditor from "@ext/markdown/elements/html/edit/components/HTMLEditButton";
+import VideoProblemDialog from "@ext/markdown/elements/video/edit/components/VideoProblemDialog";
 import PropertyEditor from "@ext/properties/components/Modals/PropertyEditor";
 import AppSettingsEditor from "@ext/settings/components/AppSettingsEditor";
 import CloudModal from "@ext/static/components/CloudModal";
 import CreateStorageModal from "@ext/storage/components/CreateStorageModal";
+import InitStorageModal from "@ext/storage/components/InitStorageModal";
 import TemplateContentWarning from "@ext/templates/components/TemplateContentWarning";
 import CreateWorkspaceForm from "@ext/workspace/components/CreateWorkspaceForm";
 import { AlertConfirm } from "@ui-kit/AlertDialog";
@@ -97,6 +99,7 @@ const getModalComponentToRender: {
 	[ModalToOpen.CreateMergeRequest]: CreateMergeRequestModal,
 
 	[ModalToOpen.CreateStorage]: CreateStorageModal,
+	[ModalToOpen.InitStorage]: InitStorageModal,
 
 	[ModalToOpen.TemplateContentWarning]: TemplateContentWarning,
 	[ModalToOpen.PropertySettings]: PropertyEditor,
@@ -122,6 +125,7 @@ const getModalComponentToRender: {
 	[ModalToOpen.ActionConfirm]: ActionConfirm,
 
 	[ModalToOpen.ExportPdf]: ExportPdf,
+	[ModalToOpen.ExportDocx]: ExportDocx,
 
 	[ModalToOpen.GesAdmin]: lazy(() =>
 		import("@ext/enterprise/components/admin/Admin").then((module) => ({ default: module.Admin })),
@@ -139,12 +143,11 @@ const getModalComponentToRender: {
 	[ModalToOpen.CreateAccessToken]: CreateAccessTokenModal,
 	[ModalToOpen.ShowAccessToken]: ShowAccessTokenModal,
 
-	[ModalToOpen.GesCloudInitCatalog]: GesCloudInitCatalog,
+	[ModalToOpen.PublishNewCatalogModal]: PublishNewCatalogModal,
 	[ModalToOpen.GesCloudSignIn]: GesCloudSignInFormModal,
 	[ModalToOpen.TariffChoose]: TariffChooseModal,
 	[ModalToOpen.GesCloudPurchaseSeatPayModal]: PurchaseSeatPayModal,
 	[ModalToOpen.GesCloudPayerTypeChoose]: PayerTypeChooseModal,
-	[ModalToOpen.GesCloudChangePeriod]: ChangePeriodPayModal,
 	[ModalToOpen.GesCloudLegalEntitySwitch]: LegalEntitySwitchModal,
 	[ModalToOpen.GesCloudInviteMismatch]: InviteMismatchModal,
 	[ModalToOpen.GesCloudOrganizationAccessDenied]: OrganizationAccessDeniedModal,
@@ -162,6 +165,7 @@ const getModalComponentToRender: {
 	[ModalToOpen.AlertConfirm]: AlertConfirm,
 	[ModalToOpen.LfsMigration]: LfsMigrationDialog,
 	[ModalToOpen.LfsAutoAttachments]: LfsAutoAttachmentsDialog,
+	[ModalToOpen.VideoProblem]: VideoProblemDialog,
 
 	[ModalToOpen.AppSettings]: AppSettingsEditor,
 	[ModalToOpen.AgentContextUsageModal]: AgentContextUsageModal,

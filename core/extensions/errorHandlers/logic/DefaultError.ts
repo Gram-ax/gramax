@@ -17,7 +17,7 @@ export default class DefaultError extends Error {
 		public title?: string,
 		public icon?: string,
 	) {
-		if (cause) console.error(cause);
+		// Not printed here: `MainMiddleware` records the cause as a span event (`logCause: false` opts out).
 		super(message ?? cause?.message, { cause });
 	}
 

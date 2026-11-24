@@ -7,6 +7,7 @@ import type { Category } from "@core/FileStructue/Category/Category";
 import { getEditorStore } from "@core-ui/stores/EditorStore";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import getArticleWithTitle from "@ext/markdown/elements/article/edit/logic/getArticleWithTitle";
+import { replaceWithOutsideContent } from "@ext/markdown/elements/video/edit/logic/videoUploads";
 import type { AgentArticleParser } from "../parser";
 import type { CopiedFile } from "../parser/adapters/adapter";
 
@@ -49,7 +50,10 @@ export async function updateCatalogItemInUi(item: Article | Category, parsedCont
 		resourceService.clear?.();
 	}
 
-	editor.chain().setMeta("ignoreDeleteNode", true).setMeta("ignoreDeleteMark", true).setContent(editTree).run();
+	replaceWithOutsideContent(editor, editTree, {
+		emitUpdate: true,
+		meta: { ignoreDeleteNode: true, ignoreDeleteMark: true },
+	});
 }
 
 export function withCopiedFiles(message: string, copiedFiles: CopiedFile[]): string {

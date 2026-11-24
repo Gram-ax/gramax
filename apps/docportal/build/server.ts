@@ -3,6 +3,8 @@ import { fileURLToPath } from "url";
 import compileTimeEnv from "../../../scripts/compileTimeEnv.mjs";
 import isProduction from "../../../scripts/isProduction.mjs";
 import replaceImportPlugin from "./plugins/replaceImportPlugin";
+import { copyRuntimeFiles } from "./plugins/server/copyRuntimeFiles";
+import { msgpackrExtractPlugin } from "./plugins/server/msgpackrExtractPlugin";
 import { reactSSRLayoutEffectPlugin } from "./plugins/server/reactSSRLayoutEffectPlugin";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -10,12 +12,7 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 compileTimeEnv.setVersion("docportal");
 compileTimeEnv.setBuildVersion("docportal");
 
-Bun.build({
-	entrypoints: [
-		"server/index.ts",
-		"server/search/modulith/modulithSearch.bun.worker.ts",
-		"server/search/modulith/resourceParse.bun.worker.ts",
-	],
+const options = {
 	outdir: "dist",
 	target: "node",
 	sourcemap: isProduction() ? "none" : "inline",
@@ -27,5 +24,23 @@ Bun.build({
 			BUILD_VERSION: process.env.BUILD_VERSION,
 		}),
 	},
-	plugins: [replaceImportPlugin(dirname), reactSSRLayoutEffectPlugin()],
-});
+	plugins: [replaceImportPlugin(dirname), reactSSRLayoutEffectPlugin(), msgpackrExtractPlugin()],
+} satisfies Omit<Bun.BuildConfig, "entrypoints">;
+
+for (const config of [
+	{ entrypoints: ["server/index.ts", "server/search/modulith/modulithSearch.bun.worker.ts"] },
+	{
+		entrypoints: ["server/search/modulith/resourceParse.bun.worker.ts"],
+		root: "server",
+		splitting: true,
+		naming: { chunk: "search/modulith/resource-parse-chunks/[name]-[hash].[ext]" },
+	},
+]) {
+	const result = await Bun.build({ ...options, ...config });
+	if (!result.success) {
+		for (const log of result.logs) console.error(log);
+		process.exit(1);
+	}
+}
+
+copyRuntimeFiles(path.resolve(dirname, ".."));

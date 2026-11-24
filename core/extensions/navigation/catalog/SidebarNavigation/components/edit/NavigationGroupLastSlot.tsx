@@ -18,7 +18,7 @@ export const NavigationGroupLastSlot = ({ groupId }: NavigationGroupLastSlotProp
 	);
 
 	return (
-		<div className="pointer-events-none absolute inset-x-2 -bottom-1 z-10 h-2" ref={setNodeRef}>
+		<div className="pointer-events-none absolute inset-x-2 -bottom-2 z-10 h-2" ref={setNodeRef}>
 			{isDropTarget && <DragInsertionLine />}
 		</div>
 	);

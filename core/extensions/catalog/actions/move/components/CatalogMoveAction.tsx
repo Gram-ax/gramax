@@ -96,10 +96,10 @@ const CatalogMoveAction = ({ children, catalogName, onSuccess }: CatalogWorkspac
 	const currentWorkspace = Workspace.current();
 	const workspaces = Workspace.workspaces().filter((w) => !w.enterprise?.gesUrl);
 
-	const isGes = !!currentWorkspace.enterprise?.gesUrl;
-	const { isNext, isStatic, isStaticCli } = usePlatform();
+	const isGes = !!currentWorkspace.enterprise?.gesUrl || !!currentWorkspace.enterpriseCloud?.url;
+	const { isDocportal, isStatic, isStaticCli } = usePlatform();
 
-	if (isGes || isNext || isStatic || isStaticCli) return null;
+	if (isGes || isDocportal || isStatic || isStaticCli) return null;
 	if (workspaces.length < 2) {
 		return (
 			<DisabledReason reason={t("catalog.move.no-workspaces")}>

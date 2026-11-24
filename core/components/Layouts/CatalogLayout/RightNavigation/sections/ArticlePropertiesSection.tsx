@@ -6,6 +6,7 @@ import { ArticlePropertiesPopover } from "@ext/properties/components/ArticleProp
 import { PropertyList } from "@ext/properties/components/Helpers/Properties";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
 import combineProperties from "@ext/properties/logic/combineProperties";
+import { usePropertyEditor } from "@ext/properties/logic/hooks/usePropertyEditor";
 import { useUpdateArticleProperty } from "@ext/properties/logic/hooks/useUpdateArticleProperty";
 import { filterPropertyList } from "@ext/properties/logic/utils/filterPropertyList";
 import type { Property } from "@ext/properties/models";
@@ -20,6 +21,7 @@ interface ArticlePropertiesSectionContentProps {
 	isReadOnly: boolean;
 	onSubmit: (id: string, value?: string) => void;
 	onDelete: (id: string) => void;
+	onEdit: (id: string) => void;
 	className?: string;
 }
 
@@ -29,6 +31,7 @@ export const ArticlePropertiesSectionContent = ({
 	isReadOnly,
 	onSubmit,
 	onDelete,
+	onEdit,
 	className,
 }: ArticlePropertiesSectionContentProps) => (
 	<section className={cn("relative px-3", className)} data-testid="article-properties-section">
@@ -57,6 +60,7 @@ export const ArticlePropertiesSectionContent = ({
 			collapseValues
 			isReadOnly={isReadOnly}
 			onDelete={onDelete}
+			onEdit={onEdit}
 			onSubmit={onSubmit}
 			properties={properties}
 		/>
@@ -69,6 +73,7 @@ interface ArticlePropertiesSectionData {
 	isReadOnly: boolean;
 	onSubmit: (id: string, value?: string) => void;
 	onDelete: (id: string) => void;
+	onEdit: (id: string) => void;
 	hasContent: boolean;
 }
 
@@ -86,12 +91,15 @@ export const useArticlePropertiesSectionData = (): ArticlePropertiesSectionData 
 		);
 	}, [articleProperties, isReadOnly, properties]);
 
+	const onEdit = usePropertyEditor({ canAdd: true, catalogProperties: properties, properties: filteredProperties });
+
 	return {
 		properties: filteredProperties,
 		catalogProperties: properties,
 		isReadOnly,
 		onSubmit,
 		onDelete,
+		onEdit,
 		hasContent: !isReadOnly || !!filteredProperties.length,
 	};
 };

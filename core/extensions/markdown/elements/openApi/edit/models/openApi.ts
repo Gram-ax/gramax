@@ -15,7 +15,7 @@ declare module "@tiptap/core" {
 }
 
 const OpenApi = Node.create({
-	...getExtensionOptions({ schema: openApiSchema, name: OPEN_API_NAME, withResource: true }),
+	...getExtensionOptions({ schema: openApiSchema, name: OPEN_API_NAME }),
 
 	parseHTML() {
 		return [{ tag: "openapi-react-component" }];

@@ -1,5 +1,6 @@
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror/schema";
+import createArticleImages from "@ext/markdown/elements/image/edit/logic/createArticleImages";
 import createImages from "@ext/markdown/elements/image/edit/logic/createImages";
 import { EditorState, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -36,9 +37,24 @@ const blocks = (view: { state: EditorState }) => {
 };
 
 describe("createImages", () => {
+	test.each([true, false])("uses the article entry point to protect the title: %s", async (hasTitle) => {
+		const doc = schema.nodes.doc.create(null, [
+			schema.nodes.paragraph.create(null, schema.text("Body")),
+			schema.nodes.paragraph.create(),
+		]);
+		const view = viewWith(doc);
+		view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, 2)));
+		const insertImages = hasTitle ? createArticleImages : createImages;
+		await insertImages([png("inline.png")], view as unknown as EditorView, "article", {} as ResourceServiceType);
+		expect(view.state.doc.firstChild.content.content.some((node) => node.type.name === "inlineImage")).toBe(
+			!hasTitle,
+		);
+		expect(view.state.doc.firstChild.textContent).toBe("Body");
+	});
+
 	test("puts several images into one gallery in the order they were picked", async () => {
 		const view = viewWith();
-		await createImages(
+		await createArticleImages(
 			[png("a.png"), png("b.png")],
 			view as unknown as EditorView,
 			"article",
@@ -56,7 +72,7 @@ describe("createImages", () => {
 			schema.nodes.paragraph.create(null, schema.text("after")),
 		]);
 		const view = viewWith(doc);
-		await createImages(
+		await createArticleImages(
 			[png("a.png")],
 			view as unknown as EditorView,
 			"article",
@@ -72,9 +88,29 @@ describe("createImages", () => {
 
 	test("keeps a single image as a plain image", async () => {
 		const view = viewWith();
-		await createImages([png("a.png")], view as unknown as EditorView, "article", {} as ResourceServiceType);
+		await createArticleImages([png("a.png")], view as unknown as EditorView, "article", {} as ResourceServiceType);
 
 		expect(blocks(view)).toContain("image");
 		expect(blocks(view)).not.toContain("gallery");
 	});
+});
+
+test("a large block image can be inserted into an empty first paragraph without a title override", async () => {
+	const doc = schema.nodes.doc.create(null, [schema.nodes.paragraph.create()]);
+	const view = viewWith();
+	view.state = EditorState.create({ schema, doc, selection: TextSelection.create(doc, 1) });
+	await createImages([png("block.png")], view as unknown as EditorView, "article", {} as ResourceServiceType);
+	expect(blocks(view)).toContain("image");
+});
+
+test("article body paragraphs still accept inline images", async () => {
+	const doc = schema.nodes.doc.create(null, [
+		schema.nodes.paragraph.create(null, schema.text("Title")),
+		schema.nodes.paragraph.create(null, schema.text("Body")),
+	]);
+	const view = viewWith(doc);
+	view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, 9)));
+	await createArticleImages([png("inline.png")], view as unknown as EditorView, "article", {} as ResourceServiceType);
+	expect(view.state.doc.firstChild.textContent).toBe("Title");
+	expect(view.state.doc.child(1).content.content.some((node) => node.type.name === "inlineImage")).toBe(true);
 });

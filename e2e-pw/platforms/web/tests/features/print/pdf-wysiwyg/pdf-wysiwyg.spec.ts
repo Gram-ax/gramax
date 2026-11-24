@@ -154,47 +154,39 @@ const linesOf = (printed: PrintedLine[], paragraph: string[]) => {
 };
 
 catalogTest.describe("The PDF export against the editor", () => {
-	catalogTest("Breaks every line of a paragraph where the editor does", async ({ sharedPage, basePage }) => {
+	// The editor read once, one export and one PDF of it, compared every way the paper can differ. Each step
+	// checks softly, so the report names every broken one of the same print.
+	catalogTest("prints the article the way the editor lays it out", async ({ sharedPage, basePage }) => {
 		await basePage.waitForLoad();
 		await openWideEditor(sharedPage);
-		const inEditor = await renderedLines(sharedPage, "#article");
+		const linesInEditor = await renderedLines(sharedPage, "#article");
+		const sharesInEditor = await imageShares(sharedPage, "#article");
 
 		await exportCatalogToPdf(sharedPage);
+		const sharesInPrint = await imageShares(sharedPage, ".print-body .page-content");
 		const printed = await printedLines(sharedPage);
 
-		// Several lines each, or equal line lists would say nothing about where the column ends.
-		for (const paragraph of inEditor) expect(paragraph.length).toBeGreaterThan(1);
-		expect(inEditor.map((paragraph) => linesOf(printed, paragraph).map((line) => line.text))).toEqual(inEditor);
-	});
+		await catalogTest.step("Breaks every line of a paragraph where the editor does", async () => {
+			// Several lines each, or equal line lists would say nothing about where the column ends.
+			for (const paragraph of linesInEditor) expect.soft(paragraph.length).toBeGreaterThan(1);
+			expect
+				.soft(linesInEditor.map((paragraph) => linesOf(printed, paragraph).map((line) => line.text)))
+				.toEqual(linesInEditor);
+		});
 
-	catalogTest(
-		"Prints each image at the share of the column it takes in the editor",
-		async ({ sharedPage, basePage }) => {
-			await basePage.waitForLoad();
-			await openWideEditor(sharedPage);
-			const inEditor = await imageShares(sharedPage, "#article");
-
-			await exportCatalogToPdf(sharedPage);
-			const inPrint = await imageShares(sharedPage, ".print-body .page-content");
-
+		await catalogTest.step("Prints each image at the share of the column it takes in the editor", async () => {
 			// Dragged to the column's edge, left at its own size (wider than the column), dragged to half.
-			expect(inEditor).toEqual([1, 1, 0.5]);
-			expect(inPrint).toEqual(inEditor);
-		},
-	);
+			expect.soft(sharesInEditor).toEqual([1, 1, 0.5]);
+			expect.soft(sharesInPrint).toEqual(sharesInEditor);
+		});
 
-	catalogTest("Leaves a 14mm margin either side of the text on the sheet", async ({ sharedPage, basePage }) => {
-		await basePage.waitForLoad();
-		await openWideEditor(sharedPage);
-		const inEditor = await renderedLines(sharedPage, "#article");
-
-		await exportCatalogToPdf(sharedPage);
-		const printed = linesOf(await printedLines(sharedPage), inEditor[0]);
-
-		// A4 is 210mm across: the page box is laid out at 900px and scaled onto it, and the column is the editor's.
-		const margin = ((900 - EDITOR_COLUMN) / 2 / 900) * 210;
-		const mm = (points: number) => (points / 72) * 25.4;
-		expect(printed.length).toBeGreaterThan(1);
-		for (const line of printed) expect(mm(line.left)).toBeCloseTo(margin, 0);
+		await catalogTest.step("Leaves a 14mm margin either side of the text on the sheet", async () => {
+			const firstParagraph = linesOf(printed, linesInEditor[0]);
+			// A4 is 210mm across: the page box is laid out at 900px and scaled onto it, and the column is the editor's.
+			const margin = ((900 - EDITOR_COLUMN) / 2 / 900) * 210;
+			const mm = (points: number) => (points / 72) * 25.4;
+			expect.soft(firstParagraph.length).toBeGreaterThan(1);
+			for (const line of firstParagraph) expect.soft(mm(line.left)).toBeCloseTo(margin, 0);
+		});
 	});
 });

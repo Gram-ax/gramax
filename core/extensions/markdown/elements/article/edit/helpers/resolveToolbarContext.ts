@@ -7,7 +7,7 @@ export type ToolbarContext =
 	| { kind: "file"; from: number; to: number; resourcePath: string }
 	| { kind: "text" };
 
-const containers = new Set(["note", "code_block", "question"]);
+const containers = new Set(["note", "code_block", "question", "scenario", "step"]);
 
 const nodeGroups = new Set(["gallery"]);
 

@@ -7,6 +7,7 @@ import { buildArticleRows, type RowSearchResult } from "@ext/serach/utils/Search
 interface GetSearchDataArgs {
 	url: Url;
 	signal: AbortSignal;
+	background?: boolean;
 	propertyFilter?: PropertyFilter;
 	resourceFilter: ResourceFilter;
 	articleRefFilter?: string;
@@ -20,6 +21,7 @@ export const getSearchData = async ({
 	resourceFilter,
 	articleRefFilter,
 	signal,
+	background,
 	onlyArticles,
 	catalogNames,
 }: GetSearchDataArgs): Promise<RowSearchResult[] | undefined> => {
@@ -28,7 +30,7 @@ export const getSearchData = async ({
 		JSON.stringify({ resourceFilter, propertyFilter, articleRefFilter, catalogNames }),
 		undefined,
 		undefined,
-		undefined,
+		!background,
 		undefined,
 		signal,
 	);

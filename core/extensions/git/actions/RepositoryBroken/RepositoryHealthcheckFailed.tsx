@@ -1,6 +1,5 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import resolveModule from "@app/resolveModule/frontend";
-import Icon from "@components/Atoms/Icon";
 import CloneProgress from "@components/HomePage/CardParts/CloneProgress";
 import Path from "@core/FileProvider/Path/Path";
 import IsMacService from "@core-ui/ContextServices/IsMac";
@@ -9,49 +8,107 @@ import { useApi } from "@core-ui/hooks/useApi";
 import { useDownloadAsZip } from "@core-ui/hooks/useDownloadAsZip";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import DefaultErrorComponent from "@ext/errorHandlers/client/components/DefaultError";
+import { ErrorDialog, type ErrorDialogAction, Paragraphs } from "@ext/errorHandlers/client/components/ErrorDialog";
+import describeError from "@ext/errorHandlers/client/logic/describeError";
+import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type GetErrorComponent from "@ext/errorHandlers/logic/GetErrorComponent";
+import ErrorType from "@ext/errorHandlers/model/ErrorTypes";
 import useRemoteProgress from "@ext/git/actions/Clone/logic/useRemoteProgress";
-import { ErrorLine, TechnicalDetails } from "@ext/git/actions/RepositoryBroken/TechnicalDetails";
+import { ErrorLine } from "@ext/git/actions/RepositoryBroken/TechnicalDetails";
 import t from "@ext/localization/locale/translate";
-import { Button } from "@ui-kit/Button";
-import { ConfirmPopover } from "@ui-kit/ConfirmPopover";
-import { Dialog, DialogBody, DialogContent, DialogTitle, DialogTrigger } from "@ui-kit/Dialog";
+import { Dialog, DialogTrigger } from "@ui-kit/Dialog";
 import { type ComponentProps, useCallback, useState } from "react";
 
-const DownloadZip = () => {
+const useEscapeHatchAction = (disabled: boolean): ErrorDialogAction => {
+	const { isTauri } = usePlatform();
 	const { download, isDownloading } = useDownloadAsZip();
-
-	return (
-		<Button
-			disabled={getExecutingEnvironment() === "next" || isDownloading}
-			iconClassName={isDownloading ? "animate-spin" : ""}
-			onClick={download}
-			startIcon={isDownloading ? "loader-circle" : "download"}
-			variant="outline"
-		>
-			{t("git.error.broken.healthcheck.download-zip")}
-		</Button>
-	);
-};
-
-const OpenInExplorer = () => {
 	const workspace = WorkspaceService.current();
 	const catalogPath = useCatalogPropsStore((state) => state.data?.basePath);
-
-	const path = new Path(workspace.path).join(new Path(catalogPath)).value;
 	const isMac = IsMacService.value;
 
+	const path = new Path(workspace?.path).join(new Path(catalogPath)).value;
 	const open = useCallback(() => resolveModule("openInExplorer")(path), [path]);
 
-	if (!workspace) return null;
+	if (isTauri)
+		return {
+			text: isMac ? t("open-in.finder") : t("open-in.explorer"),
+			onClick: open,
+			variant: "outline",
+			disabled,
+		};
 
-	return (
-		<Button autoFocus onClick={open} variant="outline">
-			{isMac ? t("open-in.finder") : t("open-in.explorer")}
-		</Button>
-	);
+	return {
+		text: t("git.error.broken.healthcheck.download-zip"),
+		onClick: download,
+		variant: "outline",
+		startIcon: isDownloading ? "loader-circle" : "download",
+		iconClassName: isDownloading ? "animate-spin" : "",
+		disabled: disabled || getExecutingEnvironment() === "docportal" || isDownloading,
+	};
 };
+
+export interface RepositoryHealthcheckDialogProps {
+	cause: Error;
+	recoverError?: Error;
+	inProgress?: boolean;
+	progress?: ComponentProps<typeof CloneProgress>["progress"];
+	escapeHatch: ErrorDialogAction;
+	onIgnore: () => void;
+	onRecover: () => void;
+	title?: string;
+	body?: string;
+}
+
+export const RepositoryHealthcheckDialog = ({
+	cause,
+	escapeHatch,
+	inProgress,
+	onIgnore,
+	onRecover,
+	progress,
+	recoverError,
+	title = t("git.error.broken.healthcheck.title"),
+	body = t("git.error.broken.healthcheck.body"),
+}: RepositoryHealthcheckDialogProps) => (
+	<ErrorDialog
+		details={{ cause }}
+		extraButtons={[escapeHatch]}
+		footerStart={{
+			text: t("git.error.broken.healthcheck.ignore.button"),
+			onClick: onIgnore,
+			variant: "link",
+			status: "warning",
+			disabled: inProgress,
+			confirm: {
+				title: t("git.error.broken.healthcheck.ignore.confirm.title"),
+				description: t("git.error.broken.healthcheck.ignore.confirm.description"),
+				status: "warning",
+			},
+		}}
+		icon="triangle-alert"
+		primaryButton={{
+			text: t("git.error.broken.healthcheck.recover.button"),
+			onClick: onRecover,
+			// Recovery deletes every local branch: the dialog opens by itself, so Enter must not start it.
+			autoFocus: false,
+			disabled: inProgress,
+			status: "warning",
+		}}
+		// Closing mid-recovery would leave the clone running with nothing reporting it.
+		showCloseButton={!inProgress}
+		title={title}
+	>
+		<Paragraphs nodes={body} />
+		<p>{t("git.error.broken.healthcheck.recover.warning")}</p>
+		{/* A recovery failure can be long; this line is the only way into `ErrorDetailsDialog`. */}
+		<ErrorLine error={recoverError} />
+		{inProgress && (
+			<div className="flex w-full justify-center pt-2">
+				<CloneProgress canCancel={false} progress={progress} />
+			</div>
+		)}
+	</ErrorDialog>
+);
 
 export type RepositoryHealthcheckFailedProps = {
 	trigger: JSX.Element;
@@ -59,27 +116,29 @@ export type RepositoryHealthcheckFailedProps = {
 	defaultOpen?: boolean;
 };
 
-export const RepositoryHealthcheckError = ({
+/** `ErrorModal` is mounted inside `CatalogStoreProvider`, so both entry points read the catalog from the store. */
+const RepositoryHealthcheckRecovery = ({
 	error,
-	onCancelClick,
-}: ComponentProps<typeof GetErrorComponent>): JSX.Element => {
-	return <DefaultErrorComponent error={error} onCancelClick={onCancelClick} />;
-};
-
-export const RepositoryHealthcheckFailed = ({ trigger, error }: RepositoryHealthcheckFailedProps) => {
-	const catalogPath = useCatalogPropsStore((state) => state.data?.basePath);
-	const { isTauri } = usePlatform();
-	const [open, setOpen] = useState(false);
+	onClose,
+	title,
+	body,
+}: {
+	error: Error;
+	onClose: () => void;
+	title?: string;
+	body?: string;
+}) => {
+	const catalogName = useCatalogPropsStore((state) => state.data?.name);
 
 	const onRecoverCompleted = useCallback(() => {
-		setOpen(false);
-		refreshPage();
-	}, []);
+		onClose();
+		window.refreshPage();
+	}, [onClose]);
 
 	const { call: resetLock } = useApi({
 		url: (api) => api.resetFileLock(),
 		onDone: onRecoverCompleted,
-		onFinally: useCallback(() => setOpen(false), []),
+		onFinally: onClose,
 	});
 
 	const {
@@ -87,7 +146,7 @@ export const RepositoryHealthcheckFailed = ({ trigger, error }: RepositoryHealth
 		error: recoverError,
 		isCloning: inProgress,
 		progress,
-	} = useRemoteProgress(catalogPath, null, true, null, onRecoverCompleted);
+	} = useRemoteProgress(catalogName, null, true, null, onRecoverCompleted);
 
 	const { call: startRecovering, error: startRecoveringError } = useApi<{ started: boolean }>({
 		url: (api) => api.startRecover(),
@@ -97,70 +156,44 @@ export const RepositoryHealthcheckFailed = ({ trigger, error }: RepositoryHealth
 		},
 	});
 
+	const escapeHatch = useEscapeHatchAction(inProgress);
+
+	return (
+		<RepositoryHealthcheckDialog
+			body={body}
+			cause={(error.cause as Error) || error}
+			escapeHatch={escapeHatch}
+			inProgress={inProgress}
+			onIgnore={resetLock}
+			onRecover={startRecovering}
+			progress={progress}
+			recoverError={recoverError || startRecoveringError}
+			title={title}
+		/>
+	);
+};
+
+/** `ErrorModal` has already opened the `Dialog`, so only the contents are rendered here. */
+export const RepositoryHealthcheckError = ({
+	error,
+	onCancelClick,
+}: ComponentProps<typeof GetErrorComponent>): JSX.Element => {
+	const { title, message } = describeError(error);
+	return <RepositoryHealthcheckRecovery body={message} error={error} onClose={onCancelClick} title={title} />;
+};
+
+const describeBreak = (error: Error) =>
+	(error as DefaultError).type === ErrorType.Git ? describeError(error as DefaultError) : {};
+
+export const RepositoryHealthcheckFailed = ({ trigger, error }: RepositoryHealthcheckFailedProps) => {
+	const [open, setOpen] = useState(false);
+	const onClose = useCallback(() => setOpen(false), []);
+	const { title, message } = describeBreak(error);
+
 	return (
 		<Dialog modal onOpenChange={setOpen} open={open}>
 			<DialogTrigger asChild>{trigger}</DialogTrigger>
-			<DialogContent showCloseButton={!inProgress}>
-				<DialogBody className="lg:py-6">
-					<div className="flex flex-row items-start gap-4">
-						<Icon className="text-status-warning" code="triangle-alert" size="24px" />
-						<div className="min-w-0 flex-1 space-y-2">
-							<DialogTitle className="text-lg">{t("git.error.broken.healthcheck.title")}</DialogTitle>
-							<div className="text-primary-fg">
-								{t("git.error.broken.healthcheck.body")},&nbsp;
-								<TechnicalDetails error={(error.cause as Error) || error}>
-									{t("git.error.broken.healthcheck.technical-details")}
-								</TechnicalDetails>
-								<br />
-								{t("git.error.broken.healthcheck.body2")}
-								<ErrorLine className="mt-2" error={recoverError || startRecoveringError} />
-								<div className="w-full flex justify-center">
-									{inProgress && (
-										<CloneProgress
-											canCancel={false}
-											className="mt-4"
-											name={catalogPath}
-											progress={progress}
-										/>
-									)}
-								</div>
-							</div>
-						</div>
-					</div>
-				</DialogBody>
-				<div className="flex gap-2 pb-4 pl-14 pr-4 lg:pl-16">
-					<ConfirmPopover
-						description={t("git.error.broken.healthcheck.ignore.confirm.description")}
-						onConfirm={resetLock}
-						status="warning"
-						title={t("git.error.broken.healthcheck.ignore.confirm.title")}
-					>
-						<Button
-							className="my-auto"
-							disabled={inProgress}
-							size="lg"
-							status="warning"
-							style={{ padding: "0.5rem 0.5rem 0.5rem 0" }}
-							variant="link"
-						>
-							{t("git.error.broken.healthcheck.ignore.button")}
-						</Button>
-					</ConfirmPopover>
-					<div className="ml-auto gap-2 flex">
-						{isTauri ? <OpenInExplorer /> : <DownloadZip />}
-						<ConfirmPopover
-							description={t("git.error.broken.healthcheck.recover.confirm.description")}
-							onConfirm={startRecovering}
-							status="warning"
-							title={t("git.error.broken.healthcheck.recover.confirm.title")}
-						>
-							<Button autoFocus disabled={inProgress} variant="primary">
-								{t("git.error.broken.healthcheck.recover.button")}
-							</Button>
-						</ConfirmPopover>
-					</div>
-				</div>
-			</DialogContent>
+			<RepositoryHealthcheckRecovery body={message} error={error} onClose={onClose} title={title} />
 		</Dialog>
 	);
 };

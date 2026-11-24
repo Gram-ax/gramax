@@ -1,12 +1,12 @@
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { canAddToGallery } from "@ext/markdown/elements/gallery/edit/logic/addToGallery";
 import { addImagesToGallery } from "@ext/markdown/elements/gallery/edit/logic/createGallery";
-import createImages from "@ext/markdown/elements/image/edit/logic/createImages";
+import createImages from "@ext/markdown/elements/image/edit/logic/createArticleImages";
 import imageHandlePaste, { getFigureCaption } from "@ext/markdown/elements/image/edit/logic/imageHandlePaste";
 import { NodeSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
-jest.mock("@ext/markdown/elements/image/edit/logic/createImages");
+jest.mock("@ext/markdown/elements/image/edit/logic/createArticleImages");
 jest.mock("@ext/markdown/elements/gallery/edit/logic/addToGallery");
 jest.mock("@ext/markdown/elements/gallery/edit/logic/createGallery");
 
@@ -140,4 +140,34 @@ describe("getFigureCaption", () => {
 	test("ignores a figure without an image", () => {
 		expect(getFigureCaption("<figure><figcaption>A quote</figcaption></figure>")).toBeUndefined();
 	});
+});
+
+test("passes rejected clipboard uploads to the supplied error handler", async () => {
+	const error = new Error("upload failed");
+	mockCreateImages.mockRejectedValueOnce(error);
+	mockCanAddToGallery.mockReturnValue(false);
+	const onError = jest.fn();
+	imageHandlePaste(
+		{ state: { selection: {}, doc: {} } } as unknown as EditorView,
+		pasteEvent({ files: [new File(["x"], "x.png", { type: "image/png" })] }),
+		"widget",
+		{} as ResourceServiceType,
+		onError,
+	);
+	await Promise.resolve();
+	expect(onError).toHaveBeenCalledWith(error);
+});
+
+test("uses the explicitly supplied insertion function for an embedded editor", async () => {
+	const insertImages = jest.fn().mockResolvedValue(undefined);
+	const view = { state: { selection: {}, doc: {} } } as unknown as EditorView;
+	const file = new File(["x"], "x.png", { type: "image/png" });
+	const service = {} as ResourceServiceType;
+	const onError = jest.fn();
+	mockCreateImages.mockClear();
+	expect(imageHandlePaste(view, pasteEvent({ files: [file] }), "widget", service, onError, insertImages)).toBe(true);
+	expect(insertImages).toHaveBeenCalledWith([file], view, "widget", service, undefined);
+	expect(mockCreateImages).not.toHaveBeenCalled();
+	await Promise.resolve();
+	expect(onError).not.toHaveBeenCalled();
 });

@@ -1,3 +1,4 @@
+import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/ConfigStorageStatusContext";
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
 import { useAlertMessage } from "@ext/enterprise/components/admin/hooks/useAlertMessage";
@@ -5,6 +6,7 @@ import { useHealthCheck } from "@ext/enterprise/components/admin/settings/Health
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
+import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { getGesErrorBadgeText, getGesErrorTitle, getSaveErrorText } from "@ext/enterprise/errors/getGesErrorText";
 import { Page } from "@ext/enterprise/types/Page";
@@ -49,6 +51,7 @@ const MetricsPage = () => {
 
 	const isContentUnavailable = isInitialLoading("metrics") || Boolean(tabError) || Boolean(healthCheckLoader);
 
+	const { locked, hint } = useSettingsWriteLock();
 	useAdminHeader({
 		alert: saveError,
 		title: (
@@ -73,14 +76,16 @@ const MetricsPage = () => {
 			</div>
 		),
 		actions: isContentUnavailable ? undefined : (
-			<SwitchField
-				alignment="right"
-				checked={localMetricsEnabled}
-				className="gap-2"
-				disabled={isSaving}
-				label={localMetricsEnabled ? t("metrics.enabled") : t("metrics.disabled")}
-				onCheckedChange={handleToggle}
-			/>
+			<WithTooltip tooltip={hint}>
+				<SwitchField
+					alignment="right"
+					checked={localMetricsEnabled}
+					className="gap-2"
+					disabled={isSaving || locked}
+					label={localMetricsEnabled ? t("metrics.enabled") : t("metrics.disabled")}
+					onCheckedChange={handleToggle}
+				/>
+			</WithTooltip>
 		),
 	});
 

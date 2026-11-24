@@ -1,6 +1,6 @@
 import { ResourceEmptyError } from "@core-ui/ContextServices/ResourceService/errors";
-import sendBug from "@ext/bugsnag/logic/sendBug";
 import t from "@ext/localization/locale/translate";
+import { isExpectedDiagramError, reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
 import type { OpenApiDiagnostic, OpenApiSpec } from "@gramax/openapi-viewer";
 import { validateSpec } from "@gramax/openapi-viewer/core";
 import * as yaml from "js-yaml";
@@ -36,6 +36,7 @@ export const classifyResourceError = (
 	buffer: Buffer | undefined,
 	path: string,
 ): OpenApiUserError | undefined => {
+	if (error && !isExpectedDiagramError(error)) throw error;
 	if (error instanceof ResourceEmptyError) return { kind: "empty", path };
 	if (error || !buffer) return { kind: "missing", path };
 	return undefined;
@@ -96,7 +97,7 @@ export const reportOpenApiRenderError = (
 	phase: string,
 	context: { path: string; spec?: OpenApiSpec; specText: string; diagnostics?: OpenApiDiagnostic[] },
 ): void => {
-	void sendBug(error, (event) => {
+	reportDiagramError(error, { type: "OpenApi", phase }, (event) => {
 		event.addMetadata("openapi", {
 			path: context.path,
 			phase,

@@ -3,7 +3,7 @@ import useWatch from "@core-ui/hooks/useWatch";
 import { Level, traced } from "@ext/loggers/opentelemetry";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { updateInstall, updateIsReady } from "../window/commands";
+import { updateInstall, updateIsReady, updateTakeStartupError } from "../window/commands";
 import { createUpdateEventsChannel, UpdateAcceptance } from "./updateEvents";
 import useAutoUpdateCheck from "./useAutoUpdateCheck";
 
@@ -23,6 +23,7 @@ export type UpdateDownloadProgress = {
 export type UpdaterErrorCode =
 	| "check-enterprise-version"
 	| "install-failed"
+	| "not-installed"
 	| "check-failed"
 	| "download-failed"
 	| "signature-mismatch"
@@ -77,8 +78,11 @@ const useUpdateChecker = () => {
 	const [installed, setInstalled] = useState(false);
 
 	const ref = useRef(state);
+	// A failed install on exit is announced again by the launch check; the error stays until the user acts on it.
+	const holdsLaunchError = useRef(false);
 
 	const resetUpdate = useCallback((noemit?: boolean) => {
+		holdsLaunchError.current = false;
 		if (!noemit) broadcast.postMessage({ type: "update:reset" });
 		setState({ state: UpdateStatus.None, info: {} });
 		setAcceptance(UpdateAcceptance.None);
@@ -114,7 +118,7 @@ const useUpdateChecker = () => {
 
 		void current.listen("update:incoming", (ev) => {
 			setState(() => {
-				if (ref.current?.state !== UpdateStatus.Ready)
+				if (ref.current?.state !== UpdateStatus.Ready && !holdsLaunchError.current)
 					ref.current = { state: UpdateStatus.Incoming, info: ev.payload as UpdateIncoming };
 				return ref.current;
 			});
@@ -122,6 +126,7 @@ const useUpdateChecker = () => {
 
 		void current.listen("update:downloading", (ev) => {
 			setState(() => {
+				if (holdsLaunchError.current) return ref.current;
 				ref.current = { state: UpdateStatus.Downloading, info: ev.payload as UpdateDownloadProgress };
 				return ref.current;
 			});
@@ -129,6 +134,7 @@ const useUpdateChecker = () => {
 
 		void current.listen("update:ready", () => {
 			setState(() => {
+				if (holdsLaunchError.current) return ref.current;
 				ref.current = { state: UpdateStatus.Ready, info: {} };
 				return ref.current;
 			});
@@ -155,8 +161,20 @@ const useUpdateChecker = () => {
 			.then((ready) => {
 				if (!ready) return;
 				setState(() => {
-					if (ref.current.state === UpdateStatus.Ready) return ref.current;
+					if (ref.current.state === UpdateStatus.Ready || holdsLaunchError.current) return ref.current;
 					ref.current = { state: UpdateStatus.Ready, info: {} };
+					return ref.current;
+				});
+			})
+			.catch(() => {});
+
+		// The install on exit failed before this window could listen for `update:error`.
+		void traced("update-take-startup-error", { level: Level.Internal }, updateTakeStartupError)
+			.then((error) => {
+				if (!error) return;
+				holdsLaunchError.current = true;
+				setState(() => {
+					ref.current = { state: UpdateStatus.Error, info: error };
 					return ref.current;
 				});
 			})

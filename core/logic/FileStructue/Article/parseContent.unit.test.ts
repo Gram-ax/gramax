@@ -7,7 +7,7 @@ import Path from "../../FileProvider/Path/Path";
 import type FileStructure from "../FileStructure";
 import type { ItemRef } from "../Item/ItemRef";
 import { ItemType } from "../Item/ItemType";
-import { Article, type Content } from "./Article";
+import { Article, type ArticleProps, type Content } from "./Article";
 import parseContent from "./parseContent";
 import { beginArticleWrite } from "./pendingArticleWrite";
 
@@ -136,5 +136,273 @@ describe("parseContent and a parse marked stale", () => {
 
 		expect(target.isParseStale()).toBe(true);
 		expect(await open(target, makeFakeParser("after the change"))).toBe("after the change");
+	});
+});
+
+test("adds incoming author metadata to a conflict parsed before its manifest was persisted", async () => {
+	const editTree = {
+		type: "doc",
+		content: [
+			{
+				type: "gitConflict",
+				content: [
+					{ type: "gitConflictMineSide", attrs: { kind: "mine" } },
+					{
+						type: "gitConflictIncomingSide",
+						attrs: { author: null, date: null, kind: "incoming" },
+					},
+				],
+			},
+		],
+	};
+	const article = makeArticle("conflicted.md", { editTree });
+	const catalog = {
+		...fakeCatalog,
+		getRepositoryRelativePath: () => ({ value: "conflicted.md" }),
+		repo: {
+			conflictManifest: {
+				read: async () => ({
+					files: {
+						"conflicted.md": {
+							incomingCommit: {
+								authorEmail: "author@example.com",
+								authorName: "Incoming Author",
+								oid: "incoming",
+								timestamp: 1_789_761_600,
+							},
+						},
+					},
+				}),
+			},
+			getState: async () => ({ inner: { value: "default" } }),
+		},
+	} as unknown as ReadonlyCatalog;
+	let parseCalled = false;
+
+	await parseContent(
+		article as unknown as Article,
+		catalog,
+		fakeCtx,
+		makeFakeParser({}, () => {
+			parseCalled = true;
+		}),
+		fakeParserContextFactory,
+	);
+
+	expect(parseCalled).toBe(false);
+	expect(editTree.content[0].content[1].attrs).toMatchObject({
+		author: "Incoming Author",
+		date: new Date(1_789_761_600 * 1000).toISOString(),
+	});
+});
+
+test("does not delete frozen conflict data when raw markers survive a lossy parse", async () => {
+	const article = makeArticle("conflicted.md");
+	article.getContent = async () => "<<<<<<< mine\nMine\n=======\nIncoming\n>>>>>>> incoming\n";
+	const removeConflict = jest.fn();
+	const catalog = {
+		...fakeCatalog,
+		getRepositoryRelativePath: () => ({ value: "conflicted.md" }),
+		repo: {
+			conflictManifest: {
+				read: async () => ({ files: { "conflicted.md": { incomingCommit: {} } } }),
+				removeConflict,
+			},
+			getState: async () => ({ inner: { value: "default" } }),
+		},
+	} as unknown as ReadonlyCatalog;
+	const parser = makeFakeParser({ editTree: { type: "doc", content: [{ type: "paragraph" }] } });
+
+	await parseContent(article as unknown as Article, catalog, fakeCtx, parser, fakeParserContextFactory);
+
+	expect(removeConflict).not.toHaveBeenCalled();
+});
+
+test("does not delete frozen conflict data when a read observes stale content without markers", async () => {
+	const article = makeArticle("conflicted.md");
+	article.getContent = async () => "Local text cached before synchronization\n";
+	const removeConflict = jest.fn();
+	const catalog = {
+		...fakeCatalog,
+		getRepositoryRelativePath: () => ({ value: "conflicted.md" }),
+		repo: {
+			conflictManifest: {
+				read: async () => ({ files: { "conflicted.md": { incomingCommit: {} } } }),
+				removeConflict,
+			},
+			getState: async () => ({ inner: { value: "default" } }),
+		},
+	} as unknown as ReadonlyCatalog;
+	const parser = makeFakeParser({ editTree: { type: "doc", content: [{ type: "paragraph" }] } });
+
+	await parseContent(article as unknown as Article, catalog, fakeCtx, parser, fakeParserContextFactory);
+
+	expect(removeConflict).not.toHaveBeenCalled();
+});
+
+test("ignores conflict metadata when a diff article is outside the scoped catalog", async () => {
+	const article = makeArticle("catalog/article.md");
+	const removeConflict = jest.fn();
+	const catalog = {
+		...fakeCatalog,
+		getRepositoryRelativePath: () => {
+			throw new Error("cannot get repository path; invalid ref");
+		},
+		repo: {
+			conflictManifest: {
+				read: async () => ({ files: {} }),
+				removeConflict,
+			},
+		},
+	} as unknown as ReadonlyCatalog;
+
+	const editTree = { type: "doc", content: [{ type: "paragraph" }] };
+
+	await expect(
+		parseContent(
+			article as unknown as Article,
+			catalog,
+			fakeCtx,
+			makeFakeParser({ editTree }),
+			fakeParserContextFactory,
+		),
+	).resolves.toMatchObject({ editTree });
+	expect(removeConflict).not.toHaveBeenCalled();
+});
+
+test("adds incoming author metadata while a mixed repository conflict is still active", async () => {
+	const article = makeArticle("conflicted.md");
+	const editTree = {
+		type: "doc",
+		content: [
+			{
+				type: "gitConflict",
+				content: [
+					{ type: "gitConflictMineSide", attrs: { kind: "mine" } },
+					{ type: "gitConflictIncomingSide", attrs: { kind: "incoming" } },
+				],
+			},
+		],
+	};
+	const catalog = {
+		...fakeCatalog,
+		getRepositoryRelativePath: () => ({ value: "conflicted.md" }),
+		repo: {
+			conflictManifest: {
+				read: async () => ({ files: {} }),
+			},
+			getState: async () => ({
+				inner: {
+					value: "stashConflict",
+					data: {
+						conflictFiles: [
+							{
+								path: "conflicted.md",
+								incomingCommit: {
+									authorEmail: "author@example.com",
+									authorName: "Incoming Author",
+									oid: "incoming",
+									timestamp: 1_789_761_600,
+								},
+							},
+						],
+					},
+				},
+			}),
+		},
+	} as unknown as ReadonlyCatalog;
+
+	await parseContent(
+		article as unknown as Article,
+		catalog,
+		fakeCtx,
+		makeFakeParser({ editTree }),
+		fakeParserContextFactory,
+	);
+
+	expect(editTree.content[0].content[1].attrs).toMatchObject({
+		author: "Incoming Author",
+		date: new Date(1_789_761_600 * 1000).toISOString(),
+	});
+});
+
+test("parses an article of a catalog that has no repository at all", async () => {
+	const article = makeArticle("no-repo.md");
+	const editTree = { content: [], type: "doc" };
+
+	await expect(
+		parseContent(
+			article as unknown as Article,
+			{ name: CATALOG_NAME, props: { language: "ru" } } as unknown as ReadonlyCatalog,
+			fakeCtx,
+			makeFakeParser({ editTree }),
+			fakeParserContextFactory,
+		),
+	).resolves.toMatchObject({ editTree });
+});
+
+describe("an article whose title is the first heading of its body", () => {
+	const headingTree = () => ({
+		editTree: {
+			type: "doc",
+			content: [
+				{
+					type: "heading",
+					attrs: { level: 1 },
+					content: [{ type: "text", text: "Team documentation workspace" }],
+				},
+				{ type: "paragraph", content: [{ type: "text", text: "Body" }] },
+			],
+		},
+	});
+
+	const untitledArticle = () =>
+		new Article({
+			ref: { path: new Path("overview.md"), storageId: "" } as ItemRef,
+			parent: null,
+			content: "# Team documentation workspace\n\nBody\n",
+			props: {} as ArticleProps,
+			logicPath: "overview",
+			fs: {} as FileStructure,
+			lastModified: 0,
+		});
+
+	const open = (target: Article, parsed: unknown) =>
+		parseContent(target, fakeCatalog, fakeCtx, makeFakeParser(parsed), fakeParserContextFactory);
+
+	test("takes the heading as the title and leaves it out of the body", async () => {
+		const target = untitledArticle();
+
+		const parsed = await open(target, headingTree());
+
+		expect(target.props.title).toBe("Team documentation workspace");
+		expect(parsed.editTree.content[0].type).toBe("paragraph");
+	});
+
+	test("leaves a heading of its own alone when the file declares the same title", async () => {
+		const target = new Article({
+			ref: { path: new Path("overview.md"), storageId: "" } as ItemRef,
+			parent: null,
+			content: "# Team documentation workspace\n\nBody\n",
+			props: { title: "Team documentation workspace" } as ArticleProps,
+			logicPath: "overview",
+			fs: {} as FileStructure,
+			lastModified: 0,
+		});
+
+		const parsed = await open(target, headingTree());
+
+		expect(parsed.editTree.content[0].type).toBe("heading");
+	});
+
+	test("does it again on the next parse, instead of keeping the heading in the body", async () => {
+		const target = untitledArticle();
+		await open(target, headingTree());
+
+		await target.parsedContent.write(() => null);
+		const reparsed = await open(target, headingTree());
+
+		expect(target.props.title).toBe("Team documentation workspace");
+		expect(reparsed.editTree.content[0].type).toBe("paragraph");
 	});
 });

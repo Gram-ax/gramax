@@ -4,6 +4,7 @@ import type FileStructure from "@core/FileStructue/FileStructure";
 import { MarkdownExtension } from "@core/FileStructue/Item/ItemExtensions";
 import type SitePresenter from "@core/SitePresenter/SitePresenter";
 import schedulerYield from "@core-ui/utils/schedulerYield";
+import readProviderArticles from "@ext/articleProvider/logic/readProviderArticles";
 import type { DiffTree2TreeFile, DiffTree2TreeInfo } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import GitDiffItemAliasApplier from "@ext/git/core/GitDiffItemCreator/GitDiffItemAliasApplier";
 import type GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
@@ -36,6 +37,7 @@ export default abstract class GitDiffItemCreator {
 	public async getDiffItems(): Promise<DiffItemResourceCollection> {
 		if (!this._gitVersionControl) return { items: [], resources: [] };
 
+		await Promise.all(this._catalogsWithProviders().map(readProviderArticles));
 		const files = await this._getChangedFiles();
 		this._mergeBase = files.mergeBase;
 
@@ -159,6 +161,11 @@ export default abstract class GitDiffItemCreator {
 			oldPath: file.oldPath.value,
 			hunks: getDiff(file.oldPath.value, file.path.value, { words: false }).changes,
 		};
+	}
+
+	/** The catalogs this creator asks who owns a path; a revision has its own, read from a commit. */
+	protected _catalogsWithProviders(): ReadonlyCatalog[] {
+		return [this._catalog];
 	}
 
 	protected _isMarkdown(path: Path) {

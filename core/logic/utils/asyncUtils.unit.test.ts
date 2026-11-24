@@ -81,11 +81,18 @@ describe("asyncUtils", () => {
 			expect(finished).toHaveLength(4);
 		});
 
-		it("uses sequential execution when concurrencyLimit = 1", async () => {
-			const spy = jest.spyOn(asyncUtils, "forEachSeq");
-			await asyncUtils.forEachConcurrent([1, 2], jest.fn().mockResolvedValue(undefined), 1);
-			expect(spy).toHaveBeenCalled();
-			spy.mockRestore();
+		it("with concurrencyLimit = 1 runs one callback at a time, in input order", async () => {
+			const finished: number[] = [];
+			await asyncUtils.forEachConcurrent(
+				[20, 5, 10],
+				async (delay, index) => {
+					await new Promise((resolve) => setTimeout(resolve, delay));
+					finished.push(index);
+				},
+				1,
+			);
+
+			expect(finished).toEqual([0, 1, 2]);
 		});
 
 		it("handles concurrencyLimit = 0", async () => {
@@ -96,24 +103,20 @@ describe("asyncUtils", () => {
 	});
 
 	describe("mapConcurrent", () => {
-		it("executes mapping concurrently with limit", async () => {
+		it("with concurrencyLimit = 1 runs one callback at a time, in input order", async () => {
+			const finished: number[] = [];
 			const result = await asyncUtils.mapAsync(
-				[200, 100, 50],
-				async (delay) => {
+				[20, 5, 10],
+				async (delay, index) => {
 					await new Promise((resolve) => setTimeout(resolve, delay));
+					finished.push(index);
 					return delay;
 				},
-				2,
+				1,
 			);
 
-			expect(result).toEqual([200, 100, 50]);
-		});
-
-		it("uses sequential execution when concurrencyLimit = 1", async () => {
-			const spy = jest.spyOn(asyncUtils, "mapSeq");
-			await asyncUtils.mapAsync([1, 2], jest.fn().mockResolvedValue("result"), 1);
-			expect(spy).toHaveBeenCalled();
-			spy.mockRestore();
+			expect(finished).toEqual([0, 1, 2]);
+			expect(result).toEqual([20, 5, 10]);
 		});
 
 		it("handles empty array", async () => {
@@ -123,81 +126,36 @@ describe("asyncUtils", () => {
 	});
 
 	describe("Array.prototype extensions", () => {
-		describe("mapAsync", () => {
-			it("calls mapConcurrent with correct parameters", async () => {
-				const spy = jest.spyOn(asyncUtils, "mapAsync").mockResolvedValue(["result"]);
-				const callback = jest.fn();
-				await [1, 2, 3].mapAsync(callback, 10);
-				expect(spy).toHaveBeenCalledWith([1, 2, 3], callback, 10);
-				spy.mockRestore();
+		const maxConcurrentOf = async (run: (callback: () => Promise<void>) => Promise<unknown>) => {
+			let concurrent = 0;
+			let maxConcurrent = 0;
+			await run(async () => {
+				concurrent++;
+				maxConcurrent = Math.max(maxConcurrent, concurrent);
+				await new Promise((resolve) => setTimeout(resolve, 1));
+				concurrent--;
 			});
+			return maxConcurrent;
+		};
 
-			it("uses default value for concurrencyLimit", async () => {
-				const spy = jest.spyOn(asyncUtils, "mapAsync").mockResolvedValue(["result"]);
-				await [1].mapAsync(jest.fn());
-				expect(spy).toHaveBeenCalledWith([1], expect.any(Function), 5);
-				spy.mockRestore();
-			});
+		it("mapAsync runs five callbacks at once by default", async () => {
+			expect(await maxConcurrentOf((callback) => Array(8).fill(0).mapAsync(callback))).toBe(5);
 		});
 
-		describe("forEachAsync", () => {
-			it("calls forEachConcurrent with correct parameters", async () => {
-				const spy = jest.spyOn(asyncUtils, "forEachConcurrent").mockResolvedValue(undefined);
-				await [1, 2].forEachAsync(jest.fn(), 7);
-				expect(spy).toHaveBeenCalledWith([1, 2], expect.any(Function), 7, undefined);
-				spy.mockRestore();
-			});
+		it("forEachAsync runs no more callbacks at once than its limit", async () => {
+			expect(await maxConcurrentOf((callback) => Array(8).fill(0).forEachAsync(callback, 2))).toBe(2);
 		});
 
-		describe("waitAll", () => {
-			it("waits for all promises", async () => {
-				const promises = [Promise.resolve(1), Promise.resolve(2)];
-				const result = await promises.waitAll();
-				expect(result).toEqual([1, 2]);
-			});
+		it("waitAll, waitAllSettled, waitAny and waitRace wait as their Promise combinators", async () => {
+			const promises = [Promise.reject(new Error("first")), Promise.resolve(2)];
 
-			it("rejects on first error", async () => {
-				const promises = [Promise.resolve(1), Promise.reject(new Error("test error"))];
-				await expect(promises.waitAll()).rejects.toThrow("test error");
-			});
-		});
-
-		describe("waitAllSettled", () => {
-			it("waits for all promises and returns statuses", async () => {
-				const promises = [Promise.resolve(1), Promise.reject(new Error("test"))];
-				const result = await promises.waitAllSettled();
-
-				expect(result).toHaveLength(2);
-				expect(result[0]).toEqual({ status: "fulfilled", value: 1 });
-				expect(result[1]).toEqual({ status: "rejected", reason: expect.any(Error) });
-			});
-		});
-
-		describe("waitAny", () => {
-			it("returns first successful result", async () => {
-				const promises = [Promise.reject(new Error("error")), Promise.resolve(42)];
-				const result = await promises.waitAny();
-				expect(result).toBe(42);
-			});
-
-			it("rejects if all promises are rejected", async () => {
-				const promises = [Promise.reject(new Error("1")), Promise.reject(new Error("2"))];
-				await expect(promises.waitAny()).rejects.toThrow();
-			});
-		});
-
-		describe("waitRace", () => {
-			it("returns first completed promise", async () => {
-				const pending = new Promise(() => {});
-				const promises = [pending, Promise.resolve(2)];
-				const result = await promises.waitRace();
-				expect(result).toBe(2);
-			});
-
-			it("rejects if first promise is rejected", async () => {
-				const promises = [Promise.reject(new Error("first error")), Promise.resolve(2)];
-				await expect(promises.waitRace()).rejects.toThrow("first error");
-			});
+			await expect(promises.waitAll()).rejects.toThrow("first");
+			expect(await promises.waitAllSettled()).toEqual([
+				{ status: "rejected", reason: expect.any(Error) },
+				{ status: "fulfilled", value: 2 },
+			]);
+			expect(await promises.waitAny()).toBe(2);
+			await expect(promises.waitRace()).rejects.toThrow("first");
 		});
 
 		describe("supports method chaining", () => {

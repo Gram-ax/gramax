@@ -1,8 +1,8 @@
 import type { ClientGitStatus } from "@app/commands/versionControl/statuses";
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import { useApi } from "@core-ui/hooks/useApi";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useBranchCheckoutSettingsStore } from "@ext/git/actions/Branch/BranchPanel/logic/BranchCheckoutSettingsStore";
 import { useBranchCheckout } from "@ext/git/actions/Branch/BranchPanel/logic/useBranchCheckout";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
@@ -10,7 +10,7 @@ import { useState } from "react";
 
 /** Checkout of the branch a link points to: the confirmation modal state and the checkout itself. */
 export const useLinkCheckout = (branchToCheckout: string) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const [isOpen, setIsOpen] = useState(true);
 	const [checkoutProcess, setCheckoutProcess] = useState(false);
 	const [hideModeChoice, setHideModeChoice] = useState(false);

@@ -13,11 +13,11 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	__esModule: true,
 	default: { fetch: (...args: unknown[]) => mockFetch(...args) },
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	__esModule: true,
-	default: { value: { getComment: jest.fn(), updateComment: jest.fn(), deleteComment: jest.fn() } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { getComment: jest.fn(), updateComment: jest.fn(), deleteComment: jest.fn() };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,

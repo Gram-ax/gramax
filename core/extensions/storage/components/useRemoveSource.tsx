@@ -1,7 +1,7 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import { useDebounce } from "@core-ui/hooks/useDebounce";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 import { useCallback, useState } from "react";
 
@@ -10,7 +10,7 @@ export type UseRemoveSourceProps = {
 };
 
 const useRemoveSource = ({ sourceName }: UseRemoveSourceProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const sourceDatas = SourceDataService.value;
 	const [isLoading, setIsLoading] = useState(false);
 
@@ -26,7 +26,7 @@ const useRemoveSource = ({ sourceName }: UseRemoveSourceProps) => {
 			setIsLoading(false);
 		}
 		return [];
-	}, [apiUrlCreator, sourceName]);
+	}, [apiUrlCreator, sourceName, cancelDisplayLoading, debouncedDisplayLoading]);
 
 	const removeSource = useCallback(async () => {
 		try {
@@ -40,7 +40,7 @@ const useRemoveSource = ({ sourceName }: UseRemoveSourceProps) => {
 			cancelDisplayLoading();
 			setIsLoading(false);
 		}
-	}, [apiUrlCreator, sourceName]);
+	}, [apiUrlCreator, sourceName, debouncedDisplayLoading, cancelDisplayLoading]);
 
 	return { removeSource, getSourceUsage, isLoading };
 };

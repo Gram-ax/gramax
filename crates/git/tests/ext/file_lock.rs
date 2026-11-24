@@ -245,3 +245,34 @@ fn lock_file_run_write_command_healthcheck_fails(sandbox: TempDir, #[with(&sandb
 	drop(global_lock);
 	Ok(())
 }
+
+// On Windows a lock file another thread is removing (`Drop for FileLock`) or an antivirus holds
+// opens with "Access denied" (`PermissionDenied`, os error 5). A reader must not fail on it:
+// the lock is not readable, so there is no context to report and nothing to healthcheck.
+#[cfg(unix)]
+#[rstest]
+fn lock_file_unreadable_is_not_an_error(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	use std::os::unix::fs::PermissionsExt;
+
+	let lock_path = repo.repo().path().join(FILE_LOCK_PATH);
+	std::fs::write(&lock_path, "{}")?;
+	std::fs::set_permissions(&lock_path, std::fs::Permissions::from_mode(0o000))?;
+
+	if std::fs::read_to_string(&lock_path).is_ok() {
+		eprintln!("skipped: the lock file is still readable (running as root)");
+		return Ok(());
+	}
+
+	let ctx = FileLock::get_locked_ctx(&lock_path);
+	assert!(matches!(ctx, Ok(None)), "{ctx:?}");
+
+	let ran = std::sync::atomic::AtomicBool::new(false);
+	let read = Repo::run_read(sandbox.path(), TestCreds, |_| {
+		ran.store(true, std::sync::atomic::Ordering::Relaxed);
+		Ok(())
+	});
+	assert!(read.is_ok(), "{read:?}");
+	assert!(ran.load(std::sync::atomic::Ordering::Relaxed));
+
+	Ok(())
+}

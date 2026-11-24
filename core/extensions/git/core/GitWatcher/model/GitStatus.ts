@@ -5,4 +5,7 @@ export interface GitStatus {
 	path: Path;
 	status: FileStatus;
 	isUntracked?: boolean;
+	added?: number;
+	deleted?: number;
+	unresolvedCount?: number;
 }

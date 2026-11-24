@@ -11,10 +11,11 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	},
 }));
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	__esModule: true,
-	default: { value: { removeWorkspace: jest.fn(() => "remove-url") } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { removeWorkspace: jest.fn(() => "remove-url") };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 jest.mock("@core-ui/ContextServices/Workspace", () => ({
 	__esModule: true,

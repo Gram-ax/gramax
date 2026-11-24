@@ -13,7 +13,7 @@ import type { Catalog } from "../../../../../logic/FileStructue/Catalog/Catalog"
 import itemRefUtils from "../../../../../logic/utils/itemRefUtils";
 import type { ItemLink } from "../../../NavigationLinks";
 import DragTreeTransformer from "./DragTreeTransformer";
-import { findMovement } from "./Movement/getMovements";
+import getMovements from "./Movement/getMovements";
 
 class DragTree {
 	constructor(
@@ -23,32 +23,33 @@ class DragTree {
 	) {}
 
 	@trace({ level: Level.Internal, omitArgs: true })
-	public async findOrderingAncestors(newNav: NodeModel<ItemLink>[], draggedItemPath: string, catalog: Catalog) {
-		let newCategoryPath: Path;
+	public async findOrderingAncestors(newNav: NodeModel<ItemLink>[], draggedItemPaths: string[], catalog: Catalog) {
+		const paths = new Set(draggedItemPaths);
 		const items = [DragTreeTransformer.getRootItem(), ...newNav];
 
-		const draggedNodeIndex = items.findIndex((item) => item.data?.ref.path === draggedItemPath);
-		if (draggedNodeIndex === -1) return;
+		const firstNode = items.find((item) => paths.has(item.data?.ref.path));
+		if (!firstNode) return;
 
-		const draggedNode = items[draggedNodeIndex];
-		const draggedItem = catalog.findItemByItemRef(this._getItemRef(draggedNode, catalog));
-		const parentNode = items.find((item) => item.id === draggedNode.parent);
+		const siblings = items.filter((i) => i.parent === firstNode.parent);
+		const draggedNodes = siblings.filter((i) => paths.has(i.data?.ref.path));
+		if (draggedNodes.length !== paths.size) return;
+
+		const dragged = draggedNodes.map((node) => catalog.findItemByItemRef(this._getItemRef(node, catalog)));
+		const parentNode = items.find((item) => item.id === firstNode.parent);
 		if (!parentNode) return;
 
 		const parent = catalog.findItemByItemRef<Category>(this._getItemRef(parentNode, catalog));
 
-		const itemsWithSameParent = items.filter((i) => i.parent === draggedNode.parent);
-		const prevNode =
-			itemsWithSameParent[itemsWithSameParent.findIndex((i) => i.data?.ref.path === draggedItemPath) - 1];
+		const prevNode = siblings[siblings.indexOf(draggedNodes[0]) - 1];
 		const prevItem = prevNode && catalog.findItemByItemRef(this._getItemRef(prevNode, catalog));
 
-		if (!draggedItem || !parent) return;
+		if (dragged.some((item) => !item) || !parent) return;
 
-		if (parent.type === ItemType.article)
-			newCategoryPath = await this._getCategoryByArticle(catalog, parent, newNav);
+		const newCategoryPath =
+			parent.type === ItemType.article ? await this._getCategoryByArticle(catalog, parent, newNav) : undefined;
 
 		return {
-			dragged: draggedItem,
+			dragged,
 			prev: prevItem,
 			parent,
 			newCategoryPath,
@@ -65,7 +66,7 @@ class DragTree {
 	public async drag(
 		oldLevNav: NodeModel<ItemLink>[],
 		newLevNav: NodeModel<ItemLink>[],
-		draggedItemPath: string,
+		draggedItemPaths: string[],
 		catalog: Catalog,
 		parseAllItems: (catalog: Catalog) => Promise<Catalog>,
 		parentArticle?: Article,
@@ -77,17 +78,15 @@ class DragTree {
 
 		await parseAllItems(catalog);
 
-		const movement = traced("getMovements", { level: Level.Internal }, () => {
-			return findMovement<ItemLink>(
-				[rootItem, ...oldLevNav],
-				[rootItem, ...newLevNav],
-				(moveItem) => moveItem.data?.ref.path === draggedItemPath,
-			);
-		});
-		if (!movement) return "";
-		const movements = [movement];
-		const innerRefs = movements.map((movement) => itemRefUtils.parseRef(movement.moveItem.data.ref));
+		const paths = new Set(draggedItemPaths);
+		const movements = traced("getMovements", { level: Level.Internal }, () =>
+			getMovements<ItemLink>([rootItem, ...oldLevNav], [rootItem, ...newLevNav]).filter((movement) =>
+				paths.has(movement.moveItem.data?.ref.path),
+			),
+		);
+		if (!movements.length) return { logicPath: "", movedItemRefs: [] };
 		let draggedItemRef: { oldLogicPath: string; newItemRef: ItemRef };
+		const movedItemRefs: ItemRef[] = [];
 
 		catalog.repo?.pauseGitStaging();
 
@@ -119,7 +118,10 @@ class DragTree {
 					draggedItemRefNew: draggedItemRef?.newItemRef.path.value,
 				});
 
-				await catalog.moveItem(moveItemRef, newItemRef, this._makeResourceUpdater, innerRefs);
+				const movedItem = await catalog.moveItem(moveItemRef, newItemRef, this._makeResourceUpdater, [
+					moveItemRef,
+				]);
+				movedItemRefs.push(movedItem.ref);
 			}
 
 			await this._fp.deleteEmptyDirs(catalog.getRootCategoryDirectoryPath());
@@ -127,13 +129,17 @@ class DragTree {
 			await catalog.repo?.resumeGitStaging();
 		}
 
-		if (draggedItemRef)
-			return logicPath.replace(
-				draggedItemRef.oldLogicPath,
-				catalog.findItemByItemRef(draggedItemRef.newItemRef).logicPath,
-			);
+		if (draggedItemRef) {
+			return {
+				logicPath: logicPath.replace(
+					draggedItemRef.oldLogicPath,
+					catalog.findItemByItemRef(draggedItemRef.newItemRef).logicPath,
+				),
+				movedItemRefs,
+			};
+		}
 
-		return logicPath;
+		return { logicPath, movedItemRefs };
 	}
 
 	// The synthetic ROOT node (id === 0) must resolve to the category the nav

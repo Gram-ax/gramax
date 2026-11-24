@@ -8,7 +8,7 @@ import { Attachment } from "./attachment";
 
 jest.mock("@app/resolveModule/env", () => ({
 	...jest.requireActual("@app/resolveModule/env"),
-	getExecutingEnvironment: jest.fn(() => "next"),
+	getExecutingEnvironment: jest.fn(() => "docportal"),
 }));
 
 const getExecutingEnvironment: jest.Mock = jest.requireMock("@app/resolveModule/env").getExecutingEnvironment;

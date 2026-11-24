@@ -89,6 +89,15 @@ impl<'r, C: Creds> Repo<'r, C> {
 		crate::ext::lfs::lfs_init_once();
 
 		let repo = git2::Repository::open(path)?;
+		let repo = if crate::cache::opens_as_bare(repo.path()) {
+			let repo = git2::Repository::open_ext(repo.path(), RepositoryOpenFlags::BARE, std::iter::empty::<&Path>())?;
+			// libgit2 consults the index for attributes even when the repository is bare.
+			let mut index = git2::Index::new()?;
+			repo.set_index(&mut index)?;
+			repo
+		} else {
+			repo
+		};
 
 		#[cfg(target_family = "wasm")]
 		if repo.config()?.get_bool("core.fileMode")? {

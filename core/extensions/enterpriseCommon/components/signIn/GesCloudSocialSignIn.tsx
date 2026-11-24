@@ -1,8 +1,8 @@
 import resolveFrontendModule from "@app/resolveModule/frontend";
 import Icon from "@components/Atoms/Icon";
 import { useRouter } from "@core/Api/useRouter";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { type GesCloudAdditionalSsoProviderCode, GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
@@ -34,7 +34,7 @@ function getGesCloudSignInUrl(gesUrl: string, provider: "google" | "yandex", isT
 }
 
 const useGesCloudSocialSignInLogic = (gesCloudUrlOverride, onSignInError: (code: SignInErrorCode) => void) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const { url: contextGesCloudUrl } = PageDataContextService.value.conf.enterpriseCloud;
 	const gesCloudUrl = gesCloudUrlOverride ?? contextGesCloudUrl;
@@ -69,7 +69,6 @@ const useGesCloudSocialSignInLogic = (gesCloudUrlOverride, onSignInError: (code:
 		};
 	}, [gesCloudUrl, hasGesCloudUrl]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
 	const executeLogin = useCallback(
 		async (url: string) => {
 			await FetchService.fetch(apiUrlCreator.getEnableCloudUrl());

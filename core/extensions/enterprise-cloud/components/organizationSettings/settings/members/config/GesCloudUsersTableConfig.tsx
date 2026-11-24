@@ -25,18 +25,14 @@ export const getGesCloudUsersTableColumns = ({
 	canEditMembers,
 	aggregate,
 }: GesCloudUsersTableColumnsArgs): ColumnDef<GesCloudMember>[] => {
+	const canSelectMember = (member: GesCloudMember) => !member.isOwner && (!member.isAdmin || isCurrentUserOwner);
+
 	return [
 		{
 			id: TABLE_SELECT_COLUMN_CODE,
 			size: 32,
 			header: ({ table }) => {
-				const changeableRows = table
-					.getRowModel()
-					.rows.filter(
-						(row) =>
-							row.original.type === "invite" ||
-							(!row.original.isOwner && !(row.original.isAdmin && !isCurrentUserOwner)),
-					);
+				const changeableRows = table.getRowModel().rows.filter((row) => canSelectMember(row.original));
 
 				const allChangeableSelected =
 					changeableRows.length && changeableRows.every((row) => row.getIsSelected());
@@ -64,10 +60,7 @@ export const getGesCloudUsersTableColumns = ({
 				<Checkbox
 					aria-label="Select row"
 					checked={row.getIsSelected()}
-					disabled={
-						row.original.type === "user" &&
-						(row.original.isOwner || (row.original.isAdmin && !isCurrentUserOwner))
-					}
+					disabled={!canSelectMember(row.original)}
 					onCheckedChange={(value) => row.toggleSelected(!!value)}
 				/>
 			),

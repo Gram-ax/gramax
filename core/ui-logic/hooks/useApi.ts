@@ -8,8 +8,8 @@ import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import type Url from "@core-ui/ApiServices/Types/Url";
 import trimRoutePrefix from "@core-ui/ApiServices/trimRoutePrefix";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import type { Equal } from "@core-ui/utils/utilTypes";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
@@ -188,38 +188,32 @@ const fetchEndpoint = async (url: Url, opts?: UseApiOptions): Promise<FetchRespo
  * ## Basic usage
  * @example
  * ```tsx
- * const { call: cancelClone } = useApi({
- *   url: (api) => api.cancelClone(name),
+ * const { call: cancelOperation } = useApi({
+ *   url: (api) => api.getOperationCancelUrl(operationId),
  * });
  *
- * return <Button onClick={cancelClone}>Cancel Clone</Button>
+ * return <Button onClick={cancelOperation}>Cancel</Button>
  * ```
  *
  * ## Map data before using
  * @example
  * ```tsx
- * const {
- *		call: updateProgress,
- *		data: progress,
- *		reset,
- *	} = useApi<RemoteProgress, RemoteProgressPercentage>({
- *		url: (api) => api.getCloneProgress(catalogName),
- *		map: (data) => data ? { ...data, percentage: getPercent(data, firstReceived) } : null
+ * const { call: loadStorage, data: host } = useApi<string, string>({
+ *		url: (api) => api.getStorageUrl(),
+ *		map: (url) => new URL(url).host,
  *	});
  *
- *	const { start: startUpdating, stop: stopUpdating } = useInterval(updateProgress, 1000);
- *
  *  useWatch(() => {
- *    ... // at this point progress includes percentage
- *  }, [progress])
+ *    ... // at this point data is the host, not the url
+ *  }, [host])
  * ```
  */
 export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiProps<T, O>): UseApiResult<O> => {
 	const { onStart, onDone, onError, onFinally, map } = props;
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 
-	const endpoint = useRef<Promise<Url>>(null);
+	const endpoint = useRef<SpecifyOrCreateApi>(rawUrl);
 
 	const callbacks = useRef<{
 		onStart: OnStart;
@@ -242,8 +236,8 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 	const statusRef = useRef(status);
 
 	useWatch(() => {
-		endpoint.current = resolveEndpoint(rawUrl, apiUrlCreator);
-	}, [rawUrl, apiUrlCreator]);
+		endpoint.current = rawUrl;
+	}, [rawUrl]);
 
 	useWatch(() => {
 		callbacks.current = {
@@ -259,7 +253,6 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 		statusRef.current = status;
 	}, [status]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
 	const call = useCallback(
 		async (defer?: UseApiProps<T, O>) => {
 			let cbs = callbacks.current;
@@ -278,10 +271,10 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 					map: defer.map || cbs.map,
 				};
 
-				endpoint.current = defer.url ? resolveEndpoint(defer.url, apiUrlCreator) : endpoint.current;
+				endpoint.current = defer.url ?? endpoint.current;
 			}
 
-			const url = await endpoint.current;
+			const url = await resolveEndpoint(endpoint.current, getApiUrlCreator());
 
 			if (statusRef.current === RequestStatus.Loading) {
 				console.warn(new Error(`request '${url}' already in progress`));
@@ -330,7 +323,7 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 				await cbs.onFinally?.(data, error);
 			}
 		},
-		[opts, parse, apiUrlCreator],
+		[opts, parse, getApiUrlCreator],
 	);
 
 	const reset = useCallback(() => {

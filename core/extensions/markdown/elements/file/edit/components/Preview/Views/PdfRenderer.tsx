@@ -34,26 +34,27 @@ const PdfRenderer = ({ file, onLoad, onError, onMetaChange }: RendererProps) => 
 				onMetaChange?.({ currentPage: 1, pageCount: numPages });
 				setIsReady(true);
 			} catch (err) {
-				onError?.(err);
+				if (!renderer?.destroyed) onError?.(err);
 			}
 		};
 
 		void loadDocument();
 
 		return () => {
-			renderer?.destroy();
+			void renderer?.destroy();
 		};
 	}, [file, onError, onMetaChange]);
 
 	useEffect(() => {
-		if (!isReady || !rendererRef.current) return;
+		const renderer = rendererRef.current;
+		if (!isReady || !renderer) return;
 
 		const renderPages = async () => {
 			try {
-				await rendererRef.current?.render();
+				await renderer.render();
 				onLoad?.();
 			} catch (err) {
-				onError?.(err);
+				if (!renderer.destroyed) onError?.(err);
 			}
 		};
 

@@ -8,7 +8,7 @@ const file: HTMLNodeConverter = async (fileNode, ctx) => {
 	const fileName = fileNode?.querySelector("ri\\:attachment")?.getAttribute("ri:filename");
 	const pageTitle = fileNode?.querySelector("ri\\:page")?.getAttribute("ri:content-title");
 	if (!fileName) {
-		console.error(`${t("confluence.error.couldnt-find-file")} ${fileNode?.outerHTML}`);
+		console.error(t("confluence.error.couldnt-find-file", { fileName: fileNode?.outerHTML }));
 		return convertHTMLUnsupportedNode(fileNode, ctx.confluencePageUrl);
 	}
 	const pageData = pageTitle
@@ -30,7 +30,7 @@ const file: HTMLNodeConverter = async (fileNode, ctx) => {
 				},
 			},
 		],
-		text: resourceName.title + " ",
+		text: `${resourceName.title} `,
 	};
 };
 

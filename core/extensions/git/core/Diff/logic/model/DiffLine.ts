@@ -1,9 +1,11 @@
 import type { DiffAstComment } from "@ext/git/core/Diff/logic/commentsDiff/CommentsDiff";
+import type { ArticleDeletionKind } from "@ext/git/core/Diff/logic/deletionConflictLine";
+import type { GitConflictRegion } from "@ext/markdown/elements/gitConflict/edit/logic/gitConflictDocument";
 import type { DiffHunk } from "@ext/VersionControl/DiffHandler/model/DiffHunk";
 
 export type Pos = { from: number; to: number };
 
-export type DiffLineType = "added" | "deleted" | "modified" | "comment" | "breadcrumb";
+export type DiffLineType = "added" | "deleted" | "modified" | "comment" | "breadcrumb" | "conflict";
 
 interface AnyDiffLine {
 	type: DiffLineType;
@@ -36,4 +38,13 @@ export interface CommentDiffLine extends AnyDiffLine {
 	comments: DiffAstComment[];
 }
 
-export type DiffLine = AddedDiffLine | ModifiedDiffLine | DeletedDiffLine | CommentDiffLine;
+export interface ConflictDiffLine extends AnyDiffLine {
+	type: "conflict";
+	conflict: GitConflictRegion;
+	property?: string;
+	deletion?: ArticleDeletionKind;
+	/** Both sides moved the article: the question is where it stands, not what it says. */
+	placement?: { folder: boolean; count: number };
+}
+
+export type DiffLine = AddedDiffLine | ModifiedDiffLine | DeletedDiffLine | CommentDiffLine | ConflictDiffLine;

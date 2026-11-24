@@ -2,6 +2,7 @@ import type PageDataContext from "@core/Context/PageDataContext";
 import Diagrams from "@core/components/Diagram/Diagrams";
 import type DiagramType from "@core/components/Diagram/DiagramType";
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
+import isSaltSource from "@ext/markdown/elements/diagrams/diagrams/salt/isSaltSource";
 import { getDiagramDescriptor } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 import getNaturalSize from "@ext/markdown/elements/diagrams/logic/getNaturalSize";
 import type { Editor } from "@tiptap/core";
@@ -23,16 +24,19 @@ const createDiagramFile = async (
 		src: newName,
 		diagramName,
 	};
-	try {
-		const diagramsServiceUrl = pageDataContext.settings?.services?.["diagram-renderer"]?.endpoint;
-		const newSize = getNaturalSize(await new Diagrams(diagramsServiceUrl).getDiagram(diagramName, content));
+	// A mockup has no natural size in pixels: it is laid out by the article, and Gramax draws it without the service.
+	if (!isSaltSource(content)) {
+		try {
+			const diagramsServiceUrl = pageDataContext.settings?.services?.["diagram-renderer"]?.endpoint;
+			const newSize = getNaturalSize(await new Diagrams(diagramsServiceUrl).getDiagram(diagramName, content));
 
-		if (newSize?.width && newSize?.height) {
-			attributes.width = `${newSize.width}px`;
-			attributes.height = `${newSize.height}px`;
+			if (newSize?.width && newSize?.height) {
+				attributes.width = `${newSize.width}px`;
+				attributes.height = `${newSize.height}px`;
+			}
+		} catch (error) {
+			console.error("Error creating diagram:", error);
 		}
-	} catch (error) {
-		console.error("Error creating diagram:", error);
 	}
 
 	editor.chain().setDiagrams(attributes).run();
@@ -50,7 +54,7 @@ const createDiagrams = async (
 	const { template, inlineFence } = getDiagramDescriptor(diagramName);
 
 	if (inlineFence && diagramContent === undefined) {
-		editor.chain().setDiagrams({ content: template, diagramName }).run();
+		editor.chain().focus().setDiagrams({ content: template, diagramName }).run();
 		return;
 	}
 

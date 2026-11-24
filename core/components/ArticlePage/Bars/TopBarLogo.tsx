@@ -8,16 +8,28 @@ import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 
 export const TopBarLogo = () => {
 	const pageData = PageDataContext.value;
-	const { name, link, title } = useCatalogPropsStore(
+	const { name, link, title, notFound } = useCatalogPropsStore(
 		(state) => ({
 			name: state.data.name,
 			link: state.data?.link,
 			title: state.data?.title,
+			notFound: state.data?.notFound,
 		}),
 		"shallow",
 	);
 
 	const hasSiteLogo = !!pageData.conf.logo.imageUrl;
+
+	// A catalog that is not there has no page to link to and no logo to show — only the name it was asked by.
+	if (notFound)
+		return (
+			<div className="flex h-8 min-w-0 flex-1 shrink-0 items-center gap-1">
+				{hasSiteLogo && <SiteLogoLink />}
+				<TextOverflowTooltip className="flex-1 p-0.5 font-sans font-medium text-primary-fg">
+					{title}
+				</TextOverflowTooltip>
+			</div>
+		);
 
 	return (
 		<div className="flex h-8 min-w-0 flex-1 shrink-0 items-center gap-1">

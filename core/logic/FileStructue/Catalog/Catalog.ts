@@ -1,7 +1,6 @@
 import { CATEGORY_ROOT_FILENAME, NEW_ARTICLE_REGEX } from "@app/config/const";
 import type Context from "@core/Context/Context";
 import { createEventEmitter, type HasEvents, type UnsubscribeToken } from "@core/Event/EventEmitter";
-import type ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import BaseCatalog, { type BaseCatalogInitProps } from "@core/FileStructue/Catalog/BaseCatalog";
 import {
@@ -12,6 +11,7 @@ import {
 	assertItemChangeable,
 } from "@core/FileStructue/Catalog/CatalogBehavior";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
+import type { DeleteAlong } from "@core/FileStructue/Catalog/CatalogEvents";
 import { CatalogItemSearcher } from "@core/FileStructue/Catalog/CatalogItemSearcher";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
@@ -25,11 +25,11 @@ import AgentResourcesProvider from "@ext/agent/core/agentResourcesProvider";
 import PromptProvider from "@ext/ai/logic/PromptProvider";
 import type CatalogEditProps from "@ext/catalog/actions/propsEditor/model/CatalogEditProps";
 import { CatalogViewProvider } from "@ext/catalog/views/logic/CatalogViewProvider";
+import type { GitVersionRange } from "@ext/git/core/model/GitVersion";
 import type Repository from "@ext/git/core/Repository/Repository";
 import InboxProvider from "@ext/inbox/logic/InboxProvider";
 import { ContentLanguage } from "@ext/localization/core/model/Language";
-import { addEvent, Level, trace } from "@ext/loggers/opentelemetry";
-import ParseError from "@ext/markdown/core/Parser/Error/ParseError";
+import { Level, trace } from "@ext/loggers/opentelemetry";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
 import CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
@@ -201,7 +201,7 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 
 		this.repo.subscribeFpEvents();
 
-		const fileChangesToken = this.repo.gvc.events.on("files-changed", async ({ items }) => {
+		const fileChangesToken = this.repo.gvc.events.on("files-changed", async ({ items, versions }) => {
 			await this.update();
 
 			await this._onFileChanged(
@@ -209,6 +209,7 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 					ref: this._fp.getItemRef(item.path),
 					status: item.status,
 				})),
+				versions,
 			);
 		});
 		this._unsubscirbeTokens.gvc.push(fileChangesToken);
@@ -253,10 +254,10 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		return this.basePath.join(relativeRepoPath);
 	}
 
-	async deleteItem(ref: ItemRef, parser?: ArticleParser, silent?: boolean) {
+	async deleteItem(ref: ItemRef, silent?: boolean, deleteAlong?: DeleteAlong) {
 		assertItemChangeable(this, this.findItemByItemRef(ref));
-		await this._deleteItem(ref, parser);
-		if (!silent) await this.events.emit("item-deleted", { catalog: this, ref, parser });
+		await this._deleteItem(ref);
+		if (!silent) await this.events.emit("item-deleted", { catalog: this, ref, deleteAlong });
 	}
 
 	async createArticle(
@@ -720,7 +721,7 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		}
 	}
 
-	protected async _deleteItem(ref: ItemRef, parser?: ArticleParser) {
+	protected async _deleteItem(ref: ItemRef) {
 		const item = this.findItemByItemRef<Article>(ref);
 		if (!item) return;
 
@@ -729,41 +730,11 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		item.parent.items.splice(index, 1);
 
 		if (await this._fp.exists(item.ref.path)) {
-			if (item.hasContent() && parser) {
-				await this._cleanupItemResources(item, parser);
-			}
-
-			if (item.type === ItemType.category) {
-				const items = this._getItems(item as Category);
-				if (parser) {
-					await Promise.all(items.map((item: Article) => this._cleanupItemResources(item, parser)));
-				}
-				await this._fp.delete(ref.path.parentDirectoryPath, true);
-			} else await this._fp.delete(ref.path, true);
+			if (item.type === ItemType.category) await this._fp.delete(ref.path.parentDirectoryPath, true);
+			else await this._fp.delete(ref.path, true);
 		}
 
 		await this._onItemChanged({ item, status: FileStatus.delete });
-	}
-
-	// Drops the resources referenced by an item before it is removed. A ParseError (broken markup)
-	// must not abort the delete — the file still has to leave the disk, otherwise it reappears on the
-	// next catalog reload (#581). We only skip the (best-effort) resource cleanup for that item.
-	private async _cleanupItemResources(item: Article, parser: ArticleParser) {
-		try {
-			await parser.parse(item, this);
-		} catch (e) {
-			if (!(e instanceof ParseError)) throw e;
-			addEvent("deleteItem-parseContentFailed", Level.Internal, {
-				path: item.ref.path.value,
-			});
-			return;
-		}
-
-		await item.parsedContent.write(async (p) => {
-			if (!p) return p;
-			await p.parsedContext.getResourceManager().deleteAll();
-			return p;
-		});
 	}
 
 	async patchModified(rel: Path): Promise<{ navPropsChanged: boolean }> {
@@ -801,12 +772,13 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		});
 	}
 
-	private async _onFileChanged(update: ItemRefStatus | ItemRefStatus[]) {
+	private async _onFileChanged(update: ItemRefStatus | ItemRefStatus[], versions?: GitVersionRange) {
 		this.repo?.resetCachedStatus();
 		this._resetCache(Array.isArray(update) ? update.map((i) => i.ref.path.value) : [update.ref.path.value]);
 		await this.events.emit("files-changed", {
 			catalog: this,
 			items: Array.isArray(update) ? update : [update],
+			versions,
 		});
 	}
 

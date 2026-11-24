@@ -1,7 +1,7 @@
 import Anchor, { type AnchorProps } from "@components/controls/Anchor";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { downloadFile } from "@core-ui/downloadResource";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { AgentSecretsSettingsLink } from "@ext/agent/components/message/AgentSecretsSettingsLink";
 import { loadAgentFile } from "@ext/agent/components/message/loadAgentFile";
 import { AgentSkillLink } from "@ext/agent/components/skills/AgentSkillLink";
@@ -14,7 +14,7 @@ import { useRef } from "react";
 
 const AgentChatFileLink = ({ href, children }: { href: string; children: ReactNode }) => {
 	const fetchingRef = useRef(false);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const onClickHandler = async (event: MouseEvent<HTMLButtonElement>) => {
 		if (fetchingRef.current) return;
@@ -67,7 +67,12 @@ export const AgentChatLink = ({ children, href, ...rest }: AnchorProps) => {
 	}
 
 	const skill = href && LinkAdapter.parseSkillHref(href);
-	if (skill) return <AgentSkillLink skillName={skill.skillName}>{children}</AgentSkillLink>;
+	if (skill)
+		return (
+			<AgentSkillLink catalogName={skill.catalogName} skillName={skill.skillName}>
+				{children}
+			</AgentSkillLink>
+		);
 
 	if (href && LinkAdapter.isUnopenableAgentHref(href)) return <span>{children}</span>;
 

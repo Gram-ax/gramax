@@ -5,6 +5,7 @@ use std::time::Duration;
 use gramaxcore::watch::watch_workspace;
 use gramaxcore::watch::FsEvent;
 use gramaxcore::watch::FsEventKind;
+use gramaxcore::watch::WatchBatch;
 use gramaxcore::watch::WatchOpts;
 use gramaxfs::commands::FsScope;
 use tempfile::TempDir;
@@ -13,11 +14,11 @@ type Store = Arc<Mutex<Vec<FsEvent>>>;
 
 const PROBE: &str = "watch-probe.md";
 
-fn collector() -> (Store, impl Fn(Vec<FsEvent>) + Send + Sync + 'static) {
+fn collector() -> (Store, impl Fn(WatchBatch) + Send + Sync + 'static) {
 	let store: Store = Arc::new(Mutex::new(Vec::new()));
 	let store2 = store.clone();
-	let push = move |batch: Vec<FsEvent>| {
-		store2.lock().unwrap().extend(batch);
+	let push = move |batch: WatchBatch| {
+		store2.lock().unwrap().extend(batch.events);
 	};
 	(store, push)
 }
@@ -70,7 +71,10 @@ fn reports_probe_removed(event: &FsEvent) -> bool {
 }
 
 fn opts_fast() -> WatchOpts {
-	WatchOpts { excludes: vec![".git".into()], debounce_ms: 50 }
+	WatchOpts {
+		excludes: vec![".git".into()],
+		debounce_ms: 50,
+	}
 }
 
 fn scope_for(dir: &std::path::Path) -> FsScope {
@@ -101,8 +105,7 @@ fn watch_emits_renamed_on_rename() {
 		&& evs.iter().any(|e| matches!(e.kind, FsEventKind::Created) && e.rel_path == "new.md");
 	// macOS FSEvents does not report Remove for the source path of a rename within the watched tree;
 	// only Created("new.md") surfaces. Accept that as a valid outcome.
-	let created_only = cfg!(target_os = "macos")
-		&& evs.iter().any(|e| matches!(e.kind, FsEventKind::Created) && e.rel_path == "new.md");
+	let created_only = cfg!(target_os = "macos") && evs.iter().any(|e| matches!(e.kind, FsEventKind::Created) && e.rel_path == "new.md");
 	assert!(renamed || pair || created_only, "expected rename, pair, or macos-created; got {evs:?}");
 	drop(evs);
 	handle.stop();
@@ -151,7 +154,11 @@ fn watch_emits_removed_on_delete() {
 
 	assert!(
 		wait_for(
-			|| events.lock().unwrap().iter().any(|e| e.rel_path == "a.md" && matches!(e.kind, FsEventKind::Removed)),
+			|| events
+				.lock()
+				.unwrap()
+				.iter()
+				.any(|e| e.rel_path == "a.md" && matches!(e.kind, FsEventKind::Removed)),
 			Duration::from_millis(3000)
 		),
 		"no remove event, got: {:?}",
@@ -239,13 +246,23 @@ fn watch_emits_create_and_delete_in_order() {
 	std::fs::remove_file(&f).unwrap();
 	assert!(
 		wait_for(
-			|| events.lock().unwrap().iter().any(|e| matches!(e.kind, FsEventKind::Removed) && e.rel_path == "seq.md"),
+			|| events
+				.lock()
+				.unwrap()
+				.iter()
+				.any(|e| matches!(e.kind, FsEventKind::Removed) && e.rel_path == "seq.md"),
 			Duration::from_millis(3000)
 		),
 		"no remove event"
 	);
 
-	let seen: Vec<_> = events.lock().unwrap().iter().filter(|e| e.rel_path == "seq.md").map(|e| e.kind.clone()).collect();
+	let seen: Vec<_> = events
+		.lock()
+		.unwrap()
+		.iter()
+		.filter(|e| e.rel_path == "seq.md")
+		.map(|e| e.kind.clone())
+		.collect();
 	let cpos = seen.iter().position(|k| matches!(k, FsEventKind::Created | FsEventKind::Modified));
 	let rpos = seen.iter().position(|k| matches!(k, FsEventKind::Removed));
 	assert!(cpos.is_some() && rpos.is_some(), "missing create or remove: {seen:?}");
@@ -308,8 +325,7 @@ fn structural_change_survives_a_noisy_burst() {
 	let reported = wait_for(
 		|| {
 			let evs = events.lock().unwrap();
-			evs.iter().any(|e| e.rel_path.starts_with("notes/new-category"))
-				|| evs.iter().any(|e| matches!(e.kind, FsEventKind::Rescan))
+			evs.iter().any(|e| e.rel_path.starts_with("notes/new-category")) || evs.iter().any(|e| matches!(e.kind, FsEventKind::Rescan))
 		},
 		Duration::from_secs(20),
 	);
@@ -318,3 +334,29 @@ fn structural_change_survives_a_noisy_burst() {
 	handle.stop();
 }
 
+/// Each delivered batch carries its stats, numbered from 1 without gaps, so the receiver can tell a
+/// batch lost on the way from one that was never sent.
+#[test]
+fn delivered_batches_carry_numbered_stats() {
+	let tmp = TempDir::new().unwrap();
+	let batches: Arc<Mutex<Vec<WatchBatch>>> = Arc::new(Mutex::new(Vec::new()));
+	let store = batches.clone();
+	let handle = watch_workspace(scope_for(tmp.path()), opts_fast(), move |batch| store.lock().unwrap().push(batch)).unwrap();
+
+	let delivered_two = wait_for(
+		|| {
+			let _ = std::fs::write(tmp.path().join("probe.md"), format!("{:?}", std::time::Instant::now()));
+			wait_for(|| batches.lock().unwrap().len() >= 2, Duration::from_millis(200))
+		},
+		Duration::from_secs(10),
+	);
+	handle.stop();
+	assert!(delivered_two, "watcher never delivered two batches");
+
+	let batches = batches.lock().unwrap();
+	for (i, batch) in batches.iter().enumerate() {
+		assert_eq!(batch.stats.seq, i as u64 + 1, "batches out of sequence: {batches:?}");
+		assert_eq!(batch.stats.emitted, batch.events.len());
+		assert!(batch.stats.raw >= batch.stats.emitted);
+	}
+}

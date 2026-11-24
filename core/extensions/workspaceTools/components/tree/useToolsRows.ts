@@ -12,7 +12,7 @@ type ToolsExpansionStore = {
 
 /** One state for the picker and the panel, so both draw a folder the same way, for the whole session. */
 export const useToolsExpansionStore = create<ToolsExpansionStore>((set) => ({
-	opened: { fragment: {}, template: {} },
+	opened: { fragment: {}, template: {}, skill: {} },
 	setOpen: (type, key, open) =>
 		set((store) => {
 			const opened = { ...store.opened[type], [key]: open };

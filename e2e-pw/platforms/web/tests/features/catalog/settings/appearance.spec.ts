@@ -12,75 +12,67 @@ catalogTest.use({
 	answeredServices: ["icon-categories"],
 });
 
-const openAppearanceSettings = async (catalogPage: CatalogPage) => {
-	const catalogProperties = await catalogPage.getCatalogActions();
-	await catalogProperties.open();
+/** Opens the logo picker from catalog settings. The trigger reads the placeholder, or the logo set before. */
+const openIconPicker = async (catalogPage: CatalogPage, sharedPage: Page, trigger: string) => {
+	await catalogPage.openCatalogSettings();
+	await expect(catalogPage.modal.getByText("Logo", { exact: true }).first()).toBeVisible();
 
-	await (await catalogProperties.findItemByTitle("Configure catalog"))!.click();
-
-	await expect(catalogPage.modal.getByText("Catalog Settings", { exact: true })).toBeVisible();
-
-	await expect(catalogPage.modal.locator("label:has-text('Logo')").first()).toBeVisible();
-};
-
-const openIconPicker = async (catalogPage: CatalogPage, sharedPage: Page) => {
-	await catalogPage.modal.getByText("Icon / Emoji / Custom logo").first()!.click();
+	await catalogPage.modal.getByText(trigger).first().click();
 
 	await expect(sharedPage.getByRole("radio", { name: "Emoji" })).toBeVisible();
 	await expect(sharedPage.getByText("Upload")).toBeVisible();
 };
 
 catalogTest.describe("Managing catalog appearance settings", () => {
-	catalogTest("Set catalog logo as icon", async ({ catalogPage, sharedPage }) => {
-		await openAppearanceSettings(catalogPage);
-		await openIconPicker(catalogPage, sharedPage);
+	// Each save replaces the logo, so every kind is set over the one before it.
+	catalogTest("Set catalog logo as icon, then emoji, then image", async ({ catalogPage, sharedPage }) => {
+		const navigationTop = sharedPage.getByTestId("left-navigation-top");
 
-		await sharedPage.locator(".group\\/menu-item:has(.lucide-baseline)")!.click();
+		await catalogTest.step("Set catalog logo as icon", async () => {
+			await openIconPicker(catalogPage, sharedPage, "Icon / Emoji / Custom logo");
 
-		await sharedPage.keyboard.press("Escape");
+			// biome-ignore lint/plugin: icon picker items have no role or name; the icon's label shows only in a hover tooltip
+			await sharedPage.locator(".group\\/menu-item:has(.lucide-baseline)").click();
 
-		await catalogPage.modal.getByText("Save").click();
+			await sharedPage.keyboard.press("Escape");
 
-		const element = sharedPage.getByTestId("left-navigation-top");
-		await expect(element).toBeVisible();
+			await catalogPage.saveSettings();
 
-		const logo = element.locator(".lucide-baseline");
-		await expect(logo).toBeVisible();
-	});
+			await expect(navigationTop).toBeVisible();
+			// biome-ignore lint/plugin: the icon logo is a bare lucide svg with no role, name or test id to select by
+			await expect(navigationTop.locator(".lucide-baseline")).toBeVisible();
+		});
 
-	catalogTest("Set catalog logo as emoji", async ({ catalogPage, sharedPage }) => {
-		await openAppearanceSettings(catalogPage);
-		await openIconPicker(catalogPage, sharedPage);
+		await catalogTest.step("Set catalog logo as emoji", async () => {
+			// The picker trigger now names the icon picked in the previous step.
+			await openIconPicker(catalogPage, sharedPage, "baseline");
 
-		await sharedPage.getByRole("radio", { name: "Emoji" }).click();
-		await sharedPage.getByText("😁")!.click();
+			await sharedPage.getByRole("radio", { name: "Emoji" }).click();
+			await sharedPage.getByText("😁").click();
 
-		await sharedPage.keyboard.press("Escape");
+			await sharedPage.keyboard.press("Escape");
 
-		await catalogPage.modal.getByText("Save").click();
+			await catalogPage.saveSettings();
 
-		const element = sharedPage.getByTestId("left-navigation-top");
-		await expect(element).toBeVisible();
+			await expect(navigationTop).toBeVisible();
+			await expect(navigationTop.getByTestId("catalog-logo-emoji")).toBeVisible();
+		});
 
-		const logo = element.getByTestId("catalog-logo-emoji");
-		await expect(logo).toBeVisible();
-	});
+		await catalogTest.step("Set catalog logo as image", async () => {
+			// An emoji logo has no label; the trigger shows the emoji itself.
+			await openIconPicker(catalogPage, sharedPage, "😁");
 
-	catalogTest("Set catalog logo as image", async ({ catalogPage, sharedPage }) => {
-		await openAppearanceSettings(catalogPage);
-		await openIconPicker(catalogPage, sharedPage);
+			await sharedPage.getByText("Upload").click();
+			const chooser = sharedPage.waitForEvent("filechooser");
+			await sharedPage.getByText("Select a file").click();
+			await (await chooser).setFiles([svgPath]);
 
-		await sharedPage.getByText("Upload")!.click();
-		await sharedPage.locator('input[type="file"]').setInputFiles([svgPath]);
+			await catalogPage.modal.getByText("logo.svg").first().click();
 
-		await catalogPage.modal.getByText("logo.svg").first()!.click();
+			await catalogPage.saveSettings();
 
-		await catalogPage.modal.getByText("Save").click();
-
-		const element = sharedPage.getByTestId("left-navigation-top");
-		await expect(element).toBeVisible();
-
-		const logo = element.getByTestId("catalog-logo-image");
-		await expect(logo).toBeVisible();
+			await expect(navigationTop).toBeVisible();
+			await expect(navigationTop.getByTestId("catalog-logo-image")).toBeVisible();
+		});
 	});
 });

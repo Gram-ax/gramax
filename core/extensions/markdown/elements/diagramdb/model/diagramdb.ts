@@ -20,7 +20,7 @@ export function dbDiagram(context: PrivateParserContext): Schema {
 				storageId: context.getStorageId(),
 				path: lm.getAbsolutePath(path),
 			};
-			const diagram = await context.getTablesManager().readDiagram(diagramRef);
+			const diagram = await context.getTablesManager().readDiagram(diagramRef, context);
 			if (!diagram)
 				return new Tag("Db-diagram", {
 					src: null,

@@ -29,16 +29,22 @@ export const SettingsSection = ({
 
 	return (
 		<div className={cn("space-y-4", className)}>
-			{hasHeader && (
-				<div className={"flex items-center justify-between gap-4"}>
-					<div className="flex items-baseline gap-2">
-						{title !== undefined && <h2 className={cn(sectionTitleClass, titleClassName)}>{title}</h2>}
-						{count !== undefined && count}
-					</div>
-					{actions}
+			{(hasHeader || description) && (
+				<div className="space-y-1">
+					{hasHeader && (
+						<div className={"flex items-center justify-between gap-4"}>
+							<div className="flex items-baseline gap-2">
+								{title !== undefined && (
+									<h2 className={cn(sectionTitleClass, titleClassName)}>{title}</h2>
+								)}
+								{count !== undefined && count}
+							</div>
+							{actions}
+						</div>
+					)}
+					{description && <Description>{description}</Description>}
 				</div>
 			)}
-			{description && <Description>{description}</Description>}
 			{children && <div className={contentClassName}>{children}</div>}
 		</div>
 	);

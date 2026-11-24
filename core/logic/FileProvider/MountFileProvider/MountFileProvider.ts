@@ -5,7 +5,7 @@ import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type ReadOnlyFileProvider from "@core/FileProvider/model/ReadOnlyFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
-import { Level, trace } from "@ext/loggers/opentelemetry";
+import { Level, trace, traced } from "@ext/loggers/opentelemetry";
 import type { ItemRefStatus } from "@ext/Watchers/model/ItemStatus";
 
 export default class MountFileProvider implements FileProvider {
@@ -130,9 +130,10 @@ export default class MountFileProvider implements FileProvider {
 		return this._resolveFileProvider(path, true, false).deleteEmptyDirs(path);
 	}
 
-	@trace({ level: Level.Files })
-	write(path: Path, data: string | Buffer, compress?: CompressOptions): Promise<void> {
-		return this._resolveFileProvider(path, true).write(path, data, compress);
+	write(path: Path, data: string | Buffer, compress?: CompressOptions, signal?: AbortSignal): Promise<void> {
+		return traced("MountFileProvider.write", { level: Level.Files, args: [path, compress] }, () =>
+			this._resolveFileProvider(path, true).write(path, data, compress, signal),
+		);
 	}
 
 	@trace({ level: Level.Files })
@@ -177,12 +178,10 @@ export default class MountFileProvider implements FileProvider {
 		return this._resolveFileProvider(path, false).getItems(path);
 	}
 
-	@trace({ level: Level.Full })
 	getItemRef(path: Path): ItemRef {
 		return this._resolveFileProvider(path, false).getItemRef(path);
 	}
 
-	@trace({ level: Level.Full })
 	exists(path: Path): Promise<boolean> {
 		return this._resolveFileProvider(path, false, true).exists(path);
 	}
@@ -192,7 +191,6 @@ export default class MountFileProvider implements FileProvider {
 		return this._resolveFileProvider(path, false, true).getStat(path, lstat);
 	}
 
-	@trace({ level: Level.Full })
 	read(path: Path): Promise<string> {
 		return this._resolveFileProvider(path, false).read(path);
 	}

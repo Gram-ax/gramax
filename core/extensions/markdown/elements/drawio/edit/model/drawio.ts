@@ -13,7 +13,7 @@ declare module "@tiptap/core" {
 }
 
 const Drawio = Node.create({
-	...getExtensionOptions({ schema: drawioSchema, name: "drawio", withResource: true }),
+	...getExtensionOptions({ schema: drawioSchema, name: "drawio" }),
 
 	parseHTML() {
 		return [{ tag: "drawio-react-component" }];

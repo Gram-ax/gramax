@@ -15,11 +15,11 @@ import {
 } from "@app/test/serverAccess";
 import type Application from "@app/types/Application";
 import type Query from "@core/Api/Query";
-import Path from "@core/FileProvider/Path/Path";
 import { isPortalCommandAllowed } from "@ext/agent/core/portalAccess";
 import AllPermission from "@ext/security/logic/Permission/AllPermission";
 import AllPermissionMap from "@ext/security/logic/PermissionMap/AllPermissionMap";
 import User from "@ext/security/logic/User/User";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { existsSync } from "fs";
 import { join } from "path";
@@ -53,14 +53,29 @@ describe("catalog mutations on DocPortal", () => {
 
 	const inWorkspace = (path: string) => existsSync(join(sandbox.root, path));
 
-	const waitForClone = async (path: string) => {
-		const absolute = app.wm.current().getFileProvider().default().rootPath.join(new Path(path));
+	const waitForClone = async (name: string) => {
+		const subject = cloneSubject(app.wm.current().path(), name);
 		for (let i = 0; i < 200; i++) {
-			const progress = app.rp.getCloneProgress(absolute);
-			if (!progress || progress.type === "error" || progress.type === "finish") return;
+			if (!app.rp.findGoingClone(subject)) return;
 			await new Promise((resolve) => setTimeout(resolve, 50));
 		}
-		throw new Error(`clone of ${path} did not settle`);
+		throw new Error(`clone of ${name} did not settle`);
+	};
+
+	/** A clone of the catalog that is going and can be cancelled; `release` ends it. */
+	const goingClone = (name: string) => {
+		let release: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		let signal: AbortSignal;
+		const state = app.operations.start(
+			{ kind: "clone", subject: cloneSubject(app.wm.current().path(), name) },
+			async (operation) => {
+				signal = operation.signal;
+				operation.setCancellable(true);
+				await held;
+			},
+		);
+		return { id: state.id, isAborted: () => signal?.aborted === true, release: () => release() };
 	};
 
 	beforeEach(async () => {
@@ -117,10 +132,14 @@ describe("catalog mutations on DocPortal", () => {
 		expect(response.status).toBe(403);
 	});
 
-	test("a reader cannot reach storage/cancelClone", async () => {
-		const response = await callAsPortal(app, commands, commands.storage.cancelClone, reader, { path: "B" });
+	test("a reader cannot cancel a clone", async () => {
+		const clone = goingClone("B");
+
+		const response = await callAsPortal(app, commands, commands.operations.cancel, reader, { id: clone.id });
 
 		expect(response.status).toBe(403);
+		expect(clone.isAborted()).toBe(false);
+		clone.release();
 	});
 
 	test("a signed-in user without rights cannot remove a catalog", async () => {
@@ -342,11 +361,13 @@ describe("catalog mutations on DocPortal", () => {
 		});
 
 		test("cancels and drops a clone of B, but not of A", async () => {
-			const cancelled = jest.spyOn(commands.storage.cancelClone, "do").mockResolvedValue(undefined);
-			const cancelB = await callAsPortal(app, commands, commands.storage.cancelClone, owner, { path: "B" });
-			const cancelA = await callAsPortal(app, commands, commands.storage.cancelClone, owner, { path: "A" });
-			const cancelledPaths = cancelled.mock.calls.map(([args]) => args.path.value);
-			cancelled.mockRestore();
+			const cloneA = goingClone("A");
+			const cloneB = goingClone("B");
+			const cancelB = await callAsPortal(app, commands, commands.operations.cancel, owner, { id: cloneB.id });
+			const cancelA = await callAsPortal(app, commands, commands.operations.cancel, owner, { id: cloneA.id });
+			const cancelledNames = [cloneA.isAborted() && "A", cloneB.isAborted() && "B"].filter(Boolean);
+			cloneA.release();
+			cloneB.release();
 			const dropA = await callAsPortal(app, commands, commands.storage.removeCloneCatalog, owner, {
 				catalogName: "A",
 			});
@@ -355,7 +376,7 @@ describe("catalog mutations on DocPortal", () => {
 			});
 
 			expect([cancelB.status, cancelA.status, dropA.status, dropB.status]).toEqual([200, 403, 403, 200]);
-			expect(cancelledPaths).toEqual(["B"]);
+			expect(cancelledNames).toEqual(["B"]);
 			expect(app.wm.current().getAllCatalogs().has("A")).toBe(true);
 			expect(app.wm.current().getAllCatalogs().has("B")).toBe(false);
 		});
@@ -533,6 +554,7 @@ describe("commands DocPortal refuses", () => {
 		{ path: "versionControl/branch/delete", query: { catalogName: "B", branch: "other" } },
 		{ path: "versionControl/branch/mergeInto", query: { catalogName: "B", branch: "other" } },
 		{ path: "versionControl/discard", query: { catalogName: "B" } },
+		{ path: "versionControl/restore", query: { catalogName: "B" }, body: { commit: "0", items: [] } },
 		{ path: "versionControl/addAll", query: { catalogName: "B" } },
 		{ path: "templates/removeArticleField", query: { catalogName: "B", articlePath: "B/article.md", field: "f" } },
 		{ path: "templates/updateArticleField", query: { catalogName: "B", articlePath: "B/article.md", field: "f" } },

@@ -12,13 +12,18 @@ const fakeEditors = (log: string[], destroyed: { old?: boolean; main?: boolean }
 			get: (_, name: string) => jest.fn(() => log.push(`main.${name}`)),
 		}),
 	};
-	const old = {
-		isDestroyed: !!destroyed.old,
-		commands: new Proxy({} as Record<string, jest.Mock>, {
-			get: (_, name: string) =>
-				jest.fn((value: unknown) => log.push(`old.${name}:${JSON.stringify(value) === JSON.stringify(json)}`)),
-		}),
+	const chain = {
+		setMeta: (name: string, value: unknown) => {
+			log.push(`old.setMeta:${name}=${value}`);
+			return chain;
+		},
+		setContent: (value: unknown) => {
+			log.push(`old.setContent:${JSON.stringify(value) === JSON.stringify(json)}`);
+			return chain;
+		},
+		run: () => true,
 	};
+	const old = { isDestroyed: !!destroyed.old, chain: () => chain };
 	const setBaseline = jest.fn((value: unknown) => log.push(`baseline:${value === content}`));
 	return { main: main as unknown as Editor, old: old as unknown as Editor, setBaseline };
 };
@@ -28,7 +33,7 @@ describe("resetDiffBaseline", () => {
 		const log: string[] = [];
 		const { main, old, setBaseline } = fakeEditors(log);
 		resetDiffBaseline(main, old, setBaseline);
-		expect(log).toEqual(["old.setContent:true", "baseline:true"]);
+		expect(log).toEqual(["old.setMeta:ignoreDeleteNode=true", "old.setContent:true", "baseline:true"]);
 	});
 
 	it("skips a destroyed old editor and still resets the baseline", () => {

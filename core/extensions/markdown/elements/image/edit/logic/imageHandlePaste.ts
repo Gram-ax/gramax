@@ -1,7 +1,7 @@
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { canAddToGallery } from "@ext/markdown/elements/gallery/edit/logic/addToGallery";
 import { addImagesToGallery } from "@ext/markdown/elements/gallery/edit/logic/createGallery";
-import createImages from "@ext/markdown/elements/image/edit/logic/createImages";
+import createArticleImages from "@ext/markdown/elements/image/edit/logic/createArticleImages";
 import { NodeSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
@@ -29,6 +29,8 @@ const imageHandlePaste = (
 	event: ClipboardEvent,
 	fileName: string,
 	resourceService: ResourceServiceType,
+	onError?: (error: unknown) => void,
+	insertImages: typeof createArticleImages = createArticleImages,
 ): boolean => {
 	if (event.clipboardData.files.length === 0) return false;
 	const html = event.clipboardData.getData("text/html");
@@ -42,9 +44,12 @@ const imageHandlePaste = (
 	if (!images.length) return false;
 
 	const { selection, doc } = view.state;
-	if (selection instanceof NodeSelection && canAddToGallery(doc, selection.from))
-		void addImagesToGallery(images, view, selection.node, fileName, resourceService);
-	else void createImages(images, view, fileName, resourceService, caption);
+	const insertion =
+		selection instanceof NodeSelection && canAddToGallery(doc, selection.from)
+			? addImagesToGallery(images, view, selection.node, fileName, resourceService)
+			: insertImages(images, view, fileName, resourceService, caption);
+	if (onError) void insertion.catch(onError);
+	else void insertion;
 	return true;
 };
 

@@ -20,8 +20,8 @@ members = [
   "apps/web/crates/em-bindgen-macro",
   "apps/web/crates/gramax-wasm",
 
-  "apps/next/crates/next-gramax-core",
-  "apps/next/crates/napi-async-macro",
+  "apps/docportal/crates/gramax-core-native",
+  "apps/docportal/crates/napi-async-macro",
 
   "crates/spa",
 ]
@@ -47,7 +47,7 @@ tauri = { version = "^2.0.0", features = [
 tauri-plugin-deep-link = "^2.0.0"
 tauri-plugin-dialog = "^2.0.0"
 tauri-plugin-http = "^2.5.9"
-tauri-plugin-updater = { git = "https://github.com/pashokitsme/plugins-workspace", rev = "d7fd4b76d0edcb12490738acb55ae230d04fbcd0", features = [
+tauri-plugin-updater = { git = "https://github.com/pashokitsme/plugins-workspace", rev = "f3d6deabb705525a70eecfe8ad403e114efbf448", features = [
   "zip",
 ] }
 tauri-plugin-shell = "^2.0.0"

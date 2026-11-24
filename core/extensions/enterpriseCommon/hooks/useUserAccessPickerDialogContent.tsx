@@ -116,20 +116,11 @@ export const useUserAccessPickerDialogContent = (args: UseUserAccessPickerDialog
 	);
 
 	const createNew = useCallback(
-		(id: string) => {
-			const newRow: RepoUserAccess = {
-				user: {
-					value: id,
-					isEditor: false,
-					isWorkspaceOwner: false,
-				},
-				role: "reader",
-			};
-
-			setSelection((prev) => ({ ...prev, [id]: true }));
+		(user: UserMember) => {
+			setSelection((prev) => ({ ...prev, [user.value]: true }));
 			setRowsMap((prev) => {
 				const next = new Map(prev);
-				next.set(newRow.user.value, newRow);
+				next.set(user.value, { user, role: "reader" });
 				return next;
 			});
 		},

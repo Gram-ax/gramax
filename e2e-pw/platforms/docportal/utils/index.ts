@@ -55,7 +55,7 @@ type ReactRoot = { stateNode: { current: { memoizedState?: { isDehydrated: boole
 export const waitForHydration = (page: Page) =>
 	page.waitForFunction(
 		() => {
-			const container = document.getElementById("root") ?? document.getElementById("__next");
+			const container = document.getElementById("root");
 			const key = container && Object.keys(container).find((name) => name.startsWith("__reactContainer$"));
 			const root = key ? (container as unknown as Record<string, ReactRoot>)[key] : undefined;
 			return root?.stateNode.current.memoizedState?.isDehydrated === false;

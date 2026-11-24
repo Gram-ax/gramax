@@ -5,7 +5,8 @@ import type { StoredAttachment } from "@ext/agent/core/attachmentStore";
 import type { AgentQuote } from "@ext/agent/core/events";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setQuote, useChatQuote } from "../store/ChatStore";
-import type { AgentDraftSnapshot, AgentDraftType } from "../types/chat";
+import type { AgentDraftSnapshot, AgentDraftType, SelectedSkill } from "../types/chat";
+import { draftFieldsOfSkill, isSameSkill, skillOfDraft } from "../utils/selectedSkill";
 
 const LOAD_DRAFT_OPTS = { method: Method.GET, mime: MimeTypes.json, consumeError: true } as const;
 const SAVE_DRAFT_OPTS = { method: Method.POST, mime: MimeTypes.json, consumeError: true } as const;
@@ -15,7 +16,7 @@ const areDraftAttachmentsEqual = (a: StoredAttachment[], b: StoredAttachment[]):
 
 export const useDraftPersistence = (sessionId: string | null, sendingRef: { current: boolean }) => {
 	const [draft, setDraft] = useState("");
-	const [selectedSkillName, setSelectedSkillName] = useState<string | null>(null);
+	const [selectedSkill, setSelectedSkill] = useState<SelectedSkill | null>(null);
 	const [draftAttachments, setDraftAttachments] = useState<StoredAttachment[]>([]);
 	const [hydrating, setHydrating] = useState(false);
 	const quote = useChatQuote();
@@ -40,8 +41,8 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 
 	const draftRef = useRef(draft);
 	draftRef.current = draft;
-	const selectedSkillNameRef = useRef(selectedSkillName);
-	selectedSkillNameRef.current = selectedSkillName;
+	const selectedSkillRef = useRef(selectedSkill);
+	selectedSkillRef.current = selectedSkill;
 	const draftAttachmentsRef = useRef(draftAttachments);
 	draftAttachmentsRef.current = draftAttachments;
 	const quoteRef = useRef(quote);
@@ -51,13 +52,13 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 		(
 			sid: string,
 			text: string,
-			skill: string | null,
+			skill: SelectedSkill | null,
 			attachments: StoredAttachment[] = [],
 			quote: AgentQuote | null = null,
 		) => {
 			const snapshot: AgentDraftSnapshot = {
 				text,
-				selectedSkillName: skill,
+				...draftFieldsOfSkill(skill),
 				updatedAt: Date.now(),
 				attachments,
 				quote,
@@ -73,7 +74,7 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 			persistDraft(
 				sid,
 				draftRef.current,
-				selectedSkillNameRef.current,
+				selectedSkillRef.current,
 				draftAttachmentsRef.current,
 				quoteRef.current,
 			);
@@ -88,14 +89,14 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 	}, []);
 
 	const clearOnSend = useCallback(
-		(sid: string, skill: string | null) => {
+		(sid: string, skill: SelectedSkill | null) => {
 			void callClearDraft({
 				opts: {
 					body: JSON.stringify({
 						sessionId: sid,
 						draft: {
 							text: "",
-							selectedSkillName: skill,
+							...draftFieldsOfSkill(skill),
 							updatedAt: Date.now(),
 							attachments: [],
 							quote: null,
@@ -108,7 +109,7 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 	);
 
 	const restoreBaseline = useCallback(
-		(text: string, skill: string | null, attachments: StoredAttachment[], quote: AgentQuote | null) => {
+		(text: string, skill: SelectedSkill | null, attachments: StoredAttachment[], quote: AgentQuote | null) => {
 			hydratedBaseline.current = { text, skill, attachments, quote };
 		},
 		[],
@@ -122,7 +123,7 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 		hydratedBaseline.current = null;
 		setHydrating(true);
 		setDraft("");
-		setSelectedSkillName(null);
+		setSelectedSkill(null);
 		setDraftAttachments([]);
 		setQuote(null);
 
@@ -131,12 +132,12 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 		void Promise.resolve(callLoadDraft()).then((loaded) => {
 			if (cancelled) return;
 			const text = loaded?.text ?? "";
-			const skill = loaded?.selectedSkillName ?? null;
+			const skill = skillOfDraft(loaded);
 			const attachments = loaded?.attachments ?? [];
 			const loadedQuote = loaded?.quote ?? null;
 			hydratedBaseline.current = { text, skill, attachments, quote: loadedQuote };
 			setDraft(text);
-			setSelectedSkillName(skill);
+			setSelectedSkill(skill);
 			setDraftAttachments(attachments);
 			setQuote(loadedQuote);
 			hydratedFor.current = sessionId;
@@ -155,7 +156,7 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 		if (
 			base &&
 			base.text === draft &&
-			base.skill === selectedSkillName &&
+			isSameSkill(base.skill, selectedSkill) &&
 			base.quote === quote &&
 			areDraftAttachmentsEqual(base.attachments, draftAttachments)
 		)
@@ -172,7 +173,7 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 		return () => {
 			if (saveTimer.current) clearTimeout(saveTimer.current);
 		};
-	}, [draft, selectedSkillName, sessionId, draftAttachments, quote]);
+	}, [draft, selectedSkill, sessionId, draftAttachments, quote]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: flush previous session's pending draft
 	useEffect(() => {
@@ -190,8 +191,8 @@ export const useDraftPersistence = (sessionId: string | null, sendingRef: { curr
 	return {
 		draft,
 		setDraft,
-		selectedSkillName,
-		setSelectedSkillName,
+		selectedSkill,
+		setSelectedSkill,
 		draftAttachments,
 		setDraftAttachments,
 		hydrating,

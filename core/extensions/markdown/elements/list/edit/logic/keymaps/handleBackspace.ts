@@ -13,6 +13,12 @@ export const handleBackspace = (editor: Editor, name: string, parentListTypes: s
 
 	const isFocusedAtBlock = isNodeSelection(editor.state.selection);
 
+	const selectedBlockStart = findSelectedBlockAfterList(editor.state, name);
+	if (selectedBlockStart !== null) {
+		const { from } = editor.state.selection;
+		return editor.chain().deleteRange({ from, to: selectedBlockStart }).setTextSelection(from).run();
+	}
+
 	// if the selection is not collapsed
 	// we can rely on the default backspace behavior
 	if (editor.state.selection.from !== editor.state.selection.to && !isFocusedAtBlock) {
@@ -50,6 +56,24 @@ export const handleBackspace = (editor: Editor, name: string, parentListTypes: s
 	}
 
 	return removeListItemMarker(editor, name, parentListTypes, listItemPos.$pos);
+};
+
+// A selection from the middle of an item to the very start of a block after the list
+// would pull that block into the item; delete only up to the start of that block instead.
+const findSelectedBlockAfterList = (state: EditorState, name: string): number | null => {
+	const { selection } = state;
+	const { $from, $to } = selection;
+	if (selection.empty || isNodeSelection(selection) || $from.parentOffset === 0) return null;
+	if (!$to.parent.isTextblock || $to.parentOffset > 0) return null;
+	if (!isInsideNode($from, name) || isInsideNode($to, name)) return null;
+	return $to.before();
+};
+
+const isInsideNode = (resolvedPos: ResolvedPos, name: string) => {
+	for (let depth = resolvedPos.depth; depth > 0; depth--) {
+		if (resolvedPos.node(depth).type.name === name) return true;
+	}
+	return false;
 };
 
 const isCursorBlockAfterList = (state: EditorState, listTypes: string[]) => {

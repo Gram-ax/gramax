@@ -21,10 +21,11 @@ interface UseClientWorkspacePluginsOptions {
 		};
 	} | null;
 	platform: string;
+	disabled?: boolean;
 }
 
-export const useClientWorkspacePlugins = ({ pageProps, platform }: UseClientWorkspacePluginsOptions) => {
-	const enabled = platform === "next";
+export const useClientWorkspacePlugins = ({ pageProps, platform, disabled }: UseClientWorkspacePluginsOptions) => {
+	const enabled = platform === "docportal" && !disabled;
 	const basePath = pageProps?.context?.conf?.basePath ?? "";
 	const workspacePath = pageProps?.context?.workspace?.current;
 	const gesUrl = pageProps?.context?.conf?.enterprise?.gesUrl;
@@ -36,7 +37,7 @@ export const useClientWorkspacePlugins = ({ pageProps, platform }: UseClientWork
 
 		void ensureWorkspacePluginsLoaded({
 			workspacePath,
-			props: gesUrl ? { gesUrl } : undefined,
+			props: gesUrl ? { gesUrl, metricsProxyUrl: apiUrlCreator.getSearchMetrics().toString() } : undefined,
 			getPlugins: async (path) => {
 				const response = await FetchService.fetch<WorkspacePluginsResponse>(
 					apiUrlCreator.getPlugins(path),

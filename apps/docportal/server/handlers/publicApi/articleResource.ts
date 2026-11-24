@@ -30,7 +30,6 @@ const articleResource = async (
 		catalogName: catalogName,
 		mimeType: null,
 		providerType: null,
-		ifNotExistsErrorText: null,
 	});
 	const content = resource && (await resource.hashItem.getContentAsBinary());
 

@@ -1,6 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { evaluateOnApp } from "@utils/app";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { remoteCatalogUrl } from "../catalog-setup";
 import {
 	INDEX_CATCHUP,
@@ -64,7 +66,9 @@ const reopenCatalog = async (catalogPage: Parameters<typeof prepareStashCatalog>
 };
 
 test.describe("a stash left behind is replayed when the catalog is opened again", () => {
-	test("links a fresh catalog", async ({ catalogPage, sharedPage, tempRepoName }) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareStashCatalog(catalogPage, sharedPage, { name: catalogName });
 

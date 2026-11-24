@@ -1,6 +1,7 @@
 import AlertError from "@components/AlertError";
 import { ResourceEmptyError, ResourceNotFoundError } from "@core-ui/ContextServices/ResourceService/errors";
 import t from "@ext/localization/locale/translate";
+import diagramErrorStack, { type DiagramErrorCause } from "./diagramErrorStack";
 
 interface DiagramErrorProps {
 	error: Omit<Error, "name"> | boolean;
@@ -20,13 +21,8 @@ const DiagramError = ({ error, title, diagramName }: DiagramErrorProps) => {
 		return <AlertError error={{ message: t("app.error.something-went-wrong") }} title={alertTitle} />;
 	}
 
-	if (error.cause) {
-		if (typeof error.cause === "string") {
-			error.stack = error.cause;
-		} else if (typeof error.cause === "object" && "cause" in error.cause && typeof error.cause.cause === "string") {
-			error.stack = error.cause.cause;
-		}
-	}
+	const stack = diagramErrorStack(error.cause as DiagramErrorCause);
+	if (stack) error.stack = stack;
 
 	const errorMessage = getErrorMessage(error);
 	error.message = errorMessage ?? error.message;

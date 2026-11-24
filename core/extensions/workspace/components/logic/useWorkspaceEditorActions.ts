@@ -1,6 +1,6 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { clearData } from "@core-ui/utils/initGlobalFuncs";
 import { useWorkspaceLogo } from "@ext/workspace/components/useWorkspaceLogo";
 import { useWorkspaceStyle } from "@ext/workspace/components/useWorkspaceStyle";
@@ -8,7 +8,7 @@ import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { useCallback, useState } from "react";
 
 export const useWorkspaceEditorActions = (initialWorkspace: ClientWorkspaceConfig) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const workspaces = WorkspaceService.workspaces();
 	const pathPlaceholder = WorkspaceService.defaultPath();
 

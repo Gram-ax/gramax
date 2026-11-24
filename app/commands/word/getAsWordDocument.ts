@@ -3,28 +3,35 @@ import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import docx from "@dynamicImports/docx";
 import CatalogViewRules from "@ext/catalog/views/logic/rules/CatalogViewRules";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { resolveRootCategory } from "@ext/localization/core/catalogExt";
 import t from "@ext/localization/locale/translate";
 import ViewLocalizationFilter from "@ext/properties/logic/viewLocalizationFilter";
 import RuleProvider from "@ext/rules/RuleProvider";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 import buildDocumentTree from "@ext/wordExport/DocumentTree/buildDocumentTree";
-import { ExportType } from "@ext/wordExport/ExportType";
 import { getExportedKeys } from "@ext/wordExport/layouts";
 import type { TitleInfo } from "@ext/wordExport/options/WordTypes";
 import TemplateProcessor from "@ext/wordExport/TemplateProcessor";
-import { MainWordExport } from "@ext/wordExport/WordExport";
-import assert from "assert";
+import { MainWordExport, plainWordExport, type WordExportOptions } from "@ext/wordExport/WordExport";
 import { Command } from "../../types/Command";
 
 const getAsWordDocument: Command<
-	{ ctx: Context; itemPath?: Path; isCategory: boolean; catalogName: string; wordTemplate?: string | Buffer },
+	{
+		ctx: Context;
+		itemPath?: Path;
+		isCategory: boolean;
+		catalogName: string;
+		wordTemplate?: string | Buffer;
+		options?: WordExportOptions;
+		hideChildLinks?: boolean;
+	},
 	Buffer
 > = Command.create({
 	path: "word",
 	kind: ResponseKind.file,
 
-	async do({ ctx, catalogName, isCategory, itemPath, wordTemplate }) {
+	async do({ ctx, catalogName, isCategory, itemPath, wordTemplate, options = plainWordExport, hideChildLinks }) {
 		const { wm, parser, parserContextFactory } = this._app;
 		const workspace = wm.current();
 		const catalog = await workspace.getCatalog(catalogName, ctx);
@@ -32,7 +39,8 @@ const getAsWordDocument: Command<
 		const item = isCatalog
 			? resolveRootCategory(catalog, catalog.props, ctx.contentLanguage)
 			: catalog.findItemByItemPath(itemPath);
-		assert(isCatalog || new SecurityRules(ctx.user).getItemFilter()(item, catalog), `item not found: ${itemPath}`);
+		if (!isCatalog && !new SecurityRules(ctx.user).getItemFilter()(item, catalog))
+			throw new Error(`item not found: ${itemPath}`);
 		const itemFilters = [
 			...new RuleProvider(ctx, undefined, undefined).getItemFilters(),
 			new ViewLocalizationFilter().getItemFilter(),
@@ -40,6 +48,8 @@ const getAsWordDocument: Command<
 		];
 		const filters = [...new RuleProvider(ctx).getItemFilters(), new CatalogViewRules(catalog).getItemFilter()];
 		const titlesMap: Map<string, TitleInfo> = new Map();
+		// A catalog has no number of its own; an exported section is numbered as the first-level article it is.
+		const rootNumber = isCatalog ? "" : "1.";
 		const documentTree = await buildDocumentTree(
 			isCategory,
 			isCatalog,
@@ -51,8 +61,11 @@ const getAsWordDocument: Command<
 			parserContextFactory,
 			filters,
 			titlesMap,
+			hideChildLinks,
+			0,
+			rootNumber,
 		);
-		const wordExport = new MainWordExport(ExportType.withoutTableOfContents, titlesMap, catalog, itemFilters);
+		const wordExport = new MainWordExport(options, titlesMap, catalog, itemFilters, ctx);
 
 		if (wordTemplate) {
 			const templateBuffer =
@@ -60,7 +73,11 @@ const getAsWordDocument: Command<
 					? await workspace.getAssets().wordTemplates.getContent(wordTemplate)
 					: wordTemplate;
 
-			assert(templateBuffer, t("word.template.error.template-not-found"));
+			// Not `assert`: `MainMiddleware` replaces a non-`DefaultError` with a generic failure.
+			if (!templateBuffer)
+				throw new DefaultError(t("word.template.error.template-not-found"), null, {
+					titleTemplate: { key: "word.template.error.template-not-found-title", values: {} },
+				});
 
 			const docxSections = await wordExport.getSections(documentTree, isCatalog, true);
 			const documentProps = {
@@ -81,8 +98,13 @@ const getAsWordDocument: Command<
 		const itemPath = new Path(q.itemPath);
 		const isCategory = q.isCategory === "true";
 		const wordTemplate = q.wordTemplateName;
+		const options: WordExportOptions = {
+			titleNumber: q.titleNumber === "true",
+			articleTitle: q.articleTitle !== "false",
+		};
+		const hideChildLinks = q.hideChildLinks === "true";
 
-		return { ctx, itemPath, isCategory, catalogName, wordTemplate };
+		return { ctx, itemPath, isCategory, catalogName, wordTemplate, options, hideChildLinks };
 	},
 });
 

@@ -24,6 +24,7 @@ export const openFilePreview = (buffer: Buffer, path: Path, options: OpenPreview
 		return ModalToOpenService.setValue<ComponentProps<typeof FilePreviewModal>>(ModalToOpen.FilePreview, {
 			path,
 			openInSupportedApp,
+			downloadResource,
 			onError,
 			file: new File([buffer as BlobPart], path.nameWithExtension, { type: resolveFileKind(buffer) }),
 			onClose: () => {

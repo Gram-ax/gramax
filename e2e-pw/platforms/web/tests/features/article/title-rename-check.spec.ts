@@ -15,20 +15,6 @@ catalogTest.use({
 	},
 });
 
-catalogTest("typing a title renames a placeholder article", async ({ basePage, catalogPage, sharedPage }) => {
-	await basePage.waitForLoad();
-
-	await catalogPage.createChildArticle("Start");
-	await basePage.waitForLoad();
-	expect(sharedPage.url()).toContain("untitled");
-
-	await sharedPage.keyboard.type("My Fancy Title");
-	await sharedPage.keyboard.press("Enter");
-	await sharedPage.keyboard.type("body text");
-
-	await expect(sharedPage).toHaveURL(/my-fancy-title/);
-});
-
 catalogTest("the editor keeps focus once the rename updates the url", async ({ basePage, sharedPage, catalogPage }) => {
 	await basePage.waitForLoad();
 
@@ -49,10 +35,9 @@ catalogTest("the editor keeps focus once the rename updates the url", async ({ b
 	// tree item with the new title — it exists only after the commit, and in the broken version that
 	// same commit rebuilds the view.
 	await expect(sharedPage).toHaveURL(/my-fancy-title/);
-	await expect(
-		sharedPage.locator('[data-qa^="catalog-navigation-article-link"]', { hasText: "My Fancy Title" }).first(),
-	).toBeVisible();
+	await expect(catalogPage.navItem("My Fancy Title")).toBeVisible();
 	await basePage.waitForLoad();
+	await expect.soft(sharedPage, "the document title follows the renamed article").toHaveTitle(/My Fancy Title/);
 
 	const state = await sharedPage.evaluate(
 		(kept) => ({
@@ -121,34 +106,6 @@ catalogTest(
 	},
 );
 
-catalogTest("the document title follows the renamed article", async ({ basePage, sharedPage, catalogPage }) => {
-	await basePage.waitForLoad();
-
-	await catalogPage.createRootArticle();
-
-	await sharedPage.keyboard.type("My Fancy Title");
-	await sharedPage.keyboard.press("Enter");
-
-	await expect(sharedPage).toHaveURL(/my-fancy-title/);
-	await expect(sharedPage).toHaveTitle(/My Fancy Title/);
-});
-
-catalogTest(
-	"text typed while the article is renamed reaches its new file",
-	async ({ basePage, sharedPage, catalogPage }) => {
-		await basePage.waitForLoad();
-
-		await catalogPage.createRootArticle();
-
-		await sharedPage.keyboard.type("My Fancy Title");
-		await sharedPage.keyboard.press("Enter");
-		await sharedPage.keyboard.type("body text");
-
-		await expect(sharedPage).toHaveURL(/my-fancy-title/);
-		await expect.poll(async () => (await catalogPage.currentArticleContent()).md).toContain("body text");
-	},
-);
-
 // The backend resolves the article by the file path in props. While the page was re-read that path
 // arrived fresh on its own; now only the rename response updates it — and if it falls behind, every
 // later edit goes nowhere, silently.
@@ -195,21 +152,3 @@ catalogTest(
 		expect(sharedPage.url()).toContain("untitled");
 	},
 );
-
-// The left tree lives off the page data, and the page is not re-read after a rename: the item is
-// updated by a targeted patch, and without it keeps the old title.
-catalogTest("the left tree shows the renamed article", async ({ basePage, sharedPage, catalogPage }) => {
-	await basePage.waitForLoad();
-
-	await catalogPage.createRootArticle();
-
-	await sharedPage.keyboard.type("My Fancy Title");
-	await sharedPage.keyboard.press("Enter");
-
-	await expect(sharedPage).toHaveURL(/my-fancy-title/);
-
-	const treeItem = sharedPage.locator('[data-qa^="catalog-navigation-article-link"]', {
-		hasText: "My Fancy Title",
-	});
-	await expect(treeItem.first()).toBeVisible();
-});

@@ -1,6 +1,6 @@
 import generateUniqueID from "@core/utils/generateUniqueID";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import AuthorInfoCodec from "@core-ui/utils/authorInfoCodec";
 import { getDraftTransition, type InboxDraft } from "@ext/inbox/logic/inboxEditingSession";
 import type { InboxArticle } from "@ext/inbox/models/types";
@@ -27,11 +27,12 @@ const getText = (node: JSONContent): string =>
 	node.text ?? node.content?.map(getText).join("\n").replace(/\n+/g, "\n").trim() ?? "";
 
 export const useInboxEditing = ({ currentUser, currentUserName, loadNotes, selectedAuthor }: UseInboxEditingProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const [editing, setEditing] = useState<InboxEditingSession | null>(null);
 	const [isSaving, setIsSaving] = useState(false);
 
 	const save = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		if (!editing || getDraftTransition(editing.draft) === "close") return true;
 		setIsSaving(true);
 		const id = editing.id ?? generateUniqueID();
@@ -64,7 +65,7 @@ export const useInboxEditing = ({ currentUser, currentUserName, loadNotes, selec
 		if (!response.ok) return false;
 		await loadNotes(selectedAuthor);
 		return true;
-	}, [currentUser, currentUserName, editing, loadNotes, selectedAuthor]);
+	}, [currentUser, currentUserName, editing, loadNotes, selectedAuthor, getApiUrlCreator]);
 
 	const switchEditing = useCallback(
 		async (next: InboxEditingSession | null) => {

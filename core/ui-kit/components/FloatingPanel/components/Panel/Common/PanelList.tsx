@@ -3,17 +3,26 @@ import { Icon } from "@ui-kit/Icon";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { TREE_INDENT_STEP } from "@ui-kit/Tree";
-import { forwardRef, type HTMLAttributes, type ReactNode, useId } from "react";
+import { forwardRef, type HTMLAttributes, type ReactNode, useId, useImperativeHandle, useRef } from "react";
 import { FloatingTriggerButton, type FloatingTriggerButtonProps } from "../../FloatingTriggerButton";
 
 export type PanelListProps = HTMLAttributes<HTMLDivElement> & { children: ReactNode };
 
-export const PanelList = ({ className, ...otherProps }: PanelListProps) => (
-	<ScrollShadowContainer
-		className={cn("mt-2 flex min-h-0 flex-1 flex-col overflow-x-hidden", className)}
-		{...otherProps}
-	/>
-);
+export const PanelList = forwardRef<HTMLDivElement, PanelListProps>(({ className, ...otherProps }, ref) => {
+	const scrollRef = useRef<HTMLDivElement>(null);
+	// The ui-kit republishes its ref in layout effects; virtualizer children need a stable handle during that phase.
+	useImperativeHandle(ref, () => scrollRef.current, []);
+
+	return (
+		<ScrollShadowContainer
+			className={cn("mt-2 flex min-h-0 flex-1 flex-col overflow-x-hidden", className)}
+			ref={scrollRef}
+			{...otherProps}
+		/>
+	);
+});
+
+PanelList.displayName = "PanelList";
 
 export type PanelListItemProps = Omit<HTMLAttributes<HTMLDivElement>, "title" | "children"> & {
 	title: string;

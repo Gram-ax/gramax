@@ -123,9 +123,10 @@ describe("useSearchQuery", () => {
 	it("drops a pending update on unmount", () => {
 		const { unmount, type } = render();
 		type("hello");
+		expect(jest.getTimerCount()).toBe(1);
 
 		unmount();
 
-		expect(() => advance(DELAY)).not.toThrow();
+		expect(jest.getTimerCount()).toBe(0);
 	});
 });

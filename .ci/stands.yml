@@ -13,10 +13,15 @@
 
 .gramax-stand-s3: &gramax-stand-s3
   - |
-    # В playwright-образе mc нет. Тянем через прокси раннера; если DevOps
-    # зеркалит mc в бакет bin/ (как vector), источник станет локальным.
+    # mc зашит в playwright-образ. Скачивание — для образов, собранных раньше:
+    # та же версия из raw-прокси Nexus. --max-time обязателен: без него
+    # зависшее соединение держало джобу до таймаута в 2 часа, а retry из
+    # /root/.curlrc на зависании не срабатывает.
     if ! command -v mc >/dev/null 2>&1; then
-      HTTPS_PROXY=$RUNNER_HTTPS_PROXY curl -fsSL https://dl.min.io/aistor/mc/release/linux-amd64/mc -o /usr/local/bin/mc
+      curl -fsSL --connect-timeout 10 --max-time 180 --retry 3 --retry-all-errors \
+        -o /usr/local/bin/mc \
+        "https://nexus.ics-it.ru/repository/raw-minio/aistor/mc/release/linux-amd64/archive/mc.RELEASE.2026-09-19T15-24-59Z"
+      echo "83938eded435e7c28c397ece1dc590b2a79626dd9354aae2107060fec559ae2b  /usr/local/bin/mc" | sha256sum -c -
       chmod +x /usr/local/bin/mc
     fi
     mc alias set s3 "$S3_HOST" "$S3_STANDS_ACCESS_KEY" "$S3_STANDS_SECRET_KEY"
@@ -25,6 +30,8 @@ deploy-web-stand-mr:
   extends: .template.node-heap-8gb
   stage: build
   interruptible: true
+  # Обычно 3–5 минут. Без своего лимита зависшая джоба держала раннер 2 часа.
+  timeout: 30m
   # Стадия build идёт после test, а e2e тут занимают десятки минут.
   # Смысл preview-стенда в том, чтобы ссылка была у ревьюера сразу,
   # поэтому не ждём тесты. Побочный эффект осознанный: стенд соберётся
@@ -58,6 +65,7 @@ deploy-web-stand-mr:
   variables:
     STAND_NAME: mr-$CI_MERGE_REQUEST_IID
     PRODUCTION: 'false'
+    PRECOMPRESS_QUALITY: '5'
     KUBERNETES_MEMORY_REQUEST: '8Gi'
     KUBERNETES_CPU_REQUEST: '1'
     KUBERNETES_CPU_LIMIT: '2'
@@ -83,7 +91,6 @@ deploy-web-stand-mr:
     # файл, который лежит в публичном бакете и отдаётся без авторизации.
     # Проверено на живом стенде mr-3805: токен был виден снаружи.
     - bun crates/spa/static_env_gen.js 2> apps/web/dist/env.js
-    - GES_URL=https://demo-dev-app.gram.ax bun crates/spa/static_env_gen.js 2> apps/web/dist/env.enterprise.js
     #
     # Ревьюеру: GIT_PROXY_SERVICE_URL и DIAGRAM_RENDERER_SERVICE_URL на
     # стенде получаются null, в проде заданы (приезжают из манифеста k8s,

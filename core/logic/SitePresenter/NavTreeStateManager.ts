@@ -158,22 +158,23 @@ export const reconcileDroppedNodes = (
 	catalogName: string,
 	previousNodes: NodeModel<ItemLink>[],
 	droppedNodes: NodeModel<ItemLink>[],
-	draggedPath: string,
+	draggedPaths: string[],
 	supportedLanguages?: ContentLanguage[],
 ): NodeModel<ItemLink>[] => {
 	const overrides = getCatalogOverrides(catalogName);
-	const newDraggedPath = findNewDraggedPath(droppedNodes, draggedPath);
-	const wasDraggedExpanded =
+	const wasExpanded = (draggedPath: string) =>
 		overrides[overrideKey(draggedPath, supportedLanguages)] ??
 		!!(previousNodes.find((n) => n.data?.ref?.path === draggedPath)?.data as CategoryLink)?.isExpanded;
+	const expandedLandingPaths = new Set(
+		draggedPaths.filter(wasExpanded).map((draggedPath) => findNewDraggedPath(droppedNodes, draggedPath)),
+	);
 
 	return droppedNodes.map((node) => {
 		if (!node.data?.ref?.path || node.data.type !== ItemType.category) return node;
 		const cat = node.data as CategoryLink;
-		const effective =
-			node.data.ref.path === newDraggedPath && wasDraggedExpanded
-				? true
-				: (overrides[overrideKey(node.data.ref.path, supportedLanguages)] ?? cat.isExpanded);
+		const effective = expandedLandingPaths.has(node.data.ref.path)
+			? true
+			: (overrides[overrideKey(node.data.ref.path, supportedLanguages)] ?? cat.isExpanded);
 		if (effective === cat.isExpanded) return node;
 		return { ...node, data: { ...node.data, isExpanded: effective } as ItemLink };
 	});
@@ -200,8 +201,8 @@ export const useNavTreePersistence = (
 	const reconcileDrop = (
 		previousNodes: NodeModel<ItemLink>[],
 		droppedNodes: NodeModel<ItemLink>[],
-		draggedPath: string,
-	) => reconcileDroppedNodes(catalogName, previousNodes, droppedNodes, draggedPath, supportedLanguages);
+		draggedPaths: string[],
+	) => reconcileDroppedNodes(catalogName, previousNodes, droppedNodes, draggedPaths, supportedLanguages);
 
 	return { effectiveItems, toggle, reconcileDrop };
 };

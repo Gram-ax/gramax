@@ -6,16 +6,21 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { createStore, type StateCreator } from "zustand/vanilla";
 import { DropMode, type PersistedDropMode } from "../utils/dropMode";
+import { flattenNavigationRows } from "../utils/flattenNavigationRows";
 import { getTreeId } from "../utils/getTreeId";
+import { EMPTY_ID_SET, EMPTY_IDS, withId, withoutIds } from "../utils/ids";
+import { orderByTree, pruneToTopmost, rangeSelection, toggleSelection } from "../utils/multiSelection";
+import { ancestorsOf, treeOrder } from "../utils/treeWalk";
 
 export type DragTarget = {
 	anchorId: string;
 	parentId: string | null;
 	mode: DropMode;
+	lineAnchorId?: string;
+	lineDepthDelta?: number;
 } | null;
 
-const EMPTY_DRAG_LINE_IDS: ReadonlySet<string> = new Set();
-const EMPTY_FILTERED_OUT_IDS: ReadonlySet<string> = new Set();
+const NO_SELECTION = { multiSelectedIds: EMPTY_ID_SET, selectionAnchorId: null };
 
 const NO_CATALOG_BEHAVIOR = toClientCatalogBehavior({});
 
@@ -36,13 +41,17 @@ export const isUnnestableArticle = (state: NavigationTreeStore, id: string): boo
 	state.rootIds.includes(id) &&
 	state.flatIndex[id]?.type === ItemType.article;
 
-const isAllowedDrop = (state: NavigationTreeStore, target: DragTarget): boolean => {
+const isAllowedDropOf = (state: NavigationTreeStore, target: NonNullable<DragTarget>, id: string): boolean => {
 	const { noRootArticles, readOnlyTopCategories } = state.catalogBehavior;
-	const arrivesAtRoot = landsAtRoot(target) && !state.rootIds.includes(state.draggingId);
-	const isCategory = state.flatIndex[state.draggingId]?.type === ItemType.category;
-	if (arrivesAtRoot && (noRootArticles || (readOnlyTopCategories && isCategory))) return false;
-	return !(target.mode === DropMode.Into && isUnnestableArticle(state, target.anchorId));
+	const arrivesAtRoot = landsAtRoot(target) && !state.rootIds.includes(id);
+	const isCategory = state.flatIndex[id]?.type === ItemType.category;
+	return !(arrivesAtRoot && (noRootArticles || (readOnlyTopCategories && isCategory)));
 };
+
+export const isAllowedDrop = (state: NavigationTreeStore, target: NonNullable<DragTarget>): boolean =>
+	!(target.mode === DropMode.Into && isUnnestableArticle(state, target.anchorId)) &&
+	state.draggedIds.length > 0 &&
+	state.draggedIds.every((id) => isAllowedDropOf(state, target, id));
 
 const sameDragTarget = (left: DragTarget, right: DragTarget): boolean =>
 	left === right ||
@@ -50,14 +59,16 @@ const sameDragTarget = (left: DragTarget, right: DragTarget): boolean =>
 		!!right &&
 		left.anchorId === right.anchorId &&
 		left.parentId === right.parentId &&
-		left.mode === right.mode);
+		left.mode === right.mode &&
+		left.lineAnchorId === right.lineAnchorId &&
+		left.lineDepthDelta === right.lineDepthDelta);
 
 const getDragLineIds = (target: DragTarget, childrenMap: ChildrenMap): ReadonlySet<string> => {
-	if (target?.mode !== DropMode.After || !target.parentId) return EMPTY_DRAG_LINE_IDS;
+	if (target?.mode !== DropMode.After || !target.parentId) return EMPTY_ID_SET;
 	const siblings = childrenMap[target.parentId];
-	if (!siblings) return EMPTY_DRAG_LINE_IDS;
+	if (!siblings) return EMPTY_ID_SET;
 	const anchorIndex = siblings.indexOf(target.anchorId);
-	return anchorIndex < 0 ? EMPTY_DRAG_LINE_IDS : new Set(siblings.slice(0, anchorIndex + 1));
+	return anchorIndex < 0 ? EMPTY_ID_SET : new Set(siblings.slice(0, anchorIndex + 1));
 };
 
 // Flat index built from the nested ItemLink tree
@@ -79,7 +90,10 @@ export type NavigationTreeStore = {
 	hoveredParentId: string | null;
 	hoveredAnchorId: string | null;
 	hoveredNavigationId: string | null;
-	draggingId: string | null;
+	draggedIds: string[];
+	multiSelectedIds: ReadonlySet<string>;
+	selectionAnchorId: string | null;
+	isMultiSelectEnabled: boolean;
 	dragTarget: DragTarget;
 	dragLineIds: ReadonlySet<string>;
 	isDragLocked: boolean;
@@ -88,7 +102,7 @@ export type NavigationTreeStore = {
 	catalogBehavior: ClientCatalogBehavior;
 	/** Bumped when a collapse/expand animation settles, so measured rects can be refreshed. */
 	layoutVersion: number;
-	onDrop: ((draggedId: string, anchorId: string, mode: PersistedDropMode) => Promise<void>) | null;
+	onDrop: ((draggedIds: string[], anchorId: string, mode: PersistedDropMode) => Promise<void>) | null;
 	onToggle: ((id: string, open: boolean) => void) | null;
 	onCreateArticle: ((parentId?: string, afterId?: string) => Promise<void>) | null;
 	setDragLocked: (locked: boolean) => void;
@@ -99,6 +113,10 @@ export type NavigationTreeStore = {
 	setHover: (parentId: string | null, anchorId: string | null) => void;
 	setHoveredNavigationId: (id: string | null) => void;
 	setDragging: (id: string | null) => void;
+	toggleMultiSelected: (id: string) => void;
+	extendMultiSelected: (id: string) => void;
+	clearMultiSelected: () => void;
+	setMultiSelectEnabled: (enabled: boolean) => void;
 	setDragTarget: (target: DragTarget) => void;
 	setNavItems: (links: ItemLink[], scope?: string) => void;
 	moveToGroup: (itemId: string, groupId: string) => void;
@@ -141,18 +159,22 @@ export const buildFlatIndex = (
 	const childrenMap: ChildrenMap = {};
 	const parentMap: ParentMap = {};
 
-	const visit = (link: ItemLink) => {
+	const visit = (link: ItemLink): boolean => {
 		const id = getTreeId(link);
-		flatIndex[id] = sameItem(previous[id], link) ? previous[id] : link;
-
 		const children = (link as CategoryLink).items ?? [];
 		const childIds = children.map(getTreeId);
-		childrenMap[id] = sameIds(previousChildren[id], childIds) ? previousChildren[id] : childIds;
+		const hasSameChildIds = sameIds(previousChildren[id], childIds);
+		childrenMap[id] = hasSameChildIds ? previousChildren[id] : childIds;
 
-		children.forEach((child) => {
+		let hasSameSubtree = hasSameChildIds;
+		for (const child of children) {
 			parentMap[getTreeId(child)] = id;
-			visit(child);
-		});
+			if (!visit(child)) hasSameSubtree = false;
+		}
+
+		// a reused entry keeps its `items`, so it must also keep the whole subtree under it
+		flatIndex[id] = hasSameSubtree && sameItem(previous[id], link) ? previous[id] : link;
+		return hasSameSubtree;
 	};
 
 	const rootIds = links.map((link) => {
@@ -192,14 +214,20 @@ export const reconcileExpansion = (
 	return { expanded, selectedId };
 };
 
-const getAutoExpanded = (selectedId: string, parentMap: ParentMap): Set<string> => {
-	const autoExpanded = new Set<string>();
-	let parentId = parentMap[selectedId];
-	while (parentId) {
-		autoExpanded.add(parentId);
-		parentId = parentMap[parentId];
-	}
-	return autoExpanded;
+const getAutoExpanded = (selectedId: string, parentMap: ParentMap): Set<string> =>
+	new Set(ancestorsOf(selectedId, parentMap));
+
+const pruneSelection = (
+	state: NavigationTreeStore,
+	flatIndex: FlatIndex,
+): Partial<Pick<NavigationTreeStore, "multiSelectedIds" | "selectionAnchorId">> => {
+	const kept = [...state.multiSelectedIds].filter((id) => flatIndex[id]);
+	const anchorGone = state.selectionAnchorId !== null && !flatIndex[state.selectionAnchorId];
+	if (kept.length === state.multiSelectedIds.size && !anchorGone) return {};
+	return {
+		multiSelectedIds: kept.length === 0 ? EMPTY_ID_SET : new Set(kept),
+		selectionAnchorId: anchorGone ? null : state.selectionAnchorId,
+	};
 };
 
 const createInitialNavigationTreeState = (links: ItemLink[], scope: string | null) => {
@@ -218,11 +246,13 @@ const createInitialNavigationTreeState = (links: ItemLink[], scope: string | nul
 		hoveredParentId: null,
 		hoveredAnchorId: null,
 		hoveredNavigationId: null,
-		draggingId: null,
+		draggedIds: EMPTY_IDS,
+		...NO_SELECTION,
+		isMultiSelectEnabled: false,
 		dragTarget: null,
-		dragLineIds: EMPTY_DRAG_LINE_IDS,
+		dragLineIds: EMPTY_ID_SET,
 		isDragLocked: false,
-		filteredOutIds: EMPTY_FILTERED_OUT_IDS,
+		filteredOutIds: EMPTY_ID_SET,
 		isGrouped: false,
 		catalogBehavior: NO_CATALOG_BEHAVIOR,
 		layoutVersion: 0,
@@ -240,25 +270,17 @@ const createNavigationTreeState =
 		toggleExpanded: (id, open) =>
 			set((state) => {
 				state.onToggle?.(id, open);
-				const next = new Set(state.expanded);
-				if (open) next.add(id);
-				else {
-					const stack = [id];
-					while (stack.length) {
-						const current = stack.pop()!;
-						next.delete(current);
-						for (const child of state.childrenMap[current] ?? []) stack.push(child);
-					}
-				}
-				return { expanded: next };
+				return {
+					expanded: open
+						? withId(state.expanded, id, true)
+						: withoutIds(state.expanded, treeOrder([id], state.childrenMap)),
+				};
 			}),
 
 		select: (id) =>
 			set((state) => {
 				state.onToggle?.(id, true);
-				const next = new Set(state.expanded);
-				next.add(id);
-				return { selectedId: id, expanded: next };
+				return { selectedId: id, expanded: withId(state.expanded, id, true) };
 			}),
 
 		setHover: (parentId, anchorId) =>
@@ -270,7 +292,47 @@ const createNavigationTreeState =
 		setHoveredNavigationId: (id) =>
 			set((state) => (state.hoveredNavigationId === id ? state : { hoveredNavigationId: id })),
 
-		setDragging: (id) => set({ draggingId: id, dragTarget: null, dragLineIds: EMPTY_DRAG_LINE_IDS }),
+		setDragging: (id) =>
+			set((state) => {
+				const reset = { dragTarget: null, dragLineIds: EMPTY_ID_SET };
+				if (id === null) return { ...reset, draggedIds: EMPTY_IDS };
+				if (!state.multiSelectedIds.has(id)) {
+					return {
+						...reset,
+						draggedIds: [id],
+						...(state.multiSelectedIds.size > 0 && NO_SELECTION),
+					};
+				}
+				const ordered = orderByTree(state.multiSelectedIds, state.rootIds, state.childrenMap);
+				return { ...reset, draggedIds: pruneToTopmost(ordered, state.parentMap) };
+			}),
+
+		toggleMultiSelected: (id) =>
+			set((state) => ({
+				multiSelectedIds: toggleSelection(state.multiSelectedIds, state.selectedId, id),
+				selectionAnchorId: id,
+			})),
+
+		extendMultiSelected: (id) =>
+			set((state) => {
+				const visibleIds = flattenNavigationRows(state.rootIds, state.childrenMap, state.expanded).map(
+					(row) => row.id,
+				);
+				return {
+					multiSelectedIds: rangeSelection(visibleIds, state.selectionAnchorId ?? state.selectedId, id),
+				};
+			}),
+
+		clearMultiSelected: () =>
+			set((state) =>
+				state.multiSelectedIds.size === 0 && state.selectionAnchorId === null ? state : NO_SELECTION,
+			),
+
+		setMultiSelectEnabled: (enabled) =>
+			set((state) => {
+				if (state.isMultiSelectEnabled === enabled) return state;
+				return enabled ? { isMultiSelectEnabled: true } : { isMultiSelectEnabled: false, ...NO_SELECTION };
+			}),
 
 		setDragTarget: (target) =>
 			set((state) => {
@@ -319,17 +381,18 @@ const createNavigationTreeState =
 					scope: nextScope,
 					flatIndex,
 					childrenMap,
-					dragLineIds: scopeChanged ? EMPTY_DRAG_LINE_IDS : getDragLineIds(state.dragTarget, childrenMap),
+					dragLineIds: scopeChanged ? EMPTY_ID_SET : getDragLineIds(state.dragTarget, childrenMap),
 					parentMap,
 					rootIds: !scopeChanged && sameIds(state.rootIds, rootIds) ? state.rootIds : rootIds,
 					expanded,
 					selectedId,
+					...(scopeChanged ? NO_SELECTION : pruneSelection(state, flatIndex)),
 					...(scopeChanged && {
-						filteredOutIds: EMPTY_FILTERED_OUT_IDS,
+						filteredOutIds: EMPTY_ID_SET,
 						hoveredParentId: null,
 						hoveredAnchorId: null,
 						hoveredNavigationId: null,
-						draggingId: null,
+						draggedIds: EMPTY_IDS,
 						dragTarget: null,
 						isDragLocked: false,
 					}),
@@ -368,7 +431,7 @@ const createNavigationTreeState =
 					childrenMap,
 					parentMap: { ...state.parentMap, [itemId]: groupId },
 					rootIds: previousParentId ? state.rootIds : state.rootIds.filter((id) => id !== itemId),
-					expanded: state.expanded.has(groupId) ? state.expanded : new Set(state.expanded).add(groupId),
+					expanded: withId(state.expanded, groupId, true),
 				};
 			}),
 
@@ -381,11 +444,8 @@ const createNavigationTreeState =
 
 		markFilteredOut: (itemId, filteredOut) =>
 			set((state) => {
-				if (state.filteredOutIds.has(itemId) === filteredOut) return state;
-				const next = new Set(state.filteredOutIds);
-				if (filteredOut) next.add(itemId);
-				else next.delete(itemId);
-				return { filteredOutIds: next };
+				const filteredOutIds = withId(state.filteredOutIds, itemId, filteredOut);
+				return filteredOutIds === state.filteredOutIds ? state : { filteredOutIds };
 			}),
 
 		setGrouped: (isGrouped) => set((state) => (state.isGrouped === isGrouped ? state : { isGrouped })),

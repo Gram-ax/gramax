@@ -35,4 +35,31 @@ describe("Tooltip", () => {
 		act(() => jest.advanceTimersByTime(100));
 		expect(screen.getByRole("tooltip").textContent).toBe("Подсказка");
 	});
+
+	// Radix tells the provider a tooltip opened even when a controlled `open` refused, and no close follows.
+	it("keeps the pause for every other tooltip after a controlled one refused to open", () => {
+		render(
+			<TooltipProvider>
+				<Tooltip onOpenChange={() => undefined} open={false}>
+					<TooltipTrigger>Отказал</TooltipTrigger>
+					<TooltipContent>Не показывается</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger>Действия</TooltipTrigger>
+					<TooltipContent>Подсказка</TooltipContent>
+				</Tooltip>
+			</TooltipProvider>,
+		);
+
+		fireEvent.pointerMove(screen.getByText("Отказал"));
+		act(() => jest.advanceTimersByTime(tooltipDelay.standard));
+		fireEvent.pointerLeave(screen.getByText("Отказал"));
+		act(() => jest.advanceTimersByTime(tooltipDelay.skip));
+
+		fireEvent.pointerMove(screen.getByText("Действия"));
+		expect(screen.queryByRole("tooltip")).toBeNull();
+
+		act(() => jest.advanceTimersByTime(tooltipDelay.standard));
+		expect(screen.getByRole("tooltip").textContent).toBe("Подсказка");
+	});
 });

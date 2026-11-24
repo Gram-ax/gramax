@@ -1,4 +1,4 @@
-export type ToolsType = "fragment" | "template";
+export type ToolsType = "fragment" | "template" | "skill";
 
 export type ToolsErrorKind = "clone" | "fetch" | "mismatch" | "empty" | "read" | "reload";
 

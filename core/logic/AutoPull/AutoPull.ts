@@ -14,6 +14,7 @@ import { releasePull, shouldSkipAutoPull, tryAcquirePull } from "./PullDebounce"
 
 const DEFAULT_AUTO_PULL_INTERVAL = 180;
 const DEFAULT_AUTO_PULL_DELAY = 100;
+const MAX_PACK_FILES = 50;
 
 // setTimeout stores its delay in a signed 32-bit int: anything above 2^31-1 ms wraps to 1 ms and fires
 // right away, turning a long interval into a hot loop. Cap it instead — 24.8 days between pulls is already
@@ -61,7 +62,7 @@ const buildSourceData = (
 		token,
 	};
 
-	return SourceDataCtx.init<GitSourceData>(sourceData, null, null);
+	return SourceDataCtx.init<GitSourceData>(sourceData, null, null, null);
 };
 
 export type PullSourceDataProvider = (sourceName: string, sourceType: SourceType) => GitSourceData | null;
@@ -253,7 +254,13 @@ export class AutoPull {
 
 	@trace({ level: Level.Internal })
 	private async _pullCatalog(catalog: BaseCatalog): Promise<PullOutcome> {
-		return await pullCatalog(catalog, this._logger);
+		const outcome = await pullCatalog(catalog, this._logger);
+		if (outcome === "pulled") {
+			await catalog.repo.gc({ packFilesLimit: MAX_PACK_FILES, packsOnly: true }).catch((error) => {
+				addEvent("pack-merge-failed", Level.Important, { catalog: catalog.name, error: String(error) });
+			});
+		}
+		return outcome;
 	}
 
 	private async _pullCatalogs(workspace: Workspace): Promise<PullCycleSummary> {

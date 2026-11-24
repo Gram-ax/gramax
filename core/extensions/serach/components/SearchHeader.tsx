@@ -3,6 +3,7 @@ import t from "@ext/localization/locale/translate";
 import { useSearch } from "@ext/serach/components/SearchContext";
 import { SearchFilters } from "@ext/serach/components/SearchFilters";
 import { SearchInput } from "@ext/serach/components/SearchInput";
+import { SearchSuggestionsList } from "@ext/serach/components/suggestions/SearchSuggestionsList";
 import { Divider } from "@ui-kit/Divider";
 import { ProgressBlockTemplate } from "@ui-kit/Progress";
 import type { LucideIcon } from "lucide-react";
@@ -14,6 +15,7 @@ export const SearchHeader = () => {
 	return (
 		<div>
 			<SearchInput />
+			<SearchSuggestionsList suggestions={state.suggestions} />
 			<Divider />
 			<div>
 				<SearchFilters />

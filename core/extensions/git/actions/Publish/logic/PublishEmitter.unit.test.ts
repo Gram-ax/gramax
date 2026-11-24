@@ -1,5 +1,7 @@
+import type { OperationState } from "@core/Operations/Operation";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
+import GitIndexService from "@core-ui/ContextServices/GitIndexService";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import SyncService from "@ext/git/actions/Sync/logic/SyncService";
@@ -9,6 +11,8 @@ import { PublishEmitter } from "./PublishEmitter";
 
 // biome-ignore lint/style/useNamingConvention: Jest module mock shape
 jest.mock("@core-ui/ApiServices/FetchService", () => ({ __esModule: true, default: { fetch: jest.fn() } }));
+// biome-ignore lint/style/useNamingConvention: Jest module mock shape
+jest.mock("@core-ui/ContextServices/GitIndexService", () => ({ __esModule: true, default: { refresh: jest.fn() } }));
 jest.mock("@ext/errorHandlers/client/ErrorConfirmService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest module mock shape
 	__esModule: true,
@@ -22,6 +26,7 @@ jest.mock("@ext/git/actions/Sync/logic/SyncService", () => {
 
 const fetchMock = FetchService.fetch as jest.Mock;
 const apiUrlCreator = {
+	catalogName: "docs",
 	getStoragePublishUrl: () => "publish-url",
 	getStorageSyncUrl: () => "sync-url",
 } as unknown as ApiUrlCreator;
@@ -126,6 +131,19 @@ test("does not retry another publish error", async () => {
 	expect(ErrorConfirmService.notify).toHaveBeenCalledWith(response.error);
 });
 
+test("does not report a publication cancelled by the user as an error", async () => {
+	mockSync(["ok"]);
+	fetchMock.mockResolvedValueOnce(errorResponse(GitErrorCode.CancelledOperation));
+	const onError = jest.fn();
+	const errorToken = PublishEmitter.events.on("error", onError);
+
+	await expect(PublishEmitter.publish(apiUrlCreator, "message", ["article.md"])).resolves.toBe(false);
+
+	PublishEmitter.events.off(errorToken);
+	expect(onError).not.toHaveBeenCalled();
+	expect(ErrorConfirmService.notify).not.toHaveBeenCalled();
+});
+
 test.each<SyncOutcome>(["error", "conflict"])(
 	"does not retry publish when the recovery sync ends with %s",
 	async (outcome) => {
@@ -138,3 +156,129 @@ test.each<SyncOutcome>(["error", "conflict"])(
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	},
 );
+
+describe("a publish of this window", () => {
+	test("is known as going from the first step to the answer, for its catalog only", async () => {
+		const during: boolean[] = [];
+		(SyncService.sync as jest.Mock).mockImplementation(async () => {
+			during.push(PublishEmitter.isPublishing("docs"));
+			await SyncService.events.emit("finish", { syncData: syncData(true) });
+		});
+		fetchMock.mockImplementation(async () => {
+			during.push(PublishEmitter.isPublishing("docs"), PublishEmitter.isPublishing("other"));
+			return okResponse();
+		});
+
+		expect(PublishEmitter.isPublishing("docs")).toBe(false);
+		await PublishEmitter.publish(apiUrlCreator, "message", ["article.md"]);
+
+		expect(during).toEqual([true, true, false]);
+		expect(PublishEmitter.isPublishing("docs")).toBe(false);
+	});
+
+	test("is known by the catalog, whatever scope its address carries", async () => {
+		const during: boolean[] = [];
+		mockSync(["ok"]);
+		fetchMock.mockImplementation(async () => {
+			during.push(PublishEmitter.isPublishing("docs"));
+			return okResponse();
+		});
+
+		await PublishEmitter.publish({ ...apiUrlCreator, catalogName: "docs:master" } as ApiUrlCreator, "message", []);
+
+		expect(during).toEqual([true]);
+	});
+
+	test.each<[string, () => void]>([
+		["the sync before it fails", () => mockSync(["error"])],
+		[
+			"the storage refuses it",
+			() => {
+				mockSync(["ok"]);
+				fetchMock.mockResolvedValueOnce(errorResponse(GitErrorCode.GitPushError));
+			},
+		],
+		[
+			"the request itself fails",
+			() => {
+				mockSync(["ok"]);
+				fetchMock.mockRejectedValueOnce(new Error("no connection"));
+			},
+		],
+	])("is over when %s", async (_name, arrange) => {
+		arrange();
+
+		await PublishEmitter.publish(apiUrlCreator, "message", ["article.md"]).catch(() => undefined);
+
+		expect(PublishEmitter.isPublishing("docs")).toBe(false);
+	});
+});
+
+describe("a publish no command of this window answers for", () => {
+	const settled = (patch: Partial<OperationState>): OperationState => ({
+		id: "op-1",
+		kind: "publish",
+		subject: "docs",
+		status: "done",
+		progress: null,
+		seq: 3,
+		cancellable: false,
+		error: null,
+		...patch,
+	});
+
+	const listen = () => {
+		const onFinish = jest.fn();
+		const onError = jest.fn();
+		const tokens = [PublishEmitter.events.on("finish", onFinish), PublishEmitter.events.on("error", onError)];
+		return { onFinish, onError, tokens };
+	};
+
+	test("finishes like any publish when its operation ended well", async () => {
+		const { onFinish, onError, tokens } = listen();
+
+		await PublishEmitter.settle(apiUrlCreator, settled({ status: "done" }));
+
+		expect(tokens).toHaveLength(2);
+		expect(onFinish).toHaveBeenCalledTimes(1);
+		expect(onError).not.toHaveBeenCalled();
+		expect(ErrorConfirmService.notify).not.toHaveBeenCalled();
+	});
+
+	test("shows the error of its operation and reports it like the error of a command", async () => {
+		const { onFinish, onError, tokens } = listen();
+		const error = {
+			message: "publish failed",
+			props: { errorCode: GitErrorCode.PushDeclinedByRemoteError },
+		} as OperationState["error"];
+
+		await PublishEmitter.settle(apiUrlCreator, settled({ status: "error", error }));
+
+		expect(tokens).toHaveLength(2);
+		expect(ErrorConfirmService.notify).toHaveBeenCalledWith(error);
+		expect(onError).toHaveBeenCalledWith({ error, apiUrlCreator });
+		expect(onFinish).not.toHaveBeenCalled();
+	});
+
+	test("says nothing about an operation that was cancelled", async () => {
+		const { onFinish, onError, tokens } = listen();
+
+		await PublishEmitter.settle(apiUrlCreator, settled({ status: "cancelled" }));
+
+		expect(tokens).toHaveLength(2);
+		expect(onFinish).not.toHaveBeenCalled();
+		expect(onError).not.toHaveBeenCalled();
+		expect(ErrorConfirmService.notify).not.toHaveBeenCalled();
+	});
+
+	test.each(["done", "error", "cancelled"] as const)(
+		"reads the index again once its operation is %s: a cancelled or failed publish rolled its commit back",
+		async (status) => {
+			jest.mocked(GitIndexService.refresh).mockClear();
+
+			await PublishEmitter.settle(apiUrlCreator, settled({ status }));
+
+			expect(GitIndexService.refresh).toHaveBeenCalledTimes(1);
+		},
+	);
+});

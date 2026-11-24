@@ -44,7 +44,7 @@ test.describe("Ways into the tools catalog", () => {
 
 		await tools.accountItem.hover();
 		await expect(sharedPage.getByRole("tooltip")).toHaveText(
-			"Fragments and templates shared by every catalog in the workspace",
+			"Fragments, templates and skills shared by every catalog in the workspace",
 		);
 		await sharedPage.keyboard.press("Escape");
 	});

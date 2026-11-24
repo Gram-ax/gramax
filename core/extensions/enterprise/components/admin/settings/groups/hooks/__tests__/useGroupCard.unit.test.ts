@@ -1,4 +1,5 @@
 import { GroupSource } from "@ext/enterprise/components/admin/settings/workspace/components/access/components/group/types/GroupTypes";
+import t from "@ext/localization/locale/translate";
 import { act, renderHook } from "@testing-library/react";
 import { makeAccess, makeAggregate, makeGroup, makeGuest, makeRepo, makeUser } from "../../../__tests__/fixtures";
 import type { GroupMember } from "../../../members/model/Member";
@@ -19,6 +20,59 @@ const render = (group: GroupMember | null, deps: RenderDeps = {}) => {
 };
 
 describe("useGroupCard", () => {
+	describe("archived group", () => {
+		it("opens read-only: the name, the owner switch and the access roles cannot change", () => {
+			const group = makeGroup("cards", { name: "Cards", isArchived: true });
+			const { result } = render(group, {
+				groups: [group],
+				groupAccesses: [["cards", [makeAccess("repo-1", "reader")]]],
+			});
+
+			expect(result.current.readOnly).toBe(true);
+			expect(result.current.data.nameReadonly).toBe(true);
+			expect(result.current.data.isWorkspaceOwnerDisabled).toBe(true);
+
+			const role = result.current.access.columns.find((x) => x.id === "role") as {
+				cell: (ctx: unknown) => { props: { disabled: boolean } };
+			};
+			const [row] = result.current.access.rows;
+			expect(role.cell({ row: { original: row } }).props.disabled).toBe(true);
+		});
+
+		it("saving the card of an archived group restores it and changes nothing else", async () => {
+			const group = makeGroup("cards", { name: "Cards", isArchived: true });
+			const { result, onApply, onClose } = render(group, { groups: [group] });
+
+			await act(async () => {
+				await result.current.form.submit();
+			});
+
+			expect(onApply).toHaveBeenCalledWith([{ kind: "setGroupArchived", groupId: "cards", archived: false }]);
+			expect(onClose).toHaveBeenCalled();
+		});
+
+		it("an active group stays editable", () => {
+			const group = makeGroup("cards", { name: "Cards" });
+			const { result } = render(group, { groups: [group] });
+
+			expect(result.current.readOnly).toBe(false);
+			expect(result.current.data.nameReadonly).toBe(false);
+		});
+
+		it("a new group with the name of an archived one says it is in the archive", async () => {
+			const archived = makeGroup("cards", { name: "Cards", isArchived: true });
+			const { result, onApply } = render(null, { groups: [archived] });
+
+			act(() => result.current.data.setName("Cards"));
+			await act(async () => {
+				await result.current.form.persist();
+			});
+
+			expect(onApply).not.toHaveBeenCalled();
+			expect(result.current.data.nameError).toBe(t("enterprise.admin.groups.archive.exists"));
+		});
+	});
+
 	describe("rename", () => {
 		it("renames display name while retaining the original group ID", async () => {
 			const group = makeGroup("original-id", { name: "Display Name" });
@@ -52,9 +106,11 @@ describe("useGroupCard", () => {
 		it("accepts unchanged display name even when it differs from ID", async () => {
 			const group = makeGroup("original-id", { name: "Display Name" });
 			const { result, onApply } = render(group, { groups: [group] });
+			let ok: boolean;
 			await act(async () => {
-				await result.current.form.persist();
+				ok = await result.current.form.persist();
 			});
+			expect(ok).toBe(true);
 			expect(onApply).not.toHaveBeenCalled();
 			expect(result.current.data.nameError).toBeNull();
 		});
@@ -305,20 +361,6 @@ describe("useGroupCard", () => {
 			expect(onApply).toHaveBeenCalledWith([
 				{ kind: "setGroupWorkspaceOwner", groupId: "group-1", source: GroupSource.GX_GROUPS, owner: false },
 			]);
-		});
-	});
-
-	describe("remove group", () => {
-		it("does not call onApply (no changes, removal is separate action)", async () => {
-			const group = makeGroup("group-1");
-			const { result, onApply } = render(group, { groups: [group] });
-
-			await act(async () => {
-				const ok = await result.current.form.persist();
-				expect(ok).toBe(true);
-			});
-
-			expect(onApply).not.toHaveBeenCalled();
 		});
 	});
 

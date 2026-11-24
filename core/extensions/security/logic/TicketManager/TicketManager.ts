@@ -1,6 +1,7 @@
 import type { EnterpriseConfig } from "@app/config/AppConfig";
 import { Encoder } from "@ext/encoder/Encoder";
 import EnterpriseUser from "@ext/enterprise/EnterpriseUser";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import { Level, trace } from "@ext/loggers/opentelemetry";
 import TokenValidationError from "@ext/publicApi/TokenValidationError";
@@ -37,7 +38,10 @@ export class TicketManager {
 
 	@trace({ level: Level.Important, omitResult: true })
 	getShareTicket(catalogName: string, permission: IPermission, date: Date): string {
-		if (!this._shareAccessToken) throw new Error(t("share-access-token-not-installed"));
+		if (!this._shareAccessToken)
+			throw new DefaultError(t("share-access-token-not-installed"), null, {
+				titleTemplate: { key: "share-access-token-not-installed-title", values: {} },
+			});
 		return this._encoder.encode(
 			this._generateCatalogSharedDatas(catalogName, permission, date),
 			this._shareAccessToken,
@@ -46,7 +50,10 @@ export class TicketManager {
 
 	@trace({ level: Level.Important, omitArgs: true, omitResult: true })
 	getUserToken(user: EnterpriseUser, expiresAt: Date): string {
-		if (!this._shareAccessToken) throw new Error(t("share-access-token-not-installed"));
+		if (!this._shareAccessToken)
+			throw new DefaultError(t("share-access-token-not-installed"), null, {
+				titleTemplate: { key: "share-access-token-not-installed-title", values: {} },
+			});
 		return this._encoder.encode(this._generateUserSharedDatas(user, expiresAt), this._shareAccessToken);
 	}
 

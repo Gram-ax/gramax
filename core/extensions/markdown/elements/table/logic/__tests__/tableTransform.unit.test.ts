@@ -36,6 +36,16 @@ describe("tableTransform", () => {
 		});
 	});
 
+	test("a width under the narrowest cell is raised to it, not past it", () => {
+		const input = structuredClone(data.table_with_colwidth.as_tokens.input) as Token[];
+		const col = input.flatMap((token) => token.children ?? []).find((token) => token.meta?.tag === "col");
+		col.meta.attributes[0].value = "20";
+
+		const firstCell = transform(input).find((token) => token.type === "td_open");
+
+		expect((firstCell.attrs as unknown as { colwidth: number[] }).colwidth).toEqual([34]);
+	});
+
 	describe("table with colwidths colspans rowsapns ", () => {
 		test("as tokens", () => {
 			const { input, output } = data.table_with_colwidths_colspans_rowsapns.as_tokens;

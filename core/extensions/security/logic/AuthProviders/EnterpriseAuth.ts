@@ -49,7 +49,7 @@ class EnterpriseAuth implements UserRepositoryProvider, AuthProvider {
 		const from = Array.isArray(queryFrom) ? queryFrom[0] : queryFrom;
 		const otc = req.query.oneTimeCode as string;
 		const ei = new EnterpriseApi(this._em.getConfig().gesUrl);
-		const token = await ei.getToken(otc);
+		const { data: token } = await ei.getToken(otc);
 		const baseFrom = `${this._basePath ? `${apiUtils.getDomain(req)}/${this._basePath}` : ""}/`;
 
 		if (!token) {

@@ -1,5 +1,6 @@
-import type { CheckAnswer, StoredAnswer } from "@ext/markdown/elements/answer/types";
-import type { QuestionType, QuizCorrect } from "@ext/markdown/elements/question/types";
+import type { AnswerType, CheckAnswer, FieldFormat, StoredAnswer } from "@ext/markdown/elements/answer/types";
+import type { QuestionSettings, QuestionType, QuizCorrect } from "@ext/markdown/elements/question/types";
+import type { QuizMode, StoredQuizSettings } from "@ext/quiz/models/types";
 
 export type QuizAnswer = {
 	id: string;
@@ -13,16 +14,23 @@ export type QuizAnswer = {
 
 export type QuizTestData = {
 	answers: { answersIds: StoredAnswer; questionId: string }[];
-	questions: { id: string; title: string; answers: QuizTestAnswerData[]; type: QuestionType }[];
+	questions: QuizStoredQuestion[];
 };
 
 export type QuizTestAnswerData = {
 	id: string;
 	title: string;
 	correct: QuizCorrect;
+	showIf?: string[];
+	correctPosition?: number;
+	correctColumn?: string;
+	type?: AnswerType;
+	label?: string;
+	format?: FieldFormat;
+	required?: boolean;
 };
 
-export type QuizAnswerCreate = Omit<QuizAnswer, "created_at" | "id">;
+export type QuizAnswerCreate = Omit<QuizAnswer, "created_at" | "id" | "score" | "successful">;
 
 export type SearchedQuizTest = {
 	id: string;
@@ -40,17 +48,20 @@ export type QuizTest = {
 	score: number;
 	successful: boolean;
 	questions_count: number;
+	test_mode: QuizMode | null;
 	user_mail: string;
 	test_version: string;
 	test_version_date: string;
 	created_at: Date;
 };
 
-export type QuizStoredQuestion = {
+export type QuizStoredQuestion = QuestionSettings & {
 	id: string;
 	title: string;
 	type: QuestionType;
-	required: boolean;
+	required?: boolean;
+	multiple?: boolean;
+	showIf?: string[];
 	answers: QuizTestAnswerData[];
 };
 
@@ -60,6 +71,7 @@ export type QuizTestCreate = {
 	articleId: number;
 	questionsCount: number;
 	questions: QuizStoredQuestion[];
+	settings: StoredQuizSettings;
 };
 
 export type QuizDetailedTest = QuizTest & {

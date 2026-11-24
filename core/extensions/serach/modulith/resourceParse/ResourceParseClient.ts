@@ -35,8 +35,32 @@ export type ResourceParseFileResult = {
 	items: SearchArticleItems | undefined;
 };
 
-export type ResourceParseFormat = "pdf" | "docx";
+// The parser itself failed on the file, as opposed to a timeout or a lost worker: parsing it again gives the same.
+export class ResourceParseError extends Error {
+	constructor(
+		message: string,
+		options?: ErrorOptions,
+		readonly contentHash?: string,
+	) {
+		super(message, options);
+	}
+}
 
-export function isResourceParseFormat(format: string): format is ResourceParseFormat {
-	return format === "pdf" || format === "docx";
+export type ResourceParseFormat = "pdf" | "docx" | "spreadsheet" | "presentation";
+
+const FORMAT_BY_EXTENSION: Record<string, ResourceParseFormat> = {
+	pdf: "pdf",
+	docx: "docx",
+	xlsx: "spreadsheet",
+	xls: "spreadsheet",
+	xlsm: "spreadsheet",
+	xlsb: "spreadsheet",
+	xltx: "spreadsheet",
+	ods: "spreadsheet",
+	pptx: "presentation",
+	pptm: "presentation",
+};
+
+export function getResourceParseFormat(extension: string | undefined): ResourceParseFormat | undefined {
+	return extension ? FORMAT_BY_EXTENSION[extension.toLowerCase()] : undefined;
 }

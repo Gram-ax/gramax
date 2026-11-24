@@ -1,11 +1,15 @@
 import { useRouter } from "@core/Api/useRouter";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { cn } from "@core-ui/utils/cn";
 import { relocateToUrl } from "@ext/enterprise/components/SingInOut/hooks/useSignIn";
 import completeGesCloudDesktopLogin from "@ext/enterprise-cloud/desktop/completeGesCloudDesktopLogin";
-import { GesCloudApi, type GesCloudEmailCodeRejection } from "@ext/enterprise-cloud/GesCloudApi";
+import {
+	GesCloudApi,
+	type GesCloudEmailCodeRejection,
+	type GesCloudEmailCodeThrottleReason,
+} from "@ext/enterprise-cloud/GesCloudApi";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { Icon } from "@ui-kit/Icon";
@@ -16,16 +20,21 @@ import { useCountdown } from "./useCountdown";
 
 type VerifiedCode = GesCloudEmailCodeRejection | { resultType: "verified"; completeLogin: () => Promise<void> };
 
-const toRejectedStatus = (rejection: GesCloudEmailCodeRejection): EmailCodeStatus =>
-	rejection.reason === "invalidCode"
-		? { name: "invalidCode", attemptsLeft: rejection.attemptsLeft }
-		: { name: "codeExpired" };
+const toRejectedStatus = (rejection: GesCloudEmailCodeRejection): EmailCodeStatus => {
+	if (rejection.reason === "invalidCode") return { name: "invalidCode", attemptsLeft: rejection.attemptsLeft };
+	if (rejection.reason === "gitMaintenance") return { name: "gitMaintenance" };
+	return { name: "codeExpired" };
+};
+
+const getCooldownAfterSentCode = (throttleReason: GesCloudEmailCodeThrottleReason, retryAfterSeconds: number) =>
+	throttleReason === "sendLimitReached" ? 0 : retryAfterSeconds;
 
 interface GesCloudEmailCodeVerifyProps {
 	gesCloudUrl: string;
 	email: string;
 	codeLength: number;
 	retryAfterSeconds: number;
+	throttleReason: GesCloudEmailCodeThrottleReason;
 	onBack: () => void;
 }
 
@@ -34,15 +43,19 @@ export const GesCloudEmailCodeVerify = ({
 	email,
 	codeLength,
 	retryAfterSeconds,
+	throttleReason,
 	onBack,
 }: GesCloudEmailCodeVerifyProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const router = useRouter();
 	const { environment } = usePlatform();
 	const [code, setCode] = useState("");
 	const [status, setStatus] = useState<EmailCodeStatus>({ name: "idle" });
 	const [isResending, setIsResending] = useState(false);
-	const [cooldownSeconds, setCooldownSeconds] = useCountdown(retryAfterSeconds);
+	const [cooldownSeconds, setCooldownSeconds] = useCountdown(
+		getCooldownAfterSentCode(throttleReason, retryAfterSeconds),
+	);
+	const [isSendLimitReached, setIsSendLimitReached] = useState(false);
 
 	const verifyOnDesktop = async (value: string): Promise<VerifiedCode> => {
 		const result = await new GesCloudApi(gesCloudUrl).verifyEmailCode({ email, code: value, client: "desktop" });
@@ -97,9 +110,13 @@ export const GesCloudEmailCodeVerify = ({
 			if (result.resultType === "sent") {
 				setCode("");
 				setStatus({ name: "idle" });
-				setCooldownSeconds(result.retryAfterSeconds);
+				setIsSendLimitReached(false);
+				setCooldownSeconds(getCooldownAfterSentCode(result.throttleReason, result.retryAfterSeconds));
 			} else if (result.reason === "invalidEmail") setStatus({ name: "resendFailed" });
-			else setCooldownSeconds(result.retryAfterSeconds);
+			else {
+				setIsSendLimitReached(result.reason === "sendLimitReached");
+				setCooldownSeconds(result.retryAfterSeconds);
+			}
 		} catch {
 			setStatus({ name: "resendFailed" });
 		} finally {
@@ -131,9 +148,7 @@ export const GesCloudEmailCodeVerify = ({
 					{t("enterprise-cloud-guest.email-code.codeSentTo").replace("{length}", String(codeLength))}{" "}
 					<span className="font-medium text-primary-fg">{email}</span>
 				</p>
-				<Button disabled={isVerifying} onClick={onBack} type="button" variant="text">
-					{t("enterprise-cloud-guest.email-code.changeEmail")}
-				</Button>
+				<p className="text-sm text-muted">{t("enterprise-cloud-guest.email-code.spamHint")}</p>
 			</div>
 			<InputOTP
 				aria-label={t("enterprise-cloud-guest.email-code.codeLabel")}
@@ -157,6 +172,12 @@ export const GesCloudEmailCodeVerify = ({
 				onStartOver={onBack}
 				status={status}
 			/>
+			{isSendLimitReached && cooldownSeconds > 0 && (
+				<p className="text-sm text-muted">{t("enterprise-cloud-guest.email-code.sendLimitReached")}</p>
+			)}
+			<Button disabled={isVerifying} onClick={onBack} type="button" variant="text">
+				{t("enterprise-cloud-guest.buttons.back")}
+			</Button>
 		</div>
 	);
 };

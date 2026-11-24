@@ -2,8 +2,8 @@ import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpd
 import Tooltip from "@components/Atoms/Tooltip";
 import isSameEmail from "@core/utils/isSameEmail";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import type { MergeRequestStatus } from "@ext/git/core/GitMergeRequest/components/Elements/Status";
 import type { MergeRequest } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
@@ -55,7 +55,7 @@ const MergeConfirmDescription = ({ mergeRequest }: { mergeRequest: MergeRequest 
 };
 
 const useMerge = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const [isMerging, setIsMerging] = useState(false);
 
 	const merge = async () => {

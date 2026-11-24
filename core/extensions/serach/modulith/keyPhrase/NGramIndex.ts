@@ -8,12 +8,7 @@ export class NGramIndex<TItem extends { id: unknown }> {
 	setTexts(item: TItem, texts: string[]): void {
 		const tokenized = texts.map((t) => this._tokenize(t));
 
-		const oldTexts = this._documents.get(item.id);
-		if (oldTexts !== undefined) {
-			for (const tokens of oldTexts) {
-				this._removeFromIndex(item, tokens);
-			}
-		}
+		this.removeById(item.id);
 
 		this._documents.set(item.id, tokenized);
 		this._items.set(item.id, item);
@@ -53,7 +48,7 @@ export class NGramIndex<TItem extends { id: unknown }> {
 			if (items !== undefined) items.forEach((x) => candidates.add(x));
 		}
 
-		const result: TItem[] = [];
+		const result: { item: TItem; score: number }[] = [];
 
 		for (const item of candidates) {
 			if (filter && !filter(item)) {
@@ -62,25 +57,21 @@ export class NGramIndex<TItem extends { id: unknown }> {
 
 			const itemTexts = this._documents.get(item.id)!;
 
-			let matched = false;
+			let bestScore = 0;
 
 			for (const tokens of itemTexts) {
 				const docGrams = new Set(tokens.flatMap((t) => this._ngrams(t)));
 
 				const intersection = qgrams.filter((g) => docGrams.has(g)).length;
 				const union = new Set([...qgrams, ...docGrams]).size;
-
 				const score = intersection / union;
-				if (score >= threshold) {
-					matched = true;
-					break;
-				}
+				bestScore = Math.max(bestScore, score);
 			}
 
-			if (matched) result.push(item);
+			if (bestScore >= threshold) result.push({ item, score: bestScore });
 		}
 
-		return result;
+		return result.sort((a, b) => b.score - a.score).map(({ item }) => item);
 	}
 
 	private _tokenize(text: string): string[] {

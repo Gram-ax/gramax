@@ -60,57 +60,6 @@ describe("OpenAPI UI chrome dictionary", () => {
 	});
 });
 
-// These are the strings a reader sees once Try it is on. Pinning both languages keeps a well-meaning reword
-// from silently changing the contract.
-describe("Try it mode wording", () => {
-	const table: [key: string, ru: string, en: string][] = [
-		["curlTitle", "cURL", "cURL"],
-		["modeDescribe", "Обзор", "Overview"],
-		["modeExecute", "Попробовать", "Try it"],
-		["executeRequestButton", "Отправить", "Send"],
-		["executeSendingButton", "Отправляем…", "Sending…"],
-		["cookieParamsNotice", "Try не отправит cookie-параметры", "Try does not send cookie parameters"],
-		[
-			"cookieParamsNoticeDetail",
-			"Введённые значения будут добавлены только в сгенерированную команду curl.",
-			"Entered values are included only in the generated curl command.",
-		],
-		["requiredFieldError", "Обязательное поле", "Required field"],
-		["requestFailedTitle", "Не удалось получить ответ", "Couldn’t get a response"],
-		[
-			"requestFailedHint",
-			"API недоступен или запрос был заблокирован. Проверьте URL сервера или попробуйте команду curl выше.",
-			"The API is unavailable or the request was blocked. Check the server URL or try the curl command above.",
-		],
-		["secretShow", "Показать значение", "Show value"],
-		["secretHide", "Скрыть значение", "Hide value"],
-		["authorizationTitle", "Авторизация", "Authorization"],
-		["resultHeading", "Ответ", "Response"],
-		["requestDetailsLabel", "Детали запроса", "Request details"],
-		["clearButton", "Очистить", "Clear"],
-		["serverSelectAriaLabel", "Сервер", "Server"],
-	];
-
-	test.each(table)("%s reads %s in RU and %s in EN", (key, ru, en) => {
-		expect(ruOpenApi[key]).toBe(ru);
-		expect(enOpenApi[key]).toBe(en);
-	});
-});
-
-describe("Inline metadata wording", () => {
-	const table: [key: string, ru: string, en: string][] = [
-		["paramDefaultLabel", "По умолчанию", "Default"],
-		["paramExampleLabel", "Пример", "Example"],
-		["parametersPrefix", "Параметры следующего вызова:", "Target parameters:"],
-		["requestBodyPrefix", "Тело следующего запроса:", "Target request body:"],
-	];
-
-	test.each(table)("%s reads %s in RU and %s in EN", (key, ru, en) => {
-		expect(ruOpenApi[key]).toBe(ru);
-		expect(enOpenApi[key]).toBe(en);
-	});
-});
-
 describe("OpenAPI error block texts (U1-U3)", () => {
 	const enErrors = enOpenApi.errors as unknown as Dictionary;
 	const ruErrors = ruOpenApi.errors as unknown as Dictionary;

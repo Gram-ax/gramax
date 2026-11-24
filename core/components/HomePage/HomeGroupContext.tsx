@@ -6,8 +6,9 @@ import type { HomeFolder } from "./utils/homeLayoutTypes";
 export interface HomeGroupContextValue {
 	setIsAnyCardLoading: Dispatch<SetStateAction<boolean>>;
 	editMode?: boolean;
+	/** Rendered inside `SectionsDnd`: items may use dnd-kit, and they stay mounted when edit mode toggles. */
+	inDndLayer?: boolean;
 	linkByName?: Record<string, CatalogLink>;
-	layoutAnimationTick?: number;
 	overTargetId?: string;
 	onConvertFolderToSection?: (folderId: string) => void;
 	onDeleteFolder?: (folderId: string) => void;

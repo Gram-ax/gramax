@@ -3,9 +3,12 @@ import { WebSocketClient, WebSocketMessageType } from "./WebSocketService";
 
 enum NotificationMessageType {
 	ArticleNotification = "articleNotification",
+	Notification = "notification",
 }
 
 type AnyMessageType = WebSocketMessageType | NotificationMessageType;
+
+export const NOTIFICATION_ITEM_EVENT = "item";
 
 export interface NotificationMessage {
 	type: NotificationMessageType.ArticleNotification;
@@ -41,6 +44,9 @@ export class NotificationWebSocketService extends WebSocketClient<WebSocketMessa
 				articleTitle: String(data.articleTitle ?? ""),
 			});
 			this._emit("notification", data);
+		},
+		[NotificationMessageType.Notification]: (data) => {
+			this._emit(NOTIFICATION_ITEM_EVENT, data.notification);
 		},
 	};
 

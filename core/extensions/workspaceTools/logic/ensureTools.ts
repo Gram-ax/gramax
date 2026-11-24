@@ -14,7 +14,6 @@ import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 import type { CatalogSource, CloneCredentials, Workspace } from "@ext/workspace/Workspace";
-import { tw } from "../locale/tw";
 import { TOOLS_BRANCH } from "../model/constants";
 import type { FolderLease, default as ToolsRuntime } from "./ToolsRuntime";
 import { type ToolsFailure, toolsFailure } from "./toolsErrorText";
@@ -93,7 +92,7 @@ const cloneForUser = async (
 export const cloneOnServer = async (runtime: ToolsRuntime, lease?: FolderLease): Promise<void> => {
 	const sourceName = hostOf(gesUrlOf(runtime.workspace));
 	if (!sourceName) {
-		runtime.failOnce("clone", tw("error-no-server-source"));
+		runtime.failOnce("clone", t("workspace-tools.error-no-server-source"));
 		return;
 	}
 	await clone(runtime, sourceName, SourceType.gitLab, { server: true }, undefined, lease);
@@ -105,7 +104,7 @@ export const cloneTools = (
 	ctx: Context,
 	lease: FolderLease,
 ): Promise<void> =>
-	getExecutingEnvironment() === "next" ? cloneOnServer(runtime, lease) : cloneForUser(runtime, rp, ctx, lease);
+	getExecutingEnvironment() === "docportal" ? cloneOnServer(runtime, lease) : cloneForUser(runtime, rp, ctx, lease);
 
 const LOCAL_FAILURES: GitErrorCode[] = [GitErrorCode.HealthcheckFailed, GitErrorCode.LocalRepositoryNotFoundError];
 
@@ -133,7 +132,7 @@ export const probeTools = async (
 	rp: RepositoryProvider,
 	ctx: Context,
 ): Promise<ToolsFailure | null> => {
-	if (getExecutingEnvironment() !== "next") {
+	if (getExecutingEnvironment() !== "docportal") {
 		const source = userSource(runtime, rp, ctx);
 		if (!source || source.isInvalid) return { message: t("storage-not-connected") };
 	}
@@ -145,7 +144,7 @@ export const probeTools = async (
 
 	const sourceName = await storage.getSourceName();
 	const data =
-		getExecutingEnvironment() === "next"
+		getExecutingEnvironment() === "docportal"
 			? getWebhookSourceData(sourceName, await storage.getType())
 			: rp.getSourceData<GitSourceData>(ctx, sourceName);
 	if (!data || data.isInvalid) return { message: t("storage-not-connected") };
@@ -177,7 +176,7 @@ export const ensureOnServer = async (runtime: ToolsRuntime): Promise<void> => {
 
 /** On the server a request only waits: a portal user must not make it clone with its token at will. */
 export const ensureTools = async (runtime: ToolsRuntime, rp: RepositoryProvider, ctx: Context): Promise<void> => {
-	if (getExecutingEnvironment() !== "next") return await ensureForUser(runtime, rp, ctx);
+	if (getExecutingEnvironment() !== "docportal") return await ensureForUser(runtime, rp, ctx);
 	await runtime.reloadSettled();
 	await runtime.cloneSettled();
 };

@@ -1,4 +1,5 @@
 import ConfluenceServerAPI from "@ext/confluence/core/api/ConfluenceServerAPI";
+import { resolveConfluenceServerUrl } from "@ext/confluence/core/server/logic/confluenceServerUrl";
 import convertHTMLUnsupportedNode from "@ext/confluence/core/server/logic/convertHTMLUnsupportedNode";
 import type ConfluenceServerSourceData from "@ext/confluence/core/server/model/ConfluenceServerSourceData.schema";
 import type HTMLNodeConverter from "@ext/confluence/core/server/model/HTMLNodeConverter";
@@ -20,7 +21,7 @@ const attachmentLink: HTMLNodeConverter = async (attachmentNode, ctx) => {
 
 	if (!attachmentData) return convertHTMLUnsupportedNode(attachmentNode, ctx.confluencePageUrl);
 
-	const link = ctx.data.domain + attachmentData.webui;
+	const link = resolveConfluenceServerUrl(ctx.data.domain, attachmentData.webui);
 	return {
 		type: "text",
 		marks: [

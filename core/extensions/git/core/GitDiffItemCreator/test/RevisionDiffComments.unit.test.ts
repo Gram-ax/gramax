@@ -38,6 +38,7 @@ const createCommentsDiff = async (
 	} as unknown as Article;
 	const catalog = {
 		basePath: root,
+		customProviders: {},
 		repo: {
 			gvc: {
 				diff: async () => ({
@@ -57,6 +58,8 @@ const createCommentsDiff = async (
 			},
 		},
 		getItemRefPath: (path: Path) => root.join(path),
+		findItemByItemPath: (path: Path) =>
+			articleExists && path.value === article.ref.path.value ? article : undefined,
 		findItemByItemRef: () => (articleExists ? article : undefined),
 		getPathname: async () => "/catalog/article",
 	} as unknown as ReadonlyCatalog;

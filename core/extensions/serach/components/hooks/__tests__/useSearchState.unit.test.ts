@@ -26,7 +26,7 @@ jest.mock("@ext/serach/components/SearchQueryContext", () => ({
 		},
 	},
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({ useApiUrlCreator: () => ({}) }));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => ({ useApiUrlCreator: () => ({}) }));
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	__esModule: true,
 	default: {
@@ -606,7 +606,7 @@ describe("useSearchState", () => {
 		});
 
 		it("leaves a remote index alone", async () => {
-			env.platform = "next";
+			env.platform = "docportal";
 			const { result } = render();
 
 			await open(result);
@@ -614,7 +614,7 @@ describe("useSearchState", () => {
 			expect(env.gateway.resetIndex).not.toHaveBeenCalled();
 		});
 
-		it("searches against the rebuilt index once indexing completes", async () => {
+		it("searches against the refreshed index once the stream announces it", async () => {
 			const ndjson = startIndexing();
 			const { result } = render();
 			await open(result);
@@ -623,8 +623,11 @@ describe("useSearchState", () => {
 
 			await push(ndjson, { type: "progress", progress: 0.5 });
 			expect(result.current.indexing).toEqual({ inProgress: true, progress: 0.5 });
-
 			await push(ndjson, { type: "done" });
+			await settle();
+			expect(searchQueries()).toEqual(["hello"]);
+
+			await push(ndjson, { type: "updated", version: 1 });
 			await settle();
 
 			expect(result.current.indexing).toEqual({ inProgress: false, progress: 1 });
@@ -644,35 +647,126 @@ describe("useSearchState", () => {
 			expect(result.current.indexing).toEqual({ inProgress: false, progress: 1 });
 		});
 
-		it("searches once per finished indexing run, not once per done that follows it", async () => {
+		it("searches once per announced index version, not once per done that follows it", async () => {
 			const ndjson = startIndexing();
 			const { result } = render();
 			await open(result);
 			await type(result, "hello");
 
-			await push(ndjson, { type: "progress", progress: 0.5 });
-			await push(ndjson, { type: "done" });
+			await push(ndjson, { type: "updated", version: 1 });
 			await settle();
 			for (let beat = 0; beat < 5; beat++) await push(ndjson, { type: "done" });
+			await push(ndjson, { type: "updated", version: 1 });
 			await settle();
 
 			expect(searchQueries()).toEqual(["hello", "hello"]);
 		});
 
-		it("searches again for a second indexing run", async () => {
+		it("searches again for a second index update", async () => {
 			const ndjson = startIndexing();
 			const { result } = render();
 			await open(result);
 			await type(result, "hello");
 
-			await push(ndjson, { type: "progress", progress: 0.5 });
-			await push(ndjson, { type: "done" });
+			await push(ndjson, { type: "updated", version: 1 });
 			await settle();
-			await push(ndjson, { type: "progress", progress: 0.2 });
-			await push(ndjson, { type: "done" });
+			await push(ndjson, { type: "updated", version: 2 });
 			await settle();
 
 			expect(searchQueries()).toEqual(["hello", "hello", "hello"]);
+		});
+
+		it("keeps results usable while 40 background index updates arrive", async () => {
+			const ndjson = startIndexing();
+			const { result } = render({ isHomePage: true });
+			await open(result);
+			await type(result, "hello");
+			act(() => normal(result.current).focus.focusFirst());
+			const firstRefresh = deferred<ReturnType<typeof makeRows>>();
+			const lastRefresh = deferred<ReturnType<typeof makeRows>>();
+			env.gateway.search.mockReturnValueOnce(firstRefresh.promise).mockReturnValueOnce(lastRefresh.promise);
+
+			await push(ndjson, { type: "done" });
+			for (let version = 1; version <= 40; version++) {
+				await push(ndjson, { type: "updated", version });
+				expect(result.current.status).toBe("results");
+				expect(normal(result.current).focus.current).toMatchObject({ pathname: "docs/a.md" });
+			}
+			expect(searchQueries()).toEqual(["hello", "hello"]);
+			const visible = normal(result.current).data;
+
+			await act(async () => firstRefresh.resolve(makeRows([makeArticleResult("docs/a.md")])));
+			expect(searchQueries()).toEqual(["hello", "hello", "hello"]);
+			expect(normal(result.current).data).toBe(visible);
+			await act(async () =>
+				lastRefresh.resolve(makeRows([makeArticleResult("docs/b.md"), makeArticleResult("docs/a.md")])),
+			);
+
+			expect(normal(result.current).data).toHaveLength(2);
+			expect(normal(result.current).focus.current).toMatchObject({ pathname: "docs/a.md" });
+			expect(normal(result.current).focus.isFirst).toBe(false);
+
+			act(() => void normal(result.current).focus.handleKeyDown({ code: "Enter" }));
+
+			expect(env.navigate).toHaveBeenCalledWith(expect.objectContaining({ pathname: "docs/a.md" }), {
+				keepSticky: true,
+			});
+			expect(result.current.dialog.open).toBe(false);
+		});
+
+		it("does not rerender for identical refresh results and repeated idle notifications", async () => {
+			const ndjson = startIndexing();
+			const rendered = jest.fn();
+			const { result } = renderHook(() => {
+				const state = useSearchState({ isHomePage: true });
+				rendered();
+				return state;
+			});
+			await open(result);
+			await type(result, "hello");
+			expect(result.current.status).toBe("results");
+			rendered.mockClear();
+			env.gateway.search.mockImplementation(async () => makeRows([makeArticleResult("docs/a.md")]));
+
+			for (let version = 1; version <= 10; version++) {
+				await push(ndjson, { type: "done" });
+				await push(ndjson, { type: "updated", version });
+				await settle();
+			}
+
+			expect(searchQueries()).toEqual(Array(11).fill("hello"));
+			expect(rendered).not.toHaveBeenCalled();
+		});
+
+		it("searches again once the reindex on open changed the index", async () => {
+			let finishReindex: () => void;
+			env.gateway.resetIndex.mockImplementation(
+				() =>
+					new Promise((resolve) => {
+						finishReindex = () => resolve({ changed: true, version: 1 });
+					}),
+			);
+			const { result } = render();
+			await open(result);
+			await type(result, "hello");
+
+			await act(async () => finishReindex());
+			await settle();
+
+			expect(searchQueries()).toEqual(["hello", "hello"]);
+		});
+
+		it("does not repeat an answered search on reopen when the reindex changed nothing", async () => {
+			const { result } = render();
+			await open(result);
+			await type(result, "hello");
+
+			act(() => result.current.dialog.setOpen(false));
+			await settle();
+			await open(result);
+
+			expect(env.gateway.resetIndex).toHaveBeenCalledTimes(2);
+			expect(searchQueries()).toEqual(["hello"]);
 		});
 
 		it("does not search while the stream beats on with nothing typed", async () => {

@@ -2,14 +2,23 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { APP_READY } from "@utils/budgets";
 import { gotoWhenReady } from "@utils/navigation";
 
+/** One attempt inside a `toPass` loop: a property of the loop, not of the operation. */
+const ONE_ATTEMPT = 2_000;
+
 /**
  * Switches the interface language with the home page's language menu. The app reloads itself; the
  * account button naming itself in the new language is what says it is back.
  */
 export const switchUiLanguage = async (page: Page, language: "English" | "Русский"): Promise<void> => {
 	await gotoWhenReady(page, "/");
-	await page.getByTestId("switch-ui-language").click();
-	await page.getByRole("menuitem", { name: language }).click();
+	// The home page shows its menu bar before the app is done starting, and a click that lands meanwhile is lost or
+	// runs out of its time: the menu is opened until it shows the language.
+	const item = page.getByRole("menuitem", { name: language });
+	await expect(async () => {
+		if (!(await item.isVisible())) await page.getByTestId("switch-ui-language").click({ timeout: ONE_ATTEMPT });
+		await expect(item).toBeVisible({ timeout: ONE_ATTEMPT });
+	}).toPass({ timeout: APP_READY });
+	await item.click();
 	await expect(page.getByRole("button", { name: language === "English" ? "Account" : "Аккаунт" })).toBeVisible({
 		timeout: APP_READY,
 	});

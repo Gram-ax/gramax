@@ -1,9 +1,7 @@
 import useStickyTableHeader from "@components/StickyWrapper/hooks/useStickyTableHeader";
 import {
 	type GridColumns,
-	type GridColWidths,
 	STICKY_TABLE_WRAPPER_CLASS_NAME,
-	type TotalWidths,
 } from "@components/StickyWrapper/hooks/useStickyTableStyles";
 import WidthWrapper, { type WidthWrapperProps } from "@components/WidthWrapper/WidthWrapper";
 import useWatch from "@core-ui/hooks/useWatch";
@@ -121,104 +119,45 @@ const StickyTableWrapperInternal = (
 		!hasRowspan && rows.length !== 1 && (header === TableHeaderTypes.ROW || header === TableHeaderTypes.BOTH);
 	const enableStickyCol = !hasColspan && (header === TableHeaderTypes.BOTH || header === TableHeaderTypes.COLUMN);
 
-	const colWidthsRef = useRef<Array<{ styleWidth: number; computedWidth: number }>>([]);
+	const colWidthsRef = useRef<number[]>([]);
 	const colWidths = useMemo(() => {
 		const prevColWidths = colWidthsRef.current;
-		const newCols = cols;
-		if (!newCols.length) {
+		if (!cols.length) {
 			if (prevColWidths.length) colWidthsRef.current = [];
 			return colWidthsRef.current;
 		}
-		const newColWidths = [...colRow].map((c, i) => ({
-			styleWidth: parseFloat(newCols[i].style.width) || 0,
-			computedWidth: parseFloat(window.getComputedStyle(c).width),
-		}));
+		const newColWidths = [...colRow].map((c) => parseFloat(window.getComputedStyle(c).width));
 
-		const sameLenght = newColWidths.length === prevColWidths.length;
-		const checkIdentityWidths = () =>
-			newColWidths.every(
-				(col, i) =>
-					col.styleWidth === prevColWidths[i]?.styleWidth &&
-					col.computedWidth === prevColWidths[i]?.computedWidth,
-			);
-
-		if (sameLenght && checkIdentityWidths()) return prevColWidths;
+		const isSame =
+			newColWidths.length === prevColWidths.length &&
+			newColWidths.every((width, i) => width === prevColWidths[i]);
+		if (isSame) return prevColWidths;
 
 		colWidthsRef.current = newColWidths;
 		return newColWidths;
 	}, [cols, colRow]);
 
-	const firstRowCells = Array.from(rows[0]?.cells ?? []);
-	const firstRowCellsWidthsRef = useRef<string[]>([]);
-	const firstRowCellsWidths = (() => {
-		const newWidths = firstRowCells.map((c) => window.getComputedStyle(c).width);
-		const prevWidths = firstRowCellsWidthsRef.current;
-
-		if (
-			newWidths.length === prevWidths.length &&
-			newWidths.every((width, i) => parseFloat(width) - parseFloat(prevWidths[i]) <= 0.5)
-		) {
-			return prevWidths;
-		}
-
-		firstRowCellsWidthsRef.current = newWidths;
-		return newWidths;
-	})();
-
-	const gridColumnsRef = useRef<GridColumns>({});
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
-	const gridColumns = useMemo(() => {
+	// The stuck row leaves the table layout, so its grid repeats the measured columns in px.
+	const firstRowColSpans = Array.from(rows[0]?.cells ?? []).map((cell) => cell.colSpan);
+	const gridTemplateColumns = (() => {
 		const gridColumns: string[] = [];
-		const totalWidths: TotalWidths[] = [];
-		const gridColWidths: GridColWidths[] = [];
 
-		for (let i = 0, colIndex = 0; i < firstRowCells.length; i++) {
-			const element = firstRowCells[i];
-			const colSpan = element.colSpan;
-			let size = 0;
-			const totalWidth = { computedWidth: 0, styleWidth: 0 };
-			for (let currentColIndex = colIndex; currentColIndex < colIndex + colSpan; currentColIndex++) {
-				const currentColWidth = colWidths[currentColIndex];
-				if (!currentColWidth) return gridColumnsRef.current;
-
-				const { computedWidth, styleWidth } = currentColWidth;
-
-				if (currentColIndex === colIndex + colSpan - 1 && (size !== -1 || !styleWidth)) {
-					const width = parseFloat(firstRowCellsWidths[i]) - totalWidth.computedWidth;
-					gridColWidths.push({
-						width,
-						colIndex: currentColIndex + 1,
-					});
-				}
-
-				totalWidth.computedWidth += computedWidth;
-				if (size === -1) continue;
-				if (styleWidth) {
-					totalWidth.styleWidth += styleWidth;
-					size += computedWidth > styleWidth ? computedWidth : styleWidth;
-					continue;
-				}
-				totalWidth.styleWidth = 0;
-				size = -1;
-			}
-			colIndex += colSpan;
-			gridColumns.push(size !== -1 ? `${size}px` : `max-content`);
-			totalWidths.push(totalWidth);
+		for (let i = 0, colIndex = 0; i < firstRowColSpans.length; colIndex += firstRowColSpans[i], i++) {
+			const spanned = colWidths.slice(colIndex, colIndex + firstRowColSpans[i]);
+			if (spanned.length < firstRowColSpans[i]) return undefined;
+			gridColumns.push(`${spanned.reduce((sum, width) => sum + width, 0)}px`);
 		}
-		gridColumnsRef.current = {
-			totalWidths,
-			gridTemplateColumns: gridColumns.join(" "),
-			gridColWidths,
-		};
-		return gridColumnsRef.current;
-	}, [colWidths, firstRowCellsWidths]);
+
+		return gridColumns.join(" ");
+	})();
+	const gridColumns = useMemo<GridColumns>(() => ({ gridTemplateColumns }), [gridTemplateColumns]);
 
 	useStickyTableHeader({
 		bgColor,
 		clientWidth,
 		enableStickyCol,
 		enableStickyRow,
-		firstColumnWidth: colWidths?.[0]?.computedWidth,
+		firstColumnWidth: colWidths[0],
 		gridColumns,
 		headerRowRef,
 		stickyTableWrapperRef,

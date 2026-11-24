@@ -16,7 +16,6 @@ const getFragmentLinkFormatter = (context?: ParserContext): MarkSerializerSpec =
 			return formatter.closeTag("fragment-link");
 		},
 		mixable: true,
-		expelEnclosingWhitespace: true,
 	};
 };
 

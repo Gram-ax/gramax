@@ -1,4 +1,5 @@
 import type { UnsubscribeToken } from "@core/Event/EventEmitter";
+import { getScopeSeparator, hasScopeSeparator } from "@ext/versioning/addScopeToPath";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
 import { LRUCache } from "lru-cache";
 
@@ -25,6 +26,7 @@ export interface ApplicationCacheTtls {
 type CacheEntry = {
 	scope: ApplicationCacheScope;
 	value: Promise<unknown>;
+	owner?: WeakRef<object>;
 };
 
 const DEFAULT_LIMITS: ApplicationCacheLimits = {
@@ -61,11 +63,12 @@ export default class ApplicationCache {
 		scope: ApplicationCacheScope,
 		key: string,
 		load: () => Promise<T>,
+		owner?: object,
 	): Promise<T> {
 		const cache = this._zones[zone];
 		const internalKey = this._getInternalKey(scope, key);
 		const cached = cache.get(internalKey);
-		if (cached) return cached.value as Promise<T>;
+		if (cached && (owner ? cached.owner?.deref() === owner : !cached.owner)) return cached.value as Promise<T>;
 
 		let value: Promise<T>;
 		try {
@@ -74,7 +77,7 @@ export default class ApplicationCache {
 			return Promise.reject(error);
 		}
 
-		cache.set(internalKey, { scope, value });
+		cache.set(internalKey, { scope, value, owner: owner ? new WeakRef(owner) : undefined });
 		void value.catch(() => {
 			if (cache.peek(internalKey)?.value === value) cache.delete(internalKey);
 		});
@@ -82,12 +85,15 @@ export default class ApplicationCache {
 	}
 
 	invalidateCatalog(scope: ApplicationCacheScope, zones = Object.values(ApplicationCacheZone)): void {
+		const versionPrefix = hasScopeSeparator(scope.catalogName) ? null : scope.catalogName + getScopeSeparator();
+		const matchesCatalog = (catalogName: string) =>
+			catalogName === scope.catalogName || (!!versionPrefix && catalogName.startsWith(versionPrefix));
+
 		for (const cache of zones.map((zone) => this._zones[zone])) {
 			const keys = Array.from(cache.entries())
 				.filter(
 					([, entry]) =>
-						entry.scope.workspacePath === scope.workspacePath &&
-						entry.scope.catalogName === scope.catalogName,
+						entry.scope.workspacePath === scope.workspacePath && matchesCatalog(entry.scope.catalogName),
 				)
 				.map(([key]) => key);
 			for (const key of keys) cache.delete(key);

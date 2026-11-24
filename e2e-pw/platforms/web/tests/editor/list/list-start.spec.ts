@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { dropFocus } from "@utils/snapshot";
 import { md } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
@@ -12,28 +13,20 @@ const content = md`
 
 const lists = (page: Page) => page.locator(".article-body ol");
 
-const expectStartNumbers = async (page: Page) => {
+// The markers are what the reader sees: the outer list counts from 7 in digits, the nested one from c in letters.
+const expectStartNumbers = async (page: Page, snapshot: string) => {
 	const outer = lists(page).first();
 	await expect(outer).toHaveAttribute("start", "7");
-	await expect(outer).toHaveCSS("counter-reset", "listitem 6");
-	const nested = outer.locator("ol");
-	await expect(nested).toHaveAttribute("start", "3");
-	await expect(nested).toHaveCSS("counter-reset", "listitem 2");
-	// Marker style of the level is what the reader sees: the outer list counts in digits, the nested one in letters.
-	await expect
-		.poll(() =>
-			nested
-				.locator("li")
-				.first()
-				.evaluate((li) => getComputedStyle(li, "::before").content),
-		)
-		.toBe("counter(listitem, lower-latin)");
+	await expect(outer.locator("ol")).toHaveAttribute("start", "3");
+	await page.mouse.move(0, 0);
+	await dropFocus(page);
+	await expect(outer).toHaveScreenshot(snapshot);
 };
 
 editorTest.describe("Ordered list start number", () => {
 	editorTest("editor shows the list from its start number", async ({ editor, sharedPage }) => {
 		await editor.setMarkdown(content);
-		await expectStartNumbers(sharedPage);
+		await expectStartNumbers(sharedPage, "list-start-editor.png");
 	});
 
 	editorTest("read mode shows the list from its start number", async ({ editor, sharedPage, catalogPage }) => {
@@ -46,7 +39,7 @@ editorTest.describe("Ordered list start number", () => {
 		try {
 			await catalogPage.waitForLoad();
 			await expect(editor.body).toHaveCount(0);
-			await expectStartNumbers(sharedPage);
+			await expectStartNumbers(sharedPage, "list-start-read-mode.png");
 		} finally {
 			await sharedPage.evaluate(async () => {
 				const app = await window.app;
@@ -82,7 +75,9 @@ editorTest.describe("Ordered list start number", () => {
 		await editor.pasteHtml('<ol start="7"><li>a</li></ol>');
 		const pasted = lists(sharedPage).first();
 		await expect(pasted).toHaveAttribute("start", "7");
-		await expect(pasted).toHaveCSS("counter-reset", "listitem 6");
 		await editor.assertMarkdown("7. a");
+		await sharedPage.mouse.move(0, 0);
+		await dropFocus(sharedPage);
+		await expect(pasted).toHaveScreenshot("list-start-pasted.png");
 	});
 });

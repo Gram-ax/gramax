@@ -30,8 +30,12 @@
 				"attrs": {
 					"title": "Ролик",
 					"path": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-					"isLink": true,
 					"scale": null,
+					"width": null,
+					"height": null,
+					"staticSrc": null,
+					"cover": null,
+					"coverSrc": null,
 					"comment": {
 						"id": null
 					}

@@ -1,6 +1,6 @@
 import Icon from "@components/Atoms/Icon";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { ContentLanguage } from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
@@ -16,7 +16,7 @@ const AddContentLanguage = ({ onChange, setIsLoading }: AddContentLanguageProps)
 		(state) => ({ supportedLanguages: state.data.supportedLanguages, language: state.data.language }),
 		"shallow",
 	);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const onSelect = async (code: ContentLanguage) => {
 		setIsLoading(true);
@@ -33,7 +33,7 @@ const AddContentLanguage = ({ onChange, setIsLoading }: AddContentLanguageProps)
 			</DropdownMenuSubTrigger>
 			<DropdownMenuSubContent>
 				{Object.values(ContentLanguage)
-					.filter((code) => code != language && !supportedLanguages?.includes(code))
+					.filter((code) => code !== language && !supportedLanguages?.includes(code))
 					.map((code) => (
 						<DropdownMenuItem key={code} onSelect={() => onSelect(code)}>
 							{t(`language.${code}`)}

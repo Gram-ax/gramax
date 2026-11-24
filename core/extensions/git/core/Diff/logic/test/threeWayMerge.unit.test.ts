@@ -1,0 +1,274 @@
+import threeWayMerge from "@ext/git/core/Diff/logic/conflicts/threeWayMerge";
+import DocCreator from "@ext/git/core/Diff/logic/test/utils/DocCreator";
+import { loadThreeWayFixtures } from "@ext/git/core/Diff/logic/test/utils/loadDiffFixtures";
+import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror/schema";
+import type { JSONContent } from "@tiptap/core";
+
+const schema = getSchema();
+
+const doc = (...content: JSONContent[]) => ({ type: "doc", content });
+const p = (text: string) => DocCreator.p(text);
+const texts = (content: JSONContent[] | undefined) =>
+	(content ?? []).map((node) => node.content?.map((child) => child.text).join("") ?? "");
+
+const merge = (base: JSONContent, mine: JSONContent, incoming: JSONContent) =>
+	threeWayMerge(base, mine, incoming, schema);
+
+describe("threeWayMerge", () => {
+	it("applies edits the two sides made in different paragraphs", () => {
+		const base = doc(p("First"), p("Second"));
+		const mine = doc(p("First, mine"), p("Second"));
+		const incoming = doc(p("First"), p("Second, incoming"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(texts(merged.content)).toEqual(["First, mine", "Second, incoming"]);
+	});
+
+	it("asks about a paragraph both sides rewrote", () => {
+		const base = doc(p("The release ships in autumn"));
+		const mine = doc(p("The release ships on Friday"));
+		const incoming = doc(p("The release ships on Monday"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(texts(merged.content)).toEqual(["The release ships in autumn"]);
+		expect(conflicts).toHaveLength(1);
+		expect(texts(conflicts[0].base)).toEqual(["The release ships in autumn"]);
+		expect(texts(conflicts[0].mine)).toEqual(["The release ships on Friday"]);
+		expect(texts(conflicts[0].incoming)).toEqual(["The release ships on Monday"]);
+	});
+
+	it("applies the same edit once when both sides made it", () => {
+		const base = doc(p("First"), p("Second"));
+		const mine = doc(p("First, edited"), p("Second"));
+		const incoming = doc(p("First, edited"), p("Second"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(texts(merged.content)).toEqual(["First, edited", "Second"]);
+	});
+
+	it("applies a deletion the other side left alone", () => {
+		const base = doc(p("First"), p("Second"), p("Third"));
+		const mine = doc(p("First"), p("Third"));
+		const incoming = doc(p("First"), p("Second"), p("Third"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(texts(merged.content)).toEqual(["First", "Third"]);
+	});
+
+	it("asks when one side deleted what the other edited", () => {
+		const base = doc(p("First"), p("Second"), p("Third"));
+		const mine = doc(p("First"), p("Third"));
+		const incoming = doc(p("First"), p("Second, incoming"), p("Third"));
+
+		const { conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toHaveLength(1);
+		expect(texts(conflicts[0].base)).toEqual(["Second"]);
+		expect(texts(conflicts[0].mine)).toEqual([]);
+		expect(texts(conflicts[0].incoming)).toEqual(["Second, incoming"]);
+	});
+
+	it("asks about two different insertions into the same gap", () => {
+		const base = doc(p("First"), p("Second"));
+		const mine = doc(p("First"), p("Mine"), p("Second"));
+		const incoming = doc(p("First"), p("Incoming"), p("Second"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(texts(merged.content)).toEqual(["First", "Second"]);
+		expect(conflicts).toHaveLength(1);
+		expect(texts(conflicts[0].base)).toEqual([]);
+		expect(texts(conflicts[0].mine)).toEqual(["Mine"]);
+		expect(texts(conflicts[0].incoming)).toEqual(["Incoming"]);
+	});
+
+	it("applies the same insertion into the same gap once", () => {
+		const base = doc(p("First"), p("Second"));
+		const mine = doc(p("First"), p("Both"), p("Second"));
+		const incoming = doc(p("First"), p("Both"), p("Second"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(texts(merged.content)).toEqual(["First", "Both", "Second"]);
+	});
+
+	it("applies insertions at the two ends of the document", () => {
+		const base = doc(p("First"), p("Second"));
+		const mine = doc(p("Before"), p("First"), p("Second"));
+		const incoming = doc(p("First"), p("Second"), p("After"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(texts(merged.content)).toEqual(["Before", "First", "Second", "After"]);
+	});
+
+	it("says which side is which, whichever way round they arrive", () => {
+		const base = doc(p("First"), p("Second"));
+		const mine = doc(p("First, mine"), p("Second"));
+		const incoming = doc(p("First, incoming"), p("Second"));
+
+		const straight = merge(base, mine, incoming);
+		const swapped = merge(base, incoming, mine);
+
+		expect(texts(straight.doc.content)).toEqual(texts(swapped.doc.content));
+		expect(texts(straight.conflicts[0].mine)).toEqual(texts(swapped.conflicts[0].incoming));
+		expect(texts(straight.conflicts[0].incoming)).toEqual(texts(swapped.conflicts[0].mine));
+	});
+
+	it("keeps a list whole when the two sides edited different items", () => {
+		const list = (first: string, second: string) => ({
+			attrs: { tight: true },
+			content: [first, second].map((text) => ({ content: [DocCreator.p(text)], type: "listItem" })),
+			type: "bulletList",
+		});
+		const base = doc(list("One", "Two"), p("After"));
+		const mine = doc(list("One, mine", "Two"), p("After"));
+		const incoming = doc(list("One", "Two, incoming"), p("After"));
+
+		const { conflicts } = merge(base, mine, incoming);
+
+		// The region is the list, not the item: the engine reports the change on the container, and a
+		// conflict that cut into it would leave markers inside a list. Two people editing different
+		// items are asked about the whole list — noise, and the cheaper mistake of the two.
+		expect(conflicts).toHaveLength(1);
+		expect(conflicts[0].base[0].type).toBe("bulletList");
+		expect(conflicts[0].mine[0].type).toBe("bulletList");
+	});
+
+	it("asks when one side moved the paragraph the other edited", () => {
+		const base = doc(p("First"), p("Second"), p("Third"));
+		const mine = doc(p("First"), p("Third"), p("Second"));
+		const incoming = doc(p("First"), p("Second, incoming"), p("Third"));
+
+		const { conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toHaveLength(1);
+		expect(texts(conflicts[0].incoming)).toContain("Second, incoming");
+	});
+
+	it("leaves the moved paragraph once, inside the dispute, when the other side edited it", () => {
+		const base = doc(p("First"), p("Second"), p("Third"));
+		const mine = doc(p("First"), p("Third"), p("Second"));
+		const incoming = doc(p("First"), p("Second, incoming"), p("Third"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(texts(merged.content)).toEqual(["First", "Second", "Third"]);
+		expect(conflicts).toHaveLength(1);
+		expect(texts(conflicts[0].mine)).toEqual(["Third", "Second"]);
+		expect(texts(conflicts[0].incoming)).toEqual(["Second, incoming", "Third"]);
+	});
+
+	it("asks about a swap of two neighbours over an edit of one of them", () => {
+		const base = doc(p("First"), p("Second"), p("Third"));
+		const mine = doc(p("Second"), p("First"), p("Third"));
+		const incoming = doc(p("First"), p("Second, incoming"), p("Third"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(texts(merged.content)).toEqual(["First", "Second", "Third"]);
+		expect(conflicts).toHaveLength(1);
+	});
+
+	it("leaves the moved paragraph once when the move travelled with an edit of its neighbour", () => {
+		const base = doc(p("First"), p("Second"), p("Third"), p("Fourth"));
+		const mine = doc(p("First"), p("Third, mine"), p("Fourth"), p("Second"));
+		const incoming = doc(p("First"), p("Second, incoming"), p("Third"), p("Fourth"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(texts(merged.content)).toEqual(["First", "Second", "Third", "Fourth"]);
+		expect(conflicts).toHaveLength(1);
+		expect(texts(conflicts[0].mine)).toEqual(["Third, mine", "Fourth", "Second"]);
+	});
+
+	it("carries a move past an edit of another paragraph", () => {
+		const base = doc(p("First"), p("Second"), p("Third"));
+		const mine = doc(p("Second"), p("First"), p("Third"));
+		const incoming = doc(p("First"), p("Second"), p("Third, incoming"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(texts(merged.content)).toEqual(["Second", "First", "Third, incoming"]);
+	});
+
+	it("points at the disputed blocks inside the document it returns", () => {
+		const base = doc(p("First"), p("Second"), p("Third"));
+		const mine = doc(p("First"), p("Second, mine"), p("Third"));
+		const incoming = doc(p("First"), p("Second, incoming"), p("Third"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+		const node = schema.nodeFromJSON(merged);
+		const [conflict] = conflicts;
+
+		expect(node.slice(conflict.from, conflict.to).content.child(0).textContent).toBe("Second");
+	});
+});
+
+describe("threeWayMerge across two rounds", () => {
+	const base = doc(p("Intro"), p("The release ships in autumn"));
+	const mine = doc(p("Intro"), p("The release ships on Friday"));
+	const incoming = doc(p("Intro"), p("The release ships on Monday"));
+
+	it("asks about both versions when round two merges against the frozen base", () => {
+		const roundOne = merge(base, mine, base);
+		expect(roundOne.conflicts).toEqual([]);
+		expect(texts(roundOne.doc.content)).toEqual(["Intro", "The release ships on Friday"]);
+
+		const roundTwo = merge(base, mine, incoming);
+
+		expect(texts(roundTwo.conflicts[0]?.mine)).toEqual(["The release ships on Friday"]);
+		expect(texts(roundTwo.conflicts[0]?.incoming)).toEqual(["The release ships on Monday"]);
+	});
+
+	it("overwrites my version when round two merges against round one's document", () => {
+		const recomputedBase = merge(base, mine, base).doc;
+
+		const roundTwo = merge(recomputedBase, mine, incoming);
+
+		// Against a base that already holds my edit, the version that arrived is the only change
+		// anyone made: it applies without a word, and my sentence is gone from the result.
+		expect(roundTwo.conflicts).toEqual([]);
+		expect(texts(roundTwo.doc.content)).toEqual(["Intro", "The release ships on Monday"]);
+	});
+});
+
+const blockTexts = (content: JSONContent[] | undefined) =>
+	(content ?? []).map((node) => schema.nodeFromJSON(node).textContent);
+
+describe.each(loadThreeWayFixtures().map((situation) => [situation.name, situation] as const))(
+	"%s",
+	(_name, situation) => {
+		for (const round of situation.rounds) {
+			const run = round.expected.known?.kind === "model" ? it.failing : it;
+			run(`${round.name}: ${round.expected.note}`, () => {
+				const { doc: merged, conflicts } = threeWayMerge(situation.base, round.mine, round.incoming, schema);
+
+				expect(blockTexts(merged.content)).toEqual(round.expected.merged);
+				expect(
+					conflicts.map((conflict) => ({
+						base: blockTexts(conflict.base),
+						incoming: blockTexts(conflict.incoming),
+						mine: blockTexts(conflict.mine),
+					})),
+				).toEqual(
+					round.expected.conflicts.map((conflict) => ({
+						base: conflict.base,
+						incoming: conflict.incoming,
+						mine: conflict.mine,
+					})),
+				);
+			});
+		}
+	},
+);

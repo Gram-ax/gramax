@@ -11,7 +11,7 @@ import ViteSourceMapUploader from "./scripts/sourceMaps/ViteSourceMapUploader.mj
 import { desktopHandoffScript } from "./scripts/web/desktopHandoff";
 
 const { getBuiltInVariables, dynamicModules } = env;
-if (!process.env.VITE_ENVIRONMENT) process.env.VITE_ENVIRONMENT = "next";
+if (!process.env.VITE_ENVIRONMENT) process.env.VITE_ENVIRONMENT = "docportal";
 
 const isProduction = isProductionFunc();
 

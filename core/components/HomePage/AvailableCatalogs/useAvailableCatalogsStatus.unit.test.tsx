@@ -1,7 +1,7 @@
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type FetchResponse from "@core-ui/ApiServices/Types/FetchResponse";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useAvailableCatalogsStore } from "./availableCatalogsStore";
 import { useAvailableCatalogsStatus } from "./useAvailableCatalogsStatus";
@@ -28,13 +28,13 @@ describe("The available catalogs error", () => {
 
 	afterEach(() => jest.restoreAllMocks());
 
-	// The retry once read ApiUrlCreatorService.value — a useContext — inside the click handler. React threw there,
+	// The retry once read useApiUrlCreator() — a useContext — inside the click handler. React threw there,
 	// and the request never left the browser.
 	test("asks the server for the catalogs again when the user retries", async () => {
 		render(
-			<ApiUrlCreatorService.Provider value={new ApiUrlCreator("")}>
+			<ApiUrlCreatorStoreProvider value={new ApiUrlCreator("")}>
 				<RetryButton />
-			</ApiUrlCreatorService.Provider>,
+			</ApiUrlCreatorStoreProvider>,
 		);
 
 		await act(async () => {

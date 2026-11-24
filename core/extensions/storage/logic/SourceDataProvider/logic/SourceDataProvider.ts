@@ -1,6 +1,7 @@
 import type Context from "@core/Context/Context";
 import type Cookie from "@ext/cookie/Cookie";
 import { Encoder } from "@ext/encoder/Encoder";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import SourceDataCtx, { type ProxiedSourceDataCtx } from "@ext/storage/logic/SourceDataProvider/logic/SourceDataCtx";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
@@ -74,13 +75,28 @@ export class SourceDataProvider {
 			this._cookie.get(this._getCompleteName(storageName, workspaceId)) ||
 			this._cookie.get(this._getCompleteName(storageName, workspaceId, false));
 
-		if (!data) throw new Error(t("git.source.error.storage-not-exist").replace("{{storage}}", storageName));
+		if (!data) {
+			const values = { storage: storageName };
+			throw new DefaultError(t("git.source.error.storage-not-exist", values), null, {
+				messageTemplate: { key: "git.source.error.storage-not-exist", values },
+				titleTemplate: { key: "storage-not-connected", values: {} },
+			});
+		}
 		const sourceData = this._decode(data);
 		assert(sourceData, "invalid source data; expected a value");
-		return SourceDataCtx.init(sourceData, this._authServiceUrl, (sourceData, isValid) => {
-			sourceData.isInvalid = !isValid;
-			this.updateSource(sourceData, workspaceId);
-		});
+		return SourceDataCtx.init(
+			sourceData,
+			this._authServiceUrl,
+			(sourceData, isValid) => {
+				sourceData.isInvalid = !isValid;
+				this.updateSource(sourceData, workspaceId);
+			},
+			() => this._isGitServerUnderMaintenance(),
+		);
+	}
+
+	private async _isGitServerUnderMaintenance(): Promise<boolean> {
+		return this._wm.hasWorkspace() && (await this._wm.current().isGitServerUnderMaintenance());
 	}
 
 	updateSource(data: SourceData, workspaceId?: string): string {

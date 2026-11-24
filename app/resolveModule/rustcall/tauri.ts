@@ -5,23 +5,22 @@ import IoError from "@core/FileProvider/DiskFileProvider/DFPIOError";
 import { healthcheckEvents } from "@ext/git/core/GitCommands/errors/HealthcheckEvents";
 import { LibGit2Error } from "@ext/git/core/GitCommands/errors/LibGit2Error";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
-import { type CredsArgs, progress } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
 import { span } from "@ext/loggers/opentelemetry";
-import { convertFileSrc, type InvokeArgs } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { Channel, convertFileSrc, type InvokeArgs } from "@tauri-apps/api/core";
 import { invoke } from "../../../apps/tauri/src/window/commands";
-import { parseCommand } from "./index";
+import { parseCommand, type RustCallOptions } from "./index";
+import { printableArgs } from "./printableArgs";
+import redactCreds from "./redactCreds";
+import type { RunningOperation } from "./running";
+
+/** `HubEvent` of `apps/tauri/plugins/plugin-gramax-core/src/progress.rs`. */
+export type HubEvent = { event: "progress"; data: unknown } | { event: "end"; data: { error: unknown } };
 
 const otelHeaders = (): Record<string, string> => {
 	const ctx = span()?.spanContext();
 	if (!ctx?.spanId || !ctx?.traceId) return {};
 	return { "span-id": ctx.spanId, "trace-id": ctx.traceId };
 };
-
-void listen("remote-progress", (ev) => {
-	const payload = ev.payload as any;
-	progress[payload.data.id]?.(payload);
-});
 
 const FS_CUSTOM_PROTOCOL_COMMANDS = isTauriMobile() ? ["read_file"] : ["read_file", "write_file"];
 
@@ -42,7 +41,7 @@ const fsCustomProtocol = async <O>(cmd: string, args: FsArgs & { content?: Buffe
 			throw new IoError({
 				name: "IO (gx-fs / read_file)",
 				code: readerr.name,
-				message: `${readerr.name}: ${readerr.message};\nargs: ${JSON.stringify(args, null, 4)}`,
+				message: `${readerr.name}: ${readerr.message};\nargs: ${printableArgs(args)}`,
 			});
 		}
 
@@ -57,11 +56,10 @@ const fsCustomProtocol = async <O>(cmd: string, args: FsArgs & { content?: Buffe
 			const writeRes = await fetch(url, { method: "POST", body: args.content, headers });
 			if (writeRes.ok) return;
 			const writeerr = await writeRes.json();
-			delete args.content;
 			throw new IoError({
 				name: "IO (gx-fs / write_file)",
 				code: writeerr.name,
-				message: `${writeerr.name}: ${writeerr.message};\nargs: ${JSON.stringify(args, null, 4)}`,
+				message: `${writeerr.name}: ${writeerr.message};\nargs: ${printableArgs(args)}`,
 			});
 		}
 	}
@@ -77,7 +75,7 @@ const fsPluginInvoke = async <O>(cmd: string, args: FsArgs): Promise<O> => {
 		throw new IoError({
 			name: `IO (${cmd})`,
 			code,
-			message: `${code}: ${err?.message};\nargs: ${JSON.stringify(args, null, 4)}`,
+			message: `${code}: ${err?.message};\nargs: ${printableArgs(args)}`,
 		});
 	}
 };
@@ -100,12 +98,12 @@ const parseGitError = (err: any) => {
 
 const gitReadFileCustomProtocol = async <O>(args: any): Promise<O> => {
 	const fsScope = encodeURIComponent(JSON.stringify({ kind: "git", repo: args.repoPath, scope: args.scope }));
-	const url = convertFileSrc(encodeURIComponent(args.path), "gx-fs");
+	const url = convertFileSrc(args.path, "gx-fs");
 	const readRes = await fetch(url, { method: "GET", headers: { "x-fs-ctx": fsScope, ...otelHeaders() } });
 	if (readRes.ok) return (await readRes.arrayBuffer()) as O;
 
 	const err = await readRes.json();
-	if (args?.creds?.accessToken) args.creds.accessToken = "<redacted>";
+	redactCreds(args);
 	const libGit2Error = new LibGit2Error(
 		`git (git_read_file, ${err.subset ?? "<unknown subset>"}, ${err.class ?? "<unknown class>"}, ${
 			err.code ?? "<unknown code>"
@@ -125,35 +123,66 @@ const gitReadFileCustomProtocol = async <O>(args: any): Promise<O> => {
 	throw libGit2Error;
 };
 
-const callGit = async <O>(cmd: string, args: any = {}): Promise<O> => {
+const toGitError = async (cmd: string, args: any, err: any): Promise<LibGit2Error> => {
+	redactCreds(args);
+	const error = parseGitError(err);
+	const libGit2Error = new LibGit2Error(
+		`git (${cmd}, ${error.subset ?? "<unknown subset>"}, ${error.class ?? "<unknown class>"}, ${
+			error.code ?? "<unknown code>"
+		})`,
+		`${error.message?.trim()}`,
+		error.subset,
+		error.class,
+		error.code,
+		cmd,
+		args,
+	);
+
+	if (libGit2Error.code === GitErrorCode.HealthcheckFailed && args?.repoPath) {
+		await healthcheckEvents.emit("healthcheck-failed", { repoPath: args.repoPath, error: libGit2Error });
+	}
+
+	return libGit2Error;
+};
+
+const progressChannel = (onProgress: RustCallOptions["onProgress"], onEnd?: (error: unknown) => void) =>
+	new Channel<HubEvent>((message) => {
+		if (message.event === "progress") onProgress?.(message.data);
+		else onEnd?.(message.data.error);
+	});
+
+const callGit = async <O>(cmd: string, args: any = {}, opts?: RustCallOptions): Promise<O> => {
 	if (args?.scope === "HEAD") args.scope = null;
 	try {
 		if (cmd === "git_read_file") return await gitReadFileCustomProtocol<O>(args);
-		return await invoke<O>(`plugin:plugin-gramax-core|${cmd}`, args);
+		const invokeArgs = opts?.onProgress ? { ...args, onProgress: progressChannel(opts.onProgress) } : args;
+		return await invoke<O>(`plugin:plugin-gramax-core|${cmd}`, invokeArgs);
 	} catch (err: any) {
-		if ((args as CredsArgs)?.creds?.accessToken) (args as CredsArgs).creds.accessToken = "<redacted>";
-		const error = parseGitError(err);
-		const libGit2Error = new LibGit2Error(
-			`git (${cmd}, ${error.subset ?? "<unknown subset>"}, ${error.class ?? "<unknown class>"}, ${
-				error.code ?? "<unknown code>"
-			})`,
-			`${error.message?.trim()}`,
-			error.subset,
-			error.class,
-			error.code,
-			cmd,
-			args,
-		);
-
-		if (libGit2Error.code === GitErrorCode.HealthcheckFailed && args?.repoPath) {
-			await healthcheckEvents.emit("healthcheck-failed", { repoPath: args.repoPath, error: libGit2Error });
-		}
-
-		throw libGit2Error;
+		throw await toGitError(cmd, args, err);
 	}
 };
 
-export const call = async <O>(command: string, args: any = {}): Promise<O> => {
+export const call = async <O>(command: string, args: any = {}, opts?: RustCallOptions): Promise<O> => {
 	const [namespace, cmd] = parseCommand(command);
-	return namespace === "git" ? callGit<O>(cmd, args) : callFs<O>(cmd, args);
+	return namespace === "git" ? callGit<O>(cmd, args, opts) : callFs<O>(cmd, args);
+};
+
+export const listRunning = () => invoke<RunningOperation[]>("plugin:plugin-gramax-core|running_operations");
+
+export const attachRunning = async (operation: RunningOperation, opts: RustCallOptions): Promise<boolean> => {
+	// The end may arrive before the command answers, so it is awaited from before the call.
+	let end: (error: unknown) => void;
+	const ended = new Promise<unknown>((resolve) => {
+		end = resolve;
+	});
+
+	const attached = await invoke<boolean>("plugin:plugin-gramax-core|attach_operation", {
+		id: operation.id,
+		onProgress: progressChannel(opts.onProgress, end),
+	});
+	if (!attached) return false;
+
+	const error = await ended;
+	if (error) throw await toGitError(operation.kind, { repoPath: operation.repoPath }, error);
+	return true;
 };

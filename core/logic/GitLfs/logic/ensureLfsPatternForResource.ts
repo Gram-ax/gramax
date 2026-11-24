@@ -74,3 +74,19 @@ export const ensureLfsPatternForResource = (
 			return true;
 		});
 	});
+
+/** Reads only the `.gitattributes` of the repository root and of the catalog root, the deeper one overriding. */
+export const isResourceInLfs = async (catalog: AutoLfsCatalog, absResourcePath: Path): Promise<boolean> => {
+	const { repo } = catalog;
+	if (!(repo instanceof WorkdirRepository)) return false;
+
+	const catalogRoot = catalog.getRootCategoryPath();
+	const dirs = repo.path.compare(catalogRoot) ? [catalogRoot] : [repo.path, catalogRoot];
+	let filter: string | null = null;
+	for (const dir of dirs) {
+		const relPath = dir.subDirectory(absResourcePath)?.value;
+		if (!relPath) continue;
+		filter = (await repo.attributes(dir)).filterFor(relPath) ?? filter;
+	}
+	return filter === "lfs";
+};

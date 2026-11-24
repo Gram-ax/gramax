@@ -289,7 +289,7 @@
 		--color-link: var(--color-link-dark-theme);
 		--color-prism-text: #cad4ff8c;
 		--color-search-code: #ffffff0d;
-		--color-article-text: var(--color-article-text-dark-theme);
+		--color-article-text: hsl(var(--primary-fg));
 		--color-article-heading-text: hsl(230deg 32% 90%);
 		--color-article-strong-text: hsl(230deg 32% 88%);
 		--color-article-hotkey-search-text: var(--color-black);

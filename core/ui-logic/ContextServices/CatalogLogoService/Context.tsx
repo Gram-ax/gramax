@@ -2,7 +2,7 @@ import type { CatalogLogo } from "@core-ui/ContextServices/CatalogLogoService/ca
 import { useCatalogLogo, useGetCatalogLogoSrc } from "@core-ui/ContextServices/CatalogLogoService/catalogLogoHooks";
 import type ContextService from "@core-ui/ContextServices/ContextService";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import { createContext, type ReactElement, useCallback, useContext, useState } from "react";
+import { createContext, type ReactElement, useCallback, useContext, useMemo, useState } from "react";
 
 interface CatalogLogoInterface {
 	isLoadingLight: boolean;
@@ -23,12 +23,15 @@ class CatalogLogoService implements ContextService {
 
 		const refreshLogo = useCallback(() => setKey((k) => k + 1), []);
 
-		const { ...data } = useCatalogLogo(linkName);
+		const { isLoadingDark, isLoadingLight, lightLogo, darkLogo, refreshState } = useCatalogLogo(linkName);
 		const { logo } = useGetCatalogLogoSrc(linkName, [key]);
 
-		return (
-			<CatalogLogoContext.Provider value={{ ...data, logo, refreshLogo }}>{children}</CatalogLogoContext.Provider>
+		const value = useMemo(
+			() => ({ isLoadingDark, isLoadingLight, lightLogo, darkLogo, refreshState, logo, refreshLogo }),
+			[isLoadingDark, isLoadingLight, lightLogo, darkLogo, refreshState, logo, refreshLogo],
 		);
+
+		return <CatalogLogoContext.Provider value={value}>{children}</CatalogLogoContext.Provider>;
 	}
 
 	value() {

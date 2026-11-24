@@ -3,6 +3,7 @@ import type { AppConfig } from "@app/config/AppConfig";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import FileStructureEventHandlers from "@core/FileStructue/events/FileStuctureEventHandlers";
+import OperationRegistry from "@core/Operations/OperationRegistry";
 import YamlFileConfig from "@core/utils/YamlFileConfig";
 import RepositoryProviderEventHandlers from "@ext/git/core/Repository/events/RepositoryProviderEventHandlers";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
@@ -64,7 +65,7 @@ describe("версии в bare-репозитории", () => {
 	beforeAll(async () => {
 		prepare();
 
-		rp = new RepositoryProvider(null, new ApplicationCache());
+		rp = new RepositoryProvider(null, new OperationRegistry(), new ApplicationCache());
 		wm = new WorkspaceManager(
 			(path) => MountFileProvider.fromDefault(new Path(path)),
 			(fs) => {

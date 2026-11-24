@@ -4,7 +4,11 @@ import type { Article } from "@core/FileStructue/Article/Article";
 import type ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
+import { loadItemAtItemPath } from "@ext/articleProvider/logic/itemAtItemPath";
+import GitError from "@ext/git/core/GitCommands/errors/GitError";
+import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { CommitScope, TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import isIncomingDeletion from "@ext/git/core/GitConflict/logic/incomingDeletion";
 import { GitVersion } from "@ext/git/core/model/GitVersion";
 import type Repository from "@ext/git/core/Repository/Repository";
 import convertScopeToCommitScope from "@ext/git/core/ScopedCatalogs/convertScopeToCommitScope";
@@ -46,7 +50,17 @@ export default class DiffItemContent {
 
 		// Catalog.update() puts a new catalog object into the workspace while this one keeps the first, so the
 		// caller passes the current one — otherwise the workdir tree stays at whatever that first object read.
-		const content = await this._getCachedContent(resolvedScope, filePath, workdirCatalog);
+		let content: string;
+		try {
+			content = await this._getCachedContent(resolvedScope, filePath, workdirCatalog);
+		} catch (error) {
+			if (!isResource && error instanceof GitError && error.props.errorCode === GitErrorCode.FileNotFoundError) {
+				const manifest = await this._repo.conflictManifest?.read();
+				if (isIncomingDeletion(manifest?.files[filePath.value]))
+					return { content: "", editTree: { type: "doc", content: [] } };
+			}
+			throw error;
+		}
 		const editTree = isResource
 			? null
 			: await this._getEditTree(resolvedScope, filePath, articleParser, workdirCatalog);
@@ -112,7 +126,7 @@ export default class DiffItemContent {
 
 		const scopeName = this._getScopeName(scope);
 
-		const article = catalog.findItemByItemPath<Article>(itemRef.path);
+		const article = await loadItemAtItemPath<Article>(catalog, itemRef.path);
 		if (!article) {
 			span()?.addEvent("article-not-in-catalog", {
 				scope: scopeName,
@@ -137,7 +151,10 @@ export default class DiffItemContent {
 			}
 		}
 		const parsedEditTree = await article.parsedContent.read((p) => p?.editTree);
-		if (!parsedEditTree) span()?.addEvent("empty-edit-tree", { scope: scopeName, path: filePath.value });
+		if (!parsedEditTree) {
+			span()?.addEvent("empty-edit-tree", { scope: scopeName, path: filePath.value });
+			return null;
+		}
 
 		const editTree = { ...parsedEditTree };
 		return getArticleWithTitle(article.props.title, editTree);

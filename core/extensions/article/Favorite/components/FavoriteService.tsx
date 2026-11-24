@@ -4,7 +4,7 @@ import Workspace from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import FavoriteProvider from "@ext/article/Favorite/logic/FavoriteProvider";
 import type { FavoriteArticle, FavoriteCatalog } from "@ext/article/Favorite/models/types";
-import { createContext, useContext, useLayoutEffect, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useState } from "react";
 
 export type FavoriteServiceType = {
 	catalogs: FavoriteCatalog[];
@@ -51,9 +51,8 @@ class FavoriteService implements ContextService {
 			setCatalogs(favoriteCatalogNames);
 		}, [workspace?.path]);
 
-		return (
-			<FavoriteServiceContext.Provider value={{ articles, catalogs }}>{children}</FavoriteServiceContext.Provider>
-		);
+		const value = useMemo(() => ({ articles, catalogs }), [articles, catalogs]);
+		return <FavoriteServiceContext.Provider value={value}>{children}</FavoriteServiceContext.Provider>;
 	}
 
 	get value(): FavoriteServiceType {

@@ -1,5 +1,5 @@
 import type { Schemes } from "@ext/markdown/core/Parser/Parser";
-import { OPEN as gitConflictOpen } from "@ext/markdown/core/render/logic/Markdoc/src/tokenizer/plugins/gitConflictPlugin";
+import { OPEN_MARKER as gitConflictOpen } from "@ext/markdown/elements/gitConflict/logic/conflictMarkers";
 import {
 	blockElements,
 	blockWithInlineElements,

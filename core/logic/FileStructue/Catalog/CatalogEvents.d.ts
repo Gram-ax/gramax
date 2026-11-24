@@ -1,10 +1,14 @@
 import type { Event, EventArgs } from "@core/Event/EventEmitter";
-import type ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item, UpdateItemProps } from "@core/FileStructue/Item/Item";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
+
+/** How the items deleted along with one go -- its language versions: with their files, not past them. */
+export type DeleteAlong = (ref: ItemRef) => Promise<void>;
+
 import type { MakeResourceUpdater } from "@core/Resource/ResourceUpdaterFactory";
+import type { GitVersionRange } from "@ext/git/core/model/GitVersion";
 import type { RepositoryEvents } from "@ext/git/core/Repository/Repository";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
@@ -18,6 +22,8 @@ export type CatalogItemsUpdated = {
 export type CatalogFilesUpdated = {
 	catalog: Catalog;
 	items: ItemRefStatus[];
+	/** Set when the files were changed by git moving between two versions: sync, checkout, merge. */
+	versions?: GitVersionRange;
 };
 
 type CatalogEvents = Event<"update", { catalog: Catalog }> &
@@ -38,7 +44,7 @@ type CatalogEvents = Event<"update", { catalog: Catalog }> &
 			innerRefs: ItemRef[];
 		}
 	> &
-	Event<"item-deleted", { catalog: Catalog; ref: ItemRef; parser?: ArticleParser }> &
+	Event<"item-deleted", { catalog: Catalog; ref: ItemRef; deleteAlong?: DeleteAlong }> &
 	Event<
 		"item-created",
 		{ catalog: Catalog; makeResourceUpdater: MakeResourceUpdater; parentRef?: ItemRef; fileName?: string }

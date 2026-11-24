@@ -1,5 +1,5 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { BRANCH_PANEL_ID } from "@ext/git/actions/Branch/BranchPanel/constants";
 import t from "@ext/localization/locale/translate";
@@ -26,9 +26,9 @@ interface BranchButtonProps {
 }
 
 export const BranchButton = ({ collapseWithRightNavigation, disabled, iconOnly, onToggle }: BranchButtonProps) => {
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const isCollapsed = useIsRightNavigationCollapsed();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const { isOpen, toggle } = usePanelToggle(BRANCH_PANEL_ID, triggerRef);
 	const isStorageConnected = useIsStorageConnected();
@@ -79,7 +79,7 @@ export const BranchButton = ({ collapseWithRightNavigation, disabled, iconOnly, 
 					</span>
 				)}
 			</GlassToolbarToggleButton>
-			{!isNext && <GlassToolbarSeparator />}
+			{!isDocportal && <GlassToolbarSeparator />}
 		</>
 	);
 };

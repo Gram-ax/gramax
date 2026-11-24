@@ -1,16 +1,34 @@
 import DiagramType from "@core/components/Diagram/DiagramType";
+import { codeBlockHandler } from "@ext/markdown/elements/codeBlockLowlight/pdf/code";
+import { isSaltMockup } from "@ext/markdown/elements/diagrams/diagrams/salt/isSaltSource";
+import { reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
 import { pdfDiagramRenderer } from "@ext/markdown/elements/diagrams/pdf/pdfDiagramRenderer";
 import { BASE_CONFIG, FONT_SIZE_COEFFICIENT, IMAGE_SCALE_FACTOR, MAX_WIDTH } from "@ext/pdfExport/config";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
 import type { JSONContent } from "@tiptap/core";
-import type { ContentStack } from "pdfmake/interfaces";
+import type { ContentStack, ContentTable } from "pdfmake/interfaces";
 
 export async function plantUmlHandler(
 	node: JSONContent,
 	context: pdfRenderContext,
 	options?: NodeOptions,
-): Promise<ContentStack> {
-	let originalWidth = parseInt(node.attrs.width) || MAX_WIDTH;
+): Promise<ContentStack | ContentTable> {
+	// A file that cannot be read is not Salt: the diagram below reports it as any diagram does. A mockup goes as its
+	// source; a flow of screens the diagram service still draws, so it stays the picture it was.
+	const source = await pdfDiagramRenderer.getDiagramContent(node, context.resourceManager).catch((error) => {
+		reportDiagramError(error, { type: DiagramType["plant-uml"], phase: "pdf-export" });
+		return null;
+	});
+	if (isSaltMockup(source)) {
+		try {
+			return await codeBlockHandler({ type: "code_block", content: [source as never] });
+		} catch (error) {
+			reportDiagramError(error, { type: DiagramType.salt, phase: "pdf-export" });
+			throw error;
+		}
+	}
+
+	let originalWidth = parseInt(node.attrs.width, 10) || MAX_WIDTH;
 
 	if (options?.colWidth) {
 		originalWidth = Math.min(originalWidth, options.colWidth);

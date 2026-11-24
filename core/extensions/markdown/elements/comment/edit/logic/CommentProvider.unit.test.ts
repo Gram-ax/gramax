@@ -66,3 +66,89 @@ describe("CommentProvider.saveComment", () => {
 		expect(saved.edited.comment.content).toBe("after edit");
 	});
 });
+
+describe("CommentProvider.getCommentsByAuthors", () => {
+	const notFound = () => Object.assign(new Error("No such file or directory (os error 2)"), { code: "NotFound" });
+
+	const articleOf = (path: string, getContent: () => Promise<string>) => ({
+		ref: { path: new Path(path) },
+		getContent,
+		parsedContent: {
+			isNull: async () => true,
+			write: async () => undefined,
+			read: async (fn: (p: unknown) => Promise<void>) => fn({ editTree: { type: "doc" } }),
+		},
+	});
+
+	// The catalog lists an article whose file left the disk after the scan (deleted or renamed outside Gramax).
+	const createCatalogWithMissingArticle = (files: Record<string, string> = {}) => {
+		const fp = {
+			rootPath: new Path("/workspace"),
+			exists: jest.fn(async (path: Path) => path.value in files),
+			read: jest.fn(async (path: Path) => {
+				if (!(path.value in files)) throw notFound();
+				return files[path.value];
+			}),
+			write: jest.fn(async (path: Path, content: string) => {
+				files[path.value] = content;
+			}),
+		} as unknown as FileProvider;
+
+		const articles = [
+			articleOf("docs/present.md", async () => "present"),
+			articleOf("docs/missing.md", async () => {
+				throw notFound();
+			}),
+		];
+		const catalog = {
+			name: "docs",
+			basePath: new Path("docs"),
+			events: createEventEmitter<CatalogEvents>(),
+			props: { language: "ru" },
+			getContentItems: () => articles,
+			getPathname: async (article: { ref: { path: Path } }) => `/${article.ref.path.value.replace(/\.md$/, "")}`,
+			findItemByItemPath: (path: Path) => articles.find((a) => a.ref.path.value === path.value),
+		};
+		const contextual = catalog as unknown as Catalog;
+		(catalog as unknown as { ctx: () => Catalog }).ctx = () => contextual;
+
+		const fs = { events: createEventEmitter() } as unknown as FileStructure;
+		const provider = new CommentProvider(fp, fs, contextual, true);
+		const parser = { parse: async () => ({ editTree: { type: "doc" } }) };
+		const parserContextFactory = { fromArticle: async () => ({}) };
+
+		return { provider, parser, parserContextFactory, files };
+	};
+
+	test("counts the comments of a catalog whose article file is gone from the disk", async () => {
+		const { provider, parser, parserContextFactory } = createCatalogWithMissingArticle();
+
+		await expect(
+			provider.getCommentsByAuthors(parser as never, parserContextFactory as never, {} as never, null),
+		).resolves.toEqual({});
+	});
+
+	test("keeps the missing article out of the saved caches, so the next count reads it again", async () => {
+		const { provider, parser, parserContextFactory, files } = createCatalogWithMissingArticle();
+
+		await provider.getCommentsByAuthors(parser as never, parserContextFactory as never, {} as never, null);
+
+		const saved = Object.entries(files).filter(([path]) => path.endsWith(".json"));
+		expect(saved.length).toBeGreaterThan(0);
+		for (const [, content] of saved) {
+			expect(Object.keys(JSON.parse(content))).toEqual(["docs/present.md"]);
+		}
+	});
+
+	test("counts the comments when the missing article is still in the comments cache from an earlier run", async () => {
+		const cached = JSON.stringify({ "docs/missing.md": { comments: [], hash: 1 } });
+		const { provider, parser, parserContextFactory } = createCatalogWithMissingArticle({
+			".storage/docs/comments-count.json": cached,
+			".storage/docs/comments-search.json": cached,
+		});
+
+		await expect(
+			provider.getCommentsByAuthors(parser as never, parserContextFactory as never, {} as never, null),
+		).resolves.toEqual({});
+	});
+});

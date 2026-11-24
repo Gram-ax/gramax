@@ -4,6 +4,7 @@ import type {
 	AgentSessionError,
 	ChatMessage,
 	ChatMessageJump,
+	SelectedSkill,
 	SessionTabItem,
 } from "@ext/agent/components/types/chat";
 import { getRetryableErrorId } from "@ext/agent/components/utils/agentErrorRetry";
@@ -32,7 +33,7 @@ interface ChatStoreState {
 	hydrating: boolean;
 	isSending: boolean;
 	catalogName: string | null;
-	selectedSkillName: string | null;
+	selectedSkill: SelectedSkill | null;
 	browserAllowed: boolean;
 
 	onSelectSession: (id: string) => void;
@@ -44,7 +45,7 @@ interface ChatStoreState {
 	onSubmit: () => void;
 	onCancel: (() => void) | null;
 	onRetry: (retryWith: AgentErrorRetryWith) => void;
-	onSkillChange: (name: string | null) => void;
+	onSkillChange: (skill: SelectedSkill | null) => void;
 	onBrowserAllowedChange: (allowed: boolean) => void;
 
 	set: (patch: Partial<Omit<ChatStoreState, "set">>) => void;
@@ -69,7 +70,7 @@ const useChatStore = create<ChatStoreState>()((set) => ({
 	hydrating: false,
 	isSending: false,
 	catalogName: null,
-	selectedSkillName: null,
+	selectedSkill: null,
 	browserAllowed: false,
 
 	onSelectSession: () => {},
@@ -114,7 +115,7 @@ export const useChatInput = () =>
 			attachments: s.attachments,
 			isSending: s.isSending,
 			catalogName: s.catalogName,
-			selectedSkillName: s.selectedSkillName,
+			selectedSkill: s.selectedSkill,
 			browserAllowed: s.browserAllowed,
 			onSubmit: s.onSubmit,
 			onCancel: s.onCancel,

@@ -55,6 +55,64 @@ describe("versionControl/statuses command", () => {
 		expect(result).toEqual([{ path: "my-catalog/docs/readme.md", status: FileStatus.modified }]);
 	});
 
+	it("returns article conflict as the git status", async () => {
+		const getChanges = jest.fn().mockResolvedValue([
+			{ path: new Path("article.md"), status: FileStatus.conflict },
+			{ path: new Path("clean.md"), status: FileStatus.modified },
+		]);
+		const catalog = {
+			name: "my-catalog",
+			basePath: new Path("my-catalog"),
+			repo: {
+				gvc: { add: jest.fn(), getChanges },
+			},
+		};
+		const workspace = { getContextlessCatalog: jest.fn().mockResolvedValue(catalog) };
+		Reflect.set(status, "_app", {
+			wm: { current: () => workspace },
+		});
+
+		const result = await status.do({ ctx, catalogName: "my-catalog" });
+
+		expect(getChanges).toHaveBeenCalledWith("index");
+		expect(result).toEqual([
+			{ path: "my-catalog/article.md", status: FileStatus.conflict },
+			{ path: "my-catalog/clean.md", status: FileStatus.modified },
+		]);
+	});
+
+	// A record outlives its file when the article is deleted or moved, and the left navigation reads
+	// these statuses: a conflict reported for a file that is not there marks the catalog with
+	// nothing to open.
+	it("reports no conflict for a tracked record whose file is gone", async () => {
+		const present = new Set(["my-catalog/here.md"]);
+		const catalog = {
+			basePath: new Path("my-catalog"),
+			repo: {
+				conflictManifest: {
+					read: async () => ({
+						files: {
+							"gone.md": { path: "gone.md", properties: [] },
+							"here.md": { path: "here.md", properties: [] },
+						},
+					}),
+				},
+				fileProvider: {
+					exists: async (path: Path) => present.has(path.value),
+					read: async () => "<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> main",
+				},
+				gvc: { add: jest.fn(), getChanges: jest.fn().mockResolvedValue([]) },
+				path: new Path("my-catalog"),
+			},
+		};
+		const workspace = { getContextlessCatalog: jest.fn().mockResolvedValue(catalog) };
+		Reflect.set(status, "_app", { wm: { current: () => workspace } });
+
+		await expect(status.do({ ctx, catalogName: "my-catalog" })).resolves.toEqual([
+			{ path: "my-catalog/here.md", status: FileStatus.conflict },
+		]);
+	});
+
 	describe("changes of the index", () => {
 		const setupIndex = (getChanges: jest.Mock) => {
 			const catalog = { basePath: new Path("my-catalog"), repo: { gvc: { add: jest.fn(), getChanges } } };
@@ -103,4 +161,77 @@ describe("versionControl/statuses command", () => {
 			});
 		});
 	});
+});
+
+// Nothing restages a file the app did not write: in the web build there is no watcher, and the
+// command does not stage either. A conflict the manifest still tracks has to be reported from the
+// file itself, or the article loses its mark the moment git stops listing the path.
+describe("a conflict git no longer lists", () => {
+	const mount = (files: Record<string, unknown>, read: (path: string) => string) => {
+		const catalog = {
+			basePath: new Path("my-catalog"),
+			name: "my-catalog",
+			repo: {
+				conflictManifest: { read: jest.fn().mockResolvedValue({ files }) },
+				fileProvider: {
+					exists: jest.fn(async () => true),
+					read: jest.fn(async (path: Path) => read(path.value)),
+				},
+				gvc: { add: jest.fn(), getChanges: jest.fn().mockResolvedValue([]) },
+				path: new Path("my-catalog"),
+			},
+		};
+		const workspace = { getContextlessCatalog: jest.fn().mockResolvedValue(catalog) };
+		Reflect.set(status, "_app", { wm: { current: () => workspace } });
+	};
+
+	const record = (path: string) => ({ path, properties: [], unresolvedCount: 0 });
+
+	it("reports the file the markers are back in", async () => {
+		mount({ "body.md": record("body.md") }, () => "<<<<<<< mine\na\n=======\nb\n>>>>>>> theirs\n");
+
+		await expect(status.do({ ctx: {} as never, catalogName: "my-catalog" })).resolves.toEqual([
+			{ path: "my-catalog/body.md", status: FileStatus.conflict },
+		]);
+	});
+
+	it("says nothing about a file that matches the repository again", async () => {
+		mount({ "body.md": record("body.md") }, () => "plain text\n");
+
+		await expect(status.do({ ctx: {} as never, catalogName: "my-catalog" })).resolves.toEqual([]);
+	});
+});
+
+// A let-go article stays on disk, struck through, until publication; git lists nothing for it once
+// the decision staged it, and calling it a conflict kept it marked after "keep mine everywhere".
+test("does not mark an article that was let go", async () => {
+	const side = { oid: "oid", path: "gone.md" };
+	const catalog = {
+		basePath: new Path("my-catalog"),
+		name: "my-catalog",
+		path: new Path(""),
+		repo: {
+			conflictManifest: {
+				read: async () => ({
+					files: {
+						"gone.md": {
+							base: side,
+							deleteOnFinish: true,
+							incoming: side,
+							mineFallback: null,
+							path: "gone.md",
+							properties: [],
+							unresolvedCount: 0,
+						},
+					},
+				}),
+			},
+			fileProvider: { exists: async () => true, read: async () => "---\ntitle: Gone\n---\n\nBody.\n" },
+			gvc: { add: jest.fn(), getChanges: jest.fn().mockResolvedValue([]) },
+			path: { join: (path: Path) => path },
+		},
+	};
+	Reflect.set(status, "_app", { wm: { current: () => ({ getContextlessCatalog: async () => catalog }) } });
+
+	await expect(status.do({ ctx: {} as never, catalogName: "my-catalog" })).resolves.toEqual([]);
 });

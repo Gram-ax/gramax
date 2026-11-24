@@ -12,6 +12,8 @@ use tauri::*;
 
 mod fs;
 mod git;
+mod media;
+mod progress;
 mod watch_registry;
 pub mod utils;
 
@@ -105,6 +107,7 @@ tauri::ios_plugin_binding!(init_plugin_gramaxcore);
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
 	use fs::*;
 	use git::*;
+	use media::*;
 
 	let builder = tauri::plugin::Builder::new("plugin-gramax-core")
 		.setup(|app, api| {
@@ -113,11 +116,15 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 
 			#[cfg(target_os = "android")]
 			api.register_android_plugin(app.config().identifier.as_str(), "GramaxFS")?;
+
+			app.manage(MediaBridge::default());
+			app.manage::<progress::ProgressHub>(Default::default());
 			Ok(())
 		})
-		.on_event(|_app, event| {
+		.on_event(|app, event| {
 			if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = event {
 				fs::stop_window_watchers(label);
+				app.state::<MediaBridge>().forget(label);
 			}
 		})
 		.invoke_handler(tauri::generate_handler![
@@ -175,6 +182,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 			git_file_stat,
 			git_file_exists,
 			git_read_dir_stats,
+			git_list_files,
 			find_refs_by_globs,
 			is_init,
 			is_bare,
@@ -186,6 +194,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 			get_commit_range,
 			format_merge_message,
 			pull_lfs_objects,
+			lfs_object_file,
+			lfs_pointer,
 			storage_stats,
 			gc,
 			lfs_prune,
@@ -195,6 +205,11 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 			get_all_cancel_tokens,
 			reset_repo,
 			reset_file_lock,
+			read_file_range,
+			media_listen,
+			media_respond,
+			progress::running_operations,
+			progress::attach_operation,
 		]);
 
 	#[cfg(not(target_os = "linux"))]
@@ -202,6 +217,11 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 
 	#[cfg(target_os = "linux")]
 	let builder = builder.register_uri_scheme_protocol("gx-fs", |_, req| handle_req(req));
+
+	let builder = builder.register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, req, responder| {
+		let bridge = ctx.app_handle().state::<MediaBridge>();
+		bridge.forward(ctx.webview_label(), req, Box::new(move |response| responder.respond(response)));
+	});
 
 	builder.build()
 }

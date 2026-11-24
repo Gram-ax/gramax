@@ -3,7 +3,7 @@ import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import type { Router } from "@core/Api/Router";
 import { useRouter } from "@core/Api/useRouter";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
 import type { Link } from "@ext/properties/logic/CatalogLinksProvider";
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@ui-kit/Dropdown";
@@ -59,7 +59,7 @@ const DropdownLink = ({ fetch, title, router }: { fetch: () => Promise<Link[]>; 
 const ArticleLinks = ({ itemRefPath }: { itemRefPath: string }) => {
 	const router = useRouter();
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const getBacklinks = async () => {
 		const url = apiUrlCreator.getArticleBacklinks(itemRefPath);

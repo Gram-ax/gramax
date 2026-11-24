@@ -3,6 +3,9 @@ import type MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/mode
 
 interface MergeData {
 	ok: boolean;
+	/** The conflict is the article's to show, not the merge editor's: there is nothing here to open. */
+	deferred?: boolean;
+	conflictsPaths?: string[];
 	mergeFiles?: GitMergeResultContent[];
 	reverseMerge?: boolean;
 	caller?: MergeConflictCaller;

@@ -75,23 +75,23 @@ describe("ArticlePropertiesPopoverContent", () => {
 		expect(screen.getByText("Second")).toBeTruthy();
 	});
 
-	it("renders text properties whose values look like markdown", () => {
+	it("keeps text properties with markdown-like values and leaves out block markdown properties", () => {
 		const list = { ...property("list", "List-like"), value: ["- черновик"] };
-		const orderedList = { ...property("ordered-list", "Ordered-list-like"), value: ["1. этап"] };
 		const heading = { ...property("heading", "Heading-like"), value: ["# 1"] };
+		const block = { ...property("block", "Block"), type: PropertyTypes.blockMd, value: ["- пункт"] };
 
 		render(
 			<ArticlePropertiesPopoverContent
-				catalogProperties={new Map([list, orderedList, heading].map((item) => [item.id, item]))}
+				catalogProperties={new Map([list, heading, block].map((item) => [item.id, item]))}
 				onDelete={jest.fn()}
 				onSubmit={jest.fn()}
-				properties={[list, orderedList, heading]}
+				properties={[list, heading, block]}
 			/>,
 		);
 
 		expect(screen.getByText("List-like")).toBeTruthy();
-		expect(screen.getByText("Ordered-list-like")).toBeTruthy();
 		expect(screen.getByText("Heading-like")).toBeTruthy();
+		expect(screen.queryByText("Block")).toBeNull();
 	});
 
 	it("opens a new property editor from the footer menu item", () => {

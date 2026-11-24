@@ -1,4 +1,4 @@
-import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
+import { useArticleTocStore } from "@ext/navigation/article/logic/ArticleTocStore";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { createContext, forwardRef, type MutableRefObject, useContext, useEffect, useRef, useState } from "react";
 import { tv } from "tailwind-variants";
@@ -22,7 +22,7 @@ interface TocScrollspyProps {
 const TocScrollspy = forwardRef((props: TocScrollspyProps, articleElementRef: MutableRefObject<HTMLDivElement>) => {
 	const { children, className } = props;
 	const navRef = useRef<HTMLDivElement>(null);
-	const items = ArticlePropsService.value.tocItems;
+	const items = useArticleTocStore((state) => state.items);
 	const [activeUrl, setActiveUrl] = useState<string>(null);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected

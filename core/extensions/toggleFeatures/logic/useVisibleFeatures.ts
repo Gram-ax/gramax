@@ -8,7 +8,7 @@ import { type Feature, getFeatureList } from "@ext/toggleFeatures/features";
 export type FeatureVisibilityContext = {
 	isMac: boolean;
 	isTauri: boolean;
-	isNext: boolean;
+	isDocportal: boolean;
 	isRelease: boolean;
 	canConfigure: boolean;
 };
@@ -19,7 +19,7 @@ export type FeatureVisibilityContext = {
  * empty result hides the tab instead of showing an empty section.
  */
 export const visibleFeatures = (features: Feature[], context: FeatureVisibilityContext): Feature[] => {
-	if (context.isNext && !context.canConfigure) return [];
+	if (context.isDocportal && !context.canConfigure) return [];
 
 	return features.filter((feature) => {
 		// temp, waiting for fix in mac desktop
@@ -31,9 +31,9 @@ export const visibleFeatures = (features: Feature[], context: FeatureVisibilityC
 
 export const useVisibleFeatures = (): Feature[] => {
 	const isRelease = PageDataContext.value.conf.isRelease;
-	const { isTauri, isNext } = usePlatform();
+	const { isTauri, isDocportal } = usePlatform();
 	const isMac = IsMacService.value;
 	const canConfigure = PermissionService.useCheckPermission(configureWorkspacePermission);
 
-	return visibleFeatures(getFeatureList(), { isMac, isTauri, isNext, isRelease, canConfigure });
+	return visibleFeatures(getFeatureList(), { isMac, isTauri, isDocportal, isRelease, canConfigure });
 };

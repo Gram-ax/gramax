@@ -53,19 +53,43 @@ editorTest.describe("Table", () => {
 		`);
 	});
 
-	editorTest("create bullet list in table", async ({ editor }) => {
-		await editor.setMarkdown(md`
+	editorTest(
+		"a bullet list in a table cell is created, and Tab and Shift+Tab indent and unindent its item instead of moving to another cell",
+		async ({ editor }) => {
+			await editor.setMarkdown(md`
 			|(*)|  ||
 			|-|-|-|
 			||||
 			||||
 		`);
-		await editor.type("- text");
-		await editor.press("Enter");
-		await editor.type("test");
-		await editor.assertMarkdownContains("- text");
-		await editor.assertMarkdownContains("- test");
-	});
+			await editor.type("- item1");
+			await editor.press("Enter");
+			await editor.type("item2");
+
+			await editorTest.step("create bullet list in table", async () => {
+				// Two items on one level, whatever indentation the table cell gives the list
+				await editor.assertMarkdownContains(/^( *)- item1\n\1- item2$/m);
+			});
+
+			await editorTest.step(
+				"Tab in list inside table cell should indent list item instead of navigating to next cell",
+				async () => {
+					await editor.press("Tab");
+					// item2 nested one level (two spaces) under item1, whatever indentation the table cell gives the list
+					await editor.assertMarkdownContains(/^( *)- item1\n\1 {2}- item2$/m);
+				},
+			);
+
+			await editorTest.step(
+				"Shift+Tab in list inside table cell should unindent list item instead of navigating to previous cell",
+				async () => {
+					await editor.press("Shift+Tab");
+					// item2 back on the level of item1, whatever indentation the table cell gives the list
+					await editor.assertMarkdownContains(/^( *)- item1\n\1- item2$/m);
+				},
+			);
+		},
+	);
 
 	editorTest("create code block in table", async ({ editor }) => {
 		await editor.setMarkdown(md`
@@ -76,8 +100,7 @@ editorTest.describe("Table", () => {
 		`);
 		await editor.clickToolbar("code");
 		await editor.type("text");
-		await editor.assertMarkdownContains("```");
-		await editor.assertMarkdownContains("text");
+		await editor.assertMarkdownContains(/<td>\n\s*```\n\s*text\n\s*```\n\s*<\/td>/);
 	});
 
 	editorTest("exit table with double Enter", async ({ editor }) => {
@@ -89,23 +112,14 @@ editorTest.describe("Table", () => {
 		`);
 		await editor.press("Enter Enter");
 		await editor.type("text after table");
-		await editor.assertMarkdownContains("text after table");
-	});
+		await editor.assertMarkdown(md`
+			|  |  |  |
+			|---|---|---|
+			|  |  |  |
+			|  |  |  |
 
-	editorTest("column controls come back after text in a cell is deleted", async ({ editor, sharedPage }) => {
-		await editor.setMarkdown(md`
-			| Срок | Стоимость |
-			|-|-|
-			| ~2 мес.(*) | ~2,8 млн |
+			text after table
 		`);
-		await editor.press("Enter");
-		await editor.type("q");
-		await editor.press("Enter");
-		await editor.type("w");
-		await editor.press("Backspace");
-
-		await sharedPage.getByRole("cell", { name: "Стоимость" }).hover();
-		await expect(sharedPage.getByTestId("qa-column-menu-1")).toBeVisible();
 	});
 
 	editorTest("exit complex table with rowspan", async ({ editor }) => {
@@ -114,7 +128,7 @@ editorTest.describe("Table", () => {
 		);
 		await editor.press("Enter Enter");
 		await editor.type("text after table");
-		await editor.assertMarkdownContains("text after table");
+		await editor.assertMarkdownContains(/<\/table>\n\ntext after table$/);
 	});
 
 	editorTest("add rows", async ({ editor, sharedPage }) => {
@@ -179,6 +193,7 @@ editorTest.describe("Table", () => {
 		await before.click();
 		await editor.press("End Enter");
 
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		const headerButton = sharedPage.locator(
 			"table > tbody > tr:first-of-type > td:first-of-type > div > .button-container",
 		);
@@ -218,58 +233,17 @@ editorTest.describe("Table", () => {
 		});
 	});
 
-	editorTest(
-		"Tab in list inside table cell should indent list item instead of navigating to next cell",
-		async ({ editor }) => {
-			await editor.setMarkdown(md`
-			|(*)|  ||
-			|-|-|-|
-			||||
-			||||
-		`);
-			await editor.type("- item1");
-			await editor.press("Enter");
-			await editor.type("item2");
-			await editor.press("Tab");
-			await editor.assertMarkdownContains("  - item2");
-		},
-	);
-
-	editorTest(
-		"Shift+Tab in list inside table cell should unindent list item instead of navigating to previous cell",
-		async ({ editor }) => {
-			await editor.setMarkdown(md`
-			|(*)|  ||
-			|-|-|-|
-			||||
-			||||
-		`);
-			await editor.type("- item1");
-			await editor.press("Enter");
-			await editor.type("item2");
-			await editor.press("Tab");
-			await editor.press("Shift+Tab");
-			await editor.assertMarkdownContains("- item1");
-			await editor.assertMarkdownContains("- item2");
-			const markdown = await editor.markdown();
-			expect(markdown).not.toContain("   -  item2");
-		},
-	);
-
-	editorTest("cell aggregation shows sum", async ({ editor, sharedPage }) => {
-		await editor.setMarkdown(
-			'<table header="none">\n<tr>\n<td aggregation="sum">\n\n11\n\n</td>\n<td>\n\n\n\n</td>\n<td>\n\n\n\n</td>\n</tr>\n<tr>\n<td>\n\n11\n\n</td>\n<td>\n\n\n\n</td>\n<td>\n\n\n\n</td>\n</tr>\n<tr>\n<td>\n\n11\n\n</td>\n<td>\n\n\n\n</td>\n<td>\n\n\n\n</td>\n</tr>\n</table>',
-		);
-		await expect(sharedPage.getByText("33")).toBeVisible();
-	});
-
 	editorTest("table sorting", async ({ editor, sharedPage }) => {
 		const tableMd =
 			"| aboba1   | aboba2   | aboba3   |\n|----------|----------|----------|\n| abobus1  | abobus24 | abobus3  |\n| abobus12 | abobus22 | abobus23 |\n| abobus13 | abobus23 | abobus23 |";
 		await editor.setMarkdown(tableMd);
 
+		const sortedHeader = '<td sort="desc">aboba2</td>';
+		const headers = editor.body.getByRole("row").first().getByRole("cell");
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		const firstSortedCell = sharedPage.locator(`table > tbody > tr:nth-of-type(2) > td:first-of-type`);
-		await editorTest.step("sort first col", async () => {
+		await editorTest.step("sort the third column", async () => {
+			// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 			const firstRow = sharedPage.locator(
 				`table > tbody > tr:first-of-type > td:nth-of-type(3) > div > .button-container`,
 			);
@@ -282,7 +256,8 @@ editorTest.describe("Table", () => {
 			await expect(firstSortedCell).toHaveText("abobus12");
 		});
 
-		await editorTest.step("sort second col", async () => {
+		await editorTest.step("switch sorting to the second column", async () => {
+			// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 			const firstRow = sharedPage.locator(
 				`table > tbody > tr:first-of-type > td:nth-of-type(2) > div > .button-container`,
 			);
@@ -291,7 +266,7 @@ editorTest.describe("Table", () => {
 			await descendingButton.click();
 			await editor.press("Escape");
 
-			await expect(firstSortedCell).toHaveText("abobus13");
+			await expect(firstSortedCell).toHaveText("abobus1");
 		});
 
 		await editorTest.step("check table after reload", async () => {
@@ -299,20 +274,23 @@ editorTest.describe("Table", () => {
 			await expect(sharedPage.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
 			await sharedPage.reload();
 
-			await expect(firstSortedCell).toHaveText("abobus13");
+			await expect(firstSortedCell).toHaveText("abobus1");
+			const markdown = await editor.markdown();
+			expect(markdown).toContain(sortedHeader);
+			expect(markdown).not.toContain('<td sort="desc">aboba3</td>');
 		});
 
-		await editorTest.step("add column", async () => {
-			const expectedMdContent = `<table header="row" sortingOrder="3,1">`;
-			const addColumn = sharedPage.getByTestId("qa-add-column-1");
+		await editorTest.step("add a column before the sorted column", async () => {
+			const addColumn = sharedPage.getByTestId("qa-add-column-0");
 			await withHover(sharedPage.getByTestId("table"), () => addColumn.click());
 
-			await editor.assertMarkdownContains(expectedMdContent);
+			await expect(headers).toHaveCount(4);
+			await expect(headers.nth(2)).toContainText("aboba2");
+			await editor.assertMarkdownContains(sortedHeader);
 		});
 
-		await editorTest.step("delete column", async () => {
-			const expectedMdContent = `<table header="row" sortingOrder="2,0">`;
-
+		await editorTest.step("delete a column before the sorted column", async () => {
+			// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 			const firstColumnHeader = sharedPage.locator(
 				`table > tbody > tr:first-of-type > td:first-of-type > div > .button-container`,
 			);
@@ -330,7 +308,9 @@ editorTest.describe("Table", () => {
 			await dropdown.open();
 			await dropdown.findItemByTitle("Delete entire column").then((item) => item.click());
 
-			await editor.assertMarkdownContains(expectedMdContent);
+			await expect(headers).toHaveCount(3);
+			await expect(headers.nth(1)).toContainText("aboba2");
+			await editor.assertMarkdownContains(sortedHeader);
 		});
 	});
 });

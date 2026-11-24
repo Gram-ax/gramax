@@ -1,9 +1,9 @@
 import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
 import type { ArticleDiffData } from "@core/SitePresenter/types/ArticlePage";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useDiffStore } from "@core-ui/stores/DiffStore/DiffStore.provider";
 import {
@@ -36,7 +36,7 @@ export const useLiveDiffBinding = ({ articlePath, view }: LiveDiffBindingProps) 
 	const setDiff = useDiffStore((state) => state.setDiff);
 	const pageDiff = useDiffStore((state) => state.diff);
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const router = useRouter();
 	const workspacePath = WorkspaceService.current()?.path ?? "";
 	const bootstrapped = useRef(false);

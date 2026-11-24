@@ -1,4 +1,5 @@
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
+import GitError from "@ext/git/core/GitCommands/errors/GitError";
 import { getGitErrorCode } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { ToSpan } from "@ext/loggers/opentelemetry";
@@ -7,6 +8,8 @@ import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData"
 import type SourceData from "../model/SourceData";
 
 export type OnSourceAvailabilityChanged = (sourceData: SourceData, isValid: boolean) => void;
+
+export type IsGitServerUnderMaintenance = () => Promise<boolean>;
 
 export type ProxiedSourceDataCtx<T extends SourceData = SourceData> = {
 	[K in keyof T]: T[K];
@@ -17,23 +20,36 @@ const isNetworkFailure = (error?: Error): boolean => {
 	return code === GitErrorCode.NetworkConntectionError || code === GitErrorCode.NetworkTimeoutError;
 };
 
+const toGitServerMaintenanceError = (error?: Error): GitError => {
+	const gitError = error instanceof GitError ? error : undefined;
+	return new GitError(
+		GitErrorCode.GitServerMaintenanceError,
+		(gitError?.cause as Error) ?? error,
+		{},
+		gitError?.props.caller,
+	);
+};
+
 export default class SourceDataCtx<T extends SourceData = SourceData> implements ToSpan {
 	constructor(
 		private readonly _sourceData: T,
 		private readonly _authServiceUrl: string,
 		/** None for the server's own credentials, which no one signs in or out of. */
 		private readonly _onAvailabilityChanged: OnSourceAvailabilityChanged | null,
+		private readonly _isGitServerUnderMaintenance: IsGitServerUnderMaintenance | null,
 	) {}
 
 	static init<T extends SourceData = SourceData>(
 		sourceData: SourceData,
 		authServiceUrl: string,
 		onAvailabilityChanged: OnSourceAvailabilityChanged | null,
+		isGitServerUnderMaintenance: IsGitServerUnderMaintenance | null,
 	): ProxiedSourceDataCtx<T> {
 		const inner = new SourceDataCtx(
 			sourceData,
 			authServiceUrl,
 			onAvailabilityChanged,
+			isGitServerUnderMaintenance,
 		) as unknown as ProxiedSourceDataCtx<T>;
 
 		return new Proxy(inner, {
@@ -72,6 +88,8 @@ export default class SourceDataCtx<T extends SourceData = SourceData> implements
 	async assertValid(originalError?: Error) {
 		// Not reaching the server says nothing about the token, and the check would hang on the same network.
 		if (isNetworkFailure(originalError)) throw originalError;
+		if (getGitErrorCode(originalError) === GitErrorCode.HttpError && (await this._isGitServerUnderMaintenance?.()))
+			throw toGitServerMaintenanceError(originalError);
 
 		const api = makeSourceApi(this.raw, this._authServiceUrl);
 		if (!api) throw originalError;
@@ -79,7 +97,11 @@ export default class SourceDataCtx<T extends SourceData = SourceData> implements
 		const isValid = await api.isCredentialsValid();
 		if (this.isValid !== isValid) this._onAvailabilityChanged?.(this.raw, isValid);
 
-		if (!isValid) throw new InvalidSourceData(getStorageNameByData(this.raw), new Error("Invalid source data"));
+		if (!isValid)
+			throw new InvalidSourceData(
+				getStorageNameByData(this.raw),
+				new Error(`${this.raw.sourceType} credentials rejected: isCredentialsValid() returned false`),
+			);
 		if (originalError) throw originalError;
 	}
 

@@ -51,20 +51,6 @@ catalogTest("a renamed article stays where it was scrolled to", async ({ basePag
 	// Leaving the title is the rename.
 	await sharedPage.keyboard.press("ArrowDown");
 
-	console.log(
-		"DEBUG html:",
-		await sharedPage.evaluate(() => {
-			const ed = document.querySelector('[data-testid="article-editor"]');
-			return Array.from(ed?.children ?? [])
-				.slice(0, 3)
-				.map((c) => c.outerHTML.slice(0, 200))
-				.join("\n---\n");
-		}),
-	);
-	console.log(
-		"DEBUG text:",
-		(await sharedPage.getByTestId("article-editor").innerText()).slice(0, 80).replace(/\n/g, " | "),
-	);
 	const container = sharedPage.locator('[data-testid="article-scroll-container"]');
 	await container.evaluate((el) => {
 		el.scrollTop = 900;

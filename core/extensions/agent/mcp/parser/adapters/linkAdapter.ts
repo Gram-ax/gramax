@@ -9,7 +9,6 @@ import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProv
 import linkCreator from "@ext/markdown/elements/link/render/logic/linkCreator";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
 import assert from "assert";
-import MarkdownIt from "markdown-it";
 import { agentConfig } from "../../../core/agentConfig";
 import { MCP_PROMPT_MAP } from "../../../prompts/mcpPromptMap";
 import { type ResourceTools, saveArticleResource, saveAttachmentAsResource } from "../../utils/attachmentResource";
@@ -18,10 +17,6 @@ import { type ArticleAdapter, type ArticleAdapterContext, replaceTags, type Unre
 
 const MARKDOWN_LINK_RE = /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^<>]*>|[^()\s]*)((?:\s+"[^"]*")?)\s*\)/g;
 const MARKDOWN_LINK_MARKER = "](";
-const markdownParser = new MarkdownIt({ html: true });
-const UNESCAPED_PIPE_RE = /(?<!\\)\|/g;
-const ESCAPED_PIPE = "\\|";
-const TABLE_DELIMITER_ROW_RE = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*\|/m;
 const FILE_TAG_RE =
 	/<(drawio|plant-uml|bpmn|openapi|video|image|img|mermaid)\b(?:\s+[\w-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*\s*\/?>/gi;
 const FILE_TAG_PATH_RE = /(\s(?:path|src)\s*=\s*)(["'])(.*?)\2/;
@@ -76,10 +71,9 @@ export class LinkAdapter implements ArticleAdapter {
 		const articleCatalog = context.catalog.deref;
 		const files = new FolderFiles(() => wm.current().getFileProvider());
 
-		const agentMarkdown = await LinkAdapter._replaceArticleHrefs(storageMarkdown, (path) =>
+		return LinkAdapter._replaceArticleHrefs(storageMarkdown, (path) =>
 			LinkAdapter._toAgentHref(wm, articleCatalog, articlePath, path, files, context.fileHandles),
 		);
-		return LinkAdapter._escapeTableLinkPipes(agentMarkdown);
 	}
 
 	async applyAgentViewToStorage(agentMarkdown: string, context: ArticleAdapterContext): Promise<string> {
@@ -99,7 +93,7 @@ export class LinkAdapter implements ArticleAdapter {
 		const articleHref = (await LinkAdapter._agentPathOf(articleCatalog, articlePath)) ?? "";
 		const copier = LinkAdapter._fileCopier(context, articlePath, articleHref);
 
-		const rewritten = await LinkAdapter._replaceArticleHrefs(agentMarkdown, async (path) => {
+		const storageMarkdown = await LinkAdapter._replaceArticleHrefs(agentMarkdown, async (path) => {
 			if (unresolved.has(path)) return null;
 			const storageHref = await LinkAdapter._toStorageHref(
 				wm,
@@ -116,7 +110,6 @@ export class LinkAdapter implements ArticleAdapter {
 			}
 			return storageHref;
 		});
-		const storageMarkdown = LinkAdapter._escapeTableLinkPipes(rewritten);
 		context.unreferencedFiles.push(
 			...(await LinkAdapter._unreferencedFiles(spelling, storageMarkdown, articlePath)),
 		);
@@ -150,12 +143,7 @@ export class LinkAdapter implements ArticleAdapter {
 
 	static async toChat(markdown: string, wm: WorkspaceManager, fileHandles?: AgentFileHandler): Promise<string> {
 		const withFiles = await LinkAdapter._resolveFileAddresses(markdown, fileHandles);
-		const chatMarkdown = await LinkAdapter._replaceMarkdownLinks(
-			withFiles,
-			(path) => LinkAdapter._getPathname(wm, path),
-			"chat",
-		);
-		return LinkAdapter._escapeTableLinkPipes(chatMarkdown);
+		return LinkAdapter._replaceMarkdownLinks(withFiles, (path) => LinkAdapter._getPathname(wm, path), "chat");
 	}
 
 	static async toAgentResource(
@@ -564,8 +552,7 @@ export class LinkAdapter implements ArticleAdapter {
 			const href = LinkAdapter._unwrapAngle(rawHref);
 			if (!LinkAdapter._isLocalHref(href)) return full;
 
-			const { path: rawPath, hash } = LinkAdapter._splitHash(href);
-			const path = LinkAdapter._decodePath(rawPath);
+			const { path, hash } = LinkAdapter._splitHash(href);
 			const next = path ? await replace(path) : null;
 			if (next === null && mode !== "chat") return full;
 
@@ -608,8 +595,7 @@ export class LinkAdapter implements ArticleAdapter {
 			const [attrText, prefix, quote, href] = attr;
 			if (!LinkAdapter._isLocalHref(href)) return tag;
 
-			const { path: rawPath, hash } = LinkAdapter._splitHash(href);
-			const path = LinkAdapter._decodePath(rawPath);
+			const { path, hash } = LinkAdapter._splitHash(href);
 			const next = path ? await replace(path, tagName.toLowerCase()) : null;
 			if (next === null) return tag;
 			return tag.replace(attrText, () => `${prefix}${quote}${next}${hash}${quote}`);
@@ -619,40 +605,6 @@ export class LinkAdapter implements ArticleAdapter {
 	private static _unwrapAngle(href: string): string {
 		const trimmed = href.trim();
 		return trimmed.startsWith("<") && trimmed.endsWith(">") ? trimmed.slice(1, -1) : trimmed;
-	}
-
-	private static _decodePath(path: string): string {
-		const unescaped = path.replaceAll(ESCAPED_PIPE, "|");
-		try {
-			return decodeURIComponent(unescaped);
-		} catch {
-			return unescaped;
-		}
-	}
-
-	private static _escapeTableLinkPipes(markdown: string): string {
-		if (!TABLE_DELIMITER_ROW_RE.test(markdown)) return markdown;
-		const tableLines = LinkAdapter._tableLines(markdown);
-		if (!tableLines.size) return markdown;
-
-		return markdown
-			.split("\n")
-			.map((line, index) =>
-				tableLines.has(index)
-					? line.replace(MARKDOWN_LINK_RE, (link) => link.replace(UNESCAPED_PIPE_RE, ESCAPED_PIPE))
-					: line,
-			)
-			.join("\n");
-	}
-
-	private static _tableLines(markdown: string): Set<number> {
-		const lines = new Set<number>();
-		for (const token of markdownParser.parse(markdown, {})) {
-			if (token.type !== "table_open" || !token.map) continue;
-			const [start, end] = token.map;
-			for (let line = start; line < end; line++) lines.add(line);
-		}
-		return lines;
 	}
 
 	private static _wrapAngle(dest: string): string {

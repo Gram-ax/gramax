@@ -1,8 +1,8 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import GitIndexService from "@core-ui/ContextServices/GitIndexService";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import { DiffEntriesLoadStage } from "@ext/git/core/Diff/components/Changes/DiffEntries";
@@ -14,7 +14,7 @@ import type { WithMergeBase } from "@ext/VersionControl/model/Diff";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export const useDiffEntries = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const [changes, setChanges] = useState<WithMergeBase<DiffTree>>(null);
 	const [sourceScope, setSourceScope] = useState<CommitScope>(null);

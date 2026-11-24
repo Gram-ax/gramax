@@ -1,15 +1,11 @@
 import type ResourceManager from "@core/Resource/ResourceManager";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import type { ExportParams } from "@ext/export/ExportParams";
 import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 
 export type PrintMode = "pdf" | "paper";
 
-export interface PdfPrintParams {
-	titlePage: boolean;
-	tocPage: boolean;
-	titleNumber: boolean;
-	articleTitle?: boolean;
-	template?: string;
+export interface PdfPrintParams extends ExportParams {
 	tocPageTitle?: string;
 }
 

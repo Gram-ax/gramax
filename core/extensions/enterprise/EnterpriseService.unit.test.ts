@@ -4,6 +4,32 @@ import type {
 } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import EnterpriseService from "./EnterpriseService";
 
+describe("EnterpriseService saved GitLab group", () => {
+	const originalFetch = global.fetch;
+	afterEach(() => {
+		global.fetch = originalFetch;
+	});
+
+	it.each([{ id: 7, fullPath: "docs/renamed" }, null])(
+		"loads the saved group independently of workspace settings: %j",
+		async (group) => {
+			const controller = new AbortController();
+			const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ group }) });
+			global.fetch = fetchMock as never;
+			await expect(
+				new EnterpriseService("https://ges.test").getGitGroup("token", 7, controller.signal),
+			).resolves.toEqual(group);
+			expect(fetchMock).toHaveBeenCalledWith(
+				"https://ges.test/enterprise/git/get-group?id=7",
+				expect.objectContaining({
+					headers: expect.objectContaining({ Authorization: "Bearer token" }),
+					signal: controller.signal,
+				}),
+			);
+		},
+	);
+});
+
 describe("Metrics export cancellation", () => {
 	const originalFetch = global.fetch;
 	afterEach(() => {
@@ -124,8 +150,40 @@ describe("Metrics export cancellation", () => {
 	});
 });
 
+describe("EnterpriseService saves", () => {
+	const originalFetch = global.fetch;
+	afterEach(() => {
+		global.fetch = originalFetch;
+	});
+
+	it("does not retry a save the settings storage refused", async () => {
+		const refusal = {
+			ok: false,
+			status: 503,
+			json: async () => ({ reason: "ConfigStorageUnavailable" }),
+		};
+		const fetch = jest.fn(async () => refusal);
+		global.fetch = fetch as never;
+
+		await expect(
+			new EnterpriseService("https://ges.example.com").setGuests("token", {} as never),
+		).rejects.toMatchObject({ code: "config-storage-unavailable" });
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not retry a save a proxy timed out on, as GES may have applied it", async () => {
+		const fetch = jest.fn(async () => ({ ok: false, status: 504, json: async () => ({}) }));
+		global.fetch = fetch as never;
+
+		await expect(
+			new EnterpriseService("https://ges.example.com").setGuests("token", {} as never),
+		).rejects.toMatchObject({ code: "unavailable" });
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("EnterpriseService license info", () => {
-	it("returns license information from GES", async () => {
+	it("requests license information from license/get with the user token", async () => {
 		const response = {
 			isValid: true,
 			editorCount: 25,
@@ -133,20 +191,24 @@ describe("EnterpriseService license info", () => {
 			unlimitedEditors: false,
 			occupiedEditors: 2,
 		};
-		global.fetch = jest.fn().mockResolvedValueOnce({
+		const fetchMock = jest.fn().mockResolvedValueOnce({
 			ok: true,
 			status: 200,
 			json: async () => response,
-		}) as never;
+		});
+		global.fetch = fetchMock as never;
 
 		const result = await new EnterpriseService("https://ges.example.com").getLicenseInfo("token");
 
+		const [url, init] = fetchMock.mock.calls[0];
+		expect(url).toBe("https://ges.example.com/enterprise/config/license/get");
+		expect(init.headers).toMatchObject({ Authorization: "Bearer token" });
 		expect(result).toEqual(response);
 	});
 });
 
 describe("EnterpriseService resources", () => {
-	it("posts the resource config to resources/add without the cached catalog metadata", async () => {
+	it("posts the access save to access/set without the cached catalog metadata", async () => {
 		const fetchMock = jest.fn().mockResolvedValueOnce({ ok: true, status: 200 });
 		global.fetch = fetchMock as never;
 		const config: ResourcesSettings = {
@@ -160,10 +222,20 @@ describe("EnterpriseService resources", () => {
 			catalog: { name: "gramax", repo: "dr/gramax", branch: "master", title: "Gramax Docs", logo: "logo.svg" },
 		};
 
-		await new EnterpriseService("https://ges.example.com").addResource("token", resource);
+		const groups = { upserts: [], renames: [], deletes: ["old"], archives: [] };
+
+		await new EnterpriseService("https://ges.example.com").saveAccess("token", {
+			resources: { upserts: [resource], deletes: ["dr/old"] },
+			groups,
+			users: { deletes: ["gone@example.com"] },
+		});
 
 		const [url, init] = fetchMock.mock.calls[0];
-		expect(url).toBe("https://ges.example.com/enterprise/config/resources/add");
-		expect(JSON.parse(init.body)).toEqual(config);
+		expect(url).toBe("https://ges.example.com/enterprise/config/access/set");
+		expect(JSON.parse(init.body)).toEqual({
+			resources: { upserts: [config], deletes: ["dr/old"] },
+			groups,
+			users: { deletes: ["gone@example.com"] },
+		});
 	});
 });

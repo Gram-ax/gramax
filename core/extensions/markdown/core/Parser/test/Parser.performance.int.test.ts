@@ -31,10 +31,6 @@ jest.mock("react", () => ({
 	useLayoutEffect: jest.requireActual("react").useEffect,
 }));
 
-jest.mock("next/router", () => ({
-	useRouter: jest.fn(),
-}));
-
 const WARMUP_RUNS = 1;
 const MEASURED_RUNS = 5;
 const EDIT_TREE_TO_RENDER_TREE_BUDGET_MS = 100;

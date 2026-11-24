@@ -26,7 +26,7 @@ describe("resolveFileStructureBackend", () => {
 
 	// The Rust scan is the implementation everywhere it exists. Anything shipped with a scan but
 	// silently walking the tree in JS would be thousands of round trips per catalog load.
-	test.each(["web", "tauri", "next", "docportal"])("%s reads through the Rust backend", (environment) => {
+	test.each(["web", "tauri", "docportal"])("%s reads through the Rust backend", (environment) => {
 		expect(backendKindFor(environment)).toBe("native");
 	});
 

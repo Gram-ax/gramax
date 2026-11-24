@@ -3,9 +3,9 @@ import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
 import type Path from "@core/FileProvider/Path/Path";
 import type { CatalogAliases } from "@core/FileStructue/Alias/CatalogAliases";
 import type { Article } from "@core/FileStructue/Article/Article";
-import type ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import type { ArticleFilter, Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { CatalogBehavior } from "@core/FileStructue/Catalog/CatalogBehavior";
+import type { DeleteAlong } from "@core/FileStructue/Catalog/CatalogEvents";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { Category } from "@core/FileStructue/Category/Category";
@@ -197,7 +197,7 @@ export default class ContextualCatalog<P extends CatalogProps = CatalogProps> im
 		return await this.deref.createCategoryByArticle(rc.withContext(this._ctx), article);
 	}
 
-	async deleteItem(ref: ItemRef, parser?: ArticleParser, silent?: boolean) {
-		await this.deref.deleteItem(ref, parser, silent);
+	async deleteItem(ref: ItemRef, silent?: boolean, deleteAlong?: DeleteAlong) {
+		await this.deref.deleteItem(ref, silent, deleteAlong);
 	}
 }

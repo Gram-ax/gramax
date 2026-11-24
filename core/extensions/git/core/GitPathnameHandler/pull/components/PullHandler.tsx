@@ -1,5 +1,5 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import SyncService from "@ext/git/actions/Sync/logic/SyncService";
 import t from "@ext/localization/locale/translate";
 import {
@@ -16,7 +16,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 
 const PullHandler = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const [isOpen, setIsOpen] = useState(true);
 
 	const onClose = () => {
@@ -37,7 +37,7 @@ const PullHandler = () => {
 	useEffect(() => {
 		const handler = (e: KeyboardEvent) => {
 			if (!isOpen) return;
-			if (e.code === "Enter" && (e.ctrlKey || e.metaKey)) onSyncClick();
+			if (e.code === "Enter" && (e.ctrlKey || e.metaKey)) void onSyncClick();
 		};
 		window.addEventListener("keydown", handler);
 		return () => window.removeEventListener("keydown", handler);

@@ -2,9 +2,9 @@ import type { PageProps } from "@components/Pages/models/Pages";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type FetchResponse from "@core-ui/ApiServices/Types/FetchResponse";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import { act, render } from "@testing-library/react";
 import { useAvailableCatalogsStore } from "./availableCatalogsStore";
@@ -32,9 +32,9 @@ const renderHomePage = async () => {
 		render(
 			<PageDataContextService.Init pageProps={pageProps}>
 				<WorkspaceService.Init pageProps={pageProps}>
-					<ApiUrlCreatorService.Provider value={new ApiUrlCreator("")}>
+					<ApiUrlCreatorStoreProvider value={new ApiUrlCreator("")}>
 						<HomePage />
-					</ApiUrlCreatorService.Provider>
+					</ApiUrlCreatorStoreProvider>
 				</WorkspaceService.Init>
 			</PageDataContextService.Init>,
 		);
@@ -52,7 +52,7 @@ describe("The home page of a workspace with GES", () => {
 
 	afterEach(() => jest.restoreAllMocks());
 
-	// The store once read ApiUrlCreatorService.value — a useContext — from inside its async action. Outside a
+	// The store once read useApiUrlCreator() — a useContext — from inside its async action. Outside a
 	// render React throws there, the store swallowed it as "error", and no request ever left the browser.
 	test("asks the server for the catalogs GES offers once it is on screen", async () => {
 		await renderHomePage();

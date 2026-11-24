@@ -29,20 +29,17 @@ const initReviewers = async (
 	const api = new EnterpriseApi(gesUrl);
 	const gitStorage = storage as GitStorage;
 	const resourceId = `${await gitStorage.getGroup()}/${await gitStorage.getName()}`;
-	const res = await api.addReviews(
+	const { data: added, cause } = await api.addReviews(
 		gitSource.token,
 		resourceId,
 		approvers.map((a) => a.email),
 		branch,
 	);
-	if (!res) {
-		throw new DefaultError(
-			t("enterprise.add-reviews.failed-to-add-message"),
-			null,
-			null,
-			false,
-			t("enterprise.add-reviews.failed-to-add-title"),
-		);
+	if (!added) {
+		// Runs on the server, where `t()` yields the server language: the title travels as a key.
+		throw new DefaultError(t("enterprise.add-reviews.failed-to-add-message"), cause, {
+			titleTemplate: { key: "enterprise.add-reviews.failed-to-add-title", values: {} },
+		});
 	}
 };
 

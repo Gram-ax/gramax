@@ -5,7 +5,7 @@ export type NavigationRow = { id: string; level: number; groupId: string };
 export const flattenNavigationRows = (
 	rootIds: string[],
 	childrenMap: ChildrenMap,
-	expanded: ReadonlySet<string>,
+	expanded: Pick<ReadonlySet<string>, "has">,
 ): NavigationRow[] => {
 	const rows: NavigationRow[] = [];
 	const pending = rootIds.map((id) => ({ id, level: 1, groupId: id })).reverse();

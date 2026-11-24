@@ -1,11 +1,15 @@
 import { getHealthStatusCode, HealthcheckStatus } from "@ext/healthcheck/HealthChecker";
 import type ServerContext from "../types/ServerContext";
 
+// The old portal answered on /api/health*; probes of installed stands still point there. Whole-path match: `/api/healthcheck` is a command.
+const LEGACY_HEALTH_PATH = /^\/api(\/health(?:\/liveness|\/readiness)?)$/;
+
 const health = async (serverContext: ServerContext) => {
 	const { path, app, req } = serverContext;
-	const isLive = path.pathname === "/health/liveness";
-	const isReady = path.pathname === "/health/readiness";
-	const isDetailed = path.pathname === "/health";
+	const pathname = path.pathname.replace(LEGACY_HEALTH_PATH, "$1");
+	const isLive = pathname === "/health/liveness";
+	const isReady = pathname === "/health/readiness";
+	const isDetailed = pathname === "/health";
 	if (!isLive && !isReady && !isDetailed) return;
 
 	if (isLive) return serverContext.json(200, { status: HealthcheckStatus.HEALTHY });

@@ -1,7 +1,11 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
+import type { CopySource } from "@core/Resource/copiedFiles";
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
+import generateUniqueID from "@core/utils/generateUniqueID";
+import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import FetchService from "@core-ui/ApiServices/FetchService";
+import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
-import { resolveFileKind } from "@core-ui/utils/resolveFileKind";
-import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import {
 	type ClipboardComments,
 	type CommentBodies,
@@ -9,6 +13,9 @@ import {
 } from "@ext/markdown/elements/comment/edit/logic/clipboardComments";
 import createPlainText from "@ext/markdown/elements/copyArticles/createPlainText";
 import type { ClipboardOrigin } from "@ext/markdown/elements/copyArticles/handlers/clipboardOrigin";
+import { addFileLinks } from "@ext/markdown/elements/copyArticles/handlers/fileLinks";
+import { collectFiles, collectOpenApiRoots } from "@ext/markdown/elements/copyArticles/handlers/fragmentFiles";
+import { writeLoneImage } from "@ext/markdown/elements/copyArticles/handlers/loneImage";
 import { tableToTsv } from "@ext/markdown/elements/table/logic/tableTsv";
 import type { JSONContent } from "@tiptap/core";
 import { type Attrs, DOMSerializer, Fragment, type Node, type Schema } from "@tiptap/pm/model";
@@ -20,11 +27,7 @@ interface CreatedFragment {
 	deleteRange?: { from: number; to: number };
 }
 
-export interface ClipboardSource {
-	catalogName?: string;
-	articlePath?: string;
-	itemId?: string;
-	provider?: ArticleProviderType;
+export interface ClipboardSource extends Partial<CopySource> {
 	origin?: ClipboardOrigin;
 }
 
@@ -33,16 +36,19 @@ export interface GramaxClipboardData {
 	source?: ClipboardSource;
 	range: { from: number; to: number };
 	data: JSONContent;
+	copiedAt?: number;
+	copyId?: string;
 	comments?: ClipboardComments;
+	/** Base64 by `src`: the only way for a file into another workspace or app. */
+	loadedFiles?: Record<string, string>;
 }
 
 export interface CopyOptions {
 	cut?: boolean;
 	comments?: CommentBodies;
 	source?: ClipboardSource;
+	apiUrlCreator?: ApiUrlCreator;
 }
-
-const CLIPBOARD_IMAGE_MIME_TYPE = "image/png";
 
 const isTitle = (view: EditorView, fragment: Fragment): boolean => {
 	const firstNode = view.state.doc.firstChild;
@@ -62,85 +68,22 @@ const createTitleHTML = (view: EditorView, fragment: Fragment) => {
 	return DOMSerializer.fromSchema(view.state.schema).serializeNode(createTitleNode(view, fragment));
 };
 
-const getImageFromFragment = (fragment: Fragment, resourceService: ResourceServiceType): boolean => {
-	const singleImage =
-		fragment.childCount === 1 &&
-		(fragment.firstChild?.type?.name === "image" || fragment.firstChild?.type?.name === "inlineImage")
-			? fragment.firstChild
-			: null;
-
-	if (!singleImage) return false;
-	const buffer = resourceService.getBuffer(singleImage.attrs.src);
-	if (!buffer) return false;
-
-	const mimeType = resolveFileKind(buffer);
-	if (mimeType !== CLIPBOARD_IMAGE_MIME_TYPE) return false;
-
-	const caption: string = singleImage.attrs.title;
-	void navigator.clipboard.write([
-		new ClipboardItem({
-			// biome-ignore lint/suspicious/noExplicitAny: it's ok
-			[mimeType]: new Blob([buffer as any], { type: mimeType }),
-			...(caption && {
-				"text/html": new Blob([createCaptionedImageHtml(buffer, mimeType, caption)], { type: "text/html" }),
-			}),
-		}),
-	]);
-
-	return true;
-};
-
-const createCaptionedImageHtml = (buffer: Buffer, mimeType: string, caption: string): string => {
-	const figure = document.createElement("figure");
-	const image = document.createElement("img");
-	image.src = `data:${mimeType};base64,${Buffer.from(buffer).toString("base64")}`;
-	const figcaption = document.createElement("figcaption");
-	figcaption.textContent = caption;
-	figure.append(image, figcaption);
-	return figure.outerHTML;
-};
-
-const createNodesJSON = (editor: EditorView, fragment: Fragment, getBuffer: (src: string) => Buffer): string[] => {
+const createNodesJSON = (editor: EditorView, fragment: Fragment): string[] => {
 	const nodes: string[] = [];
-
-	const processNode = (node: Node): Node => {
-		const { attrs, content, marks } = {
-			attrs: { ...node.attrs },
-			content: node.content,
-			marks: node.marks,
-		};
-
-		if (node.attrs.src) {
-			attrs.resource = {
-				...attrs,
-				name: attrs.src,
-				src: getBuffer(attrs.src),
-			};
-		}
-
-		if (node.isText) {
-			return editor.state.schema.text(
-				node.text,
-				marks.filter((m) => m.type.name !== "file"),
-			);
-		}
-		const newContent = [];
-		if (content && content.size > 0) {
-			content.forEach((node: Node) => {
-				newContent.push(processNode(node));
-			});
-		}
-
-		const jsonNode = node.type.create(attrs, newContent, marks);
-		return jsonNode;
-	};
-
 	fragment.forEach((node: Node, index: number) => {
-		if (index === 0 && isTitle(editor, fragment)) nodes.push(createTitleNode(editor, fragment).toJSON());
-		else nodes.push(processNode(node).toJSON());
+		nodes.push((index === 0 && isTitle(editor, fragment) ? createTitleNode(editor, fragment) : node).toJSON());
 	});
-
 	return nodes;
+};
+
+/** Files that never reached the screen stay behind: their bytes are not in the browser. */
+const collectLoadedFiles = (fragment: Fragment, resourceService: ResourceServiceType): Record<string, string> => {
+	const loaded: Record<string, string> = {};
+	for (const src of collectFiles(fragment)) {
+		const buffer = resourceService.getBuffer(src);
+		if (buffer?.length) loaded[src] = Buffer.from(buffer).toString("base64");
+	}
+	return loaded;
 };
 
 const createGramaxClipboardData = (
@@ -152,13 +95,17 @@ const createGramaxClipboardData = (
 	source?: ClipboardSource,
 ): GramaxClipboardData => {
 	const { $from, $to } = view.state.selection;
+	const copiedAt = Date.now();
 
 	return {
 		copyPath: articleProps?.logicPath || "",
 		source,
+		copiedAt,
+		copyId: `${copiedAt}-${generateUniqueID(12)}`,
 		range: { from: $from.pos, to: $to.pos },
-		data: createNodesJSON(view, fragment, resourceService.getBuffer),
+		data: createNodesJSON(view, fragment),
 		comments: collectClipboardComments(fragment, comments),
+		loadedFiles: collectLoadedFiles(fragment, resourceService),
 	};
 };
 
@@ -218,12 +165,15 @@ const createFragment = (view: EditorView): CreatedFragment => {
 	return { fragment: slice.content, plainText: text };
 };
 
-const getSerializedHTML = (view: EditorView, fragment: Fragment): string => {
+const getSerializedHTML = (view: EditorView, fragment: Fragment, source?: ClipboardSource): string => {
 	const div = document.createElement("div");
 	const serializedElement = DOMSerializer.fromSchema(view.state.schema).serializeFragment(fragment);
 	div.appendChild(serializedElement);
 
 	applyTableClipboardStyles(div);
+	// On the web the files live in the browser's storage: nothing outside it can open them.
+	if (getExecutingEnvironment() === "tauri" && source?.origin?.workspace && source.articlePath)
+		addFileLinks(div, source.origin.workspace, source.articlePath);
 
 	if (isTitle(view, fragment)) {
 		const titleHTML = createTitleHTML(view, fragment);
@@ -266,21 +216,37 @@ const getNodesData = (
 	resourceService: ResourceServiceType,
 	comments?: CommentBodies,
 	source?: ClipboardSource,
-): { copyTypes: Record<string, string>; deleteRange: { from: number; to: number } } => {
+): {
+	copyTypes: Record<string, string>;
+	deleteRange: { from: number; to: number };
+	fragment: Fragment;
+	gramaxData: GramaxClipboardData;
+} => {
 	const { fragment, plainText, deleteRange } = createFragment(view);
-	const imageData = getImageFromFragment(fragment, resourceService);
-	if (imageData) return;
-
+	const gramaxData = createGramaxClipboardData(view, fragment, articleProps, resourceService, comments, source);
 	return {
 		copyTypes: {
-			"text/gramax": JSON.stringify(
-				createGramaxClipboardData(view, fragment, articleProps, resourceService, comments, source),
-			),
+			"text/gramax": JSON.stringify(gramaxData),
 			"text/plain": plainText,
-			"text/html": getSerializedHTML(view, fragment),
+			"text/html": getSerializedHTML(view, fragment, source),
 		},
 		deleteRange,
+		fragment,
+		gramaxData,
 	};
+};
+
+const rememberCopy = (fragment: Fragment, data: GramaxClipboardData, apiUrlCreator: ApiUrlCreator) => {
+	const paths = collectFiles(fragment);
+	if (!paths.length) return;
+	const url = apiUrlCreator.rememberCopiedResources();
+	const body = JSON.stringify({
+		copyId: data.copyId,
+		source: data.source,
+		paths,
+		openApi: collectOpenApiRoots(fragment),
+	});
+	void FetchService.fetch(url, body, MimeTypes.json, undefined, false);
 };
 
 export const copy = (
@@ -295,10 +261,16 @@ export const copy = (
 	if (from === to) return;
 
 	const data = getNodesData(view, articleProps, resourceService, options?.comments, options?.source);
-	if (data) Object.entries(data.copyTypes).forEach(([type, data]) => event.clipboardData.setData(type, data));
+	for (const [type, value] of Object.entries(data.copyTypes)) event.clipboardData.setData(type, value);
+	// The picture itself carries the bytes there; a second copy inside its HTML would only double the clipboard.
+	writeLoneImage(data.fragment, resourceService, {
+		gramax: JSON.stringify({ ...data.gramaxData, loadedFiles: undefined }),
+		plain: data.copyTypes["text/plain"],
+	});
+	if (options?.apiUrlCreator) rememberCopy(data.fragment, data.gramaxData, options.apiUrlCreator);
 
 	if (options?.cut) {
-		if (data?.deleteRange) {
+		if (data.deleteRange) {
 			const clampedFrom = Math.max(Math.min(data.deleteRange.from, view.state.doc.content.size), 0);
 			const clampedTo = Math.max(Math.min(data.deleteRange.to, view.state.doc.content.size), 0);
 			tr.deleteRange(clampedFrom, clampedTo);

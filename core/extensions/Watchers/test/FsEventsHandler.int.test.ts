@@ -1180,6 +1180,7 @@ describe("FsEventsHandler repository-state guard", () => {
 	test.each(["checkout", "syncing"])("skips watcher events while repository state is %s", async (state) => {
 		const workspace = {
 			getContextlessCatalog: jest.fn(async () => ({
+				basePath: new Path("notes"),
 				repo: {
 					peekState: jest.fn(async () => ({ value: state })),
 				},

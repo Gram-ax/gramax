@@ -4,10 +4,10 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
 import AppBusy from "@core-ui/AppBusy";
 import { Base64ToDataImage, DataImageToBase64, isDataImage } from "@core-ui/Base64Converter";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { resolveFileKind } from "@core-ui/utils/resolveFileKind";
 import withObjectUrl from "@core-ui/utils/withObjectUrl";
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
@@ -18,23 +18,27 @@ import DrawioActions from "@ext/markdown/elements/drawio/edit/components/DrawioA
 import getDrawioID from "@ext/markdown/elements/drawio/edit/logic/getDrawioID";
 import useDrawioEditor from "@ext/markdown/elements/drawio/edit/logic/useDrawioEditor";
 import getNaturalSize from "@ext/markdown/elements/image/edit/logic/getNaturalSize";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
+import useIsNodeSelected from "@ext/markdown/elementsUtils/useIsNodeSelected";
 import type { NodeViewProps } from "@tiptap/react";
 import { type ReactElement, useCallback, useRef, useState } from "react";
 import Drawio from "../../render/component/Drawio";
 
 const DrawioComponent = (props: NodeViewProps): ReactElement => {
-	const { node, getPos, editor, updateAttributes, selected } = props;
+	const { node, getPos, editor, updateAttributes } = props;
+	const selected = useIsNodeSelected(editor, getPos);
 	const isEditable = editor.isEditable;
 	const nodeSrc: string = node.attrs.src;
 	const hoverElement = useRef<HTMLDivElement>(null);
-	const signatureRef = useRef<HTMLInputElement>(null);
+	const signatureRef = useRef<HTMLTextAreaElement>(null);
 	const refT = useRef<HTMLImageElement>(null);
 	const [hasSignature, setHasSignature] = useState(isEditable && node.attrs.title?.length > 0);
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const pageDataContext = PageDataContextService.value;
-	const articleProps = ArticlePropsService.value;
-	const { getBuffer, setResource } = ResourceService.value;
+	const articleProps = ArticlePropsService.value ?? getEditorContext(editor).articleProps;
+	const resourceService = ResourceService.value;
+	const { getBuffer, setResource } = resourceService;
 
 	const setImgData = useCallback(() => {
 		const imagData = refT.current?.src;
@@ -68,10 +72,11 @@ const DrawioComponent = (props: NodeViewProps): ReactElement => {
 		async (attributes: Record<string, any>) => {
 			await AppBusy.run("save", async () => {
 				const url = apiUrlCreator.getArticleResource(node.attrs.src);
-				const res = await FetchService.fetch(url);
+				const buffer = resourceService.isEmbedded
+					? (await resourceService.getResource(node.attrs.src)).buffer
+					: await FetchService.fetch(url).then((res) => (res.ok ? res.buffer() : undefined));
 
-				if (res.ok) {
-					const buffer = await res.buffer();
+				if (buffer) {
 					const newSize = await withObjectUrl(
 						new Blob([buffer as BlobPart], { type: resolveFileKind(buffer) }),
 						getNaturalSize,
@@ -85,7 +90,7 @@ const DrawioComponent = (props: NodeViewProps): ReactElement => {
 				updateAttributes(attributes);
 			});
 		},
-		[node, apiUrlCreator, updateAttributes],
+		[node, apiUrlCreator, resourceService, updateAttributes],
 	);
 
 	const saveResize = useCallback(

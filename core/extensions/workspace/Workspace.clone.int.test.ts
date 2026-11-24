@@ -123,12 +123,12 @@ describe("Cloning a catalog into a folder under an explicit name", () => {
 		const saved = { webhook: process.env.WEBHOOK_TOKEN, autoPull: process.env.AUTO_PULL_TOKEN };
 		process.env.WEBHOOK_TOKEN = "webhook-token";
 		delete process.env.AUTO_PULL_TOKEN;
-		const clone = jest.spyOn(app.rp, "clone").mockResolvedValue({ type: "finish", data: { isCancelled: true } });
+		const clone = jest.spyOn(app.rp, "clone").mockResolvedValue({ status: "cancelled" });
 		try {
 			await workspace().cloneCatalog({ ...KIT, source: source("remoteRep"), credentials: { server: true } });
 
 			expect(clone).toHaveBeenCalledTimes(1);
-			const { domain, token } = clone.mock.calls[0][2].source as GitSourceData;
+			const { domain, token } = clone.mock.calls[0][3].source as GitSourceData;
 			expect({ domain, token }).toEqual({ domain: "localhost:8174", token: "webhook-token" });
 		} finally {
 			clone.mockRestore();

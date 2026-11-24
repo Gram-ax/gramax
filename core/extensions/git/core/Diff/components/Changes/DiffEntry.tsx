@@ -63,7 +63,7 @@ const DiffEntry = memo((props: DiffEntryProps) => {
 		[entry, onAction, preventEvent],
 	);
 
-	const unscopedLogicPath = entry.type === "item" ? entry.pathname : null;
+	const unscopedLogicPath = entry.type === "item" ? (entry.pathname ?? null) : null;
 	const totalCommentsCount = useGetTotalCommentsByPathname(unscopedLogicPath);
 	const commentsCount = renderCommentsCount ? totalCommentsCount : 0;
 

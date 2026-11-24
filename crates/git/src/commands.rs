@@ -180,7 +180,8 @@ pub fn branch_info(repo: &Path, name: Option<&str>) -> Result<BranchInfo> {
 	}
 }
 
-#[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
+// Keep the default-branch warning events visible even at the portal's important level.
+#[tracing::instrument(target = TAG, level = "warn", skip_all, fields(repo = %repo.short()), err)]
 pub fn default_branch(repo: &Path, creds: AccessTokenCreds) -> Result<Option<BranchInfo>> {
 	// The remote names the branch without the lock; the local branch and its commit are read under it,
 	// so a recover deleting the refs and objects meanwhile is waited for, not read halfway.
@@ -222,11 +223,13 @@ pub fn fetch(repo: &Path, creds: AccessTokenCreds, opts: RemoteOptions, lock: bo
 
 	if lock {
 		Repo::run_write(repo, creds, "fetch", |repo| {
+			remove_stale_fetch_locks(repo.repo().path());
 			let opts = mirror_only_into_bare(&repo, opts);
 			Ok(repo.fetch(opts, Rc::new(|_| {})).healthcheck_if_odb_error(&repo)?)
 		})
 	} else {
 		Repo::run_remote_read(repo, creds, |repo| {
+			remove_stale_fetch_locks(repo.repo().path());
 			let opts = mirror_only_into_bare(&repo, opts);
 			Ok(repo.fetch(opts, Rc::new(|_| {})).healthcheck_if_odb_error(&repo)?)
 		})
@@ -282,9 +285,11 @@ pub fn has_remotes(repo: &Path) -> Result<bool> {
 }
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
-pub fn status(repo: &Path, index: bool) -> Result<StatusInfo> {
+pub fn status(repo: &Path, index: bool, with_stats: bool, with_article_conflicts: bool) -> Result<StatusInfo> {
 	Repo::run_read(repo, DummyCreds, |repo| {
-		let status = repo.status(index).healthcheck_if_odb_error(&repo)?.short_info()?;
+		let status = repo
+			.status_info(index, with_stats, with_article_conflicts)
+			.healthcheck_if_odb_error(&repo)?;
 		info!("status ({}): {status}", status.entries().len());
 		Ok(status)
 	})
@@ -295,14 +300,12 @@ pub fn status_file(repo: &Path, file_path: &Path) -> Result<StatusEntry> {
 	Repo::run_read(repo, DummyCreds, |repo| Ok(repo.status_file(file_path).healthcheck_if_odb_error(&repo)?))
 }
 
-#[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
-pub fn push(repo: &Path, creds: AccessTokenCreds) -> Result<()> {
+#[tracing::instrument(target = TAG, skip(callback), fields(repo = %repo.short()), err)]
+pub fn push(repo: &Path, creds: AccessTokenCreds, opts: RemoteOptions, callback: RemoteProgressCallback) -> Result<()> {
 	let remote_lock = crate::cache::remote_lock(repo);
 	let _remote = remote_lock.lock().unwrap_or_else(|e| e.into_inner());
 
-	Repo::run_write(repo, creds, "push", |repo| {
-		Ok(repo.push(RemoteOptions::default(), Rc::new(|_| {})).healthcheck_if_odb_error(&repo)?)
-	})
+	Repo::run_write(repo, creds, "push", |repo| Ok(repo.push(opts, callback).healthcheck_if_odb_error(&repo)?))
 }
 
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
@@ -486,8 +489,18 @@ pub fn read_dir_stats(repo: &Path, scope: TreeReadScope, path: &Path) -> Result<
 }
 
 #[tracing::instrument(target = TAG, level = "debug", fields(repo = %repo.short()), err)]
+pub fn list_files(repo: &Path, scope: TreeReadScope, path: &Path) -> Result<Vec<TreeFileStat>> {
+	Repo::run_read(repo, DummyCreds, |repo| Ok(scope.with(&repo)?.list_files(path)?))
+}
+
+#[tracing::instrument(target = TAG, level = "debug", fields(repo = %repo.short()), err)]
 pub fn file_stat(repo: &Path, scope: TreeReadScope, path: &Path) -> Result<Stat> {
 	Repo::run_read(repo, DummyCreds, |repo| Ok(scope.with(&repo)?.stat(path)?))
+}
+
+#[tracing::instrument(target = TAG, level = "debug", fields(repo = %repo.short()), err)]
+pub fn lfs_pointer(repo: &Path, scope: TreeReadScope, path: &Path) -> Result<Option<LfsPointer>> {
+	Repo::run_read(repo, DummyCreds, |repo| Ok(scope.with(&repo)?.lfs_pointer(path)?))
 }
 
 #[tracing::instrument(target = TAG, level = "debug", fields(repo = %repo.short()), err)]
@@ -536,6 +549,34 @@ pub fn get_commit_range(repo: &Path, pathspecs: Option<Vec<String>>) -> Result<O
 	Repo::run_read(repo, DummyCreds, |repo| Ok(repo.get_commit_range(pathspecs)?))
 }
 
+/// The local file of the LFS object behind `path` in the tree of `scope`, pulled first when absent;
+/// `None` when the file there is not an LFS pointer.
+#[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
+pub fn lfs_object_file(
+	repo: &Path,
+	creds: AccessTokenCreds,
+	scope: TreeReadScope,
+	path: &Path,
+	cancel_token: CancelToken<'_>,
+) -> Result<Option<LfsObjectFile>> {
+	Repo::run_remote_read_after(
+		repo,
+		creds,
+		|repo| {
+			let scoped = scope.with(repo)?;
+			Ok(repo.pointer_at(scoped.tree(), path)?)
+		},
+		|repo, pointer| match pointer {
+			Some(pointer) => Ok(Some(repo.lfs_object_file(&pointer, path, cancel_token)?)),
+			None => Ok(None),
+		},
+	)
+}
+
+pub fn set_eager_lfs_pull_skipped_extensions(extensions: Vec<String>) {
+	crate::ext::lfs::set_eager_lfs_pull_skipped_extensions(extensions)
+}
+
 #[tracing::instrument(target = TAG, fields(repo = %repo.short()), err)]
 pub fn pull_lfs_objects(
 	repo: &Path,
@@ -545,7 +586,9 @@ pub fn pull_lfs_objects(
 	checkout: bool,
 	cancel_token: CancelToken<'_>,
 ) -> Result<()> {
-	let from_workdir = matches!(scope, TreeReadScope::Head);
+	let from_workdir = Repo::run_read(repo, DummyCreds, |repo| {
+		Ok(matches!(scope, TreeReadScope::Head) && !repo.repo().is_bare())
+	})?;
 
 	Repo::run_remote_read_after(
 		repo,
@@ -600,31 +643,81 @@ const STALE_LOCKS: [&str; 2] = ["index.lock", "refs/stash.lock"];
 /// both write the index at once. The next failure of the call removes it once it has aged.
 const STALE_LOCK_AGE: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// The age comes from the file's modification time. Where the file system does not report one (OPFS in the browser,
-/// where there are no other processes), the lock counts as old.
+/// The age comes from the file's modification time. Where the file system does not report one, the lock counts as old.
 fn is_stale_lock(lock_path: &Path) -> bool {
+	is_older_than(lock_path, STALE_LOCK_AGE)
+}
+
+fn is_older_than(lock_path: &Path, age_limit: std::time::Duration) -> bool {
 	std::fs::metadata(lock_path)
 		.and_then(|meta| meta.modified())
 		.ok()
 		.and_then(|modified| modified.elapsed().ok())
-		.is_none_or(|age| age >= STALE_LOCK_AGE)
+		.is_none_or(|age| age >= age_limit)
 }
 
 /// The front-end's `RepositoryHealthcheckHandler` calls healthcheck on that error, so this is the one place that heals
 /// it. Only the files above go, not every `*.lock`: a branch's lock is held by a live call as often as by a dead one.
+/// The remote-tracking refs are the exception, and the fetch heals those itself (`remove_stale_fetch_locks`).
 fn remove_stale_locks(git_dir: &Path) {
 	for name in STALE_LOCKS {
-		let lock_path = git_dir.join(name);
+		remove_if_older_than(&git_dir.join(name), STALE_LOCK_AGE);
+	}
+}
 
-		if lock_path.exists() && !is_stale_lock(&lock_path) {
-			warn!(path = %lock_path.display(), "left .git/{name} in place: it is too young to be a crashed process's");
-			continue;
+fn remove_if_older_than(lock_path: &Path, age_limit: std::time::Duration) {
+	if lock_path.exists() && !is_older_than(lock_path, age_limit) {
+		warn!(path = %lock_path.display(), "left the lock in place: it is too young to be a crashed process's");
+		return;
+	}
+
+	remove_lock(lock_path);
+}
+
+fn remove_lock(lock_path: &Path) {
+	match std::fs::remove_file(lock_path) {
+		Ok(()) => warn!(path = %lock_path.display(), "removed a lock left by a crashed git process"),
+		Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+		Err(e) => warn!(err = %e, path = %lock_path.display(), "failed to remove a lock"),
+	}
+}
+
+/// A remote-tracking ref is locked only while that one ref is written, after the network part of the fetch is over:
+/// milliseconds. A lock older than this has no live holder, whoever left it.
+const STALE_FETCH_LOCK_AGE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The locks only a fetch takes: one per remote-tracking ref it updates, and `FETCH_HEAD`'s. A fetch cut off while it
+/// writes them (a tab reloaded a few seconds after it opened a catalog, during the background check for remote
+/// changes) leaves them behind, and every later fetch that reaches the same ref fails with `failed to lock file ...
+/// for writing` — on that branch for good. Called by the fetch itself, so `remote_lock` keeps any other fetch or push
+/// of this process out.
+///
+/// On desktop another process can be fetching the same repository, so a lock goes once it is older than any live ref
+/// write holds one. In the browser that age cannot be read: OPFS keeps no modification time, and wasmfs reports the
+/// moment this tab first opened the file — a lock left by the page before a reload looks a few milliseconds old to
+/// the first fetch after it. The one live holder possible there is a fetch in another tab of the same catalog (a fetch
+/// with `lock = false` takes no `.gx-lock`), writing that same ref for milliseconds and with the same value the remote
+/// gave both. Against that, a lock the reload left breaks every fetch of the branch, so in the browser it goes at once.
+fn remove_stale_fetch_locks(git_dir: &Path) {
+	let remove = |lock_path: &Path| {
+		if cfg!(target_os = "emscripten") {
+			remove_lock(lock_path);
+		} else {
+			remove_if_older_than(lock_path, STALE_FETCH_LOCK_AGE);
 		}
+	};
+	remove(&git_dir.join("FETCH_HEAD.lock"));
 
-		match std::fs::remove_file(&lock_path) {
-			Ok(()) => warn!(path = %lock_path.display(), "removed .git/{name} left by a crashed git process"),
-			Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-			Err(e) => warn!(err = %e, path = %lock_path.display(), "failed to remove .git/{name}"),
+	let mut dirs = vec![git_dir.join("refs").join("remotes")];
+	while let Some(dir) = dirs.pop() {
+		let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+		for entry in entries.flatten() {
+			let path = entry.path();
+			if path.is_dir() {
+				dirs.push(path);
+			} else if path.extension().is_some_and(|ext| ext == "lock") {
+				remove(&path);
+			}
 		}
 	}
 }
@@ -678,6 +771,10 @@ pub fn get_all_cancel_tokens() -> Result<Vec<usize>> {
 
 pub fn reset_repo() {
 	crate::cache::reset_repo()
+}
+
+pub fn set_bare(repo: &Path, bare: bool) -> Result<bool> {
+	crate::cache::set_bare(repo, bare)
 }
 
 pub fn reset_file_lock(repo: &Path) {

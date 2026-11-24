@@ -23,11 +23,14 @@ export const initEnterpriseStorage = async (
 	const gitStorageData = storageData as GitStorageData;
 	if (!gesUrl.includes(gitStorageData.source.domain)) return;
 
-	const res = await new EnterpriseApi(gesUrl).initStorage(
+	const { data: registered, cause } = await new EnterpriseApi(gesUrl).initStorage(
 		gitStorageData.source.token,
 		`${gitStorageData.group}/${gitStorageData.name}`,
 	);
-	if (!res) throw new DefaultError(t("enterprise.init-repo.error"));
+	if (!registered)
+		throw new DefaultError(t("enterprise.init-repo.not-registered"), cause, {
+			titleTemplate: { key: "enterprise.init-repo.error-title", values: {} },
+		});
 
 	if (ctx.user.type === "enterprise") {
 		const enterpriseUser = ctx.user as EnterpriseUser;

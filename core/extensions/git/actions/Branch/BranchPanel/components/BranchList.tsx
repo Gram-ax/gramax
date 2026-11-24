@@ -1,10 +1,12 @@
 import type GitBranchData from "@ext/git/core/GitBranch/model/GitBranchData";
 import t from "@ext/localization/locale/translate";
+import useSourceData from "@ext/storage/components/useSourceData";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { EmptyState } from "@ui-kit/EmptyState";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { useRef } from "react";
 import { BRANCH_ROW_ESTIMATED_HEIGHT } from "../constants";
+import { getBranchAuthor } from "../logic/branchSelectors";
 import { BranchRow } from "./BranchRow";
 
 type BranchListProps = {
@@ -25,6 +27,7 @@ export const BranchList = ({
 	onMergeRequestCreate,
 }: BranchListProps) => {
 	const scrollRef = useRef<HTMLDivElement>(null);
+	const currentUserName = useSourceData()?.userName;
 
 	const virtualizer = useVirtualizer({
 		count: branches.length,
@@ -51,6 +54,7 @@ export const BranchList = ({
 							style={{ transform: `translateY(${virtualRow.start}px)` }}
 						>
 							<BranchRow
+								author={getBranchAuthor(branch, currentUserName)}
 								branch={branch}
 								currentBranchName={currentBranchName}
 								isCurrent={branch.name === currentBranchName}

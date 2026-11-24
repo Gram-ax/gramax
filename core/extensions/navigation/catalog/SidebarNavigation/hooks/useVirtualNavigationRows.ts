@@ -3,13 +3,13 @@ import { useNavigationTreeStore } from "../store/navigationTreeStore";
 import { flattenNavigationRows } from "../utils/flattenNavigationRows";
 
 export const useVirtualNavigationRows = (containerRef: RefObject<HTMLDivElement>) => {
-	const { rootIds, childrenMap, expanded, selectedId, draggingId, isDragLocked, scope, notifyLayoutSettled } =
+	const { rootIds, childrenMap, expanded, selectedId, draggedIds, isDragLocked, scope, notifyLayoutSettled } =
 		useNavigationTreeStore((s) => ({
 			rootIds: s.rootIds,
 			childrenMap: s.childrenMap,
 			expanded: s.expanded,
 			selectedId: s.selectedId,
-			draggingId: s.draggingId,
+			draggedIds: s.draggedIds,
 			isDragLocked: s.isDragLocked,
 			scope: s.scope,
 			notifyLayoutSettled: s.notifyLayoutSettled,
@@ -24,7 +24,6 @@ export const useVirtualNavigationRows = (containerRef: RefObject<HTMLDivElement>
 		(index: number) => (rows[index].level === 1 && index > 0 ? 2.625 : 1.875) * rem,
 		[rows, rem],
 	);
-	const pinnedKeys = useMemo(() => (draggingId ? [draggingId] : []), [draggingId]);
 
 	useLayoutEffect(() => {
 		setRem(Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
@@ -37,10 +36,10 @@ export const useVirtualNavigationRows = (containerRef: RefObject<HTMLDivElement>
 		rows,
 		estimateSize,
 		getScrollElement,
-		pinnedKeys,
+		pinnedKeys: draggedIds,
 		selectedId,
 		scope,
 		notifyLayoutSettled,
-		animateChanges: !draggingId && !isDragLocked,
+		animateChanges: draggedIds.length === 0 && !isDragLocked,
 	};
 };

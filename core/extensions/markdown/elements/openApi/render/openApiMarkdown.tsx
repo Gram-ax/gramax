@@ -66,9 +66,9 @@ use((md) => {
  * happens here — which is also where the decision to trust that HTML belongs: it came from Markdoc, over the
  * same path every article in the app is rendered by.
  *
- * Headings rendered here are plain markup and nothing else: the article's table of contents is built from the
- * parsed article tree, and an API block's own navigation from the spec's tags and operations. Neither reads
- * the DOM, so a `#` inside a description stays a heading in a paragraph and never becomes a TOC entry.
+ * Headings rendered here are plain markup and nothing else: the article's table of contents takes only headings
+ * marked `data-toc-heading`, and an API block's own navigation comes from the spec's tags and operations, so a
+ * `#` inside a description stays a heading in a paragraph and never becomes a TOC entry.
  */
 const renderOpenApiMarkdown: MarkdownRenderer = (markdown, { inline }) =>
 	inline ? (

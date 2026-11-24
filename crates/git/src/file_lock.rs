@@ -131,6 +131,10 @@ impl FileLock {
 		match std::fs::read_to_string(path) {
 			Ok(content) => Ok(Some(content)),
 			Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+			// Windows opens a lock file that is being removed (the delete stays pending while an antivirus
+			// or the indexer holds it) with "Access denied": the lock is going away, there is no ctx to read.
+			// `create_file_lock` treats the same error as no lock.
+			Err(e) if e.kind() == ErrorKind::PermissionDenied => Ok(None),
 			Err(e) => Err(FileLockError::Other(e)),
 		}
 	}

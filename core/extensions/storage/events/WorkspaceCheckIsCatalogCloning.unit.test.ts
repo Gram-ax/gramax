@@ -5,7 +5,8 @@ import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import WorkspaceCheckIsCatalogCloning from "@ext/storage/events/WorkspaceCheckIsCatalogCloning";
 
-jest.spyOn(GitStorage, "getAllCancelTokens").mockResolvedValue([]);
+const RUNNING = [{ id: 7, kind: "clone", repoPath: "/ws/cloned" }] as const;
+jest.spyOn(GitStorage, "listRunning").mockResolvedValue([...RUNNING]);
 
 const makeEntry = (name: string, props: CatalogProps = {}) =>
 	({ name, basePath: new Path(name), props }) as CatalogEntry;
@@ -20,7 +21,7 @@ const makeHarness = (opts: { saved: string[]; revive: (props: CatalogProps) => v
 	const rp = {
 		getSavedClonePaths: jest.fn(() => opts.saved.map((s) => new Path(s))),
 		cleanupProgressCache: jest.fn(),
-		tryReviveCloneProgress: jest.fn((_w, _p, props: CatalogProps) => opts.revive(props)),
+		reviveClone: jest.fn((_w, entry: CatalogEntry, _running) => opts.revive(entry.props)),
 	} as never;
 
 	return { fs, rp, handler: new WorkspaceCheckIsCatalogCloning(workspace, rp) };
@@ -44,6 +45,17 @@ describe("WorkspaceCheckIsCatalogCloning", () => {
 				(p: Path) => p.value,
 			),
 		).toEqual(["cloned", "queued"]);
+	});
+
+	it("hands every entry the calls the desktop backend is still running", async () => {
+		const { handler, rp } = makeHarness({ saved: [], revive: () => {} });
+		const cloned = makeEntry("cloned");
+
+		await handler.tryReviveCloneProgress({ entries: [cloned] });
+
+		expect((rp as never as { reviveClone: jest.Mock }).reviveClone.mock.calls).toEqual([
+			[expect.anything(), cloned, RUNNING],
+		]);
 	});
 
 	it("drops a saved clone that can no longer be revived", async () => {

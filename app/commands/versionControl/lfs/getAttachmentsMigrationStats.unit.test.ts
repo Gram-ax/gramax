@@ -2,14 +2,17 @@
 import type Application from "@app/types/Application";
 import type Query from "@core/Api/Query";
 import type Context from "@core/Context/Context";
+import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import { DEFAULT_LFS_EXCLUDE } from "@core/GitLfs/logic/autoLfsAttachments";
+import { collectCatalogAutoLfsPatterns } from "@core/GitLfs/logic/collectCatalogAutoLfsPatterns";
 import { getLfsDivergence, getLfsMigrationStats } from "@core/GitLfs/logic/lfsMigration";
+import ResourceManager from "@core/Resource/ResourceManager";
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
 import { span } from "@ext/loggers/opentelemetry";
-import getAttachmentsMigrationStats, { collectCatalogAutoLfsPatterns } from "./getAttachmentsMigrationStats";
+import getAttachmentsMigrationStats from "./getAttachmentsMigrationStats";
 
 jest.mock("@core/GitLfs/logic/lfsMigration", () => ({ getLfsMigrationStats: jest.fn(), getLfsDivergence: jest.fn() }));
 
@@ -60,10 +63,15 @@ const item = (path: string, resources: string[]) => {
 			read: async (cb: (p: any) => void) =>
 				cb({
 					parsedContext: {
-						getResourceManager: () => ({
-							resources,
-							getAbsolutePath: (resource: string) => new Path(`catalog/${resource}`),
-						}),
+						getResourceManager: () => {
+							// the real lookup over the fake file system: a name may be stored in the other Unicode form
+							const manager = new ResourceManager(fp as unknown as FileProvider, new Path("catalog"));
+							return {
+								resources,
+								getAbsolutePath: (resource: string) => new Path(`catalog/${resource}`),
+								resolveStored: (resource: string) => manager.resolveStored(new Path(resource)),
+							};
+						},
 					},
 				}),
 		},
@@ -116,6 +124,15 @@ describe("collectCatalogAutoLfsPatterns", () => {
 		expect(await collectCatalogAutoLfsPatterns(app, ctx, catalog, [])).toEqual(["*.png"]);
 	});
 
+	it("counts an attachment whose link spells its name in the other Unicode form", async () => {
+		// the link spells «й» decomposed (NFD), the file is stored composed (NFC)
+		const catalog = catalogWith([item("good.md", ["\u0438\u0306.docx"])]);
+		files.delete("catalog/\u0438\u0306.docx");
+		files.add("catalog/\u0439.docx");
+
+		expect(await collectCatalogAutoLfsPatterns(app, ctx, catalog, [])).toEqual(["*.docx"]);
+	});
+
 	it("skips a reference that escapes the catalog root", async () => {
 		const catalog = catalogWith([item("good.md", ["one.png"])]);
 		files.add("elsewhere/outside.psd");
@@ -128,6 +145,10 @@ describe("collectCatalogAutoLfsPatterns", () => {
 							getResourceManager: () => ({
 								resources: ["outside.psd"],
 								getAbsolutePath: (resource: string) => new Path(`elsewhere/${resource}`),
+								resolveStored: async (resource: string) => ({
+									path: new Path(resource),
+									absolutePath: new Path(`elsewhere/${resource}`),
+								}),
 							}),
 						},
 					}),

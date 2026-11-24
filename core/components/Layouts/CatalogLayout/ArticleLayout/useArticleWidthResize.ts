@@ -8,12 +8,9 @@ import {
 } from "@core-ui/ContextServices/ArticleWidth/ArticleWidthStore";
 import { useTouchHandler } from "@core-ui/hooks/useTouchHandler";
 import { type KeyboardEvent, useRef, useState } from "react";
-import { useArticleWidth } from "./useArticleDimensions";
+import { useArticleNormalWidth, useArticleWidth } from "./useArticleDimensions";
 
 const KEYBOARD_STEP_PX = 40;
-
-const readNormalWidth = () =>
-	parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--article-max-width"));
 
 const widthForKey = (key: string, current: number, normal: number, available: number): ArticleWidth | null => {
 	switch (key) {
@@ -40,14 +37,13 @@ interface Drag {
 
 export const useArticleWidthResize = () => {
 	const available = useArticleWidth();
+	const normal = useArticleNormalWidth();
 	const width = useArticleWidthStore((state) => state.width);
 	const setWidth = useArticleWidthStore((state) => state.setWidth);
 	const [isResizing, setIsResizing] = useState(false);
 	const dragRef = useRef<Drag>(null);
 	const frameRef = useRef<number>(null);
 
-	// Measured only after the layout has measured the column, which also keeps server rendering off `document`.
-	const normal = available ? readNormalWidth() : 0;
 	const current = resolveArticleWidth(width, normal, available);
 
 	const previewWidth = (next: ArticleWidth) => {

@@ -3,51 +3,39 @@ import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewC
 import { BlockCaption } from "@ext/markdown/elements/article/edit/helpers/BlockCaption";
 import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
 import VideoActions from "@ext/markdown/elements/video/edit/components/VideoActions";
-import usePlayerActivation from "@ext/markdown/elements/video/edit/logic/usePlayerActivation";
+import usePlayerPointer from "@ext/markdown/elements/video/edit/logic/usePlayerPointer";
+import useVideoBlock from "@ext/markdown/elements/video/edit/logic/useVideoBlock";
 import getVideoLayout from "@ext/markdown/elements/video/logic/getVideoLayout";
 import { getVideoResizerClassName } from "@ext/markdown/elements/video/render/components/videoComponentStyles";
+import useIsNodeSelected from "@ext/markdown/elementsUtils/useIsNodeSelected";
 import type { NodeViewProps } from "@tiptap/react";
-import type { Attrs } from "prosemirror-model";
-import { type ReactElement, useCallback, useRef, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import Video from "../../render/components/Video";
 
 const EditVideo = (props: NodeViewProps): ReactElement => {
-	const { editor, node, getPos, selected } = props;
+	const { editor, node, getPos } = props;
+	const selected = useIsNodeSelected(editor, getPos);
 	const isEditable = editor.isEditable;
 	const hoverElement = useRef<HTMLDivElement>(null);
-	const signatureRef = useRef<HTMLInputElement>(null);
+	const signatureRef = useRef<HTMLTextAreaElement>(null);
 	const [hasSignature, setHasSignature] = useState(isEditable && node.attrs?.title?.length > 0);
-
-	const updateAttributes = useCallback(
-		(attributes: Attrs) => {
-			const tr = editor.view.state.tr;
-			const pos = getPos();
-
-			Object.keys(attributes).forEach((key) => {
-				tr.setNodeAttribute(pos, key, attributes[key]);
-			});
-
-			editor.view.dispatch(tr);
-		},
-		[editor, getPos],
-	);
-
-	const saveResize = (resize: string) => {
-		updateAttributes({ scale: resize });
-	};
-
+	const { updateAttributes, aspectRatio, onSize, uploading, fileInput, filePicker } = useVideoBlock(props);
+	// The same selection as the frame: the view's `selected` goes stale once the block moves with a list item.
+	const playerPointer = usePlayerPointer({ editor, getPos, selected });
 	const layout = getVideoLayout(node.attrs.path);
-	const { playerState, onMouseDown, onClick } = usePlayerActivation(selected);
 
 	useBlockToolbar(
 		props,
 		isEditable && (
 			<VideoActions
+				editor={editor}
+				getPos={getPos}
 				hasSignature={hasSignature}
 				node={node}
 				setHasSignature={setHasSignature}
 				signatureRef={signatureRef}
 				updateAttributes={updateAttributes}
+				upload={filePicker}
 			/>
 		),
 		{ comment: true },
@@ -58,29 +46,37 @@ const EditVideo = (props: NodeViewProps): ReactElement => {
 			data-component="video"
 			data-drag-handle
 			data-resize-container
-			data-video-player={playerState}
 			draggable={true}
-			onClick={onClick}
-			onMouseDown={onMouseDown}
 			props={props}
 			ref={hoverElement}
+			{...playerPointer}
 		>
+			{isEditable && fileInput && <input {...fileInput} hidden type="file" />}
 			<ArticleComponentResizer
+				aspectRatio={aspectRatio}
 				className={getVideoResizerClassName(layout)}
 				defaultScale={layout === "vertical" ? undefined : "100%"}
 				disabled={!isEditable}
-				onChange={saveResize}
+				onChange={(scale: string) => updateAttributes({ scale })}
 				scale={node.attrs.scale}
 				selected={selected}
 			>
 				<>
 					<Video
 						commentId={node.attrs.comment?.id}
+						cover={node.attrs.cover}
+						coverSrc={node.attrs.coverSrc}
+						height={node.attrs.height}
 						inEditor
+						isEditable={isEditable}
 						noEm={isEditable}
+						onSize={onSize}
 						path={node.attrs.path}
 						scale={node.attrs.scale}
+						staticSrc={node.attrs.staticSrc}
 						title={node.attrs.title}
+						upload={uploading}
+						width={node.attrs.width}
 					/>
 					<BlockCaption
 						editor={editor}

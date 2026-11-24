@@ -1,5 +1,7 @@
 import docx from "@dynamicImports/docx";
 import type UiLanguage from "@ext/localization/core/model/Language";
+import { reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
+import getDiagramContent from "@ext/markdown/elements/diagrams/logic/getDiagramContent";
 import { BaseImageProcessor } from "@ext/markdown/elements/image/export/BaseImageProcessor";
 import { ImageDimensionsFinder } from "@ext/markdown/elements/image/word/ImageDimensionsFinder";
 import { errorWordLayout } from "@ext/wordExport/error";
@@ -8,7 +10,6 @@ import { diagramString, WordFontStyles } from "@ext/wordExport/options/wordExpor
 import type { JSONContent } from "@tiptap/core";
 import Diagrams from "../../../../../logic/components/Diagram/Diagrams";
 import type DiagramType from "../../../../../logic/components/Diagram/DiagramType";
-import Path from "../../../../../logic/FileProvider/Path/Path";
 import type ResourceManager from "../../../../../logic/Resource/ResourceManager";
 import type { Tag } from "../../../core/render/logic/Markdoc";
 
@@ -28,13 +29,7 @@ export class WordDiagramRenderer {
 			const { Paragraph, TextRun } = await docx();
 			const diagramContent = await WordDiagramRenderer.getDiagramContent(tag, resourceManager);
 			const diagram = await new Diagrams(diagramRendererServerUrl).getDiagram(diagramType, diagramContent);
-			const size = ImageDimensionsFinder.getSvgDimensions(diagram, addOptions?.maxPictureWidth);
-			const paragraphs = [
-				await WordDiagramRenderer._getParagraphWithImage(
-					await BaseImageProcessor.svgToPng(diagram, size),
-					size,
-				),
-			];
+			const paragraphs = [await WordDiagramRenderer.renderSvg(diagram, addOptions)];
 
 			if (attrs.title)
 				paragraphs.push(
@@ -46,13 +41,19 @@ export class WordDiagramRenderer {
 
 			return paragraphs;
 		} catch (error) {
+			reportDiagramError(error, { type: diagramType, phase: "word-export" });
 			return errorWordLayout(diagramString(language), language);
 		}
 	}
 
+	static async renderSvg(svg: string, addOptions: AddOptionsWord) {
+		const size = ImageDimensionsFinder.getSvgDimensions(svg, addOptions?.maxPictureWidth);
+		return WordDiagramRenderer._getParagraphWithImage(await BaseImageProcessor.svgToPng(svg, size), size);
+	}
+
 	static async getDiagramContent(tag: Tag | JSONContent, resourceManager: ResourceManager) {
 		const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
-		return (attrs.content as string) ?? (await resourceManager.getContent(new Path(attrs.src))).toString();
+		return getDiagramContent(attrs, resourceManager);
 	}
 
 	private static async _getParagraphWithImage(

@@ -17,7 +17,6 @@ import {
 	isSameOrder,
 	itemMatches,
 	updateSectionItems,
-	upsertUncategorizedItems,
 } from "./sectionHelpers";
 
 /** Turns a folder back into a section of its own, placed above the uncategorized one. */
@@ -70,27 +69,24 @@ export const renameFolder = (sections: HomeSections, folderId: string, title: st
 	});
 };
 
-/** Moves a catalog out into the uncategorized section, dropping the folder once it holds nothing. */
+/**
+ * Moves a catalog out of the folder and keeps it in the folder's section, right after the folder — or in the folder's
+ * place once the folder holds nothing and is dropped.
+ */
 export const removeFromFolder = (
 	sections: HomeSections,
 	sectionId: string,
 	folderId: string,
 	catalogName: string,
-): HomeSections => {
-	const withoutCatalog = updateSectionItems(sections, sectionId, (items) => {
-		const folder = findFolder(items, folderId);
-		if (!folder?.items.includes(catalogName)) return items;
-		return items
-			.map((item) =>
-				isHomeFolder(item) && item.id === folderId
-					? { ...item, items: item.items.filter((name) => name !== catalogName) }
-					: item,
-			)
-			.filter((item) => !(isHomeFolder(item) && item.id === folderId && item.items.length === 0));
+): HomeSections =>
+	updateSectionItems(sections, sectionId, (items) => {
+		const index = items.findIndex((item) => itemMatches(item, "folder", folderId));
+		const folder = items[index];
+		if (!folder || !isHomeFolder(folder) || !folder.items.includes(catalogName)) return items;
+		const rest = folder.items.filter((name) => name !== catalogName);
+		const keptFolder = rest.length ? [{ ...folder, items: rest }] : [];
+		return [...items.slice(0, index), ...keptFolder, catalogItem(catalogName), ...items.slice(index + 1)];
 	});
-	if (withoutCatalog === sections) return sections;
-	return upsertUncategorizedItems(withoutCatalog, [catalogItem(catalogName)]);
-};
 
 export const reorderFolderItems = (
 	sections: HomeSections,

@@ -1,10 +1,13 @@
 import { getRoleName } from "@ext/enterprise/components/admin/settings/components/roles/Access";
+import { SsoGroupLicenseAlert } from "@ext/enterprise/components/admin/settings/components/SsoGroupLicenseAlert";
 import { useGroupCard } from "@ext/enterprise/components/admin/settings/groups/hooks/useGroupCard";
+import { ArchivedBadge } from "@ext/enterprise/components/admin/settings/members/components/ArchivedBadge";
 import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
 import type { GroupMember, MemberAggregate } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import { RepoAccessPickerDialog } from "@ext/enterprise/components/admin/settings/resources/dialog/RepoAccessPickerDialog";
 import { UserPickerDialog } from "@ext/enterprise/components/admin/settings/users/dialog/UserPickerDialog";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
+import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import { CancelButton } from "@ext/enterprise/components/admin/ui-kit/CancelButton";
 import { CloseConfirmationDialog } from "@ext/enterprise/components/admin/ui-kit/CloseConfirmationDialog";
 import { DeleteSelectedButton } from "@ext/enterprise/components/admin/ui-kit/DeleteSelectedButton";
@@ -13,6 +16,7 @@ import { SheetComponent } from "@ext/enterprise/components/admin/ui-kit/SheetCom
 import { SheetTitleValue } from "@ext/enterprise/components/admin/ui-kit/SheetTitleValue";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import t from "@ext/localization/locale/translate";
+import { LoadingButtonTemplate } from "@ui-kit/Button";
 import { Divider } from "@ui-kit/Divider";
 import { Field } from "@ui-kit/Field";
 import { TextInput } from "@ui-kit/Input";
@@ -29,33 +33,53 @@ interface GroupCardProps {
 
 export const GroupCard = (props: GroupCardProps) => {
 	const { open } = props;
-	const { data, access, user, form, isAdd, aggregate, roleRules } = useGroupCard(props);
+	const { readOnly, data, access, user, form, isAdd, aggregate, roleRules } = useGroupCard(props);
 
 	return (
 		<>
 			<SheetComponent
 				cancelButton={
-					<CancelButton
-						onClick={(e) => {
-							e.preventDefault();
-							form.requestClose();
-						}}
-					/>
+					readOnly ? (
+						<Button onClick={form.close} variant="outline">
+							{t("close")}
+						</Button>
+					) : (
+						<CancelButton
+							onClick={(e) => {
+								e.preventDefault();
+								form.requestClose();
+							}}
+						/>
+					)
 				}
 				confirmButton={
-					<SaveButton
-						isSaving={form.saving}
-						onClick={(e) => {
-							e.preventDefault();
-							form.submit();
-						}}
-					/>
+					readOnly ? (
+						form.saving ? (
+							<LoadingButtonTemplate text={t("enterprise.admin.saving")} />
+						) : (
+							<Button onClick={() => void form.submit()} startIcon="archive-restore">
+								{t("enterprise.admin.groups.archive.restore")}
+							</Button>
+						)
+					) : (
+						<SaveButton
+							isSaving={form.saving}
+							onClick={(e) => {
+								e.preventDefault();
+								void form.submit();
+							}}
+						/>
+					)
 				}
 				connectionError={form.saveError}
 				isOpen={open}
-				onOpenChange={(next) => !next && form.requestClose()}
+				onOpenChange={(next) => !next && (readOnly ? form.close() : form.requestClose())}
 				sheetContent={
 					<form className="flex flex-col gap-6" onSubmit={(e) => e.preventDefault()}>
+						{data.isSso && <SsoGroupLicenseAlert />}
+						{readOnly && (
+							<p className="text-sm text-muted">{t("enterprise.admin.groups.archive.card-note")}</p>
+						)}
 						<div className="flex flex-col gap-4">
 							<Field
 								control={(ctrlProps) => (
@@ -99,14 +123,17 @@ export const GroupCard = (props: GroupCardProps) => {
 								rowVersions={access.rowVersions}
 								searchColumnId={access.searchColumnId}
 								searchPlaceholder={t("enterprise.admin.resources.find")}
+								selectable={!readOnly}
 								toolbarActions={
-									<>
-										<DeleteSelectedButton
-											count={access.selected.length}
-											onClick={access.removeSelected}
-										/>
-										<AddButton onClick={access.picker.open} />
-									</>
+									!readOnly && (
+										<>
+											<DeleteSelectedButton
+												count={access.selected.length}
+												onClick={access.removeSelected}
+											/>
+											<AddButton onClick={access.picker.open} />
+										</>
+									)
 								}
 							/>
 						</section>
@@ -128,14 +155,17 @@ export const GroupCard = (props: GroupCardProps) => {
 												? t("enterprise.admin.users.find")
 												: t("enterprise.admin.users.find-by-email")
 										}
+										selectable={!readOnly}
 										toolbarActions={
-											<>
-												<DeleteSelectedButton
-													count={user.selected.length}
-													onClick={user.removeSelected}
-												/>
-												<AddButton onClick={user.picker.open} />
-											</>
+											!readOnly && (
+												<>
+													<DeleteSelectedButton
+														count={user.selected.length}
+														onClick={user.removeSelected}
+													/>
+													<AddButton onClick={user.picker.open} />
+												</>
+											)
 										}
 									/>
 								</section>
@@ -147,7 +177,15 @@ export const GroupCard = (props: GroupCardProps) => {
 					isAdd ? (
 						t("enterprise.admin.groups.adding")
 					) : (
-						<SheetTitleValue label={t("enterprise.admin.groups.editing")} value={data.name} />
+						<span className="flex items-center gap-2">
+							<SheetTitleValue
+								label={t(
+									readOnly ? "enterprise.admin.groups.group" : "enterprise.admin.groups.editing",
+								)}
+								value={data.name}
+							/>
+							{readOnly && <ArchivedBadge />}
+						</span>
 					)
 				}
 			/>

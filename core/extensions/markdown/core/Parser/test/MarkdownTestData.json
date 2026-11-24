@@ -48,19 +48,136 @@
 				"xml": "<<<<<<< HEAD\n-Stacy\n-Alexander\n=======\nMarketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\n>>>>>>> master\n"
 			},
 			"renderTree": {
+				"type": "gitConflict",
 				"attrs": {
-					"comment": {
-						"id": null
-					},
-					"gitConflict": true,
-					"language": ""
+					"raw": "<<<<<<< HEAD\n-Stacy\n-Alexander\n=======\nMarketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\n>>>>>>> master",
+					"resolution": null
 				},
 				"content": [
-					"<<<<<<< HEAD\n-Stacy\n-Alexander\n=======\nMarketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\n>>>>>>> master"
-				],
-				"type": "code_block"
+					{
+						"type": "gitConflictMineSide",
+						"attrs": {
+							"kind": "mine",
+							"label": "HEAD",
+							"raw": "-Stacy\n-Alexander",
+							"author": null,
+							"date": null
+						},
+						"content": [
+							{
+								"$$mdtype": "Tag",
+								"name": "p",
+								"attributes": {},
+								"children": ["-Stacy -Alexander"]
+							}
+						]
+					},
+					{
+						"type": "gitConflictIncomingSide",
+						"attrs": {
+							"kind": "incoming",
+							"label": "master",
+							"raw": "Marketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda",
+							"author": null,
+							"date": null
+						},
+						"content": [
+							{
+								"$$mdtype": "Tag",
+								"name": "p",
+								"attributes": {},
+								"children": ["Marketing team"]
+							},
+							{
+								"type": "bulletList",
+								"attrs": {
+									"tight": true,
+									"containTaskList": false,
+									"depth": 0
+								},
+								"content": [
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"$$mdtype": "Tag",
+												"name": "p",
+												"attributes": {},
+												"children": ["Collins"]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"$$mdtype": "Tag",
+												"name": "p",
+												"attributes": {},
+												"children": ["Linda"]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"$$mdtype": "Tag",
+												"name": "p",
+												"attributes": {},
+												"children": ["Patricia"]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"$$mdtype": "Tag",
+												"name": "p",
+												"attributes": {},
+												"children": ["Morgan"]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"$$mdtype": "Tag",
+												"name": "p",
+												"attributes": {},
+												"children": ["Amanda"]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
 			},
-			"html": "<pre data-component=\"fence\">&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD\n-Stacy\n-Alexander\n=======\nMarketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; master</pre>"
+			"html": "<gitConflict raw=\"&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD\n-Stacy\n-Alexander\n=======\nMarketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; master\" resolution=\"null\"><gitConflictMineSide kind=\"mine\" label=\"HEAD\" raw=\"-Stacy\n-Alexander\" author=\"null\" date=\"null\"><p>-Stacy -Alexander</p></gitConflictMineSide><gitConflictIncomingSide kind=\"incoming\" label=\"master\" raw=\"Marketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\" author=\"null\" date=\"null\"><p>Marketing team</p><ul data-component=\"bullet-list\"><li data-component=\"list-item\"><p>Collins</p></li><li data-component=\"list-item\"><p>Linda</p></li><li data-component=\"list-item\"><p>Patricia</p></li><li data-component=\"list-item\"><p>Morgan</p></li><li data-component=\"list-item\"><p>Amanda</p></li></ul></gitConflictIncomingSide></gitConflict>"
 		}
 	],
 	"Plant-uml": [
@@ -115,7 +232,10 @@
 						{
 							"$$mdtype": "Tag",
 							"name": "Cmd",
-							"attributes": { "text": "text", "icon": "icon" },
+							"attributes": {
+								"text": "text",
+								"icon": "icon"
+							},
 							"children": []
 						}
 					],
@@ -140,7 +260,9 @@
 						{
 							"$$mdtype": "Tag",
 							"name": "Kbd",
-							"attributes": { "text": "text" },
+							"attributes": {
+								"text": "text"
+							},
 							"children": []
 						}
 					],
@@ -159,7 +281,14 @@
 				"xml": "<icon code=\"code\" color=\"green\"/>"
 			},
 			"renderTree": {
-				"attrs": { "code": "code", "color": "green", "svg": null, "comment": { "id": null } },
+				"attrs": {
+					"code": "code",
+					"color": "green",
+					"svg": null,
+					"comment": {
+						"id": null
+					}
+				},
 				"content": [],
 				"type": "icon"
 			},
@@ -179,7 +308,9 @@
 						{
 							"$$mdtype": "Tag",
 							"name": "Issue",
-							"attributes": { "id": "DR-1" },
+							"attributes": {
+								"id": "DR-1"
+							},
 							"children": []
 						}
 					],
@@ -204,7 +335,9 @@
 						{
 							"$$mdtype": "Tag",
 							"name": "Module",
-							"attributes": { "id": "id" },
+							"attributes": {
+								"id": "id"
+							},
 							"children": []
 						}
 					],
@@ -229,7 +362,9 @@
 						{
 							"$$mdtype": "Tag",
 							"name": "Who",
-							"attributes": { "text": "text" },
+							"attributes": {
+								"text": "text"
+							},
 							"children": []
 						}
 					],
@@ -254,7 +389,9 @@
 						{
 							"$$mdtype": "Tag",
 							"name": "When",
-							"attributes": { "text": "text" },
+							"attributes": {
+								"text": "text"
+							},
 							"children": []
 						}
 					],
@@ -364,15 +501,19 @@
 					"comment": {
 						"id": null
 					},
-					"isLink": false,
+					"cover": null,
+					"coverSrc": null,
+					"height": null,
 					"path": "sample-mp4-file.mp4",
 					"scale": null,
-					"title": "Очень интересное видео"
+					"staticSrc": null,
+					"title": "Очень интересное видео",
+					"width": null
 				},
 				"children": [],
 				"name": "Video"
 			},
-			"html": "<div data-component=\"video\"><video class=\"video-js\" controls=\"\" crossorigin=\"anonymous\" data-focusable=\"true\" data-setup=\"{}\" id=\"my-player\" preload=\"auto\" src=\"sample-mp4-file.mp4\"></video><em>Очень интересное видео</em></div>"
+			"html": "<div data-component=\"video\"><p>Видео: sample-mp4-file.mp4</p><em>Очень интересное видео</em></div>"
 		}
 	],
 	"Term": [
@@ -484,7 +625,9 @@
 					{
 						"$$mdtype": "Tag",
 						"children": ["123"],
-						"attributes": { "color": "red" },
+						"attributes": {
+							"color": "red"
+						},
 						"name": "Color"
 					}
 				],

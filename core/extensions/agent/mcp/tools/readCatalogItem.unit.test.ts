@@ -1,11 +1,11 @@
 import type { AgentMode } from "../../core/agentMode";
-import AgentResourcesProvider from "../../core/agentResourcesProvider";
 import type { ToolExecutionContext } from "../tool";
 import { CatalogItemLookup } from "../utils/catalogPaths";
 import { runReadCatalogItem } from "./readCatalogItem";
 
 let mockMode: AgentMode = "full";
 jest.mock("../../core/agentMode", () => ({ getAgentMode: () => mockMode }));
+jest.mock("../../core/agentSkills", () => ({ getSkill: jest.fn().mockResolvedValue(null) }));
 
 const input = { catalogName: "docs", itemPath: "@properties" };
 const context = {
@@ -16,7 +16,6 @@ const context = {
 
 describe("runReadCatalogItem @properties", () => {
 	beforeEach(() => {
-		jest.spyOn(AgentResourcesProvider, "getSkill").mockResolvedValue(null);
 		jest.spyOn(CatalogItemLookup, "getReadableCatalog").mockResolvedValue({
 			props: { properties: [{ id: "Docs", name: "Docs", type: "Flag" }] },
 		} as never);

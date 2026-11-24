@@ -9,7 +9,7 @@ const image: HTMLNodeConverter = async (imageNode, ctx) => {
 	const pageTitle = imageNode.querySelector("ri\\:page")?.getAttribute("ri:content-title");
 	const fileName = imageNode?.querySelector("ri\\:attachment")?.getAttribute("ri:filename");
 	if (!fileName) {
-		console.error(`${t("confluence.error.couldnt-find-file")} ${imageNode?.outerHTML}`);
+		console.error(t("confluence.error.couldnt-find-file", { fileName: imageNode?.outerHTML }));
 		return convertHTMLUnsupportedNode(imageNode, ctx.confluencePageUrl);
 	}
 	const pageData = pageTitle

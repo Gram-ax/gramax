@@ -1,9 +1,9 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: it's ok */
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import CatalogFetchTimersService from "@core-ui/ContextServices/CatalogFetchTimers";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import assert from "assert";
 import { createContext, type ReactElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -22,7 +22,7 @@ const SyncableWorkspacesContext = createContext<SyncableWorkspacesContext | null
 
 const SyncableWorkspacesService = {
 	Init: ({ children }: { children: ReactElement }): ReactElement => {
-		const apiUrlCreator = ApiUrlCreatorService.value;
+		const getApiUrlCreator = useGetApiUrlCreator();
 		const pageDataContext = PageDataContextService.value;
 		const fetchAllowed = !pageDataContext.conf.isReadOnly;
 		const workspaces = WorkspaceService.workspaces();
@@ -33,8 +33,6 @@ const SyncableWorkspacesService = {
 
 		const fetchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 		const lastFocusTimeRef = useRef(Date.now() - SYNCABLE_WORKSPACES_FETCH_INTERVAL);
-
-		const endpoint = useMemo(() => apiUrlCreator.getAllSyncableWorkspacesUrl(), [apiUrlCreator]);
 
 		const fetchSyncableWorkspaces = useCallback(
 			async (fetch = false) => {
@@ -49,7 +47,7 @@ const SyncableWorkspacesService = {
 					workspacesForFetch.forEach((w) => CatalogFetchTimersService.setTimer(`${w.name}_all`));
 
 					const response = await FetchService.fetchInBackground(
-						endpoint,
+						getApiUrlCreator().getAllSyncableWorkspacesUrl(),
 						JSON.stringify(workspacesForFetch.map((w) => w.path)),
 					);
 
@@ -61,7 +59,7 @@ const SyncableWorkspacesService = {
 					setIsLoading(false);
 				}
 			},
-			[fetchAllowed, endpoint],
+			[fetchAllowed, getApiUrlCreator],
 		);
 
 		useEffect(() => {

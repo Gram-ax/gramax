@@ -50,4 +50,56 @@ editorTest.describe("Table sticky header", () => {
 			expect(offsetRightAfterScroll.after).toBeCloseTo(offsetRightAfterScroll.before, 0);
 		},
 	);
+
+	editorTest("header row of a table inside tabs sticks right below the tab bar", async ({ editor, sharedPage }) => {
+		await editor.setMarkdown(
+			[
+				"<tabs>",
+				'<tab name="A">',
+				"",
+				longTable,
+				"",
+				"</tab>",
+				'<tab name="B">',
+				"",
+				"B",
+				"",
+				"</tab>",
+				"</tabs>",
+			].join("\n"),
+		);
+		await editor.forceSave();
+		await sharedPage.reload();
+
+		const scroller = sharedPage.getByTestId("article-scroll-container");
+		const tabBar = editor.body.locator('[data-component="tabs"] .switch');
+		const table = editor.body.locator('table[data-header="row"]');
+		const rows = table.locator("tbody > tr");
+		await expect(rows).toHaveCount(ROWS + 1);
+
+		await rows.nth(ROWS / 2).scrollIntoViewIfNeeded();
+		await scroller.hover();
+		await sharedPage.mouse.wheel(0, 200);
+		await expect(sharedPage.locator('.sticky-table-wrapper[data-sticky-row-active="true"]')).toHaveCount(1);
+
+		const top = (locator: typeof tabBar) => locator.evaluate((el) => el.getBoundingClientRect().top);
+		await expect.poll(async () => (await top(tabBar)) - (await top(scroller))).toBeLessThan(1);
+
+		const tabBarBottom = await tabBar.evaluate((el) => el.getBoundingClientRect().bottom);
+		await expect.poll(() => top(rows.first())).toBeGreaterThanOrEqual(tabBarBottom - 1);
+		expect(await top(rows.first())).toBeLessThanOrEqual(tabBarBottom + 1);
+
+		const cellEdges = (row: typeof tabBar) =>
+			row.evaluate((tr) =>
+				Array.from(tr.children, (cell) => {
+					const { left, right } = cell.getBoundingClientRect();
+					return [left, right];
+				}),
+			);
+		const headerEdges = await cellEdges(rows.first());
+		const bodyEdges = await cellEdges(rows.nth(1));
+		expect(headerEdges).toHaveLength(bodyEdges.length);
+		const shifts = headerEdges.flat().map((edge, i) => Math.abs(edge - bodyEdges.flat()[i]));
+		expect(Math.max(...shifts)).toBeLessThanOrEqual(1);
+	});
 });

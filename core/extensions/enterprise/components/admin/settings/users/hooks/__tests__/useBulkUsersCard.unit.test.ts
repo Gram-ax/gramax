@@ -187,6 +187,32 @@ describe("useBulkUsersCard", () => {
 		});
 	});
 
+	describe("archived group", () => {
+		it("is neither removed from the users nor spread to the others", async () => {
+			const archived = makeGroup("old", { isArchived: true });
+			const { result, onApply } = render([user1, user2], {
+				users: [user1, user2],
+				groups: [archived],
+				userToGroups: [["user1@test.com", ["old"]]],
+			});
+
+			act(() => {
+				result.current.group.setSelection({ [archived.id]: true });
+			});
+			act(() => {
+				result.current.group.removeSelected();
+			});
+			act(() => {
+				result.current.group.addSelectedToAll();
+			});
+			await act(async () => {
+				await result.current.form.persist();
+			});
+
+			expect(onApply).not.toHaveBeenCalled();
+		});
+	});
+
 	describe("bulk apply to all", () => {
 		it("applies access to all users when only one has it", async () => {
 			const user3 = makeUser("user3@test.com");

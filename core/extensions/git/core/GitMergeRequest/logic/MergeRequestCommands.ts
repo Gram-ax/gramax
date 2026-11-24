@@ -146,14 +146,13 @@ export default class MergeRequestProvider {
 		const { filename } = await this._archiveMrFile(branch.toString());
 		await this._commitArchiveFile(filename, branch.toString(), mr.targetBranchRef, data);
 
-		if (await this._repo.gvc.haveConflictsWithBranch(mr.targetBranchRef, data)) {
+		if (await this._conflictsWithRemoteTarget(mr.targetBranchRef, data)) {
 			await this._restoreArchiveFile();
+			const branches = { targetBranch: mr.targetBranchRef, sourceBranch: branch.toString() };
 			throw new DefaultError(
-				t("git.merge-requests.error.merge-with-conflicts.body")
-					.replaceAll("{{targetBranch}}", mr.targetBranchRef)
-					.replaceAll("{{sourceBranch}}", branch.toString()),
+				t("git.merge-requests.error.merge-with-conflicts.body", branches),
 				null,
-				{ html: true },
+				{ messageTemplate: { key: "git.merge-requests.error.merge-with-conflicts.body", values: branches } },
 				null,
 				t("git.merge-requests.error.merge-with-conflicts.title"),
 			);
@@ -173,11 +172,20 @@ export default class MergeRequestProvider {
 		try {
 			if (mergeData.length) {
 				// the code should never get here, but it's better to be safe
-				throw new DefaultError(t("git.merge.conflict.abort-confirm.body.impossible-conflict"));
+				throw new DefaultError(t("git.merge.error.conflict-occured"), null, {
+					titleTemplate: { key: "git.error.title.merge-conflict", values: {} },
+				});
 			}
 		} finally {
 			this._repo.gvc.update();
 		}
+	}
+
+	// The merge itself pulls the target first: a check against the local one misses what others pushed.
+	private async _conflictsWithRemoteTarget(targetBranch: string, data: GitSourceData) {
+		await this._repo.storage.fetch(data);
+		const remoteTarget = `${await this._repo.storage.getRemoteName()}/${targetBranch}`;
+		return (await this._repo.gvc.hasMergeConflictsWithRemoteBranch(remoteTarget, data)).length > 0;
 	}
 
 	private async _isMrDeletedInStatus() {

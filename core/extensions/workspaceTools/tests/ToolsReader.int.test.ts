@@ -13,7 +13,7 @@ import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import ScopedCatalogs from "@ext/git/core/ScopedCatalogs/ScopedCatalogs";
 import UiLanguage from "@ext/localization/core/model/Language";
-import { tw } from "../locale/tw";
+import t from "@ext/localization/locale/translate";
 import { toolsReference } from "../logic/ToolsReader";
 import ToolsRuntime from "../logic/ToolsRuntime";
 import type { ToolsTreeNode } from "../model/types";
@@ -68,7 +68,7 @@ let ctx: TestContext;
 describe("Reading the workspace tools from a clone of their repository", () => {
 	beforeAll(async () => {
 		fixture = new ToolsFixture(PUBLISHED, DOCS);
-		const app = await fixture.start();
+		const app = await fixture.start(undefined, {}, "editor");
 		ctx = new TestContext();
 		for (const command of [getTree, getLink, getState]) Reflect.set(command, "_app", app);
 	});
@@ -95,7 +95,7 @@ describe("Reading the workspace tools from a clone of their repository", () => {
 		const tools = fixture.current.getAllCatalogs().get(TOOLS_NAME);
 		const fs = fixture.current.getFileStructure();
 		const twin = await fixture.app.rp.getRepositoryByPath(tools.basePath, fixture.current.getFileProvider());
-		await twin.scopedCatalogs.getScopedCatalog(tools.basePath, fs, { reference: toolsReference(twin) });
+		await twin.scopedCatalogs.getScopedCatalog(tools.basePath, fs, { reference: await toolsReference(twin) });
 
 		twin.scopedCatalogs.invalidateCache();
 
@@ -216,8 +216,8 @@ describe("Reading the workspace tools from a clone of their repository", () => {
 		const tools = (await fixture.current.getContextlessCatalog(TOOLS_NAME)) as Catalog;
 		const group = tools.findItemByItemPath(new Path(".workspace/tools/fragments/_index.md"));
 
-		expect(group.getTitle()).toBe(tw("group-fragments"));
-		expect(tools.props.title).toBe(tw("catalog-title"));
+		expect(group.getTitle()).toBe(t("workspace-tools.group-fragments"));
+		expect(tools.props.title).toBe(t("workspace-tools.catalog-title"));
 		expect(readFileSync(join(fixture.tools, "fragments/_index.md"), "utf-8")).toContain("title: Fragments");
 	});
 
@@ -243,7 +243,7 @@ describe("Reading the workspace tools from a clone of their repository", () => {
 		jest.spyOn(ScopedCatalogs.prototype, "getScopedCatalog").mockRejectedValueOnce(new Error("object not found"));
 
 		expect(await contentOf("fragment", "req")).toBeNull();
-		expect(runtime.error).toMatchObject({ kind: "read", message: tw("error-unreadable") });
+		expect(runtime.error).toMatchObject({ kind: "read", message: t("workspace-tools.error-unreadable") });
 
 		expect((await contentOf("fragment", "req")).text).toContain("Requisites v1");
 		expect("error" in (await runtime.state())).toBe(false);
@@ -256,9 +256,17 @@ describe("Reading the workspace tools from a clone of their repository", () => {
 			repo.events.emit("fetch", { repo, force: false, error, code, remoteHeadChanged: false });
 
 		await fetched("Unauthorized", GitErrorCode.NotAuthorizedError);
-		expect(runtime.error).toMatchObject({ kind: "fetch", message: tw("error-no-access"), code: "no-access" });
+		expect(runtime.error).toMatchObject({
+			kind: "fetch",
+			message: t("workspace-tools.error-no-access"),
+			code: "no-access",
+		});
 		await fetched("Repository not found", GitErrorCode.RemoteRepositoryNotFoundError);
-		expect(runtime.error).toMatchObject({ kind: "fetch", message: tw("error-no-access"), code: "no-access" });
+		expect(runtime.error).toMatchObject({
+			kind: "fetch",
+			message: t("workspace-tools.error-no-access"),
+			code: "no-access",
+		});
 		await fetched("failed to connect to gitlab.test", GitErrorCode.NetworkConntectionError);
 		expect(runtime.error).toMatchObject({
 			kind: "fetch",
@@ -283,6 +291,184 @@ describe("Reading the workspace tools from a clone of their repository", () => {
 		await fixture.settle();
 
 		expect((await contentOf("fragment", "dup")).text).toContain("Legal twin v2");
+	});
+});
+
+describe("Reading the workspace tools after an interrupted sync", () => {
+	beforeEach(async () => {
+		fixture = new ToolsFixture(PUBLISHED, DOCS);
+		writeFiles(fixture.tools, { "fragments/legal/req.md": md("Requisites", "Requisites kept in stash") });
+		git(fixture.tools, "add -A");
+		git(fixture.tools, "stash push -q -m gx-stash");
+		await fixture.start(undefined, {}, "editor");
+	});
+
+	afterEach(async () => {
+		await fixture.dispose();
+	});
+
+	test("restores the user's tool before reading an ordinary article, without opening the tools catalog", async () => {
+		expect(fixture.current.getAllCatalogs().get(TOOLS_NAME).upgrade("catalog")).toBeNull();
+		expect(readFileSync(join(fixture.tools, "fragments/legal/req.md"), "utf-8")).toContain("Requisites v1");
+
+		const resolved = await Promise.all(Array.from({ length: 3 }, () => contentOf("fragment", "req")));
+
+		for (const { text } of resolved) expect(text).toContain("Requisites kept in stash");
+		expect(git(fixture.tools, "stash list")).toBe("");
+	});
+
+	test("leaves a stash created in a terminal for the user to restore", async () => {
+		git(fixture.tools, "stash pop -q");
+		git(fixture.tools, "stash push -q -m personal-stash");
+
+		expect((await contentOf("fragment", "req")).text).toContain("Requisites v1");
+		expect(git(fixture.tools, "stash list")).toContain("personal-stash");
+	});
+
+	test("keeps state reads waiting until the first recovery has restored the stash", async () => {
+		const { repo } = fixture.current.getAllCatalogs().get(TOOLS_NAME);
+		let releaseReplay: () => void;
+		let reachReplay: () => void;
+		const released = new Promise<void>((resolve) => (releaseReplay = resolve));
+		const replaying = new Promise<void>((resolve) => (reachReplay = resolve));
+		const applyStash = repo.gvc.applyStash.bind(repo.gvc);
+		const apply = jest.spyOn(repo.gvc, "applyStash").mockImplementationOnce(async (...args) => {
+			reachReplay();
+			await released;
+			return applyStash(...args);
+		});
+
+		const first = repo.getState();
+		let second: ReturnType<typeof repo.getState> | undefined;
+		try {
+			expect(await Promise.race([replaying.then(() => "replaying"), first.then(() => "finished")])).toBe(
+				"replaying",
+			);
+			second = repo.getState();
+			expect(await Promise.race([second.then(() => "read"), Promise.resolve().then(() => "waiting")])).toBe(
+				"waiting",
+			);
+		} finally {
+			releaseReplay();
+			await Promise.allSettled([first, second]);
+			apply.mockRestore();
+		}
+
+		expect(await second).toBe(await first);
+		expect(readFileSync(join(fixture.tools, "fragments/legal/req.md"), "utf-8")).toContain(
+			"Requisites kept in stash",
+		);
+		expect(git(fixture.tools, "stash list")).toBe("");
+	});
+});
+
+describe("Reading the workspace tools while another window is syncing", () => {
+	beforeEach(async () => {
+		fixture = new ToolsFixture(PUBLISHED, DOCS);
+		await fixture.start(undefined, {}, "editor");
+	});
+
+	afterEach(async () => {
+		Reflect.deleteProperty(navigator, "locks");
+		jest.restoreAllMocks();
+		await fixture.dispose();
+	});
+
+	test.each([false, true])("waits for the live sync, including when pull fails: %s", async (pullFails) => {
+		const tools = fixture.current.getAllCatalogs().get(TOOLS_NAME);
+		const writer = await fixture.app.rp.getRepositoryByPath(tools.basePath, fixture.current.getFileProvider());
+		expect(writer).not.toBe(tools.repo);
+		await writer.getState();
+		writeFiles(fixture.tools, { "fragments/legal/req.md": md("Requisites", "Requisites local") });
+
+		let releasePull: () => void;
+		let reachPull: () => void;
+		let readQueued: () => void;
+		const released = new Promise<void>((resolve) => (releasePull = resolve));
+		const pulling = new Promise<void>((resolve) => (reachPull = resolve));
+		const queued = new Promise<"queued">((resolve) => (readQueued = () => resolve("queued")));
+		const queues = new Map<string, Promise<unknown>>();
+		const lockName = `gramax-repository:${writer.absolutePath.value}`;
+		Object.defineProperty(navigator, "locks", {
+			configurable: true,
+			value: {
+				request: (name: string, _options: unknown, run: () => Promise<unknown>) => {
+					if (name === lockName && queues.has(name)) readQueued();
+					const result = (queues.get(name) ?? Promise.resolve()).then(run);
+					queues.set(
+						name,
+						result.catch(() => undefined),
+					);
+					return result;
+				},
+			},
+		});
+		const pullError = new Error("pull interrupted");
+		jest.spyOn(writer.storage, "pull").mockImplementation(async () => {
+			reachPull();
+			await released;
+			if (pullFails) throw pullError;
+			return [];
+		});
+		// The conflict gate reads state from inside the mutation's event handlers.
+		writer.events.on("before-git-change", async () => {
+			expect((await writer.getState()).inner.value).toBe("default");
+		});
+		const syncing = writer.sync({ data: null }).then(
+			() => null,
+			(error: unknown) => error,
+		);
+		let reading: ReturnType<typeof contentOf>;
+		try {
+			await pulling;
+			expect(git(fixture.tools, "stash list")).toContain("gx-stash");
+			expect(readFileSync(join(fixture.tools, "fragments/legal/req.md"), "utf-8")).toContain("Requisites v1");
+			reading = contentOf("fragment", "req");
+			expect(await Promise.race([queued, reading.then(() => "read")])).toBe("queued");
+			expect(git(fixture.tools, "stash list")).toContain("gx-stash");
+		} finally {
+			releasePull();
+			await Promise.allSettled([syncing, reading]);
+		}
+		expect(await syncing).toBe(pullFails ? pullError : null);
+		expect((await reading).text).toContain("Requisites local");
+		expect(readFileSync(join(fixture.tools, "fragments/legal/req.md"), "utf-8")).toContain("Requisites local");
+		expect(git(fixture.tools, "stash list")).toBe("");
+	});
+
+	test("reads initialized state in a second repository while sync is waiting for push", async () => {
+		const { basePath, repo: reader } = fixture.current.getAllCatalogs().get(TOOLS_NAME);
+		const writer = await fixture.app.rp.getRepositoryByPath(basePath, fixture.current.getFileProvider());
+		expect(writer).not.toBe(reader);
+		const state = await reader.getState();
+
+		let releasePush: () => void;
+		let reachPush: () => void;
+		const released = new Promise<void>((resolve) => (releasePush = resolve));
+		const pushing = new Promise<void>((resolve) => (reachPush = resolve));
+		jest.spyOn(writer.storage, "getSyncCount").mockResolvedValue({
+			pull: 0,
+			push: 1,
+			changed: 1,
+			hasChanges: true,
+		});
+		jest.spyOn(writer.storage, "pull").mockResolvedValue([]);
+		jest.spyOn(writer.storage, "push").mockImplementation(async () => {
+			reachPush();
+			await released;
+		});
+
+		const syncing = writer.sync({ data: null });
+		let reading: ReturnType<typeof reader.getState> | undefined;
+		try {
+			expect(await Promise.race([pushing.then(() => "pushing"), syncing.then(() => "finished")])).toBe("pushing");
+			reading = reader.getState();
+			expect(await Promise.race([reading, Promise.resolve().then(() => "waiting")])).toBe(state);
+		} finally {
+			releasePush();
+			await Promise.allSettled([syncing, reading]);
+		}
+		await syncing;
 	});
 });
 
@@ -320,10 +506,17 @@ describe("Reading the workspace tools from an empty repository", () => {
 	});
 
 	test("finds nothing and reports that the repository has no master", async () => {
+		writeFiles(fixture.tools, {
+			...SKELETON,
+			"fragments/req.md": md("Unpublished", "Unpublished tool"),
+			".gramax/fragments/hidden.md": md("Hidden", "Unpublished hidden fragment"),
+		});
 		expect(await contentOf("fragment", "req")).toBeNull();
+		expect(await contentOf("fragment", "hidden")).toBeNull();
 
 		const state = await ToolsRuntime.find(fixture.current).state();
 		expect(state).toMatchObject({ enabled: true, status: "error", error: { kind: "empty" } });
+		expect(state.enabled && state.links).toEqual({ catalog: null, fragments: null, templates: null });
 	});
 
 	test("reads master once a fetch brings it, though a first fetch moves no head", async () => {
@@ -336,6 +529,8 @@ describe("Reading the workspace tools from an empty repository", () => {
 		await fixture.fetch();
 
 		expect((await contentOf("fragment", "req")).text).toContain("Requisites v1");
+		expect(readFileSync(join(fixture.tools, "fragments/req.md"), "utf-8")).toContain("Unpublished tool");
+		expect(await contentOf("fragment", "hidden")).toBeNull();
 		expect("error" in (await ToolsRuntime.find(fixture.current).state())).toBe(false);
 	});
 });

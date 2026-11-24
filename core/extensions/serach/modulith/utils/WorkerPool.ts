@@ -12,7 +12,10 @@ export class WorkerPool<TWorker extends PoolWorker> {
 	private _idleWorkers: TWorker[] = [];
 	private readonly _taskCounts = new Map<TWorker, number>();
 
-	/** @param maxTasksPerWorker a worker is replaced after this many tasks, which frees whatever its heap has kept */
+	/**
+	 * @param _idleTimeoutMs an idle worker is terminated after this long; `Infinity` keeps it
+	 * @param maxTasksPerWorker a worker is replaced after this many tasks, which frees whatever its heap has kept
+	 */
 	constructor(
 		maxWorkers: number,
 		private readonly _idleTimeoutMs: number,
@@ -73,9 +76,7 @@ export class WorkerPool<TWorker extends PoolWorker> {
 				void this._terminateWorker(worker);
 			} else if (!failed) {
 				this._taskCounts.set(worker, tasks);
-				// Starting terminate timer
-				const timeout = setTimeout(() => void this._terminateWorker(worker), this._idleTimeoutMs);
-				this._workerTimers.set(worker, timeout);
+				this._workerTimers.set(worker, this._startIdleTimer(worker));
 				this._idleWorkers.push(worker);
 			}
 
@@ -92,6 +93,12 @@ export class WorkerPool<TWorker extends PoolWorker> {
 		this._workerTimers.clear();
 		this._taskCounts.clear();
 		this._idleWorkers = [];
+	}
+
+	private _startIdleTimer(worker: TWorker): NodeJS.Timeout | null {
+		// setTimeout takes Infinity for 1 ms
+		if (!Number.isFinite(this._idleTimeoutMs)) return null;
+		return setTimeout(() => void this._terminateWorker(worker), this._idleTimeoutMs);
 	}
 
 	private async _terminateWorker(worker: TWorker) {

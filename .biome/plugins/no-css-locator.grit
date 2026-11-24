@@ -1,0 +1,15 @@
+language js
+
+// CSS, XPath и `data-*` в e2e: тест находит элемент не так, как пользователь, ломается на рестайле и прячет
+// кнопку без доступного имени. Обе формы вызова — с одним селектором и с опциями (`{ hasText }`).
+// Единичные исключения выписываются на месте через `biome-ignore lint/plugin` с причиной.
+or {
+	`$_.locator($_)`,
+	`$_.locator($_, $_)`
+} as $call where {
+	register_diagnostic(
+		span = $call,
+		message = "CSS locator. Use getByRole / getByText / getByLabel; a component without an accessible name gets fixed, not selected around.",
+		severity = "warn"
+	)
+}

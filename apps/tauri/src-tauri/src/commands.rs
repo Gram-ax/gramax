@@ -17,6 +17,10 @@ pub fn generate_handler<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 		#[cfg(desktop)]
 		minimize_window,
 		#[cfg(desktop)]
+		open_devtools,
+		#[cfg(desktop)]
+		show_logs,
+		#[cfg(desktop)]
 		new_window,
 		#[cfg(desktop)]
 		open_directory,
@@ -29,13 +33,13 @@ pub fn generate_handler<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 		#[cfg(desktop)]
 		move_to_trash,
 		#[cfg(desktop)]
-		crate::platform::menu::set_menuitem_spellcheck_enabled,
-		#[cfg(desktop)]
 		crate::updater::update_check,
 		#[cfg(desktop)]
 		crate::updater::update_install,
 		#[cfg(desktop)]
 		crate::updater::update_is_ready,
+		#[cfg(desktop)]
+		crate::updater::update_take_startup_error,
 		#[cfg(desktop)]
 		crate::updater::update_cache_clear,
 		#[cfg(desktop)]
@@ -68,6 +72,8 @@ pub fn generate_handler<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 #[command]
 fn set_otel_level(level: String) -> std::result::Result<(), String> {
 	let directive = match level.as_str() {
+		// Explicit "off": disabling diagnostics must reach this process, which outlives the webview.
+		"off" => "off",
 		"commands" => "error",
 		"important" => "warn",
 		"internal" => "info",

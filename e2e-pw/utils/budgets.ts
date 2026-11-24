@@ -39,6 +39,9 @@ export const MAIL_DELIVERY = 30_000;
 /** Invitation mail is queued: the worker polls every 30–35 seconds before sending it. */
 export const INVITATION_MAIL_DELIVERY = 60_000;
 
+/** The agent retries a failing AI server three times, 1, 2 and 4 seconds apart, before it shows the error. */
+export const AGENT_LLM_RETRIES = 30_000;
+
 /** Регистрация в GES Cloud: организация, её группы и токен в GitLab, секрет в Vault, затем редирект. */
 export const GES_CLOUD_SIGN_UP = 60_000;
 
@@ -97,3 +100,11 @@ export const TOOLTIP_REVEAL = 1_000;
 
 /** Автопрокрутка дерева при перетаскивании к дальней цели: тысяча строк, скорость задаёт продукт. */
 export const DRAG_AUTOSCROLL = 45_000;
+
+/**
+ * Сколько ждать уход лоадеров на reset, прежде чем один раз перезагрузить страницу.
+ *
+ * Нормальная загрузка укладывается в секунды; лоадер, который живёт дольше, — зависшая страница, а не медленная.
+ * Это граница одной попытки перед reload, не бюджет операции: после reload ожидание получает полный бюджет заново.
+ */
+export const LOAD_BEFORE_RELOAD = 20_000;

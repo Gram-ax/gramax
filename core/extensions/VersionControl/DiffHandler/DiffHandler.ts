@@ -1,5 +1,3 @@
-import { type Change, diffLines } from "diff";
-import { distance } from "fastest-levenshtein";
 import { FileStatus } from "../../Watchers/model/FileStatus";
 import DiffMatchPatch from "./diffMatchLib";
 import getChanges from "./logic/DiffConverter";
@@ -31,7 +29,7 @@ export const getDiff = (
 				.slice(0, idx)
 				.map((e) => e[1])
 				.join("").length;
-			if (dif[0] == -1) {
+			if (dif[0] === -1) {
 				content = content.slice(0, i) + dif[1] + content.slice(i);
 			}
 			diffs.push({
@@ -39,7 +37,7 @@ export const getDiff = (
 					startIdx: i,
 					endIdx: i + dif[1].length - 1,
 				},
-				type: dif[0] == 1 ? FileStatus.new : FileStatus.delete,
+				type: dif[0] === 1 ? FileStatus.new : FileStatus.delete,
 			});
 		}
 	});
@@ -51,26 +49,4 @@ export const getDiff = (
 		else if (change.type === FileStatus.delete) removed++;
 	});
 	return { changes, added, removed };
-};
-
-export const getMatchingPercent = (oldText: string, newText: string): number => {
-	let matchingLines = 0;
-	const oldTextLines = diffLines(oldText, oldText)[0].count;
-	const newTextLines = diffLines(newText, newText)[0].count;
-	const maxLines = oldTextLines > newTextLines ? oldTextLines : newTextLines;
-
-	const diffs: Change[] = diffLines(oldText, newText);
-
-	diffs.forEach((part: Change) => {
-		if (!part.added && !part.removed) {
-			if (part.count) matchingLines += part.count;
-		}
-	});
-
-	return (matchingLines / maxLines) * 100;
-};
-
-export const getLevenshteinMatching = (oldText: string, newText: string): number => {
-	if (oldText === newText) return 1;
-	return 1 - distance(oldText, newText) / Math.max(oldText.length, newText.length);
 };

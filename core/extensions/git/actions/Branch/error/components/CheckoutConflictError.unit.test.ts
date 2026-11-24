@@ -1,25 +1,41 @@
-import { render, screen } from "@testing-library/react";
-import { createElement, type ReactNode } from "react";
-import CheckoutConflictErrorComponent from "./CheckoutConflictError";
+import CheckoutConflictErrorComponent from "@ext/git/actions/Branch/error/components/CheckoutConflictError";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Dialog } from "@ui-kit/Dialog";
+import { createElement } from "react";
 
-jest.mock("@ext/errorHandlers/client/components/DialogErrorHeader", () => ({
-	DialogErrorHeader: ({ title }: { title: string }) => require("react").createElement("h1", null, title),
+// The `jest.setup.js` stub without the `DialogHeader` that `ErrorDialog` renders. Stubbing `@ui-kit/Dialog`
+// instead would hand `ErrorDialog` a half-loaded copy: that module imports `ErrorDialog` back.
+jest.mock("ics-ui-kit/components/dialog", () => ({
+	Dialog: "div",
+	DialogBody: "div",
+	DialogContent: "div",
+	DialogDescription: "div",
+	DialogHeader: "div",
+	DialogTitle: "div",
 }));
 
-jest.mock("@ext/localization/locale/translate", () => (key: string) => key);
-
-jest.mock("@ui-kit/Dialog", () => ({
-	DialogBody: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
-	DialogFooterTemplate: ({ primaryButton }: { primaryButton: string }) =>
-		require("react").createElement("button", null, primaryButton),
+jest.mock("@ext/localization/locale/translate", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+	__esModule: true,
+	default: (key: string) => key,
 }));
 
 describe("CheckoutConflictErrorComponent", () => {
-	it("shows separate diagnosis and recipe with a close button", () => {
-		render(createElement(CheckoutConflictErrorComponent, { error: {} as never, onCancelClick: jest.fn() }));
+	it("shows separate diagnosis and recipe, and closes on its only button", () => {
+		const onCancelClick = jest.fn();
+		render(
+			createElement(
+				Dialog,
+				{ open: true },
+				createElement(CheckoutConflictErrorComponent, { error: {} as never, onCancelClick }),
+			),
+		);
 
+		expect(screen.getByText("git.checkout.error.conflict")).toBeTruthy();
 		expect(screen.getByText("git.checkout.error.conflict-diagnosis")).toBeTruthy();
 		expect(screen.getByText("git.checkout.error.conflict-recipe")).toBeTruthy();
-		expect(screen.getByRole("button", { name: "close" })).toBeTruthy();
+
+		fireEvent.click(screen.getByRole("button", { name: "close" }));
+		expect(onCancelClick).toHaveBeenCalledTimes(1);
 	});
 });

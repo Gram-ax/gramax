@@ -24,10 +24,12 @@ export interface UseAccessDraftArgs<T extends RoleAccessRow> {
 	roleRules: RoleRules;
 	getRoleRules?: (row: T) => RoleRules;
 	getId: (row: T) => string;
+	/** A row the admin may see but not change, e.g. an archived group. */
+	isDisabled?: (row: T) => boolean;
 }
 
 export const useAccessDraft = <T extends RoleAccessRow>(args: UseAccessDraftArgs<T>) => {
-	const { repoId, roleRules, getRoleRules, rowsMap, setRowsMap, getId } = args;
+	const { repoId, roleRules, getRoleRules, rowsMap, setRowsMap, getId, isDisabled } = args;
 	const { searchBranches } = useSettings();
 	const [branchErrors, setBranchErrors] = useState<Map<string, string>>(new Map());
 
@@ -126,6 +128,7 @@ export const useAccessDraft = <T extends RoleAccessRow>(args: UseAccessDraftArgs
 				getRules: (row) => getRoleRules?.(row) ?? roleRules,
 				getValue: (row) => row.role,
 				onChange: (row, role) => setRole([getId(row)], role),
+				isDisabled,
 			}),
 			branchesColumn<T>({
 				getValue: (row) => row.branches,
@@ -135,7 +138,7 @@ export const useAccessDraft = <T extends RoleAccessRow>(args: UseAccessDraftArgs
 				getError: (row) => branchErrors?.get(getId(row)),
 			}),
 		],
-		[roleRules, getRoleRules, setRole, setBranches, searchBranches, branchErrors, getId, repoId],
+		[roleRules, getRoleRules, setRole, setBranches, searchBranches, branchErrors, getId, repoId, isDisabled],
 	);
 
 	const validate = useCallback(() => {

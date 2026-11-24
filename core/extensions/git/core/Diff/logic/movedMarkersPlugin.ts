@@ -75,10 +75,11 @@ const writeArrow = ({ marker, top }: ArrowTop) => {
 };
 
 const align = (view: EditorView) => {
+	const markers = view.dom.querySelectorAll<HTMLElement>(".diff-moved-marker");
+	if (!markers.length) return;
+
 	const textLeft = textLeftOf(view);
-	const shifts = [...view.dom.querySelectorAll<HTMLElement>(".diff-moved-marker")].map((marker) =>
-		measureMarkerShift(textLeft, { block: marker, marker }),
-	);
+	const shifts = [...markers].map((marker) => measureMarkerShift(textLeft, { block: marker, marker }));
 	const arrows = measureArrows(view);
 	shifts.forEach(writeMarkerShift);
 	arrows.forEach(writeArrow);

@@ -4,6 +4,7 @@ import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvid
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import FileStructureEventHandlers from "@core/FileStructue/events/FileStuctureEventHandlers";
+import OperationRegistry from "@core/Operations/OperationRegistry";
 import YamlFileConfig from "@core/utils/YamlFileConfig";
 import GitCommands from "@ext/git/core/GitCommands/GitCommands";
 import BareRepository from "@ext/git/core/Repository/BareRepository";
@@ -20,7 +21,7 @@ let wm: WorkspaceManager, rp: RepositoryProvider, workspacePath: WorkspacePath;
 
 describe("CatalogEntryAttach", () => {
 	beforeAll(async () => {
-		rp = new RepositoryProvider(null, new ApplicationCache());
+		rp = new RepositoryProvider(null, new OperationRegistry(), new ApplicationCache());
 		wm = new WorkspaceManager(
 			(path) => MountFileProvider.fromDefault(new Path(path)),
 			(fs) => new FileStructureEventHandlers(fs).mount(),

@@ -21,17 +21,15 @@ describe("MarkdownParser schema", () => {
 	});
 
 	test("rebuilds the schema after the plugin signature changes", async () => {
-		const getPluginParseSignature = jest
-			.spyOn(pluginStore, "getPluginParseSignature")
-			.mockReturnValueOnce("plugins-v1")
-			.mockReturnValue("plugins-v2");
+		let signature = "plugins-v1";
+		jest.spyOn(pluginStore, "getPluginParseSignature").mockImplementation(() => signature);
 		const getSchema = jest.spyOn(schemaModule, "getSchema");
 		const parser = new MarkdownParser();
 
 		await parser.parse("First article");
+		signature = "plugins-v2";
 		await parser.parse("Second article");
 
-		expect(getPluginParseSignature).toHaveBeenCalledTimes(4);
 		expect(getSchema).toHaveBeenCalledTimes(2);
 	});
 

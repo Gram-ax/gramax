@@ -53,7 +53,7 @@ const SelectCatalog = ({ icon, workspaceName, workspacePath, onSelect, asSingle 
 		status,
 		reset,
 	} = useApi<{ catalogSummary: CatalogSummary[] }, CatalogSummary[]>({
-		url: (api) => api.getWorkspaceCatalogList(workspacePath),
+		url: (api) => api.getWorkspaceCatalogList(workspacePath, true),
 		onError: () => {
 			reset();
 		},
@@ -69,7 +69,8 @@ const SelectCatalog = ({ icon, workspaceName, workspacePath, onSelect, asSingle 
 
 	const subContent = useCallback(() => {
 		switch (status) {
-			case RequestStatus.Init || RequestStatus.Loading:
+			case RequestStatus.Init:
+			case RequestStatus.Loading:
 				return (
 					<DropdownMenuItem disabled onClick={(ev) => ev.stopPropagation()}>
 						<SpinnerLoader height={14} width={14} />
@@ -118,10 +119,11 @@ const SelectCatalog = ({ icon, workspaceName, workspacePath, onSelect, asSingle 
 			default:
 				return null;
 		}
-	}, [status, data]);
+	}, [status, data, onSelect, workspacePath]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the single-workspace submenu loads once per mount
 	useEffect(() => {
-		if (asSingle) onOpenChange(true);
+		if (asSingle) void onOpenChange(true);
 	}, []);
 
 	if (asSingle) {

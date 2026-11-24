@@ -6,6 +6,7 @@ import type { AppConfig } from "@app/config/AppConfig";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import FileStructureEventHandlers from "@core/FileStructue/events/FileStuctureEventHandlers";
+import OperationRegistry from "@core/Operations/OperationRegistry";
 import YamlFileConfig from "@core/utils/YamlFileConfig";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import WorkspaceManager from "@ext/workspace/WorkspaceManager";
@@ -15,7 +16,7 @@ const makeWm = () =>
 		(path) => MountFileProvider.fromDefault(new Path(path)),
 		(fs) => new FileStructureEventHandlers(fs).mount(),
 		() => [] as never,
-		new RepositoryProvider(null, new ApplicationCache()),
+		new RepositoryProvider(null, new OperationRegistry(), new ApplicationCache()),
 		{} as AppConfig,
 		YamlFileConfig.dummy(),
 	);
@@ -84,5 +85,14 @@ describe("WorkspaceManager.addWorkspace with init config", () => {
 		expect(rereadWm.getWorkspaceConfig(rereadPath).config.inner().toolsRepository).toBe(
 			"gramax-test/workspace-tools",
 		);
+	});
+
+	test("keeps the error check levels GES sent, on disk", async () => {
+		const wm = makeWm();
+		await wm.addWorkspace(root, { ...init, errorCheck: { title: "error" } }, true);
+
+		const rereadWm = makeWm();
+		const rereadPath = await rereadWm.addWorkspace(root);
+		expect(rereadWm.getWorkspaceConfig(rereadPath).config.inner().errorCheck).toEqual({ title: "error" });
 	});
 });

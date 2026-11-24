@@ -3,23 +3,28 @@ import t from "@ext/localization/locale/translate";
 import { Icon } from "@ui-kit/Icon";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@ui-kit/Select";
 
-type TypeFilterValue<T extends FilterTypeOption = FilterTypeOption> = T | null;
+/** Users filter by role; groups also by archive state. */
+type TypeFilterOption = FilterTypeOption | "archived";
 
-interface TypeFilterDropdownProps<T extends FilterTypeOption> {
-	selectedType: TypeFilterValue<T>;
-	onSelectType: (value: TypeFilterValue<T>) => void;
+type TypeFilterValue<T extends TypeFilterOption = FilterTypeOption> = T | null;
+
+interface TypeFilterDropdownProps<T extends TypeFilterOption> {
+	// The options are inferred from `types` only: without it a filter is the users one.
+	selectedType: NoInfer<TypeFilterValue<T>>;
+	onSelectType: (value: NoInfer<TypeFilterValue<T>>) => void;
 	types?: readonly T[];
 }
 
-export const TypeFilterDropdown = <T extends FilterTypeOption = FilterTypeOption>(
+export const TypeFilterDropdown = <T extends TypeFilterOption = FilterTypeOption>(
 	props: TypeFilterDropdownProps<T>,
 ) => {
 	const { selectedType, onSelectType, types = ["editor", "owner"] as T[] } = props;
 
-	const typeLabels: Record<FilterTypeOption, string> = {
+	const typeLabels: Record<TypeFilterOption, string> = {
 		editor: t("enterprise.admin.users.editors"),
 		owner: t("enterprise.admin.roles.workspaceOwners"),
 		guest: t("enterprise.admin.guests.guests"),
+		archived: t("enterprise.admin.groups.archive.filter"),
 	};
 
 	return (

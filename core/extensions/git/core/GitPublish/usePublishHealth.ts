@@ -1,6 +1,11 @@
-import { RequestStatus, useApi } from "@core-ui/hooks/useApi";
+import GitIndexService from "@core-ui/ContextServices/GitIndexService";
+import { type CallApi, RequestStatus, useApi } from "@core-ui/hooks/useApi";
 import SyncService from "@ext/git/actions/Sync/logic/SyncService";
-import { PublishHealthcheckCode, type PublishHealthcheckResult } from "@ext/git/core/GitPublish/PublishHealthcheck";
+import {
+	type PublishArticleConflict,
+	PublishHealthcheckCode,
+	type PublishHealthcheckResult,
+} from "@ext/git/core/GitPublish/PublishHealthcheck";
 import { PUBLISH_PANEL_ID } from "@ext/git/core/GitPublish/PublishPanel/constants";
 import { useFloatingPanelStore } from "@ui-kit/FloatingPanel";
 import { useEffect, useRef } from "react";
@@ -11,6 +16,10 @@ export type PublishHealth = {
 	healthcheckPending: boolean;
 	isProtectedBranch: boolean;
 	hasGitConflicts: boolean;
+	hasArticleConflicts: boolean;
+	canPublishAround: boolean;
+	conflicts: PublishArticleConflict[];
+	recheck: CallApi<PublishHealthcheckResult>;
 };
 
 const usePublishHealth = (canPush: boolean): PublishHealth => {
@@ -38,6 +47,15 @@ const usePublishHealth = (canPush: boolean): PublishHealth => {
 		wasCanPushRef.current = canPush;
 	}, [canPush]);
 
+	// A conflict decided in the article, in its properties or in a file beside it never reaches
+	// SyncService, and each of them ends in a fresh index read: that is the one signal every way out of
+	// a conflict shares. Only while the panel is open — the check asks the remote.
+	useEffect(() => {
+		if (!isOpen) return;
+		const token = GitIndexService.events.on("index-changed", () => void checkRef.current());
+		return () => GitIndexService.events.off(token);
+	}, [isOpen]);
+
 	useEffect(() => {
 		// A conflict is settled outside this panel — resolved or aborted in the merge window, or gone by
 		// the time the footer's sync runs — and only the healthcheck knows the outcome: without asking
@@ -63,9 +81,13 @@ const usePublishHealth = (canPush: boolean): PublishHealth => {
 
 	return {
 		status,
+		conflicts: data?.conflicts ?? [],
+		hasArticleConflicts: !healthcheckPending && data?.code === PublishHealthcheckCode.HasUnresolvedArticleConflicts,
+		canPublishAround: !healthcheckPending && !!data?.canPublishAround,
+		hasGitConflicts: !healthcheckPending && data?.code === PublishHealthcheckCode.HasGitConflicts,
 		healthcheckPending,
 		isProtectedBranch: !healthcheckPending && data?.code === PublishHealthcheckCode.ProtectedBranch,
-		hasGitConflicts: !healthcheckPending && data?.code === PublishHealthcheckCode.HasGitConflicts,
+		recheck: call,
 	};
 };
 

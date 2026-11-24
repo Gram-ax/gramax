@@ -110,9 +110,13 @@ export type ChatMessage =
 	| ToolCallMessage
 	| ToolResultMessage;
 
+/** `workspaceId` names the skill's article in the shared materials; a skill of the open catalog has none. */
+export type SelectedSkill = { name: string; workspaceId?: string };
+
 export type AgentDraftSnapshot = {
 	text: string;
 	selectedSkillName: string | null;
+	selectedSkillWorkspaceId?: string;
 	updatedAt: number;
 	attachments?: StoredAttachment[];
 	quote?: AgentQuote | null;
@@ -120,7 +124,7 @@ export type AgentDraftSnapshot = {
 
 export type AgentDraftType = {
 	text: string;
-	skill: string | null;
+	skill: SelectedSkill | null;
 	attachments: StoredAttachment[];
 	quote: AgentQuote | null;
 };

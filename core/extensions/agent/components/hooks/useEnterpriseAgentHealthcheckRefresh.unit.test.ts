@@ -6,6 +6,7 @@ const REFRESH_INTERVAL = 60 * 1000;
 
 let mockPlatform = { isWeb: true, isTauri: false };
 let mockConf: { enterprise: { gesUrl?: string; refreshInterval?: number } };
+let mockSourceDatas: { domain: string; token: string }[];
 const mockRunHealthcheck = jest.fn();
 
 jest.mock("@core-ui/hooks/usePlatform", () => ({
@@ -18,6 +19,16 @@ jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	default: {
 		get value() {
 			return { conf: mockConf };
+		},
+	},
+}));
+
+jest.mock("@core-ui/ContextServices/SourceDataService", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
+	__esModule: true,
+	default: {
+		get value() {
+			return mockSourceDatas;
 		},
 	},
 }));
@@ -38,6 +49,7 @@ describe("useEnterpriseAgentHealthcheckRefresh", () => {
 		jest.useFakeTimers();
 		mockPlatform = { isWeb: true, isTauri: false };
 		mockConf = { enterprise: { gesUrl: "https://ges.example", refreshInterval: REFRESH_INTERVAL } };
+		mockSourceDatas = [{ domain: "ges.example", token: "test-token" }];
 		mockRunHealthcheck.mockReset();
 		setAgentChatHealthcheck({ status: "idle" });
 	});
@@ -55,6 +67,16 @@ describe("useEnterpriseAgentHealthcheckRefresh", () => {
 		wait(REFRESH_INTERVAL);
 
 		expect(mockRunHealthcheck).toHaveBeenCalledTimes(2);
+	});
+
+	test("waits for the GES token before starting the healthcheck", () => {
+		mockSourceDatas = [];
+		const { rerender } = renderHook(() => useEnterpriseAgentHealthcheckRefresh());
+		expect(mockRunHealthcheck).not.toHaveBeenCalled();
+
+		mockSourceDatas = [{ domain: "ges.example", token: "test-token" }];
+		rerender();
+		expect(mockRunHealthcheck).toHaveBeenCalledTimes(1);
 	});
 
 	test("does not check while the tab is hidden and checks once the user comes back after the interval", () => {

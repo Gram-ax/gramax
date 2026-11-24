@@ -1,10 +1,13 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import {
+	ApiUrlCreatorStoreProvider,
+	useApiUrlCreator,
+} from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 
 export default function Include({ path, children }: { path: string; children: JSX.Element }) {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	return (
-		<ApiUrlCreatorService.Provider value={apiUrlCreator?.fromNewArticlePath(path)}>
+		<ApiUrlCreatorStoreProvider value={apiUrlCreator?.fromNewArticlePath(path)}>
 			{children ?? null}
-		</ApiUrlCreatorService.Provider>
+		</ApiUrlCreatorStoreProvider>
 	);
 }

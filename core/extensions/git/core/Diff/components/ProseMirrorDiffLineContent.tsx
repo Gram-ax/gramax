@@ -1,9 +1,12 @@
 import { MinimizedArticleStyled } from "@components/Article/MiniArticle";
 import ArticleContextWrapper from "@core-ui/ScopedContextWrapper/ArticleContextWrapper";
 import { DiffLinePopoverHeader, DiscardButton } from "@ext/git/core/Diff/components/DiffLine/DiffLinePopover";
+import DiffPreviewCollapse from "@ext/git/core/Diff/components/DiffPreviewCollapse";
+import { DIFF_PREVIEW_CLASS } from "@ext/git/core/Diff/components/diffPreviewClass";
 import attributeRows from "@ext/git/core/Diff/logic/attributeRows";
 import { resolveCompareOptions } from "@ext/git/core/Diff/logic/canonicalChanges";
 import charDiff from "@ext/git/core/Diff/logic/charDiff";
+import { useDiffStyles } from "@ext/git/core/Diff/logic/hooks/useDiffStyles";
 import type { DiffLineType } from "@ext/git/core/Diff/logic/model/DiffLine";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import t from "@ext/localization/locale/translate";
@@ -50,6 +53,7 @@ const CharDiffText = ({ from, to }: { from: string; to: string }) => (
 
 const ProsemirrorDiffLineContent = (props: ProsemirrorDiffLineContentProps) => {
 	const { oldContent, newContent, onDiscard, oldScope, type, articlePath } = props;
+	useDiffStyles();
 
 	// Resource nodes must be listed explicitly, or the popover editor throws
 	// `Unknown node type: image`.
@@ -62,6 +66,7 @@ const ProsemirrorDiffLineContent = (props: ProsemirrorDiffLineContentProps) => {
 		{
 			extensions: [
 				...extensions,
+				DiffPreviewCollapse,
 				DiffExtension.configure({
 					...resolveCompareOptions(),
 					baseline: newContent,
@@ -82,7 +87,7 @@ const ProsemirrorDiffLineContent = (props: ProsemirrorDiffLineContentProps) => {
 	const hasAttrs = !!attrs && attrs.rows.length + attrs.removedLinks.length + attrs.addedLinks.length > 0;
 
 	const body = (
-		<div className="article bg-[var(--color-article-bg)]" data-qa="diff-line-popover">
+		<div className="article" data-qa="diff-line-popover">
 			<DiffLinePopoverHeader
 				action={
 					type === "modified" && onDiscard && <DiscardButton onClick={onDiscard} qa="diff-line-discard" />
@@ -91,7 +96,9 @@ const ProsemirrorDiffLineContent = (props: ProsemirrorDiffLineContentProps) => {
 			/>
 			<div className="max-h-[50vh] overflow-auto px-3 pb-3">
 				<MinimizedArticleStyled>
-					<div className="article-body popup-article diff-previous-version [&_:is(p,ul,ol,li):last-child]:!mb-0">
+					<div
+						className={`article-body popup-article diff-previous-version ${DIFF_PREVIEW_CLASS} [&_:is(p,ul,ol,li):last-child]:!mb-0`}
+					>
 						<CommentEditorProvider editor={editor}>
 							<EditorContent data-iseditable={false} editor={editor} />
 						</CommentEditorProvider>

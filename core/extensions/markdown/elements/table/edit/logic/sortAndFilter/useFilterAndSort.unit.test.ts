@@ -1,7 +1,8 @@
+import saveSortAndFilter from "@ext/markdown/elements/table/edit/logic/sortAndFilter/saveSortAndFilter";
 import { sortRows } from "@ext/markdown/elements/table/edit/logic/sortAndFilter/sortFilterUtils";
 import useFilterAndSort from "@ext/markdown/elements/table/edit/logic/sortAndFilter/useFilterAndSort";
-import { TableHeaderTypes } from "@ext/markdown/elements/table/edit/model/tableTypes";
-import { renderHook } from "@testing-library/react";
+import { SortState, TableHeaderTypes } from "@ext/markdown/elements/table/edit/model/tableTypes";
+import { act, renderHook } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
 import { type Node, Schema } from "@tiptap/pm/model";
 
@@ -9,6 +10,12 @@ jest.mock("@ext/markdown/elements/table/edit/logic/sortAndFilter/sortFilterUtils
 	...jest.requireActual("@ext/markdown/elements/table/edit/logic/sortAndFilter/sortFilterUtils"),
 	sortRows: jest.fn(),
 	restoreOrder: jest.fn(),
+}));
+
+jest.mock("@ext/markdown/elements/table/edit/logic/sortAndFilter/saveSortAndFilter", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker.
+	__esModule: true,
+	default: jest.fn(),
 }));
 
 const schema = new Schema({
@@ -45,6 +52,32 @@ const table = (rows: CellSpec[][], sortingOrder: number[] = []): Node =>
 const editor = {} as Editor;
 
 describe("useFilterAndSort", () => {
+	it("replaces the previous column's sorting and saves only the new column", () => {
+		const node = table(
+			[
+				[
+					{ text: "Name", sort: "asc" },
+					{ text: "Status", filter: ["done"] },
+				],
+				[{ text: "b" }, { text: "open" }],
+			],
+			[0],
+		);
+		const { result } = renderHook(() => useFilterAndSort(node, editor, 0));
+
+		act(() => result.current.onSortChange(1, SortState.DESC));
+
+		expect(result.current.active).toEqual({ filter: { 1: ["done"] }, sort: { 1: "desc" }, sortingOrder: [1] });
+		expect(saveSortAndFilter).toHaveBeenLastCalledWith(editor, 0, result.current.active);
+
+		act(() => result.current.onSortChange(1, SortState.ASC));
+		expect(result.current.active.sortingOrder).toEqual([1]);
+
+		act(() => result.current.onSortChange(1, null));
+		expect(result.current.active.sort).toEqual({});
+		expect(result.current.active.sortingOrder).toEqual([]);
+	});
+
 	it("drops the previous article's sort and filter when the table node is replaced by another one with the same column count", () => {
 		const sortedTable = table(
 			[

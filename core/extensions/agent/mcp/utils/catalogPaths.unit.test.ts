@@ -253,3 +253,57 @@ describe("runSearchCatalogs", () => {
 		expect(result).toEqual({ ok: false, error: "Failed to search catalogs: Catalog not found", data: undefined });
 	});
 });
+
+describe("portal agent visibility", () => {
+	const item = (path: string, parent?: { props: { hidden?: boolean } }, props: { hidden?: boolean } = {}) => ({
+		ref: { path: new Path(path) },
+		getTitle: () => path,
+		parent,
+		props,
+	});
+	const root = item("docs/_index.md");
+	const hidden = item("docs/hidden/_index.md", root, { hidden: true });
+	const child = item("docs/hidden/child/_index.md", hidden);
+	const deep = item("docs/hidden/child/deep.md", child);
+	const visible = item("docs/visible.md", root);
+	const readableCatalog = {
+		name: "docs",
+		props: {},
+		getContentItems: () => [deep, visible],
+		getItemRefPath: (path: Path) => new Path("docs").join(path),
+		findItemByItemPath: (path: Path) => [deep, visible].find((entry) => entry.ref.path.compare(path)),
+		getRootCategoryRef: () => root.ref,
+		getRepositoryRelativePath: (ref: { path: Path }) => new Path("docs").subDirectory(ref.path),
+	};
+	const ctx = { user: createUser(["docs"]) } as never;
+
+	test("catalog scan reads matches only outside hidden sections", async () => {
+		const read = jest.fn().mockResolvedValue("marker");
+		const result = await runSearchCatalogs({
+			app: {
+				wm: {
+					current: () => ({
+						getCatalog: async () => readableCatalog,
+						getFileProvider: () => ({ read }),
+					}),
+				},
+			},
+			ctx,
+			input: { query: "marker", catalogName: "docs", regex: true },
+		} as never);
+
+		expect(result).toMatchObject({ ok: true, data: { hits: [{ itemPath: "visible" }] } });
+		expect(read.mock.calls).toEqual([[visible.ref.path]]);
+	});
+
+	test("direct lookup rejects articles under a hidden ancestor", async () => {
+		expect(await CatalogItemLookup.resolveReadable(ctx, readableCatalog as never, "docs", "visible")).toMatchObject(
+			{
+				item: visible,
+			},
+		);
+		expect(
+			await CatalogItemLookup.resolveReadable(ctx, readableCatalog as never, "docs", "hidden/child/deep"),
+		).toBeNull();
+	});
+});

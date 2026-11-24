@@ -5,17 +5,19 @@ import { useForceSaveHandle } from "@components/Article/useForceSaveHandle";
 import { useSaveArticle } from "@components/Article/useSaveArticle";
 import DiffFileInput from "@components/Atoms/FileInput/DiffFileInput/DiffFileInput";
 import FileInput from "@components/Atoms/FileInput/FileInput";
-import { useArticleWidthStyle } from "@components/Layouts/CatalogLayout/ArticleLayout/useArticleDimensions";
+import { useArticleWideContent } from "@components/Layouts/CatalogLayout/ArticleLayout/useArticleDimensions";
 import { useRouter } from "@core/Api/useRouter";
 import { FRONTMATTER_ERROR_CODE } from "@core/FileStructue/Article/FrontmatterError";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import readResponseError from "@core-ui/ApiServices/readResponseError";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { timing } from "@core-ui/timings";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
+import ArticleDiffViewWrapper from "@ext/git/core/Diff/components/ArticleDiffViewWrapper";
+import { isLiveDiffPage } from "@ext/git/core/Diff/logic/live/liveDiffStore";
 import { useLiveDiffBinding } from "@ext/git/core/Diff/logic/live/useLiveDiffBinding";
 import withoutFrontMatter from "@ext/git/core/Diff/logic/live/withoutFrontMatter";
 import t from "@ext/localization/locale/translate";
@@ -88,13 +90,17 @@ const DIFF_OPTIONS = {
 	glyphMargin: false,
 } as const;
 
-export const ArticleMarkdownRenderer = (props: ArticleComponentProps<"markdown">) => (
-	<MarkdownArticle key={props.data.articleProps.ref.path} {...props} />
-);
+export const ArticleMarkdownRenderer = (props: ArticleComponentProps<"markdown">) => {
+	if (props.data.diff && !isLiveDiffPage(props.data)) {
+		return <ArticleDiffViewWrapper data={props.data.diff} isReadOnly={props.isReadOnly} />;
+	}
+
+	return <MarkdownArticle key={props.data.articleProps.ref.path} {...props} />;
+};
 
 const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">) => {
-	const articleWidthStyle = useArticleWidthStyle();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const wideContent = useArticleWideContent();
+	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	apiUrlCreatorRef.current = apiUrlCreator;
 
@@ -135,9 +141,10 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 		(content: string) => {
 			const url = apiUrlCreatorRef.current.setArticleContent(articlePath, isRaw);
 			saves.onContentChanged(async () => {
+				// The API parses every body that is valid JSON: encoded, a text like `123` stays a string.
 				const response = await FetchService.fetch<SetContentResult>(
 					url,
-					content,
+					JSON.stringify(content),
 					MimeTypes.text,
 					Method.POST,
 					false,
@@ -228,10 +235,7 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 	return (
 		<div className="w-full">
 			<div className="w-full h-full justify-self-center">
-				<div
-					className="w-[var(--article-content-wrapper-width)] ml-[calc((var(--article-content-wrapper-width)-100%)/-2)]"
-					style={articleWidthStyle}
-				>
+				<div className={wideContent.className} style={wideContent.style}>
 					{isRaw && <RawFileNotice onSave={() => void forceSave()} state={saveState} />}
 					{mode === "plain" && (
 						<FileInput

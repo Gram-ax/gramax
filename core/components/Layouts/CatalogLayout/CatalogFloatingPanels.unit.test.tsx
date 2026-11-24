@@ -1,14 +1,14 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ESM mock markers */
 
-const mockPlatform = { isNext: false };
-const mockConf = { isReadOnly: true };
+const mockPlatform = { isDocportal: false };
+const mockConf: { isReadOnly: boolean; isCatalogReadOnly?: boolean } = { isReadOnly: true };
 const mockPermission = { canEditCatalogContent: true };
 const mockCatalog: { name: string; repositoryError?: object } = { name: "catalog" };
 const mockStorage = { isConnected: true };
 
 jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => mockPlatform }));
 jest.mock("@core-ui/hooks/useIsEditorApp", () => ({
-	useIsEditorApp: () => !mockPlatform.isNext && !mockConf.isReadOnly,
+	useIsEditorApp: () => !mockPlatform.isDocportal && !mockConf.isReadOnly,
 }));
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	__esModule: true,
@@ -56,7 +56,8 @@ import { CatalogFloatingPanels } from "./CatalogFloatingPanels";
 
 describe("CatalogFloatingPanels", () => {
 	beforeEach(() => {
-		mockPlatform.isNext = false;
+		mockPlatform.isDocportal = false;
+		mockConf.isCatalogReadOnly = undefined;
 		mockPermission.canEditCatalogContent = true;
 		mockCatalog.repositoryError = undefined;
 		mockStorage.isConnected = true;
@@ -80,6 +81,34 @@ describe("CatalogFloatingPanels", () => {
 		expect(screen.getByText("MergeRequestPanel")).toBeTruthy();
 	});
 
+	it("keeps the merge request panel mounted when opening a scoped article diff", () => {
+		mockConf.isReadOnly = false;
+		const { rerender } = render(<CatalogFloatingPanels />);
+		const panel = screen.getByText("MergeRequestPanel");
+
+		mockConf.isReadOnly = true;
+		mockConf.isCatalogReadOnly = false;
+		rerender(<CatalogFloatingPanels />);
+
+		expect(screen.getByText("MergeRequestPanel")).toBe(panel);
+	});
+
+	it("mounts the merge request panel when reloading a scoped article diff", () => {
+		mockConf.isReadOnly = true;
+		mockConf.isCatalogReadOnly = false;
+		render(<CatalogFloatingPanels />);
+
+		expect(screen.getByText("MergeRequestPanel")).toBeTruthy();
+	});
+
+	it("keeps the merge request panel hidden when the catalog itself is read-only", () => {
+		mockConf.isReadOnly = true;
+		mockConf.isCatalogReadOnly = true;
+		render(<CatalogFloatingPanels />);
+
+		expect(screen.queryByText("MergeRequestPanel")).toBeNull();
+	});
+
 	// A reviewer is read-only on any branch outside their list; the panel is how they reach an allowed one.
 	it("shows the branch panel of a catalog open read-only to whoever may edit its content", () => {
 		mockConf.isReadOnly = true;
@@ -91,6 +120,23 @@ describe("CatalogFloatingPanels", () => {
 	it("hides the branch panel from whoever may not edit the content", () => {
 		mockConf.isReadOnly = false;
 		mockPermission.canEditCatalogContent = false;
+		render(<CatalogFloatingPanels />);
+
+		expect(screen.queryByText("BranchPanel")).toBeNull();
+	});
+
+	// The panel stays open after leaving a catalog; in a new one without a repository it failed to load the branch.
+	it("hides the branch panel of a catalog without storage", () => {
+		mockConf.isReadOnly = false;
+		mockStorage.isConnected = false;
+		render(<CatalogFloatingPanels />);
+
+		expect(screen.queryByText("BranchPanel")).toBeNull();
+	});
+
+	it("hides the branch panel of a catalog with a broken repository", () => {
+		mockConf.isReadOnly = false;
+		mockCatalog.repositoryError = {};
 		render(<CatalogFloatingPanels />);
 
 		expect(screen.queryByText("BranchPanel")).toBeNull();
@@ -121,7 +167,7 @@ describe("CatalogFloatingPanels", () => {
 	});
 
 	it("does not track it on DocPortal, which has no merge requests", () => {
-		mockPlatform.isNext = true;
+		mockPlatform.isDocportal = true;
 		render(<CatalogFloatingPanels />);
 
 		expect(screen.queryByText("MergeRequestStateSync")).toBeNull();

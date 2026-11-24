@@ -71,9 +71,7 @@ describe("Workspace.cloneCatalog", () => {
 
 	test("refuses a second clone of another repository into a folder being cloned into", async () => {
 		let finish: () => void;
-		const clone = jest.fn(
-			() => new Promise((resolve) => (finish = () => resolve({ type: "finish", data: { isCancelled: false } }))),
-		);
+		const clone = jest.fn(() => new Promise((resolve) => (finish = () => resolve({ status: "done" }))));
 		const workspace = makeWorkspace(clone);
 		const args = { path: new Path(".tools/kit"), name: "kit", credentials };
 
@@ -89,10 +87,21 @@ describe("Workspace.cloneCatalog", () => {
 		expect(clone).toHaveBeenCalledTimes(1);
 	});
 
+	test("looks for the clone going in a folder by the folder, whatever the catalog in it is named", () => {
+		const findGoingCloneAt = jest.fn((_folder: Path): null => null);
+		const fp = { exists: async () => false, default: () => ({ rootPath: new Path("/ws") }) };
+		const workspace = makeWorkspace(jest.fn(), fp);
+		Reflect.set(Reflect.get(workspace, "_rp"), "findGoingCloneAt", findGoingCloneAt);
+
+		workspace.goingCloneAt(new Path(".tools/kit"));
+
+		expect(findGoingCloneAt.mock.calls.map(([folder]) => folder.value)).toEqual(["/ws/.tools/kit"]);
+	});
+
 	test("tells the reason a clone failed, not only that it did", async () => {
 		const reason = new Error("No space left on device");
 		const generic = new DefaultError(t("git.clone.error.generic"), reason, { showCause: true });
-		const workspace = makeWorkspace(jest.fn(async () => ({ type: "error", data: { error: generic } })));
+		const workspace = makeWorkspace(jest.fn(async () => ({ status: "error", error: generic })));
 
 		const result = await workspace.cloneCatalog({
 			path: new Path(".tools/kit"),
@@ -106,7 +115,7 @@ describe("Workspace.cloneCatalog", () => {
 
 	test("tells the reason from an error that arrives as plain data", async () => {
 		const clone = async (error: unknown) => {
-			const workspace = makeWorkspace(jest.fn(async () => ({ type: "error", data: { error } })));
+			const workspace = makeWorkspace(jest.fn(async () => ({ status: "error", error })));
 			return await workspace.cloneCatalog({
 				path: new Path(".tools/kit"),
 				name: "kit",

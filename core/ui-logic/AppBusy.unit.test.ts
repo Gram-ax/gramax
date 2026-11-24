@@ -194,3 +194,41 @@ describe("useBusy", () => {
 		hold.release();
 	});
 });
+
+describe("AppBusy tells when a kind of work is done", () => {
+	let AppBusy: AppBusyModule["default"];
+
+	beforeEach(() => {
+		AppBusy = loadAppBusy().default;
+	});
+
+	const isSettled = async (settled: Promise<void>) => {
+		let done = false;
+		void settled.then(() => (done = true));
+		await Promise.resolve();
+		return done;
+	};
+
+	test("answers at once when nothing of that kind is held", async () => {
+		expect(await isSettled(AppBusy.settled("save"))).toBe(true);
+	});
+
+	test("waits for the last hold of that kind", async () => {
+		const first = AppBusy.hold("save");
+		const second = AppBusy.hold("save");
+		const settled = AppBusy.settled("save");
+
+		first.release();
+		expect(await isSettled(settled)).toBe(false);
+
+		second.release();
+		expect(await isSettled(settled)).toBe(true);
+	});
+
+	test("does not wait for work of another kind", async () => {
+		const sync = AppBusy.hold("sync");
+
+		expect(await isSettled(AppBusy.settled("save"))).toBe(true);
+		sync.release();
+	});
+});

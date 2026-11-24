@@ -1,12 +1,13 @@
-import type { DragEndEvent, DragMoveEvent } from "@dnd-kit/core";
+import type { DragMoveEvent } from "@dnd-kit/core";
 import type { RefObject } from "react";
 import { useCallback } from "react";
-import { navigationTreeStore } from "../store/navigationTreeStore";
+import { isAllowedDrop, navigationTreeStore } from "../store/navigationTreeStore";
 import { parseBeforeItemSlotId } from "../utils/beforeItemSlot";
 import { DropMode, isGroupSlotMode } from "../utils/dropMode";
 import { getDropMode } from "../utils/getDropMode";
 import { groupIdFromSlotMode, lastSlotId, parseGroupSlotId } from "../utils/groupSlotId";
-import { isDescendant } from "../utils/isDescendant";
+import { resolveAfterDropTarget } from "../utils/resolveAfterDropTarget";
+import { isInvalidTarget } from "../utils/treeWalk";
 import { useNavigationDndBase } from "./useNavigationDndBase";
 
 export const useNavigationDnd = (containerRef: RefObject<HTMLDivElement | null>) => {
@@ -23,11 +24,11 @@ export const useNavigationDnd = (containerRef: RefObject<HTMLDivElement | null>)
 	} = useNavigationDndBase(containerRef);
 
 	const onDragMove = useCallback(
-		({ active, activatorEvent, delta, over }: DragMoveEvent) => {
-			const { childrenMap, rootIds, parentMap, expanded } = navigationTreeStore.getState();
-			const pointerY = trackPointer({ activatorEvent, delta });
+		({ activatorEvent, delta, over }: DragMoveEvent) => {
+			const state = navigationTreeStore.getState();
+			const { childrenMap, rootIds, parentMap, expanded, draggedIds } = state;
+			const { x: pointerX, y: pointerY } = trackPointer({ activatorEvent, delta });
 			startAutoScroll();
-			const draggedId = String(active.id);
 
 			if (!over) {
 				const isBelowContainer = pointerY >= (containerRef.current?.getBoundingClientRect().bottom ?? Infinity);
@@ -35,7 +36,7 @@ export const useNavigationDnd = (containerRef: RefObject<HTMLDivElement | null>)
 				if (isBelowContainer) {
 					const lastGroupId = rootIds[rootIds.length - 1];
 					if (lastGroupId) {
-						const invalid = draggedId === lastGroupId || isDescendant(childrenMap, draggedId, lastGroupId);
+						const invalid = isInvalidTarget(parentMap, draggedIds, lastGroupId);
 						setDragTarget(
 							invalid
 								? null
@@ -54,7 +55,7 @@ export const useNavigationDnd = (containerRef: RefObject<HTMLDivElement | null>)
 			const overId = String(over.id);
 			const beforeItemId = parseBeforeItemSlotId(overId);
 			if (beforeItemId) {
-				const invalid = draggedId === beforeItemId || isDescendant(childrenMap, draggedId, beforeItemId);
+				const invalid = isInvalidTarget(parentMap, draggedIds, beforeItemId);
 				cancelAutoExpand();
 				setDragTarget(
 					invalid
@@ -67,13 +68,13 @@ export const useNavigationDnd = (containerRef: RefObject<HTMLDivElement | null>)
 			const slot = parseGroupSlotId(overId);
 			if (slot) {
 				const { groupId, mode } = slot;
-				const invalid = draggedId === groupId || isDescendant(childrenMap, draggedId, groupId);
+				const invalid = isInvalidTarget(parentMap, draggedIds, groupId);
 				cancelAutoExpand();
 				setDragTarget(invalid ? null : { anchorId: overId, parentId: groupId, mode });
 				return;
 			}
 
-			if (overId === draggedId || isDescendant(childrenMap, draggedId, overId)) {
+			if (isInvalidTarget(parentMap, draggedIds, overId)) {
 				setDragTarget(null);
 				cancelAutoExpand();
 				return;
@@ -92,11 +93,23 @@ export const useNavigationDnd = (containerRef: RefObject<HTMLDivElement | null>)
 			const pointerMode = getDropMode(pointerY, rect);
 			const mode = pointerMode === DropMode.After && isOpenContainer ? DropMode.Into : pointerMode;
 
-			setDragTarget({
-				anchorId: overId,
-				parentId: mode === DropMode.Into ? null : (parentMap[overId] ?? null),
-				mode,
-			});
+			const target =
+				mode === DropMode.After
+					? resolveAfterDropTarget({
+							overId,
+							pointerX,
+							rectLeft: rect.left,
+							parentMap,
+							childrenMap,
+							isAllowed: (candidate) => isAllowedDrop(state, candidate),
+						})
+					: {
+							anchorId: overId,
+							parentId: mode === DropMode.Into ? null : (parentMap[overId] ?? null),
+							mode,
+						};
+
+			setDragTarget(target);
 
 			if (mode === DropMode.Into && hasChildren && !isOpenContainer) scheduleAutoExpand(overId);
 			else cancelAutoExpand();
@@ -104,30 +117,26 @@ export const useNavigationDnd = (containerRef: RefObject<HTMLDivElement | null>)
 		[containerRef, setDragTarget, cancelAutoExpand, scheduleAutoExpand, startAutoScroll, trackPointer],
 	);
 
-	const onDragEnd = useCallback(
-		({ active }: DragEndEvent) => {
-			const { dragTarget, onDrop, childrenMap: currentChildren } = navigationTreeStore.getState();
-			if (dragTarget && onDrop) {
-				const draggedId = String(active.id);
-				const { anchorId, mode } = dragTarget;
+	const onDragEnd = useCallback(() => {
+		const { dragTarget, onDrop, childrenMap: currentChildren, draggedIds } = navigationTreeStore.getState();
+		if (dragTarget && onDrop) {
+			const { anchorId, mode } = dragTarget;
 
-				if (mode === DropMode.LastRoot) {
-					const slot = parseGroupSlotId(anchorId);
-					if (slot) void onDrop(draggedId, slot.groupId, DropMode.After);
-				} else if (isGroupSlotMode(mode)) {
-					const groupId = groupIdFromSlotMode(anchorId, mode);
-					const lastChild = (currentChildren[groupId] ?? []).filter((id) => id !== draggedId).at(-1);
+			if (mode === DropMode.LastRoot) {
+				const slot = parseGroupSlotId(anchorId);
+				if (slot) void onDrop(draggedIds, slot.groupId, DropMode.After);
+			} else if (isGroupSlotMode(mode)) {
+				const groupId = groupIdFromSlotMode(anchorId, mode);
+				const lastChild = (currentChildren[groupId] ?? []).filter((id) => !draggedIds.includes(id)).at(-1);
 
-					if (mode === DropMode.LastChild && lastChild) void onDrop(draggedId, lastChild, DropMode.After);
-					else void onDrop(draggedId, groupId, DropMode.Into);
-				} else {
-					void onDrop(draggedId, anchorId, mode);
-				}
+				if (mode === DropMode.LastChild && lastChild) void onDrop(draggedIds, lastChild, DropMode.After);
+				else void onDrop(draggedIds, groupId, DropMode.Into);
+			} else {
+				void onDrop(draggedIds, anchorId, mode);
 			}
-			finishDrag();
-		},
-		[finishDrag],
-	);
+		}
+		finishDrag();
+	}, [finishDrag]);
 
 	return { sensors, onDragStart, onDragMove, onDragEnd, onDragCancel };
 };

@@ -2,35 +2,36 @@
 
 import { nextLoadFont } from "@ext/pdfExport/fontLoaders/loadFontBuffer";
 import xmldom from "@xmldom/xmldom";
-import NextCookie from "../../../apps/next/logic/NextCookie";
-import NextGetImageByPath from "../../../apps/next/logic/NextGetImageByPath";
-import NextGetImageFromDom from "../../../apps/next/logic/NextGetImageFromDom";
-import NextGetImageSizeFromImageData from "../../../apps/next/logic/NextGetImageSizeFromImageData";
-import NextSvgToPng from "../../../apps/next/logic/NextSvgToPng";
-import { mermaidExtractText } from "../../../apps/next/mermaid/mermaidExtractText";
-import { getPdfjs } from "../../../apps/next/pdfjs/getPdfjs";
-import { TestWorkerResourceParseClient } from "../../../apps/next/search/modulith/TestResourceParseWorkerClient";
-import { TestWorkerModulithSearchClient } from "../../../apps/next/search/modulith/TestWorkerModulithSearchClient";
 import type { BackendDynamicModules } from "..";
+import { getPdfjs } from "./node/getPdfjs";
+import { mermaidExtractText } from "./node/mermaidExtractText";
+import NodeCookie from "./node/NodeCookie";
+import NodeGetImageByPath from "./node/NodeGetImageByPath";
+import NodeGetImageFromDom from "./node/NodeGetImageFromDom";
+import NodeGetImageSizeFromImageData from "./node/NodeGetImageSizeFromImageData";
+import NodeSvgToPng from "./node/NodeSvgToPng";
+import { TestWorkerResourceParseClient } from "./node/search/TestResourceParseWorkerClient";
+import { TestWorkerModulithSearchClient } from "./node/search/TestWorkerModulithSearchClient";
 
 export const getTestModules = async (): Promise<BackendDynamicModules> => {
 	return {
-		Cookie: NextCookie,
+		Cookie: NodeCookie,
 		initWasm: () => Promise.resolve(),
-		svgToPng: NextSvgToPng,
-		getImageSizeFromImageData: NextGetImageSizeFromImageData,
-		getImageFromDom: NextGetImageFromDom,
+		svgToPng: NodeSvgToPng,
+		getImageSizeFromImageData: NodeGetImageSizeFromImageData,
+		getImageFromDom: NodeGetImageFromDom,
 		moveToTrash: () => Promise.resolve(),
 		getDOMParser: () => new xmldom.DOMParser() as any,
 		getXMLSerializer: () => new xmldom.XMLSerializer() as any,
 		setSessionData: () => Promise.resolve(),
 		pdfLoadFont: nextLoadFont(),
-		getImageByPath: NextGetImageByPath,
+		getImageByPath: NodeGetImageByPath,
 		mermaidExtractText,
 		getModulithSearchClient: async ({ cacheFileProvider, articleStorageFileProvider }) =>
 			await TestWorkerModulithSearchClient.create({ cacheFileProvider, articleStorageFileProvider }),
 		getResourceParseClient: async () => await TestWorkerResourceParseClient.create(),
 		getPdfjs,
+		createPortalMedia: () => Promise.resolve(undefined),
 	};
 };
 

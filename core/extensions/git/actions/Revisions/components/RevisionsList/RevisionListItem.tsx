@@ -204,6 +204,7 @@ export const RevisionListItem = memo((props: RevisionListItemProps) => {
 				{...revision}
 				aria-expanded={open}
 				data-qa="qa-revision-item"
+				data-testid="revision-item"
 				last={last}
 				onClick={handleClick}
 				onMouseEnter={handleTriggerMouseEnter}

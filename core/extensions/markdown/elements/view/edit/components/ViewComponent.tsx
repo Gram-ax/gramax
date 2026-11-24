@@ -17,6 +17,7 @@ const ViewComponent = (props: ViewComponentProps) => {
 	const { node, className, updateAttributes, editor } = props;
 	const hoverElementRef = useRef<HTMLDivElement>(null);
 	const isEditable = editor.isEditable;
+	const canWriteArticles = isEditable && !getEditorContext(editor).noWrite;
 
 	const settings: ViewSettings = useMemo(
 		() => ({
@@ -57,7 +58,12 @@ const ViewComponent = (props: ViewComponentProps) => {
 			<div
 				className={`relative flex flex-col rounded-[var(--radius-medium)] select-none [&_.view-filter-row]:flex [&_.view-filter-row]:flex-wrap [&_.view-filter-row]:gap-[0.5em] [&_.view-filter-row]:[word-wrap:break-word] ${className ?? ""}`}
 			>
-				<View {...settings} commentId={node.attrs.comment?.id} disabled={false} updateArticle={updateArticle} />
+				<View
+					{...settings}
+					commentId={node.attrs.comment?.id}
+					disabled={!canWriteArticles}
+					updateArticle={updateArticle}
+				/>
 			</div>
 		</NodeViewContextableWrapper>
 	);

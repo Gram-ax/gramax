@@ -9,21 +9,31 @@ import type {
 } from "@ext/serach/modulith/resourceParse/worker/types";
 import { createSimpleError } from "@ext/serach/modulith/utils/SimpleError";
 import type { ArticleId, ArticleItems } from "@ics/article-search/article";
-import { pdfToArticleItems } from "@ics/article-search-pdf-parse";
+import type { pdfToArticleItems } from "@ics/article-search-pdf-parse";
 import { AggregateProgress } from "@ics/article-search-utils";
 import { DOMParser } from "@xmldom/xmldom";
 import assert from "assert";
 import type { Buffer } from "buffer";
-import mammoth from "mammoth";
+import type mammoth from "mammoth";
 import type { TypedArray } from "pdfjs-dist/types/src/display/api";
+import type { presentationToArticleItems, spreadsheetToArticleItems } from "./officeToArticleItems";
+
+type Awaitable<T> = T | Promise<T>;
 
 export interface HandlerContext {
 	isNode: boolean;
 	postMessage: (message: ResourceParseWorkerOutMessage) => void;
 	readFile?: (source: ResourceReadTarget) => Promise<Buffer | undefined>;
+	loadDocx: () => Awaitable<typeof mammoth.convertToHtml>;
+	loadPdf: () => Awaitable<typeof pdfToArticleItems>;
+	loadOffice: () => Awaitable<{
+		presentationToArticleItems: typeof presentationToArticleItems;
+		spreadsheetToArticleItems: typeof spreadsheetToArticleItems;
+	}>;
 }
 
 const domParser = new DOMParser();
+
 let hashInit: Promise<void> | undefined;
 
 export async function handleMessage(msg: ResourceParseWorkerInMessage, ctx: HandlerContext): Promise<void> {
@@ -33,7 +43,7 @@ export async function handleMessage(msg: ResourceParseWorkerInMessage, ctx: Hand
 		const type = msg.type;
 		switch (type) {
 			case "parseResource":
-				return await handleParseResource(msg, ctx);
+				return await handleParseResourceReportingFailure(msg, ctx);
 			case "parseResourceFile":
 				return await handleParseResourceFile(msg, ctx);
 			default:
@@ -67,7 +77,32 @@ async function handleParseResourceFile(
 		return;
 	}
 
-	await handleParseResource({ type: "parseResource", requestId, format, data, articleId, title }, ctx, String(hash));
+	await handleParseResourceReportingFailure(
+		{ type: "parseResource", requestId, format, data, articleId, title },
+		ctx,
+		String(hash),
+	);
+}
+
+// A failure of the parser itself is told apart from a failed read, and carries the content hash,
+// so the caller can keep the file name-only until it changes without reading the file again.
+async function handleParseResourceReportingFailure(
+	msg: ResourceParseParseResourceInMessage,
+	ctx: HandlerContext,
+	hash?: string,
+): Promise<void> {
+	try {
+		await handleParseResource(msg, ctx, hash);
+	} catch (err) {
+		const error = err instanceof Error ? err : new Error(String(err));
+		ctx.postMessage({
+			type: "error",
+			requestId: msg.requestId,
+			error: createSimpleError(error),
+			parseFailed: true,
+			hash,
+		});
+	}
 }
 
 async function handleParseResource(
@@ -78,9 +113,10 @@ async function handleParseResource(
 	const { postMessage } = ctx;
 	const progress = (p: number) => postMessage({ type: "progress", requestId, progress: p });
 	if (format === "docx") {
-		const html = (
-			await mammoth.convertToHtml(ctx.isNode ? { buffer: data } : { arrayBuffer: data.buffer as ArrayBuffer })
-		).value;
+		const convertToHtml = await ctx.loadDocx();
+		const { value: html } = await convertToHtml(
+			ctx.isNode ? { buffer: data } : { arrayBuffer: data.buffer as ArrayBuffer },
+		);
 		progress(0.5);
 		const items = await parseHtmlToArticleItems(articleId, title, html);
 		progress(1);
@@ -88,6 +124,7 @@ async function handleParseResource(
 		return;
 	}
 	if (format === "pdf") {
+		const pdfToArticleItems = await ctx.loadPdf();
 		const aggProgress = new AggregateProgress({
 			progress: {
 				weights: [95, 5],
@@ -104,6 +141,16 @@ async function handleParseResource(
 			aggProgress.getProgressCallback(0),
 		);
 		aggProgress.setProgress(1, 1);
+		postMessage({ type: "result", requestId, items, hash });
+		return;
+	}
+
+	if (format === "spreadsheet" || format === "presentation") {
+		const { spreadsheetToArticleItems, presentationToArticleItems } = await ctx.loadOffice();
+		const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+		const parse = format === "spreadsheet" ? spreadsheetToArticleItems : presentationToArticleItems;
+		const items = await parse(articleId, title, bytes);
+		progress(1);
 		postMessage({ type: "result", requestId, items, hash });
 		return;
 	}

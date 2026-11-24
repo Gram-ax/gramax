@@ -1,38 +1,31 @@
 import Path from "@core/FileProvider/Path/Path";
-import type ResourceManager from "@core/Resource/ResourceManager";
 import docx from "@dynamicImports/docx";
-import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import AnnotationText from "@ext/markdown/elements/image/word/imageEditor/AnnotationText";
 import { WordImageExporter } from "@ext/markdown/elements/image/word/WordImageProcessor";
 import { errorWordLayout } from "@ext/wordExport/error";
 import getWordResourceManager from "@ext/wordExport/getWordResourceManager";
-import type { AddOptionsWord, WordBlockChild } from "@ext/wordExport/options/WordTypes";
+import type { AddOptionsWord, WordBlockChild, WordRenderContext } from "@ext/wordExport/options/WordTypes";
 import { imageString, WordFontStyles } from "@ext/wordExport/options/wordExportSettings";
 import { wrapWithListContinuationBookmark } from "@ext/wordExport/utils/listContinuation";
 import type { JSONContent } from "@tiptap/core";
 
 export const renderImageWordLayout: WordBlockChild = async ({ tag, addOptions, wordRenderContext }) => {
-	const result = await imageWordLayout(
-		tag,
-		addOptions,
-		wordRenderContext.parserContext,
-		wordRenderContext.resourceManager,
-	);
+	const result = await imageWordLayout(tag, addOptions, wordRenderContext);
 	return Array.isArray(result) ? result : [result];
 };
 
 export const imageWordLayout = async (
 	tag: Tag | JSONContent,
 	addOptions: AddOptionsWord,
-	parserContext: ParserContext,
-	resourceManager: ResourceManager,
+	wordRenderContext: WordRenderContext,
 ) => {
+	const { parserContext } = wordRenderContext;
 	try {
 		const { Paragraph, AlignmentType } = await docx();
 		const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
 
-		const wordResourceManager = await getWordResourceManager(addOptions, parserContext, resourceManager);
+		const wordResourceManager = await getWordResourceManager(addOptions, wordRenderContext);
 
 		const imageRun = await WordImageExporter.getImageByPath(
 			new Path(attrs.src),

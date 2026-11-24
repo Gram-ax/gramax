@@ -42,6 +42,9 @@ describe("homeScrollMemory", () => {
 	let requestHomeReveal: HomeScrollMemoryModule["requestHomeReveal"];
 	let applyHomeScroll: HomeScrollMemoryModule["applyHomeScroll"];
 	let enterHomeScrollWorkspace: HomeScrollMemoryModule["enterHomeScrollWorkspace"];
+	let retryHomeReveal: HomeScrollMemoryModule["retryHomeReveal"];
+	let cancelHomeReveal: HomeScrollMemoryModule["cancelHomeReveal"];
+	let leaveHomeScreen: HomeScrollMemoryModule["leaveHomeScreen"];
 
 	beforeEach(() => {
 		const module = loadHomeScrollMemory();
@@ -49,6 +52,9 @@ describe("homeScrollMemory", () => {
 		requestHomeReveal = module.requestHomeReveal;
 		applyHomeScroll = module.applyHomeScroll;
 		enterHomeScrollWorkspace = module.enterHomeScrollWorkspace;
+		retryHomeReveal = module.retryHomeReveal;
+		cancelHomeReveal = module.cancelHomeReveal;
+		leaveHomeScreen = module.leaveHomeScreen;
 		// the memory belongs to the workspace whose home page was shown last
 		applyHomeScroll(document.createElement("div"), WORKSPACE, "/", "home");
 	});
@@ -223,5 +229,160 @@ describe("homeScrollMemory", () => {
 
 		// targetCenter = 50; raw = 0 + 50 - 200 = -150, clamped to 0
 		expect(container.scrollTop).toBe(0);
+	});
+	describe("a reveal the user is sent to", () => {
+		const CARD = '[data-catalog-card="guides"]';
+
+		// a card that will center to 125 once it is on screen
+		const container = () => {
+			const element = document.createElement("div");
+			stubRect(element, { top: 0, height: 400 });
+			return element;
+		};
+		const showCard = (element: HTMLElement) => {
+			const card = document.createElement("div");
+			card.setAttribute("data-catalog-card", "guides");
+			stubRect(card, { top: 300, height: 50 });
+			element.append(card);
+		};
+
+		test("wins over the saved position of the screen", () => {
+			const element = container();
+			showCard(element);
+			saveHomeScroll("/", 240);
+
+			requestHomeReveal("/", CARD, { overSaved: true });
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			expect(element.scrollTop).toBe(125);
+		});
+
+		test("waits for a card the screen has not rendered yet, keeping the saved position meanwhile", () => {
+			const element = container();
+			saveHomeScroll("/", 240);
+
+			requestHomeReveal("/", CARD, { overSaved: true });
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+			expect(element.scrollTop).toBe(240);
+
+			retryHomeReveal(element, "/");
+			expect(element.scrollTop).toBe(240);
+
+			showCard(element);
+			retryHomeReveal(element, "/");
+			// the card's rect is relative to the viewport, so it centers from where the screen stands: 240 + 125
+			expect(element.scrollTop).toBe(365);
+		});
+
+		test("is found once: later data changes do not pull the screen back to the card", () => {
+			const element = container();
+			showCard(element);
+			requestHomeReveal("/", CARD, { overSaved: true });
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			element.scrollTop = 600;
+			retryHomeReveal(element, "/");
+
+			expect(element.scrollTop).toBe(600);
+		});
+
+		test("requested on the screen already shown is retried when its data changes", () => {
+			const element = container();
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			requestHomeReveal("/", CARD, { overSaved: true });
+			showCard(element);
+			retryHomeReveal(element, "/");
+
+			expect(element.scrollTop).toBe(125);
+		});
+
+		test("is given up when the user scrolls by hand", () => {
+			const element = container();
+			requestHomeReveal("/", CARD, { overSaved: true });
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			cancelHomeReveal();
+			showCard(element);
+			retryHomeReveal(element, "/");
+
+			expect(element.scrollTop).toBe(0);
+		});
+
+		test("is given up when the user leaves the screen it waits on", () => {
+			const element = container();
+			requestHomeReveal("/", CARD, { overSaved: true });
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			leaveHomeScreen("/");
+			showCard(element);
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			expect(element.scrollTop).toBe(0);
+		});
+
+		test("for another screen survives leaving the current one", () => {
+			const element = container();
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			requestHomeReveal("/home/docs/guides", CARD, { overSaved: true });
+			leaveHomeScreen("/");
+			showCard(element);
+			applyHomeScroll(element, WORKSPACE, "/home/docs/guides", "folder");
+
+			expect(element.scrollTop).toBe(125);
+		});
+
+		test("for another screen survives a hand scroll of the current one", () => {
+			const element = container();
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			requestHomeReveal("/home/docs/guides", CARD, { overSaved: true });
+			cancelHomeReveal();
+			leaveHomeScreen("/");
+			showCard(element);
+			applyHomeScroll(element, WORKSPACE, "/home/docs/guides", "folder");
+
+			expect(element.scrollTop).toBe(125);
+		});
+
+		test("is given up when another screen is shown instead", () => {
+			const element = container();
+			requestHomeReveal("/home/docs/guides", CARD, { overSaved: true });
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			showCard(element);
+			applyHomeScroll(element, WORKSPACE, "/home/docs/guides", "folder");
+
+			expect(element.scrollTop).toBe(0);
+		});
+
+		test("is given up when the workspace changes", () => {
+			const element = container();
+			requestHomeReveal("/", CARD, { overSaved: true });
+			applyHomeScroll(element, WORKSPACE, "/", "home");
+
+			enterHomeScrollWorkspace("/other-workspace");
+			showCard(element);
+			retryHomeReveal(element, "/");
+
+			expect(element.scrollTop).toBe(0);
+		});
+	});
+
+	test("a reveal without priority is dropped by a saved position and not retried later", () => {
+		const container = document.createElement("div");
+		stubRect(container, { top: 0, height: 400 });
+		saveHomeScroll("/", 240);
+
+		requestHomeReveal("/", "[data-folder='x']");
+		applyHomeScroll(container, WORKSPACE, "/", "home");
+		const target = document.createElement("div");
+		target.setAttribute("data-folder", "x");
+		stubRect(target, { top: 300, height: 50 });
+		container.append(target);
+		retryHomeReveal(container, "/");
+
+		expect(container.scrollTop).toBe(240);
 	});
 });

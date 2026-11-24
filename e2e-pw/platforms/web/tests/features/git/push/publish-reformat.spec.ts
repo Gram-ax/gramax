@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { ARTICLE_TITLE, catalogFiles, prepareLinkedCatalog, remoteCatalogUrl } from "../catalog-setup";
 
 test.use({ isolated: false });
@@ -37,7 +39,9 @@ const REFORMAT_MESSAGE = "Reformatting the catalog";
  * recommendation nor the message exists without one.
  */
 test.describe("publishing what reformatting changed", () => {
-	test("links a fresh catalog to its repository", async ({ catalogPage, sharedPage, tempRepoName }) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareLinkedCatalog(catalogPage, sharedPage, {
 			name: catalogName,
@@ -105,6 +109,7 @@ test.describe("publishing what reformatting changed", () => {
 		await dialog.getByRole("button", { name: "Close" }).click();
 
 		await git.openPublish();
+		await git.setDiffExtendedMode(true);
 		await expect(git.commitMessageInput).toHaveValue(REFORMAT_MESSAGE, { timeout: 60_000 });
 		await git.closePublish();
 	});
@@ -119,6 +124,7 @@ test.describe("publishing what reformatting changed", () => {
 
 		const git = catalogPage.git();
 		await git.openPublish();
+		await git.setDiffExtendedMode(true);
 		await expect(git.commitMessageInput).toHaveValue(REFORMAT_MESSAGE, { timeout: 60_000 });
 
 		await git.publish(REFORMAT_MESSAGE);
@@ -135,6 +141,7 @@ test.describe("publishing what reformatting changed", () => {
 		await new ArticleEditorPom(catalogPage).rewrite("A, и еще одна правка");
 
 		await git.openPublish();
+		await git.setDiffExtendedMode(true);
 		await expect(git.commitMessageInput).not.toHaveValue(REFORMAT_MESSAGE, { timeout: 60_000 });
 	});
 });

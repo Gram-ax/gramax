@@ -57,31 +57,72 @@ impl<R: Runtime> Updater<R> {
 		};
 
 		self.set_menu_enabled(menu_item.as_ref(), false)?;
-		let result = self.show_download_progress(menu_item.as_ref(), &updater, updater.check(true)).await;
+		let result = self
+			.show_download_progress(menu_item.as_ref(), &updater, updater.check(super::CheckRequest::Menu))
+			.await;
 		self.set_menu_enabled(menu_item.as_ref(), true)?;
 
-		match result {
-			Ok(_) => {
-				if !updater.is_ready() {
-					self.show_dialog(MessageDialogKind::Info, t!("updates.you-have-actual-ver.title"), t!("updates.you-have-actual-ver.body"), MessageDialogButtons::Ok);
+		let ready = match result {
+			Ok(crate::updater::UpdateCheckOutcome::InProgress) => {
+				self.set_menu_enabled(menu_item.as_ref(), false)?;
+				let ready = updater.announce_after_running_check().await;
+				self.set_menu_enabled(menu_item.as_ref(), true)?;
+				Ok(ready)
+			}
+			result => result.map(|_| updater.is_ready()),
+		};
+
+		match ready {
+			Ok(ready) => {
+				if !ready {
+					self.show_dialog(
+						MessageDialogKind::Info,
+						t!("updates.you-have-actual-ver.title"),
+						t!("updates.you-have-actual-ver.body"),
+						MessageDialogButtons::Ok,
+					);
 					return Ok(());
 				}
 
-				let accepted = self.show_dialog(MessageDialogKind::Info, t!("updates.new-version.title"), t!("updates.new-version.body"), MessageDialogButtons::OkCancel);
+				let accepted = self.show_dialog(
+					MessageDialogKind::Info,
+					t!("updates.new-version.title"),
+					t!("updates.new-version.body"),
+					MessageDialogButtons::OkCancel,
+				);
 				if accepted {
 					if let Err(err) = updater.install() {
-						tracing::Span::current().set_status(Status::Error { description: Cow::Owned(err.to_string()) });
+						tracing::Span::current().set_status(Status::Error {
+							description: Cow::Owned(err.to_string()),
+						});
 						if matches!(err, crate::updater::error::UpdaterError::RunFromDmg) {
-							self.show_dialog(MessageDialogKind::Error, t!("updates.dmg-install-error.title"), t!("updates.dmg-install-error.body"), MessageDialogButtons::Ok);
+							self.show_dialog(
+								MessageDialogKind::Error,
+								t!("updates.dmg-install-error.title"),
+								t!("updates.dmg-install-error.body"),
+								MessageDialogButtons::Ok,
+							);
 						} else {
-							self.show_dialog(MessageDialogKind::Error, t!("updates.error-occured"), t!("etc.try-later"), MessageDialogButtons::Ok);
+							self.show_dialog(
+								MessageDialogKind::Error,
+								t!("updates.error-occured"),
+								t!("etc.try-later"),
+								MessageDialogButtons::Ok,
+							);
 						}
 					}
 				}
 			}
 			Err(err) => {
-				tracing::Span::current().set_status(Status::Error { description: Cow::Owned(err.to_string()) });
-				self.show_dialog(MessageDialogKind::Error, t!("updates.error-occured"), t!("etc.try-later"), MessageDialogButtons::Ok);
+				tracing::Span::current().set_status(Status::Error {
+					description: Cow::Owned(err.to_string()),
+				});
+				self.show_dialog(
+					MessageDialogKind::Error,
+					t!("updates.error-occured"),
+					t!("etc.try-later"),
+					MessageDialogButtons::Ok,
+				);
 			}
 		}
 
@@ -143,4 +184,3 @@ impl<R: Runtime> Updater<R> {
 		item.as_menuitem().cloned()
 	}
 }
-

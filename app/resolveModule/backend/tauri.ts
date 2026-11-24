@@ -1,5 +1,6 @@
 import { webLoadFont } from "@ext/pdfExport/fontLoaders/webLoadFont";
 import TauriCookie from "../../../apps/tauri/src/cookie/TauriCookie";
+import startInAppMedia from "../../../apps/tauri/src/media/startInAppMedia";
 import * as tauriCommands from "../../../apps/tauri/src/window/commands";
 import TauriGetImageByPath from "../../../apps/web/src/logic/WebGetImageByPath";
 import TauriGetImageFromDom from "../../../apps/web/src/logic/WebGetImageFromDom";
@@ -29,6 +30,7 @@ export const getTauriModules = async (): Promise<BackendDynamicModules> => {
 			await WebWorkerModulithSearchClient.create({ cacheFileProvider, articleStorageFileProvider }),
 		getResourceParseClient: async () => await WebWorkerResourceParseClient.create(),
 		getPdfjs,
+		startInAppMedia,
 	};
 };
 

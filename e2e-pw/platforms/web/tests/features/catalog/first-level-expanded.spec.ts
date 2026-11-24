@@ -32,20 +32,40 @@ catalogTest.use({
 });
 
 catalogTest.describe("First-level section expansion", () => {
-	catalogTest("a section with expanded: false starts collapsed, its sibling does not", async ({ sharedPage }) => {
-		await expect(navItem(sharedPage, "Open Section")).toBeVisible();
-		await expect(navItem(sharedPage, "Open Child")).toBeVisible();
-
-		await expect(navItem(sharedPage, "Closed Section")).toBeVisible();
-		await expect(navItem(sharedPage, "Closed Child")).toBeHidden();
-	});
-
 	catalogTest(
-		"a collapsed section opens around the article the reader is on",
+		"the tree opens every first-level section but those with expanded: false, and only they are offered the switch",
 		async ({ catalogPage, sharedPage }) => {
-			await catalogPage.goto("/expanded-catalog/closed-section/closed-child");
+			const assertNoSwitch = async (title: string) => {
+				await catalogPage.openArticleProps(title);
+				// The form is fully rendered — the switch is missing, not late.
+				await expect(catalogPage.modal.getByRole("textbox", { name: "Article-url" })).toBeVisible();
+				await expect.soft(catalogPage.modal.getByRole("switch", { name: COLLAPSE_SWITCH })).toBeHidden();
+				await sharedPage.keyboard.press("Escape");
+				await expect(catalogPage.modal).toBeHidden();
+			};
 
-			await expect(navItem(sharedPage, "Closed Child")).toBeVisible();
+			await catalogTest.step(
+				"a section with expanded: false starts collapsed, its sibling does not",
+				async () => {
+					await expect.soft(navItem(sharedPage, "Open Section")).toBeVisible();
+					await expect.soft(navItem(sharedPage, "Open Child")).toBeVisible();
+
+					await expect.soft(navItem(sharedPage, "Closed Section")).toBeVisible();
+					await expect.soft(navItem(sharedPage, "Closed Child")).toBeHidden();
+				},
+			);
+
+			await catalogTest.step("a nested section is not offered the switch", () =>
+				assertNoSwitch("Nested Section"),
+			);
+
+			await catalogTest.step("an article is not offered the switch", () => assertNoSwitch("Start"));
+
+			await catalogTest.step("a collapsed section opens around the article the reader is on", async () => {
+				await catalogPage.goto("/expanded-catalog/closed-section/closed-child");
+
+				await expect.soft(navItem(sharedPage, "Closed Child")).toBeVisible();
+			});
 		},
 	);
 
@@ -92,14 +112,6 @@ catalogTest.describe("First-level section expansion", () => {
 		},
 	);
 
-	catalogTest("a nested section is not offered the switch", async ({ catalogPage }) => {
-		await catalogPage.openArticleProps("Nested Section");
-
-		// The form is fully rendered — the switch is missing, not late.
-		await expect(catalogPage.modal.getByRole("textbox", { name: "Article-url" })).toBeVisible();
-		await expect(catalogPage.modal.getByRole("switch", { name: COLLAPSE_SWITCH })).toBeHidden();
-	});
-
 	catalogTest("saving a nested section keeps the expanded key it carries", async ({ catalogPage, sharedPage }) => {
 		await catalogPage.openArticleProps("Nested Section");
 		await catalogPage.modal.getByRole("textbox", { name: "Title", exact: true }).fill("Nested Renamed");
@@ -109,12 +121,5 @@ catalogTest.describe("First-level section expansion", () => {
 		await sharedPage.reload();
 		await catalogPage.goto("/expanded-catalog/open-section/nested-section");
 		expect(await catalogPage.currentArticleProps()).toMatchObject({ expanded: false });
-	});
-
-	catalogTest("an article is not offered the switch", async ({ catalogPage }) => {
-		await catalogPage.openArticleProps("Start");
-
-		await expect(catalogPage.modal.getByRole("textbox", { name: "Article-url" })).toBeVisible();
-		await expect(catalogPage.modal.getByRole("switch", { name: COLLAPSE_SWITCH })).toBeHidden();
 	});
 });

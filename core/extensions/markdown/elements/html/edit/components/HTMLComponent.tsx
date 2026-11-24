@@ -6,18 +6,23 @@ import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/use
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import HTMLActions from "@ext/markdown/elements/html/edit/components/HTMLActions";
 import HTML from "@ext/markdown/elements/html/render/components/HTML";
+import useIsNodeSelected from "@ext/markdown/elementsUtils/useIsNodeSelected";
 import type { NodeViewProps } from "@tiptap/core";
 import { type ReactElement, useCallback, useRef } from "react";
 
 const HTMLComponent = (props: NodeViewProps): ReactElement => {
-	const { node, editor, updateAttributes, selected } = props;
+	const { node, editor, getPos, updateAttributes } = props;
+	const selected = useIsNodeSelected(editor, getPos);
 	const hoverElement = useRef<HTMLDivElement>(null);
 	const isEditable = editor.isEditable;
 
 	const openEditor = useCallback(() => {
 		ModalToOpenService.setValue(ModalToOpen.HTMLEditor, {
-			editor,
 			content: node.attrs.content,
+			onSave: (content: string) => {
+				if (!editor || editor.isDestroyed) return;
+				editor.commands.updateAttributes("html", { content: content.length === 0 ? "<p>HTML</p>" : content });
+			},
 			onClose: () => ModalToOpenService.resetValue(),
 		});
 	}, [editor, node?.attrs?.content]);

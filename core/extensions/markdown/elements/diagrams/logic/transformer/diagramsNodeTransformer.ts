@@ -5,7 +5,7 @@ import isDiagramName from "../isDiagramName";
 import isFenceDiagramLang from "../isFenceDiagramLang";
 
 const diagramsNodeTransformer: NodeTransformerFunc = (node) => {
-	if (node?.type === "code_block" && isFenceDiagramLang(node?.attrs?.language)) {
+	if (node?.type === "code_block" && isFenceDiagramLang(node?.attrs?.language, node.content?.[0]?.text ?? "")) {
 		const fenced = {
 			type: "diagrams",
 			attrs: {

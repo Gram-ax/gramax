@@ -7,6 +7,7 @@ import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import findResourceArticle, { type ResourceHost } from "@ext/articleProvider/logic/findResourceArticle";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
+import { isVideoPath } from "@ext/markdown/elements/video/logic/videoFormats";
 import { readResourceRequest, servesReadableArticleResource } from "./readableArticleResource";
 
 const get: Command<
@@ -16,7 +17,6 @@ const get: Command<
 		articlePath: Path;
 		catalogName: string;
 		mimeType: MimeTypes;
-		ifNotExistsErrorText: { title: string; message: string };
 		providerType: ArticleProviderType;
 		scope?: string;
 		host?: ResourceHost;
@@ -29,7 +29,12 @@ const get: Command<
 
 	catalogReadAlternative: servesReadableArticleResource(readResourceRequest),
 
-	async do({ src, mimeType, catalogName, articlePath, ifNotExistsErrorText, ctx, providerType, scope, host }) {
+	async do({ src, mimeType, catalogName, articlePath, ctx, providerType, scope, host }) {
+		// A portal serves videos by byte ranges (`article/video/getFile`): read here, one would be pulled and held whole.
+		if (this._app.portalMedia && isVideoPath(src)) {
+			addEvent("video-refused", Level.Internal, { src: src.value });
+			return;
+		}
 		const workspace = this._app.wm.current();
 		const mime = mimeType ?? MimeTypes?.[src.extension] ?? `application/${src.extension}`;
 		const catalog = await workspace.getCatalog(catalogName, ctx);
@@ -46,18 +51,17 @@ const get: Command<
 		}
 
 		const { resourceManager } = found;
-		if (ifNotExistsErrorText) await resourceManager.assertExists(src, ifNotExistsErrorText);
+		if (!resourceManager) return;
 
 		return { hashItem: new HashResourceManager(src, resourceManager, ctx), mime };
 	},
 
-	params(ctx, q, body) {
+	params(ctx, q) {
 		return {
 			...readResourceRequest(q),
 			ctx,
 			mimeType: q.mimeType as MimeTypes,
 			catalogName: q.catalogName,
-			ifNotExistsErrorText: body,
 		};
 	},
 });

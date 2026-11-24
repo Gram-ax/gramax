@@ -11,6 +11,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -52,23 +53,22 @@ class SearchQueryService implements ContextService {
 			setRequestedScopeFilter(undefined);
 		}, []);
 
-		return (
-			<SearchQueryContext.Provider
-				value={{
-					query,
-					setQuery,
-					resourceFilter,
-					setResourceFilter,
-					hasOpenRequest,
-					requestedScopeFilter,
-					requestOpen,
-					clearOpenRequest,
-					lastReportedSearch,
-				}}
-			>
-				{children}
-			</SearchQueryContext.Provider>
+		const value = useMemo(
+			() => ({
+				query,
+				setQuery,
+				resourceFilter,
+				setResourceFilter,
+				hasOpenRequest,
+				requestedScopeFilter,
+				requestOpen,
+				clearOpenRequest,
+				lastReportedSearch,
+			}),
+			[query, resourceFilter, hasOpenRequest, requestedScopeFilter, requestOpen, clearOpenRequest],
 		);
+
+		return <SearchQueryContext.Provider value={value}>{children}</SearchQueryContext.Provider>;
 	}
 
 	get value(): SearchQueryServiceValue {

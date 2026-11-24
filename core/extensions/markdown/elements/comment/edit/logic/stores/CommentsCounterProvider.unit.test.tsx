@@ -34,7 +34,7 @@ jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	default: { value: { conf: { isReadOnly: false } } },
 }));
 jest.mock("@core-ui/hooks/usePlatform", () => ({
-	usePlatform: () => ({ isNext: false, isStatic: false, isStaticCli: false }),
+	usePlatform: () => ({ isDocportal: false, isStatic: false, isStaticCli: false }),
 }));
 jest.mock("@ext/git/actions/Revisions/logic/hooks/useIsRevision", () => ({ useIsRevision: () => false }));
 

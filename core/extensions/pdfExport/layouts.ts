@@ -24,6 +24,7 @@ import { linkHandler } from "@ext/markdown/elements/link/pdf/link";
 import { bulletListHandler } from "@ext/markdown/elements/list/pdf/bulletList";
 import { listItemHandler } from "@ext/markdown/elements/list/pdf/listItem";
 import { orderedListHandler } from "@ext/markdown/elements/list/pdf/orderedList";
+import { inlineMdHandler } from "@ext/markdown/elements/md/pdf/inlineMd";
 import { moduleHandler } from "@ext/markdown/elements/module/pdf/module";
 import { noteHandler } from "@ext/markdown/elements/note/pdf/note";
 import { paragraphCase } from "@ext/markdown/elements/paragraph/pdf/paragraph";
@@ -39,6 +40,8 @@ import { viewCase } from "@ext/markdown/elements/view/pdf/view";
 import { whoHandler } from "@ext/markdown/elements/whowhen/pdf/whoWhen";
 
 export const inlineLayouts = {
+	// biome-ignore lint/style/useNamingConvention: node type registry keys
+	inlineMd_component: inlineMdHandler,
 	strong: strongHandler,
 	em: emHandler,
 	Link: linkHandler,
@@ -74,7 +77,7 @@ export const blockLayouts = {
 	listItem: listItemHandler,
 	Heading: headingHandler,
 	note: noteHandler,
-	Fence: codeBlockHandler,
+	code_block: codeBlockHandler,
 	hr: hrHandler,
 	Video: videoHandler,
 	Image: imageHandler,
@@ -82,7 +85,7 @@ export const blockLayouts = {
 	Include: includeHandler,
 	tabs: tabsHandler,
 	tab: tabsHandler,
-	Table: tableCase,
+	table: tableCase,
 	fragment: fragmentCase,
 	"Db-diagram": diagramdbHandler,
 	"Db-table": tabledbHandler,
@@ -96,7 +99,7 @@ export const blockLayouts = {
 	// 	// See: seeWordLayout,
 };
 
-export const tableLayoutKeys = ["thead", "tbody", "td", "tr", "th"];
+export const tableLayoutKeys = ["tableRow", "tableCell"];
 
 export const getPdfExportedKeys = () => {
 	return new Set<string>([

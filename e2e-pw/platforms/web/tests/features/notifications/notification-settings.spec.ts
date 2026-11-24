@@ -1,9 +1,25 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { evaluateOnApp } from "@utils/app";
 import { articleActionsButton, navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 import { notificationsTest } from "@web/tests/features/notifications/notifications.fixture";
+import { load } from "js-yaml";
 
 const START_URL = "/-/-/-/-/notifications-test/test-article";
+
+// The file on disk, not the props in memory: the command sets the props first and only then saves the article.
+const savedNotifications = async (page: Page) => {
+	const text = await evaluateOnApp(
+		page,
+		async () => {
+			const { wm } = await window.app!;
+			return wm.current().getFileProvider().read(window.debug.intoPath("notifications-test/test-article.md"));
+		},
+		undefined,
+	);
+	const frontmatter = load(text.split("---")[1]) as { notifications?: unknown };
+	return frontmatter.notifications ?? null;
+};
 
 catalogTest.use({
 	startUrl: START_URL,
@@ -26,26 +42,30 @@ test.describe("Notification Settings", () => {
 		await expect(dropdownContent.getByRole("menuitem", { name: "Edit notifications" })).toBeHidden();
 	});
 
-	notificationsTest("button appears when enterprise is configured", async ({ editMenu }) => {
-		await expect(editMenu.getByRole("menuitem", { name: "Edit notifications" })).toBeVisible();
-	});
+	notificationsTest(
+		"the dialog starts on notify-on-creation and saves the choice to the article file",
+		async ({ notificationDialog, enterprisePage }) => {
+			await notificationsTest.step("modal has correct default state", async () => {
+				await expect
+					.soft(notificationDialog.getByRole("radio", { name: "Notify on creation", exact: true }))
+					.toBeChecked();
+				await expect.soft(notificationDialog.getByRole("radio", { name: "Do not notify" })).toBeVisible();
+				await expect.soft(notificationDialog.getByText("Groups", { exact: true }).first()).toBeVisible();
+				await expect.soft(notificationDialog.getByText("Users", { exact: true }).first()).toBeVisible();
+				await expect(notificationDialog.getByRole("button", { name: "Save" })).toBeVisible();
+			});
 
-	notificationsTest("modal has correct default state", async ({ notificationDialog }) => {
-		await expect(notificationDialog.getByRole("radio", { name: "Notify on creation", exact: true })).toBeChecked();
-		await expect(notificationDialog.getByRole("radio", { name: "Do not notify" })).toBeVisible();
-		await expect(notificationDialog.getByText("Groups", { exact: true }).first()).toBeVisible();
-		await expect(notificationDialog.getByText("Users", { exact: true }).first()).toBeVisible();
-		await expect(notificationDialog.getByRole("button", { name: "Save" })).toBeVisible();
-	});
+			await notificationsTest.step("saves state to article file", async () => {
+				await notificationDialog.getByRole("radio", { name: "Notify on change", exact: true }).click();
+				await notificationDialog.getByRole("button", { name: "Save" }).click();
+				await expect(notificationDialog).toBeHidden();
 
-	notificationsTest("saves state to article file", async ({ notificationDialog, getArticleNotifications }) => {
-		await notificationDialog.getByRole("radio", { name: "Notify on change", exact: true }).click();
-		await notificationDialog.getByRole("button", { name: "Save" }).click();
-		await expect(notificationDialog).toBeHidden();
-
-		const notifications = await getArticleNotifications();
-		expect(notifications).toMatchObject({ state: "on-change", groups: [], users: [] });
-	});
+				await expect
+					.poll(() => savedNotifications(enterprisePage))
+					.toMatchObject({ state: "on-change", groups: [], users: [] });
+			});
+		},
+	);
 
 	notificationsTest(
 		"saves selected groups and users",

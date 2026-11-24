@@ -27,7 +27,6 @@ import { ArticleFavoriteSettingsButton } from "../enterprise/components/ArticleF
 import EnterpriseCheckStyleGuide from "../enterprise/components/EnterpriseCheckStyleGuide";
 import type { CategoryLink, ItemLink } from "../navigation/NavigationLinks";
 import ArticleLinks from "../properties/components/Helpers/ArticleLinks";
-import TemplateItemList from "../templates/components/TemplateItemList";
 import PropsEditorTrigger from "./actions/propsEditor/components/PropsEditorTrigger";
 
 interface EditMenuProps {
@@ -45,7 +44,6 @@ const HeaderLabel: React.FC = () => (
 const components: Record<Environment, (props: EditMenuProps) => React.ReactNode> = {
 	web: (props) => <AnyEditorEditMenu {...props} />,
 	tauri: (props) => <AnyEditorEditMenu {...props} />,
-	next: (props) => <ReadonlyEditMenu {...props} />,
 	static: (props) => <ReadonlyEditMenu {...props} />,
 	cli: (props) => <ReadonlyEditMenu {...props} />,
 	docportal: (props) => <ReadonlyEditMenu {...props} />,
@@ -126,15 +124,12 @@ const EditorEditMenu = ({ itemLink, setItemLink, onExpandedChange }: EditMenuPro
 		<>
 			<HeaderLabel />
 			{canChange && (
-				<>
-					<PropsEditorTrigger
-						isCategory={isCategory}
-						itemLink={itemLink}
-						onExpandedChange={onExpandedChange}
-						setItemLink={setItemLink}
-					/>
-					<TemplateItemList itemRefPath={itemLink.ref.path} />
-				</>
+				<PropsEditorTrigger
+					isCategory={isCategory}
+					itemLink={itemLink}
+					onExpandedChange={onExpandedChange}
+					setItemLink={setItemLink}
+				/>
 			)}
 			{!isReadOnlyItem && !isUnnestable && (
 				<ArticleMoveAction articlePath={itemLink.ref.path} itemLink={itemLink} />

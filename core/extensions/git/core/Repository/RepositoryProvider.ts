@@ -1,17 +1,22 @@
 import type ApplicationCache from "@app/cache/ApplicationCache";
 import type { AppConfig } from "@app/config/AppConfig";
+import { getExecutingEnvironment } from "@app/resolveModule/env";
+import type { RunningOperation } from "@app/resolveModule/rustcall/running";
 import type Context from "@core/Context/Context";
 import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
-import Path from "@core/FileProvider/Path/Path";
+import type Path from "@core/FileProvider/Path/Path";
 import type BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
-import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
+import type CatalogEntry from "@core/FileStructue/Catalog/CatalogEntry";
 import type FileStructure from "@core/FileStructue/FileStructure";
+import type { OperationSettledListener, OperationState } from "@core/Operations/Operation";
+import type OperationMirror from "@core/Operations/OperationMirror";
+import type OperationRegistry from "@core/Operations/OperationRegistry";
 import parseStorageUrl from "@core/utils/parseStorageUrl";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
+import GitTreeReadError from "@ext/git/core/GitCommands/errors/GitTreeReadError";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
-import { resetRepo } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
-import type { RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import { resetRepo, setBare } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
 import type GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import getUrlFromGitStorageData from "@ext/git/core/GitStorage/utils/getUrlFromGitStorageData";
 import GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
@@ -23,12 +28,13 @@ import type Repository from "@ext/git/core/Repository/Repository";
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
 import { Level, trace } from "@ext/loggers/opentelemetry";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import type { ProxiedSourceDataCtx } from "@ext/storage/logic/SourceDataProvider/logic/SourceDataCtx";
 import type { SourceDataProvider } from "@ext/storage/logic/SourceDataProvider/logic/SourceDataProvider";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import type Storage from "@ext/storage/logic/Storage";
-import StorageProvider, { type OnCloneFinish } from "@ext/storage/logic/StorageProvider";
+import StorageProvider, { type CloneOutcome, type OnCloneFinish } from "@ext/storage/logic/StorageProvider";
 import type StorageData from "@ext/storage/models/StorageData";
 import type { Workspace } from "@ext/workspace/Workspace";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
@@ -45,9 +51,11 @@ export default class RepositoryProvider {
 
 	constructor(
 		private _config: AppConfig,
+		operations: OperationRegistry,
 		private _cache: ApplicationCache,
+		mirror: OperationMirror | null = null,
 	) {
-		this._sp = new StorageProvider();
+		this._sp = new StorageProvider(operations, mirror);
 	}
 
 	@trace({ level: Level.Important, name: "RepositoryProvider.resetRepo" })
@@ -57,6 +65,10 @@ export default class RepositoryProvider {
 
 	get events() {
 		return this._events;
+	}
+
+	get cache() {
+		return this._cache;
 	}
 
 	addSourceDataProvider(sdp: SourceDataProvider) {
@@ -98,12 +110,18 @@ export default class RepositoryProvider {
 	async getRepositoryByPath(path: Path, fp: FileProvider, error?: Error): Promise<Repository> {
 		const gvc = new GitVersionControl(path, fp);
 		let storage: Storage;
+		let readError = error;
 
 		try {
+			if (getExecutingEnvironment() === "docportal") {
+				const readOnly = !!this._config?.isReadOnly;
+				const readable = await setBare({ repoPath: fp.rootPath.join(path).value, bare: readOnly });
+				if (readOnly && !readable) readError ??= new GitTreeReadError(path.value);
+			}
 			storage = await this._sp.getStorageByPath(path, fp, this._config);
 
-			if (error) {
-				return new BrokenRepository(path, fp, gvc, storage, this._cache).withError(error);
+			if (readError) {
+				return new BrokenRepository(path, fp, gvc, storage, this._cache).withError(readError);
 			}
 			return await this._makeRepository(path, fp, gvc, storage);
 		} catch (error) {
@@ -168,23 +186,29 @@ export default class RepositoryProvider {
 		);
 	}
 
-	tryReviveCloneProgress(workspace: Workspace, path: Path, initProps: CatalogProps, cancelTokens: number[]) {
-		return this._sp.tryReviveCloneProgress(workspace, path, initProps, cancelTokens);
+	reviveClone(workspace: Workspace, entry: CatalogEntry, running: RunningOperation[]) {
+		this._sp.reviveClone(workspace, entry, running);
 	}
 
+	/**
+	 * Throws at the call when nothing can start, as for a catalog whose clone is going. The promise of a clone that
+	 * started tells how it ended and never rejects.
+	 */
 	@trace({ level: Level.Important, omitArgs: true })
-	async clone(
+	clone(
 		fs: FileStructure,
 		path: Path,
+		subject: string,
 		data: StorageData,
 		isBare = false,
 		branch?: string,
 		skipLfsPull?: boolean,
 		onCloneFinish?: OnCloneFinish,
 		authServiceUrl?: string,
-	): Promise<RemoteProgress> {
-		return await this._sp.clone(fs, {
+	): Promise<CloneOutcome> {
+		return this._sp.clone(fs, {
 			out: path,
+			subject,
 			data,
 			isBare,
 			branch,
@@ -194,36 +218,43 @@ export default class RepositoryProvider {
 		});
 	}
 
+	/** Throws and answers the way {@link clone} does. */
 	@trace({ level: Level.Important, omitArgs: true })
-	async recover(repo: BrokenRepository, data: StorageData, onFinish?: OnCloneFinish) {
+	recover(
+		repo: BrokenRepository,
+		subject: string,
+		data: StorageData,
+		onFinish?: OnCloneFinish,
+	): Promise<CloneOutcome> {
 		assert(data, "StorageData is required");
 		assert(
 			isGitSourceType(data?.source?.sourceType),
 			`data.source.sourceType must be SourceType.git; got ${data.source.sourceType}`,
 		);
 
-		return await this._sp.recover(repo, data, onFinish);
+		return this._sp.recover(repo, subject, data, onFinish);
 	}
 
-	@trace({ level: Level.Important })
-	async cancelClone(fs: FileStructure, path: Path) {
-		return this._sp.cancelClone(fs, path);
+	/** The clone or the recovery of the catalog that is going, in this window or in another. */
+	findGoingClone(subject: string): OperationState | null {
+		return this._sp.findGoing(subject);
 	}
 
-	getCloneProgress(absolutePath: Path) {
-		return this._sp.getCloneProgress(absolutePath);
+	findGoingCloneAt(folder: Path): OperationState | null {
+		return this._sp.findGoingAt(folder);
+	}
+
+	onCloneSettled(clone: OperationState, listener: OperationSettledListener): void {
+		this._sp.onSettled(clone, listener);
 	}
 
 	tryInitEntryCloningStatus(workspacePath: WorkspacePath, catalog: BaseCatalog, onCloneDone: () => void) {
-		const path = new Path(workspacePath).join(catalog.basePath);
-		const progress = this._sp.getCloneProgress(path);
-
-		if (!progress || progress.type === "error" || progress.type === "finish") {
-			return this._sp.disposeCloneProgress(path);
-		}
+		const subject = cloneSubject(workspacePath, catalog.name);
+		const going = this._sp.findGoing(subject);
+		if (!going) return this._sp.forgetSettled(subject);
 
 		catalog.props.isCloning = true;
-		this._sp.onCloneDone(path, onCloneDone);
+		this._sp.onSettled(going, onCloneDone);
 	}
 
 	private async _makeRepository(

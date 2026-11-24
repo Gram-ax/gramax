@@ -69,7 +69,8 @@
 			"certificateThumbprint": null,
 			"digestAlgorithm": null,
 			"nsis": {
-				"installerIcon": "icons/icon.ico"
+				"installerIcon": "icons/icon.ico",
+				"installerHooks": "nsis/updater-log.nsh"
 			},
 			"timestampUrl": null,
 			"tsp": true,

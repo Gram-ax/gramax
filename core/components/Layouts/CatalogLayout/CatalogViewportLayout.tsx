@@ -42,6 +42,8 @@ export const CatalogViewportLayout = ({ children, rightNavigation }: CatalogView
 							"[@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:[&_.article-layout]:pr-[var(--catalog-right-navigation-width)]",
 							"[@container_catalog-viewport_(min-width:_1284px)]:[html[data-left-sidebar-pinned=false]_&]:[&_.article-layout]:px-[var(--catalog-right-navigation-width)]",
 							"[@container_catalog-viewport_(min-width:_1284px)]:[html[data-left-sidebar-pinned=false]_&]:[--article-free-left-space:calc(var(--catalog-right-navigation-width)_-_16px)]",
+							"[@container_catalog-viewport_(max-width:_1023.98px)]:[&_.article-content-wrapper]:pt-[calc(4.375rem+var(--catalog-titlebar-offset,0rem))]",
+							"[@container_catalog-viewport_(max-width:_1283.98px)]:[html[data-left-sidebar-pinned=false]_&]:[&_.article-content-wrapper]:pt-[calc(4.375rem+var(--catalog-titlebar-offset,0rem))]",
 						)}
 						rightDockedZoneClassName={EXPANDED_RIGHT_NAVIGATION_CLASS_NAME}
 						rightDockedZoneInset={RIGHT_NAVIGATION_PANEL_INSET}

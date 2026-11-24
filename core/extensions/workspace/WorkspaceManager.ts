@@ -4,26 +4,30 @@ import resolveModule from "@app/resolveModule/backend";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
 import { isPermissionDenied } from "@core/FileProvider/DiskFileProvider/DFPIOError";
+import { sweepStaleParts } from "@core/FileProvider/DiskFileProvider/writeFileInChunks";
 import type MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import { sweepStaleCopies } from "@core/FileProvider/sweepStaleCopies";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type CatalogEntry from "@core/FileStructue/Catalog/CatalogEntry";
 import type { CatalogFilesUpdated } from "@core/FileStructue/Catalog/CatalogEvents";
 import FileStructure from "@core/FileStructue/FileStructure";
+import ResourceTrash from "@core/Resource/ResourceTrash";
 import { uniqueName } from "@core/utils/uniqueName";
 import YamlFileConfig from "@core/utils/YamlFileConfig";
 import { EnterpriseWorkspace } from "@ext/enterprise/EnterpriseWorkspace";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import namedCause from "@ext/errorHandlers/logic/namedCause";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import t from "@ext/localization/locale/translate";
-import { Level, trace } from "@ext/loggers/opentelemetry";
+import { Level, trace, traced } from "@ext/loggers/opentelemetry";
 import { migrateWorkspaceConfig } from "@ext/settings/migration/workspaceMigration";
 import NoActiveWorkspace from "@ext/workspace/error/NoActiveWorkspaceError";
 import WorkspaceMissingPath from "@ext/workspace/error/UnknownWorkspace";
 import WorkspaceAccessDenied from "@ext/workspace/error/WorkspaceAccessDenied";
 import UnintializedWorkspace from "@ext/workspace/UnintializedWorkspace";
-import { Workspace, type WorkspaceInitCallback } from "@ext/workspace/Workspace";
+import { type CatalogFsChanged, Workspace, type WorkspaceInitCallback } from "@ext/workspace/Workspace";
 import WorkspaceAssets from "@ext/workspace/WorkspaceAssets";
 import type { ClientWorkspaceConfig, WorkspaceConfig, WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import { getSiteDirectoryName } from "../../../apps/cli/src/logic/initialDataUtils/getCatalogName";
@@ -33,6 +37,7 @@ import { watchWorkspace } from "./workspaceWatcher";
 
 export type FSCreatedCallback = (fs: FileStructure) => void;
 export type CatalogChangedCallback = (change: CatalogFilesUpdated) => void | Promise<void>;
+export type CatalogFsChangedCallback = (change: CatalogFsChanged) => void | Promise<void>;
 export type CatalogAddedCallback = (args: { catalog: Catalog }) => void | Promise<void>;
 export type CatalogRemovedCallback = (args: { name: string }) => void | Promise<void>;
 export type FSCatalogsInitializedCallback = (fp: FileProvider, catalogs: CatalogEntry[]) => void;
@@ -67,6 +72,7 @@ export default class WorkspaceManager {
 	private _current: Workspace;
 	private _workspaces: Map<WorkspacePath, WorkspaceConfigWithCatalogs> = new Map();
 	private _rules: CatalogChangedCallback[] = [];
+	private _fsRules: CatalogFsChangedCallback[] = [];
 	private _addingRules: CatalogAddedCallback[] = [];
 	private _removingRules: CatalogRemovedCallback[] = [];
 	private _events = createEventEmitter<WorkspaceManagerEvents>();
@@ -161,6 +167,10 @@ export default class WorkspaceManager {
 			this._rules?.forEach((fn) => fn(catalog));
 		});
 
+		this._current.events.on("catalog-fs-changed", (change) => {
+			this._fsRules.forEach((fn) => fn(change));
+		});
+
 		this._current.events.on("add-catalog", (catalog) => {
 			const current = this._workspaces.get(this._current.path());
 			this._addingRules?.forEach((fn) => fn(catalog));
@@ -184,7 +194,16 @@ export default class WorkspaceManager {
 			await this.saveWorkspaces();
 		}
 
+		if (!this._config.isReadOnly) this._sweepLeftovers();
 		await this._events.emit("workspace-changed", { workspace: this._current });
+	}
+
+	private _sweepLeftovers() {
+		const fp = this._current.getFileProvider();
+		const trash = new ResourceTrash(fp);
+		void traced("resource-trash-sweep", { level: Level.Internal }, () => trash.sweep()).catch(() => undefined);
+		void traced("write-parts-sweep", { level: Level.Internal }, () => sweepStaleParts(fp)).catch(() => undefined);
+		void traced("move-copies-sweep", { level: Level.Internal }, () => sweepStaleCopies(fp)).catch(() => undefined);
 	}
 
 	@trace({ level: Level.Important })
@@ -256,11 +275,16 @@ export default class WorkspaceManager {
 
 		if (!this._workspaces.get(path))
 			throw new DefaultError(
-				t("errors.workspace-path-not-found").replace("{{path}}", path),
-				null,
-				null,
-				null,
-				t("not-found"),
+				t("errors.workspace-path-not-found", { path }),
+				// Known paths expose the usual culprit: a mismatch in separator or case.
+				namedCause(
+					"WorkspaceManager.getWorkspaceAssets",
+					`no workspace at '${path}'; known: ${Array.from(this._workspaces.keys()).join(", ") || "<none>"}`,
+				),
+				{
+					messageTemplate: { key: "errors.workspace-path-not-found", values: { path } },
+					titleTemplate: { key: "errors.workspace-path-not-found-title", values: {} },
+				},
 			);
 		const fp = this._makeFileProvider(this._getAssetsPath(path).value);
 		return new WorkspaceAssets(fp);
@@ -354,6 +378,11 @@ export default class WorkspaceManager {
 		this._rules.push(callback);
 	}
 
+	/** Files of a catalog changed on disk, outside the app; on the desktop, where a native watcher sees them. */
+	onCatalogFsChange(callback: CatalogFsChangedCallback) {
+		this._fsRules.push(callback);
+	}
+
 	onCatalogAdd(callback: CatalogAddedCallback) {
 		this._addingRules.push(callback);
 	}
@@ -398,6 +427,7 @@ export default class WorkspaceManager {
 			services: config?.services ?? undefined,
 			settings: config?.settings ?? undefined,
 			toolsRepository: config?.toolsRepository ?? undefined,
+			errorCheck: config?.errorCheck ?? undefined,
 		});
 
 		await migrateWorkspaceConfig(yaml);

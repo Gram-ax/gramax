@@ -1,5 +1,6 @@
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
+import isYamlDataPath from "@core/FileProvider/Path/isYamlDataPath";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import parseContent from "@core/FileStructue/Article/parseContent";
@@ -41,7 +42,8 @@ const getDbDiagram: Command<
 		const hashItem = await article.parsedContent.read((p) => {
 			const resourceManager = p.parsedContext.getResourceManager();
 			const diagramPath = resourceManager.getAbsolutePath(path);
-			if (!SecurityRules.canReadCatalogPath(catalog.basePath, diagramPath)) return null;
+			if (!isYamlDataPath(diagramPath) || !SecurityRules.canReadCatalogPath(catalog.basePath, diagramPath))
+				return null;
 			const diagramRef = fp.getItemRef(diagramPath);
 
 			const key = diagramRef.path.value + diagramRef.storageId;

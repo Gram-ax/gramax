@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::path::PathBuf;
 
 use build::CheckoutBuilder;
@@ -8,8 +7,10 @@ use serde::Serialize;
 
 use crate::prelude::Branch;
 
+use super::conflict_snapshots::ConflictSideMapping;
+use super::conflict_snapshots::attach_incoming_changes;
+use super::conflict_snapshots::freeze_conflict;
 use super::diff::changed_paths;
-use super::diff::name_what_blocks;
 use crate::creds::ActualCreds;
 use crate::error::OrUtf8Err;
 use crate::error::Result;
@@ -70,21 +71,47 @@ impl MergeOptions {
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct MergeConflictInfo {
-	pub ours: Option<PathBuf>,
-	pub theirs: Option<PathBuf>,
-	pub ancestor: Option<PathBuf>,
+pub struct ConflictSideInfo {
+	pub path: PathBuf,
+	pub oid: String,
 }
 
-impl MergeConflictInfo {
-	pub fn from_path<P: AsRef<Path>>(path: P) -> Self {
-		let path = path.as_ref().to_path_buf();
-		Self {
-			ours: Some(path.clone()),
-			theirs: Some(path.clone()),
-			ancestor: Some(path),
-		}
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct IncomingCommitInfo {
+	pub oid: String,
+	pub author_name: String,
+	pub author_email: String,
+	pub timestamp: i64,
+}
+
+impl IncomingCommitInfo {
+	pub(crate) fn from_commit(commit: &Commit) -> Result<Self> {
+		let author = commit.author();
+		// Lossy on purpose: this is a label beside the incoming side. A commit whose author is not UTF-8
+		// would otherwise take down the whole merge, which is the one thing the reader cannot work around.
+		Ok(Self {
+			oid: commit.id().to_string(),
+			author_name: String::from_utf8_lossy(author.name_bytes()).into_owned(),
+			author_email: String::from_utf8_lossy(author.email_bytes()).into_owned(),
+			timestamp: author.when().seconds(),
+		})
 	}
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeConflictInfo {
+	pub base: Option<ConflictSideInfo>,
+	pub mine: Option<ConflictSideInfo>,
+	pub incoming: Option<ConflictSideInfo>,
+	/// What was merged. The operation is keyed by it, so it stays the tip even when nobody wrote it.
+	pub incoming_commit: IncomingCommitInfo,
+	/// Who changed this one path. `None` when the range cannot be walked; readers fall back to the tip.
+	/// Left out rather than written as `null`: the manifest reader takes the absence, and a `null`
+	/// it refuses throws away every conflict in the file along with it.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub incoming_change: Option<IncomingCommitInfo>,
 }
 
 #[derive(Serialize, Debug)]
@@ -101,15 +128,6 @@ impl MergeResult {
 			MergeResult::Ok => false,
 			MergeResult::Conflicts(vec) => !vec.is_empty(),
 		}
-	}
-}
-
-impl From<IndexConflict> for MergeConflictInfo {
-	fn from(value: IndexConflict) -> Self {
-		let ours = value.our.and_then(|c| String::from_utf8(c.path).ok()).map(PathBuf::from);
-		let theirs = value.their.and_then(|c| String::from_utf8(c.path).ok()).map(PathBuf::from);
-		let ancestor = value.ancestor.and_then(|c| String::from_utf8(c.path).ok()).map(PathBuf::from);
-		Self { ours, theirs, ancestor }
 	}
 }
 
@@ -267,7 +285,7 @@ impl<C: ActualCreds> Repo<'_, C> {
 		let ancestor = match self.0.merge_base(commit.id(), remote_commit.id()).and_then(|oid| self.0.find_commit(oid)) {
 			Ok(ancestor) => {
 				info!(target: TAG, "merging theirs branch {} (oid {}) into {} (oid {}); ancestor commit oid: {}", theirs, remote_commit.id(), ours, commit.id(), ancestor.id());
-				ancestor.tree()?
+				(ancestor.tree()?, Some(ancestor.id()))
 			}
 			Err(err) => {
 				let msg = format!(
@@ -287,13 +305,15 @@ impl<C: ActualCreds> Repo<'_, C> {
 		let mut opts = git2::MergeOptions::new();
 		opts.find_renames(true);
 
+		let (ancestor, ancestor_oid) = ancestor;
 		let mut index = self.0.merge_trees(&ancestor, &commit.tree()?, &remote_commit.tree()?, Some(&opts))?;
 
 		if index.has_conflicts() {
 			let mut conflicts = vec![];
 			for conflict in index.conflicts()? {
-				conflicts.push(MergeConflictInfo::from(conflict?))
+				conflicts.push(freeze_conflict(&self.0, conflict?, &remote_commit, ConflictSideMapping::Merge)?)
 			}
+			attach_incoming_changes(&self.0, &remote_commit, ancestor_oid, &mut conflicts)?;
 
 			warn!(target: TAG, "found {} conflicts", conflicts.len());
 			let mut opts = CheckoutBuilder::new();
@@ -329,28 +349,11 @@ impl<C: ActualCreds> Repo<'_, C> {
 		Ok(MergeResult::Ok)
 	}
 
-	/// Writes out the paths where two trees differ, leaving the rest of the working copy untouched.
-	///
-	/// A checkout without paths compares every file in the catalog against the target tree, which on a
-	/// browser filesystem is the same full pass the stash was rid of — around half a second per
-	/// synchronisation on a catalog of 3448 files. The paths come from a tree-to-tree diff, so finding
-	/// them reads objects instead of files.
-	///
-	/// The checkout is *not* forced. The working copy at these paths was put aside by the stash taken
-	/// before the pull, so a safe checkout has nothing to refuse — and if it does refuse, that means
-	/// something was there that the stash did not carry. Forcing would overwrite it without a word;
-	/// failing says so, and the caller's recovery path puts the repository back.
+	/// Only paths changed by the merge are checked out; legacy LFS blobs require a raw-byte check.
 	fn checkout_changed_paths(&self, before: &Tree, after: &Tree) -> Result<()> {
 		let paths = changed_paths(&self.0, before, after)?;
 
-		let mut opts = CheckoutBuilder::new();
-		opts.safe().update_index(true);
-		for path in &paths {
-			opts.path(path);
-		}
-
 		info!(target: TAG, "checking out {} changed paths", paths.len());
-
-		name_what_blocks(&self.0, self.0.checkout_tree(after.as_object(), Some(&mut opts)), &paths)
+		super::legacy_lfs_checkout::checkout(&self.0, before, after, &paths)
 	}
 }

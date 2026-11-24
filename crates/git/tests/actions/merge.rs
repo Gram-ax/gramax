@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
+use gramaxgit::actions::merge::IncomingCommitInfo;
 use gramaxgit::actions::merge::Merge;
+use gramaxgit::actions::merge::MergeConflictInfo;
 use test_utils::git::*;
 use test_utils::*;
 
@@ -82,26 +84,48 @@ fn normal_merge_with_conflicts(sandbox: TempDir, #[with(&sandbox)] repo: Repo<Te
 	let path = sandbox.path();
 	fs::write(path.join("file"), "init")?;
 	repo.add("file")?;
-	repo.commit_debug()?;
+	let (base_commit, _) = repo.commit_debug()?;
 
 	repo.new_branch("dev")?;
 	repo.checkout("dev", false)?;
 	fs::write(path.join("file"), "dev\nd")?;
 	repo.add("file")?;
-	repo.commit_debug()?;
+	let (incoming_commit, _) = repo.commit_debug()?;
 
 	repo.checkout("master", false)?;
 	fs::write(path.join("file"), "master\nd")?;
 	repo.add("file")?;
-	repo.commit_debug()?;
+	let (mine_commit, _) = repo.commit_debug()?;
 
 	let Ok(MergeResult::Conflicts(conflicts)) = repo.merge(MergeOptions::theirs("dev")) else {
 		panic!("conflict was expected")
 	};
 	let conflict = conflicts.first().unwrap();
-	assert_eq!(conflict.ours, conflict.theirs);
-	assert_eq!(conflict.theirs, conflict.ancestor);
-	assert_eq!(conflict.ancestor, Some(PathBuf::from("file")));
+	let base = conflict.base.as_ref().unwrap();
+	let mine = conflict.mine.as_ref().unwrap();
+	let incoming = conflict.incoming.as_ref().unwrap();
+	assert_eq!(base.path, PathBuf::from("file"));
+	assert_eq!(mine.path, PathBuf::from("file"));
+	assert_eq!(incoming.path, PathBuf::from("file"));
+
+	let expected_base_oid = repo.repo().find_commit(base_commit)?.tree()?.get_path(Path::new("file"))?.id();
+	let expected_mine_oid = repo.repo().find_commit(mine_commit)?.tree()?.get_path(Path::new("file"))?.id();
+	let expected_incoming_oid = repo.repo().find_commit(incoming_commit)?.tree()?.get_path(Path::new("file"))?.id();
+	assert_eq!(base.oid, expected_base_oid.to_string());
+	assert_eq!(mine.oid, expected_mine_oid.to_string());
+	assert_eq!(incoming.oid, expected_incoming_oid.to_string());
+
+	let frozen = repo.repo().path().join("gramax/blobs");
+	assert_eq!(fs::read(frozen.join(&base.oid))?, b"init");
+	assert_eq!(fs::read(frozen.join(&mine.oid))?, b"master\nd");
+	assert_eq!(fs::read(frozen.join(&incoming.oid))?, b"dev\nd");
+
+	let incoming_commit = repo.repo().find_commit(incoming_commit)?;
+	let incoming_signature = incoming_commit.author();
+	assert_eq!(conflict.incoming_commit.oid, incoming_commit.id().to_string());
+	assert_eq!(conflict.incoming_commit.author_name, incoming_signature.name().unwrap());
+	assert_eq!(conflict.incoming_commit.author_email, incoming_signature.email().unwrap());
+	assert_eq!(conflict.incoming_commit.timestamp, incoming_signature.when().seconds());
 
 	const EXPECTED: &str = r#"<<<<<<< ours
 master
@@ -148,14 +172,67 @@ fn merge_with_rename(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) 
 	};
 
 	let mut res = res.into_iter();
-	assert_eq!(res.next().unwrap().ours, Some(PathBuf::from("file")));
-	assert_eq!(res.next().unwrap().theirs, Some(PathBuf::from("file-2")));
+	assert_eq!(res.next().unwrap().mine.unwrap().path, PathBuf::from("file"));
+	assert_eq!(res.next().unwrap().incoming.unwrap().path, PathBuf::from("file-2"));
 
 	assert_eq!(
 		fs::read_to_string(path.join(file_2))?,
 		"<<<<<<< ours:file\n456\n=======\n123\n>>>>>>> theirs:file-2\nqwer\nqwer\nqwer\nqwer\n"
 	);
 	assert!(!path.join(file).exists());
+
+	Ok(())
+}
+
+#[rstest]
+fn conflict_snapshot_failure_precedes_checkout(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+	fs::write(path.join("file"), "base")?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+
+	repo.new_branch("dev")?;
+	repo.checkout("dev", false)?;
+	fs::write(path.join("file"), "incoming")?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+
+	repo.checkout("master", false)?;
+	fs::write(path.join("file"), "mine")?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+	fs::write(repo.repo().path().join("gramax"), "blocks the snapshot directory")?;
+
+	assert!(repo.merge(MergeOptions::theirs("dev")).is_err());
+	assert_eq!(fs::read_to_string(path.join("file"))?, "mine");
+
+	Ok(())
+}
+
+#[rstest]
+fn existing_conflict_snapshot_is_never_overwritten(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+	fs::write(path.join("file"), "base")?;
+	repo.add("file")?;
+	let (base_commit, _) = repo.commit_debug()?;
+	let base_oid = repo.repo().find_commit(base_commit)?.tree()?.get_path(Path::new("file"))?.id();
+	let frozen = repo.repo().path().join("gramax/blobs");
+	fs::create_dir_all(&frozen)?;
+	fs::write(frozen.join(base_oid.to_string()), "already frozen")?;
+
+	repo.new_branch("dev")?;
+	repo.checkout("dev", false)?;
+	fs::write(path.join("file"), "incoming")?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+
+	repo.checkout("master", false)?;
+	fs::write(path.join("file"), "mine")?;
+	repo.add("file")?;
+	repo.commit_debug()?;
+
+	assert!(matches!(repo.merge(MergeOptions::theirs("dev"))?, MergeResult::Conflicts(_)));
+	assert_eq!(fs::read(frozen.join(base_oid.to_string()))?, b"already frozen");
 
 	Ok(())
 }
@@ -323,6 +400,144 @@ fn has_merge_conflicts_with_staged_changes(sandbox: TempDir, #[with(&sandbox)] r
 
 	let conflicts = repo.has_merge_conflicts("dev")?;
 	assert_eq!(conflicts, vec![PathBuf::from("file")]);
+
+	Ok(())
+}
+
+/// Commits what is staged under a chosen name, which `commit_debug` cannot do: it signs everything
+/// with the one test identity, and this is about telling several of them apart.
+fn commit_as(repo: &Repo<TestCreds>, name: &str, email: &str, message: &str) -> Result<git2::Oid> {
+	let raw = repo.repo();
+	let signature = git2::Signature::now(name, email)?;
+	let tree = raw.find_tree(raw.index()?.write_tree()?)?;
+	let parent = raw.head()?.peel_to_commit()?;
+	Ok(raw.commit(Some("HEAD"), &signature, &signature, message, &tree, &[&parent])?)
+}
+
+/// A pull brings a range, not a commit. Naming its tip beside every conflict puts whoever pushed
+/// last next to work somebody else wrote, which is the one thing the label is there to answer.
+#[rstest]
+fn every_conflict_names_the_commit_that_changed_its_own_file(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+	fs::write(path.join("one"), "init")?;
+	fs::write(path.join("two"), "init")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	repo.new_branch("dev")?;
+	repo.checkout("dev", false)?;
+	fs::write(path.join("one"), "theirs one")?;
+	repo.add_all()?;
+	let anna = commit_as(&repo, "Anna Orlova", "anna@example.org", "one, by anna")?;
+	fs::write(path.join("two"), "theirs two")?;
+	repo.add_all()?;
+	let boris = commit_as(&repo, "Boris Koltsov", "boris@example.org", "two, by boris")?;
+
+	repo.checkout("master", false)?;
+	fs::write(path.join("one"), "mine one")?;
+	fs::write(path.join("two"), "mine two")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	let Ok(MergeResult::Conflicts(conflicts)) = repo.merge(MergeOptions::theirs("dev")) else {
+		panic!("conflict was expected")
+	};
+	let at = |name: &str| {
+		conflicts
+			.iter()
+			.find(|conflict| conflict.incoming.as_ref().unwrap().path == PathBuf::from(name))
+			.unwrap()
+	};
+
+	// The tip still says what was merged — the operation is keyed by it.
+	assert_eq!(at("one").incoming_commit.oid, boris.to_string());
+	assert_eq!(at("two").incoming_commit.oid, boris.to_string());
+
+	// Absent is absent, not `null`: the manifest reader refuses a record it cannot read, and takes
+	// every other conflict in the file down with it.
+
+	// The name beside each conflict is whoever actually wrote it.
+	let change = |name: &str| at(name).incoming_change.as_ref().unwrap();
+	assert_eq!(change("one").oid, anna.to_string());
+	assert_eq!(change("one").author_name, "Anna Orlova");
+	assert_eq!(change("one").author_email, "anna@example.org");
+	assert_eq!(change("two").oid, boris.to_string());
+	assert_eq!(change("two").author_name, "Boris Koltsov");
+
+	Ok(())
+}
+
+/// Absent is absent, not `null`: the manifest reader refuses a record it cannot read and throws away
+/// every other conflict in the file with it.
+#[rstest]
+fn a_conflict_nobody_in_the_range_wrote_leaves_the_field_out() {
+	let info = MergeConflictInfo {
+		base: None,
+		mine: None,
+		incoming: None,
+		incoming_commit: IncomingCommitInfo {
+			oid: "tip".to_string(),
+			author_name: "Whoever Pushed Last".to_string(),
+			author_email: "last@example.org".to_string(),
+			timestamp: 0,
+		},
+		incoming_change: None,
+	};
+
+	let json = serde_json::to_value(&info).unwrap();
+
+	assert!(!json.as_object().unwrap().contains_key("incomingChange"));
+}
+
+/// Resolving a conflict writes the frozen side back into the working copy, so a side frozen as an LFS
+/// pointer would replace the reader's image with 130 bytes of text.
+#[rstest]
+#[cfg(not(target_family = "wasm"))]
+fn conflict_freezes_the_object_an_lfs_pointer_stands_for(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	use std::str::FromStr;
+
+	let pointer = |oid: &str| format!("version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize 9\n");
+	let mine_pointer = pointer("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+	let incoming_pointer = pointer("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+
+	let path = sandbox.path();
+	fs::write(path.join(".gitattributes"), "*.bin filter=lfs diff=lfs merge=lfs -text\n")?;
+	fs::write(
+		path.join("img.bin"),
+		pointer("cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"),
+	)?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	repo.new_branch("dev")?;
+	repo.checkout("dev", false)?;
+	fs::write(path.join("img.bin"), &incoming_pointer)?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	repo.checkout("master", false)?;
+	fs::write(path.join("img.bin"), &mine_pointer)?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	for (text, bytes) in [(&mine_pointer, b"mine-byte"), (&incoming_pointer, b"inco-byte")] {
+		let object = git2_lfs::Pointer::from_str(text).unwrap();
+		let object_path = repo.repo().path().join("lfs/objects").join(object.path());
+		fs::create_dir_all(object_path.parent().unwrap())?;
+		fs::write(&object_path, bytes)?;
+	}
+
+	let Ok(MergeResult::Conflicts(conflicts)) = repo.merge(MergeOptions::theirs("dev")) else {
+		panic!("conflict was expected")
+	};
+	let conflict = conflicts
+		.iter()
+		.find(|conflict| conflict.mine.as_ref().map(|side| side.path.as_path()) == Some(Path::new("img.bin")))
+		.unwrap();
+	let frozen = repo.repo().path().join("gramax/blobs");
+
+	assert_eq!(fs::read(frozen.join(&conflict.mine.as_ref().unwrap().oid))?, b"mine-byte");
+	assert_eq!(fs::read(frozen.join(&conflict.incoming.as_ref().unwrap().oid))?, b"inco-byte");
 
 	Ok(())
 }

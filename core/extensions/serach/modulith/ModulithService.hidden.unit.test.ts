@@ -1,4 +1,7 @@
 // biome-ignore-all lint/style/useNamingConvention: the test stubs a private ModulithService member
+
+import { BuiltCatalogs } from "./BuiltCatalogs";
+import { SearchCaches } from "./cache/SearchCaches";
 import { ModulithService } from "./ModulithService";
 
 const makeService = () => {
@@ -13,7 +16,12 @@ const makeService = () => {
 		getContextlessCatalog: jest.fn(async (name: string) => catalogs.get(name)),
 		getFileProvider: () => ({}),
 	};
-	const service = new ModulithService({ wm: { current: () => workspace } } as never);
+	const storage = { exists: async () => false, read: async () => "", write: async () => undefined };
+	const service = new ModulithService({
+		wm: { current: () => workspace },
+		builtCatalogs: new BuiltCatalogs(storage),
+		caches: new SearchCaches(undefined),
+	} as never);
 	const indexed: string[] = [];
 	const purged: string[] = [];
 	const internals = service as never as Record<string, () => unknown>;

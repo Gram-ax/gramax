@@ -5,6 +5,8 @@ export default interface Searcher {
 	progress: (args: ProgressArgs) => SearcherProgressGenerator;
 	updateIndex: (args: UpdateIndexArgs) => Promise<void>;
 	search: (args: SearchArgs) => Promise<SearchResult[]>;
+	/** Grows whenever the index content changes, so an open search knows to search again. */
+	indexVersion: () => Promise<number>;
 }
 
 export interface ProgressArgs {
@@ -39,6 +41,19 @@ export interface DoneProgressItem {
 }
 
 export type ProgressItem = InProgressItem | DoneProgressItem;
+
+export interface IndexUpdatedItem {
+	type: "updated";
+	version: number;
+}
+
+/** What a reindex on request did: `changed` when the index content is not what it was before it. */
+export interface IndexRefresh {
+	changed: boolean;
+	version: number;
+}
+
+export type IndexingStreamItem = ProgressItem | IndexUpdatedItem;
 
 export type SearchResult = SearchArticleResult | SearchCatalogResult;
 

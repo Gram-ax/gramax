@@ -1,7 +1,9 @@
 import { callRust } from "./wasm.worker";
 
 const memory = new ArrayBuffer(1024);
-let nextPtr = 0;
+// 0 is how a failed allocation is told, so the first block starts past it
+const FIRST_PTR = 8;
+let nextPtr = FIRST_PTR;
 const writeFile = jest.fn(async (..._ptr: number[]) => 0);
 
 Object.assign(self, {
@@ -26,7 +28,7 @@ const readWriteFileArgs = () => {
 
 describe("wasm.worker write_file", () => {
 	beforeEach(() => {
-		nextPtr = 0;
+		nextPtr = FIRST_PTR;
 		writeFile.mockClear();
 	});
 

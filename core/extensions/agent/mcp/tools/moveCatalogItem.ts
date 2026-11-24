@@ -16,9 +16,8 @@ type MoveCatalogItemInput = {
 
 export async function runMoveCatalogItem({ app, ctx, input }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { catalogName, fromItemPath, toItemPath } = input as MoveCatalogItemInput;
-	if (AgentResourcesProvider.isSystemCatalog(catalogName)) {
-		return fail("System catalog is read-only");
-	}
+	const readOnlyError = AgentResourcesProvider.readOnlyError(catalogName);
+	if (readOnlyError) return fail(readOnlyError);
 
 	try {
 		const catalog = await app.wm.current().getCatalog(catalogName, ctx);

@@ -25,7 +25,7 @@ pub fn scan_catalog(scope: FsScope, path: &Path, docroot_rel: Option<&Path>, opt
 #[instrument(skip(on_batch))]
 pub fn watch_workspace<F>(scope: FsScope, opts: crate::watch::WatchOpts, on_batch: F) -> Result<crate::watch::WatchHandle>
 where
-	F: Fn(Vec<crate::watch::FsEvent>) + Send + Sync + 'static,
+	F: Fn(crate::watch::WatchBatch) + Send + Sync + 'static,
 {
 	crate::watch::watch_workspace(scope, opts, on_batch)
 }

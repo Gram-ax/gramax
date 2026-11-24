@@ -1,5 +1,6 @@
 import getApp from "@app/node/app";
 import Context from "@app/test/TestContext";
+import DiagramType from "@core/components/Diagram/DiagramType";
 import MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
 import { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/model/Syntax";
 import ParseError from "@ext/markdown/core/Parser/Error/ParseError";
@@ -85,11 +86,23 @@ describe("gallery", () => {
 	});
 
 	test("keeps diagrams as gallery items", async () => {
-		const { editTree } = await parse(
-			md("<gallery>", '  <drawio path="./a.svg" title="Схема" />', "", "  ![](./b.png)", "</gallery>"),
+		const { editTree, format } = await parse(
+			md(
+				"<gallery>",
+				'  <drawio path="./a.svg" title="Схема" />',
+				"",
+				'  <bpmn path="./c.bpmn" />',
+				"",
+				"  ![](./b.png)",
+				"</gallery>",
+			),
 		);
 
-		expect(gallery(editTree).content.map((child) => child.type)).toEqual(["drawio", "image"]);
+		expect(gallery(editTree).content.map((child) => child.type)).toEqual(["drawio", "diagrams", "image"]);
+		expect(gallery(editTree).content[1].attrs).toMatchObject({ diagramName: DiagramType.bpmn, src: "./c.bpmn" });
+		const written = await format();
+		expect(written).toContain('<bpmn path="./c.bpmn" />');
+		expect(await (await parse(written)).format()).toEqual(written);
 	});
 
 	test("reports non-media content as a structure error", async () => {
@@ -120,6 +133,67 @@ describe("gallery", () => {
 		expect(gallery(editTree).content[0].attrs.content).toBe("graph TD; A-->B");
 		const written = await format();
 		expect(await (await parse(written)).format()).toEqual(written);
+	});
+
+	describe.each([Syntax.xml, Syntax.github])("a UI mockup written inside a gallery in %s", (syntax) => {
+		test.each([
+			["salt", "{ [OK] }"],
+			["plantuml", "@startsalt\n{ [OK] }\n@endsalt"],
+			["plant-uml", "@startsalt\n{ [OK] }\n@endsalt"],
+		])("moves a %s mockup after the gallery, in the editor and on the page", async (language, source) => {
+			const fence = [`  \`\`\`${language}`, ...source.split("\n").map((line) => `  ${line}`), "  ```", ""];
+			const markdown = md(
+				"<gallery>",
+				"  ![](./a.png)",
+				"",
+				...fence,
+				"  ![](./b.png)",
+				"</gallery>",
+				"",
+				"После",
+			);
+			const { editTree, html } = await parse(markdown, syntax);
+
+			expect(editTree.content.map((node) => node.attrs?.diagramName ?? node.type)).toEqual([
+				"gallery",
+				DiagramType.salt,
+				"paragraph",
+			]);
+			expect(gallery(editTree).content.map((child) => child.type)).toEqual(["image", "image"]);
+			const page = new DOMParser().parseFromString(await html(), "text/html");
+			expect(page.querySelector('[data-component="gallery"] salt')).toBeNull();
+			expect(page.querySelector("salt")).not.toBeNull();
+		});
+
+		test("an empty gallery around a mockup is dropped", async () => {
+			const markdown = md("<gallery>", "  ```salt", "  [OK]", "  ```", "</gallery>");
+			const { editTree } = await parse(markdown, syntax);
+
+			expect(editTree.content.map((node) => node.attrs?.diagramName ?? node.type)).toEqual([DiagramType.salt]);
+		});
+	});
+
+	test("moves a UI mockup after a legacy gallery", async () => {
+		const legacy = md(
+			"[gallery]",
+			"",
+			"![](./a.png)",
+			"",
+			"```salt",
+			"[OK]",
+			"```",
+			"",
+			"![](./b.png)",
+			"",
+			"[/gallery]",
+		);
+		const { editTree } = await parse(legacy, Syntax.legacy);
+
+		expect(editTree.content.map((node) => node.attrs?.diagramName ?? node.type)).toEqual([
+			"gallery",
+			DiagramType.salt,
+		]);
+		expect(gallery(editTree).content.map((child) => child.type)).toEqual(["image", "image"]);
 	});
 
 	test("keeps the gallery width", async () => {

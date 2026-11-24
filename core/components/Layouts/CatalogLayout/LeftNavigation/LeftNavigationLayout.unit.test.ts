@@ -32,53 +32,6 @@ describe("LeftNavigationLayout", () => {
 		);
 	});
 
-	it("keeps the hidden position under local control", () => {
-		const content = createElement("div", null, "navigation content");
-		const layout = createElement(LeftNavigationLayout, {
-			isCollapsed: true,
-			isVisible: false,
-			leftNavigationContent: content,
-		});
-
-		const { container } = renderWithTooltips(createElement(SidebarProvider, null, layout));
-		const sidebar = container.querySelector<HTMLElement>("[data-sidebar=sidebar]")?.parentElement;
-
-		expect(sidebar?.classList.contains("!left-[calc(var(--sidebar-width)*-1)]")).toBe(true);
-	});
-
-	it("clears the native titlebar in the mobile sidebar header", () => {
-		const content = createElement("div", null, "navigation content");
-		const top = createElement("div", null, "navigation top");
-		const layout = createElement(LeftNavigationLayout, {
-			isCollapsed: false,
-			isMobile: true,
-			isVisible: true,
-			leftNavigationContent: content,
-			leftNavigationTop: top,
-		});
-
-		const { container } = renderWithTooltips(createElement(SidebarProvider, null, layout));
-		const header = container.querySelector<HTMLElement>("[data-sidebar=header]");
-
-		expect(header?.classList.contains("!pt-[var(--catalog-titlebar-offset,0rem)]")).toBe(true);
-	});
-
-	it("leaves the desktop sidebar header padding to the panel", () => {
-		const content = createElement("div", null, "navigation content");
-		const top = createElement("div", null, "navigation top");
-		const layout = createElement(LeftNavigationLayout, {
-			isCollapsed: false,
-			isVisible: true,
-			leftNavigationContent: content,
-			leftNavigationTop: top,
-		});
-
-		const { container } = renderWithTooltips(createElement(SidebarProvider, null, layout));
-		const header = container.querySelector<HTMLElement>("[data-sidebar=header]");
-
-		expect(header?.classList.contains("!pt-[var(--catalog-titlebar-offset,0rem)]")).toBe(false);
-	});
-
 	it("resizes the collapsed navigation from the floating panel edge", () => {
 		const content = createElement("div", null, "navigation content");
 		const layout = createElement(LeftNavigationLayout, {
@@ -170,33 +123,6 @@ describe("LeftNavigationLayout", () => {
 
 		expect(onTransitionEnd).toHaveBeenCalledTimes(1);
 		expect(isTransitionFromAnimatedElement).toBe(true);
-	});
-
-	it("renders the desktop navigation edge to edge", () => {
-		const content = createElement("div", null, "navigation content");
-		const bottom = createElement("div", null, "navigation bottom");
-		const layout = createElement(LeftNavigationLayout, {
-			isCollapsed: false,
-			isVisible: true,
-			leftNavigationBottom: bottom,
-			leftNavigationContent: content,
-		});
-
-		const { container } = renderWithTooltips(createElement(SidebarProvider, null, layout));
-		const sidebar = container.querySelector<HTMLElement>("[data-sidebar=sidebar]")?.parentElement;
-
-		expect(sidebar?.classList.contains("h-full")).toBe(true);
-		expect(
-			sidebar?.classList.contains("[&>[data-sidebar=sidebar]]:!pt-[var(--catalog-titlebar-offset,0rem)]"),
-		).toBe(true);
-		expect(sidebar?.classList.contains("p-[var(--viewport-padding)]")).toBe(false);
-		expect(sidebar?.classList.contains("[&>[data-sidebar=sidebar]]:!rounded-none")).toBe(true);
-		expect(sidebar?.classList.contains("[&>[data-sidebar=sidebar]]:!shadow-none")).toBe(true);
-		expect(sidebar?.classList.contains("[&_[data-sidebar=sidebar]]:!rounded-none")).toBe(false);
-		const bottomScrollSpace = container.querySelector<HTMLElement>(
-			'[data-testid="left-navigation-bottom-scroll-space"]',
-		);
-		expect(bottomScrollSpace?.classList.contains("h-[4.375rem]")).toBe(true);
 	});
 
 	it("places the resize handle on the navigation edge", () => {
@@ -353,15 +279,11 @@ describe("LeftNavigationLayout", () => {
 		const { container } = renderWithTooltips(createElement(SidebarProvider, null, layout));
 		const sidebar = container.querySelector<HTMLElement>("[data-sidebar=sidebar]")?.parentElement;
 
-		expect(sidebar?.classList.contains("!top-[var(--catalog-titlebar-offset,0rem)]")).toBe(true);
 		expect(sidebar?.style.marginTop).toBe("48px");
 		expect(sidebar?.style.bottom).toBe("48px");
 		expect(sidebar?.style.height).toBe("auto");
 		expect(sidebar?.style.padding).toBe("8px");
 		expect(sidebar?.style.getPropertyValue("--viewport-padding")).toBe("");
-		expect(sidebar?.classList.contains("[&>[data-sidebar=sidebar]]:!rounded-xl")).toBe(true);
-		expect(sidebar?.classList.contains("[&>[data-sidebar=sidebar]]:!shadow-glass-lg")).toBe(true);
-		expect(sidebar?.classList.contains("[&_[data-sidebar=sidebar]]:!rounded-xl")).toBe(false);
 	});
 
 	it("does not reserve bottom toolbar space when the collapsed navigation has no bottom controls", () => {

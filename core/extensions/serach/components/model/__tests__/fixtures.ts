@@ -4,7 +4,7 @@ import type PropertyColor from "@ext/properties/models/PropertyColor";
 import type { SearchGateway } from "@ext/serach/components/model/searchGateway";
 import type { SearchParams, SearchParamsInput } from "@ext/serach/components/model/searchParams";
 import type { FilterablePropertyItem } from "@ext/serach/components/propertyFilter/propertyFilterModel";
-import type { SearchArticleResult, SearchCatalogResult, SearchResult } from "@ext/serach/Searcher";
+import type { IndexRefresh, SearchArticleResult, SearchCatalogResult, SearchResult } from "@ext/serach/Searcher";
 import { buildArticleRows, type RowSearchResult } from "@ext/serach/utils/SearchRowsModel";
 
 export const makeProperty = (id: string, type = PropertyTypes.enum, values = ["a", "b"]): Property => ({
@@ -98,7 +98,7 @@ export const deferred = <T>(): Deferred<T> => {
 export interface FakeGateway extends SearchGateway {
 	search: jest.Mock<Promise<RowSearchResult[] | undefined>, [SearchParams, string, AbortSignal]>;
 	chat: jest.Mock<Promise<void>, [SearchParams, string, AbortSignal, (text: string) => Promise<void>]>;
-	resetIndex: jest.Mock<Promise<void>, [string | undefined]>;
+	resetIndex: jest.Mock<Promise<IndexRefresh | undefined>, [string | undefined]>;
 	indexingProgress: jest.Mock;
 	chatAvailable: jest.Mock<Promise<boolean>, []>;
 	lastSignal(): AbortSignal;
@@ -120,7 +120,7 @@ export const createFakeGateway = (): FakeGateway => {
 				endStream = resolve;
 			});
 		}),
-		resetIndex: jest.fn(async () => {}),
+		resetIndex: jest.fn(async () => ({ changed: false, version: 0 })),
 		indexingProgress: jest.fn(async () => undefined),
 		chatAvailable: jest.fn(async () => true),
 		lastSignal: () => lastSignalOf(gateway.search, gateway.chat, gateway.indexingProgress),

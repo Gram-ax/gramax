@@ -1,11 +1,11 @@
 import { useRouter } from "@core/Api/useRouter";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
+import t from "@ext/localization/locale/translate";
 import { toast } from "@ui-kit/Toast";
 import { useMemo, useRef } from "react";
 import type { ReloadResult, ToolsLinks, ToolsType, WorkspaceToolsState } from "../../model/types";
 import { type ApiResult, useWorkspaceToolsApi } from "../api/workspaceToolsApi";
-import { tui } from "../locale";
 import { showWaitingTools } from "../root/showLandedTools";
 import { isUpdateFailure } from "../root/useUnseenError";
 import { type LoadingKind, useWorkspaceToolsStore } from "./useWorkspaceToolsStore";
@@ -30,7 +30,7 @@ export const useWorkspaceToolsActions = () => {
 	const router = useRouter();
 	const routerRef = useRef(router);
 	routerRef.current = router;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	apiUrlCreatorRef.current = apiUrlCreator;
 
@@ -90,7 +90,7 @@ export const useWorkspaceToolsActions = () => {
 		const explainMissingLink = (state: WorkspaceToolsState) => {
 			if (!state.enabled) return;
 			if (state.error && !isUpdateFailure(state.error)) store().showErrorAgain();
-			else if (state.error || !state.onDisk) toast(tui("open.not-loaded"), { status: "info" });
+			else if (state.error || !state.onDisk) toast(t("workspace-tools.open.not-loaded"), { status: "info" });
 		};
 
 		const openLink = async (key: keyof ToolsLinks) => {

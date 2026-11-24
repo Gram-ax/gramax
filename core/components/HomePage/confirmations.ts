@@ -46,21 +46,16 @@ const confirm = async ({ title, description, cancelText, confirmText }: Confirma
 	return result;
 };
 
-export const emptySectionsConfirmation = () =>
-	warningConfirmation({
-		title: t("confirmation.empty-sections-on-save.title"),
-		description: t("confirmation.empty-sections-on-save.body"),
-		cancelText: t("confirmation.empty-sections-on-save.buttons.secondary"),
-		confirmText: t("confirmation.empty-sections-on-save.buttons.primary"),
-	});
+const emptySectionsTexts = (): ConfirmationTexts => ({
+	title: t("confirmation.empty-sections-on-save.title"),
+	description: t("confirmation.empty-sections-on-save.body"),
+	cancelText: t("confirmation.empty-sections-on-save.buttons.secondary"),
+	confirmText: t("confirmation.empty-sections-on-save.buttons.primary"),
+});
 
-export const discardChangesConfirmation = () =>
-	warningConfirmation({
-		title: t("confirmation.discard-homepage-changes.title"),
-		description: t("confirmation.discard-homepage-changes.body"),
-		cancelText: t("confirmation.discard-homepage-changes.buttons.secondary"),
-		confirmText: t("confirmation.discard-homepage-changes.buttons.primary"),
-	});
+export const emptySectionsConfirmation = () => warningConfirmation(emptySectionsTexts());
+
+export const confirmSaveEmptySections = () => confirm(emptySectionsTexts());
 
 export const confirmLeaveEditMode = () =>
 	confirm({

@@ -1,3 +1,4 @@
+import besideConflict from "@ext/markdown/elements/gapParagraph/besideConflict";
 import type { ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -58,7 +59,8 @@ export function gapParagraph(): Plugin {
 	});
 }
 
-const isValidPos = (Pos: ResolvedPos, force: boolean = false) => {
+export const isValidPos = (Pos: ResolvedPos, force: boolean = false) => {
+	if (besideConflict(Pos)) return false;
 	const parent = Pos.parent;
 	const beforeClosed = closedBefore(Pos);
 	const afterClosed = closedAfter(Pos);
@@ -67,7 +69,7 @@ const isValidPos = (Pos: ResolvedPos, force: boolean = false) => {
 	if (override != null) return override;
 	if (force) return true;
 	const deflt = parent.contentMatchAt(Pos.index()).defaultType;
-	return deflt && deflt.isTextblock;
+	return deflt?.isTextblock;
 };
 
 const createParagraph = (view: EditorView, pos: number, isBottom: boolean = false) => {
@@ -120,7 +122,7 @@ const nativeClick = (view: EditorView, event: MouseEvent) => {
 };
 
 const handleClick = (view: EditorView, pos: number, event: MouseEvent) => {
-	if (!view || !view.editable) return false;
+	if (!view?.editable) return false;
 	const Pos = view.state.doc.resolve(pos);
 	const isValid = isValidPos(Pos, false);
 	if (!isValid) return false;
@@ -148,13 +150,13 @@ function closedBefore(Pos: ResolvedPos) {
 	for (let d = Pos.depth; d >= 0; d--) {
 		const index = Pos.index(d),
 			parent = Pos.node(d);
-		if (index == 0) {
+		if (index === 0) {
 			if (parent.type.spec.isolating) return true;
 			continue;
 		}
 		for (let before = parent.child(index - 1); ; before = before?.lastChild) {
 			if (!before) return false;
-			if ((before?.childCount == 0 && !before?.inlineContent) || before?.isAtom || before?.type?.spec?.isolating)
+			if ((before?.childCount === 0 && !before?.inlineContent) || before?.isAtom || before?.type?.spec?.isolating)
 				return true;
 			if (before?.inlineContent && before?.type?.name !== "paragraph") return false;
 		}
@@ -166,13 +168,13 @@ function closedAfter(Pos: ResolvedPos) {
 	for (let d = Pos.depth; d >= 0; d--) {
 		const index = Pos.indexAfter(d),
 			parent = Pos.node(d);
-		if (index == parent.childCount) {
+		if (index === parent.childCount) {
 			if (parent.type.spec.isolating) return true;
 			continue;
 		}
 		for (let after = parent.child(index); ; after = after?.firstChild) {
 			if (!after) return false;
-			if ((after?.childCount == 0 && !after?.inlineContent) || after?.isAtom || after?.type?.spec?.isolating)
+			if ((after?.childCount === 0 && !after?.inlineContent) || after?.isAtom || after?.type?.spec?.isolating)
 				return true;
 
 			if (after?.inlineContent) return false;

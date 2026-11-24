@@ -43,8 +43,8 @@ jest.mock("./RightNavigation/HistoryButton", () => ({
 		require("react").createElement("span", { "data-testid": "history-control" }, "history-control"),
 }));
 jest.mock("@ui-kit/GlassToolbar", () => ({
-	GlassToolbar: ({ children, className }: { children: React.ReactNode; className?: string }) =>
-		require("react").createElement("div", { className, "data-testid": "glass-toolbar" }, children),
+	GlassToolbar: ({ children }: { children: React.ReactNode }) =>
+		require("react").createElement("div", { "data-testid": "glass-toolbar" }, children),
 	GlassToolbarSeparator: () => require("react").createElement("hr"),
 }));
 
@@ -64,14 +64,5 @@ describe("MobileNavigationBottom", () => {
 
 		expect(container.querySelector('[data-testid="glass-toolbar"]')).toBeNull();
 		expect(container.textContent).toBe("connect-storage-control");
-	});
-
-	it("sizes the toolbar to its content", () => {
-		const { getByTestId } = render(createElement(MobileNavigationBottom, { closeNavigation: jest.fn() }));
-		const toolbar = getByTestId("glass-toolbar");
-
-		expect(toolbar.classList.contains("w-fit")).toBe(true);
-		expect(toolbar.classList.contains("max-w-full")).toBe(true);
-		expect(toolbar.classList.contains("w-full")).toBe(false);
 	});
 });

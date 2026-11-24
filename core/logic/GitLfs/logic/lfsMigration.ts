@@ -7,6 +7,7 @@ import isLfsServiceFile from "@core/GitLfs/logic/isLfsServiceFile";
 import { isLikelyLfsPointer } from "@core/GitLfs/logic/isLikelyLfsPointer";
 import matchGitAttributesPattern from "@core/GitLfs/logic/matchGitAttributesPattern";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import { listFiles as listGitTreeFiles } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
 import { span } from "@ext/loggers/opentelemetry";
@@ -98,33 +99,22 @@ async function listAffectedLfsFilesForPatterns(
 
 	const relRoot = catalog.getRelativeRootCategoryPath();
 	const repoAbsPath = workspace.getFileProvider().rootPath.join(repo.gvc.getPath()).value;
-	const tree = RustFs.git(repoAbsPath, "HEAD");
 	const pending = await repo.gvc.getChanges("workdir");
 	const pendingPaths = new Set(pending.map((change) => change.path.value));
 	const affected: AffectedLfsFile[] = [];
+	const files = await listGitTreeFiles({ repoPath: repoAbsPath, scope: "HEAD", path: relRoot.value });
+	for (const file of files) {
+		const relToRoot = new Path(file.path);
+		if (!isMigratable(relToRoot.value, patterns)) continue;
 
-	const walk = async (relToRootDir: Path): Promise<void> => {
-		const items = await tree.readDirStats(relRoot.join(relToRootDir).value);
-		for (const item of items) {
-			const relToRoot = relToRootDir.join(new Path(item.name));
-			if (item.isDirectory()) {
-				await walk(relToRoot);
-				continue;
-			}
-			if (!item.isFile()) continue;
-			if (!isMigratable(relToRoot.value, patterns)) continue;
+		const relToRepo = relRoot.join(relToRoot);
+		// The commit stages the working copy, so a file the user has touched would go in with their
+		// edit — theirs to publish, not ours. A deletion is skipped for the mirror reason: the file
+		// is in HEAD only because the removal is what is pending, and staging it would put it back.
+		if (pendingPaths.has(relToRepo.value)) continue;
 
-			const relToRepo = relRoot.join(relToRoot);
-			// The commit stages the working copy, so a file the user has touched would go in with their
-			// edit — theirs to publish, not ours. A deletion is skipped for the mirror reason: the file
-			// is in HEAD only because the removal is what is pending, and staging it would put it back.
-			if (pendingPaths.has(relToRepo.value)) continue;
-
-			affected.push({ repoPath: relToRepo, rootPath: relToRoot.value, size: item.size });
-		}
-	};
-
-	await walk(Path.empty);
+		affected.push({ repoPath: relToRepo, rootPath: relToRoot.value, size: file.size });
+	}
 	return affected;
 }
 
@@ -163,14 +153,17 @@ async function materializeFilesLeavingLfs(
 	if (!leavingLfs.length) return;
 
 	const repo = catalog.repo as WorkdirRepository;
-	const repoAbsPath = workspace.getFileProvider().rootPath.join(repo.gvc.getPath()).value;
-	const disk = RustFs.disk(repoAbsPath);
+	const workspaceRoot = workspace.getFileProvider().rootPath;
+	const repoAbsPath = workspaceRoot.join(repo.gvc.getPath()).value;
+	// Rooted at the workspace: a large write stages its parts in the workspace's `.workspace`, never in the catalog.
+	const disk = RustFs.disk(workspaceRoot.value);
+	const inRepo = (file: Path) => repo.gvc.getPath().join(file).value;
 
 	// Only files whose working copy is a pointer need materializing; a non-lazy checkout already
 	// holds the real bytes and the plain re-add stages them as-is.
 	const dangling: Path[] = [];
 	for (const file of leavingLfs) {
-		if (isLikelyLfsPointer(await disk.readFile(file.value))) dangling.push(file);
+		if (isLikelyLfsPointer(await disk.readFile(inRepo(file)))) dangling.push(file);
 	}
 	if (!dangling.length) return;
 
@@ -191,7 +184,7 @@ async function materializeFilesLeavingLfs(
 					`Removing its pattern now would replace the file content with a raw LFS pointer.`,
 			);
 		}
-		materialized.push({ path: file.value, content });
+		materialized.push({ path: inRepo(file), content });
 	}
 
 	for (const { path, content } of materialized) await disk.writeFile(path, content);

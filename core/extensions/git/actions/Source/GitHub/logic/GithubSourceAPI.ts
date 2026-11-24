@@ -191,7 +191,7 @@ export default class GithubSourceAPI extends GitSourceApi {
 			});
 			if ((res.status === 403 || res.status === 429) && res.headers.get("x-ratelimit-remaining") === "0") {
 				const error = new NetworkApiError(
-					"Github request limit has been exceeded",
+					"GitHub request limit has been exceeded",
 					{
 						url: res.url,
 						errorJson: await res.json(),

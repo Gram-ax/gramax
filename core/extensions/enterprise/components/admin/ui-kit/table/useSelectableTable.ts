@@ -20,6 +20,8 @@ export interface UseSelectableTableArgs<T> {
 	sortable?: boolean;
 	rowSelection: RowSelectionState;
 	onRowSelectionChange: (value: RowSelectionState | ((prev: RowSelectionState) => RowSelectionState)) => void;
+	/** False hides the checkbox column: nothing in the table can be acted on. */
+	selectable?: boolean;
 }
 
 export const useSelectableTable = <T>(args: UseSelectableTableArgs<T>) => {
@@ -33,13 +35,14 @@ export const useSelectableTable = <T>(args: UseSelectableTableArgs<T>) => {
 		sortable = true,
 		rowSelection,
 		onRowSelectionChange,
+		selectable = true,
 	} = args;
 
 	const [sorting, setSorting] = useState<SortingState>([]);
 
 	const allColumns = useMemo(
-		() => [selectColumn<T>(), ...(onRowClick ? [editColumn<T>()] : []), ...columns],
-		[columns, onRowClick],
+		() => [...(selectable ? [selectColumn<T>()] : []), ...(onRowClick ? [editColumn<T>()] : []), ...columns],
+		[columns, onRowClick, selectable],
 	);
 
 	const table = useReactTable({

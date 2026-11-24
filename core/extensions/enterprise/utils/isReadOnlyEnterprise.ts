@@ -19,7 +19,7 @@ const isReadOnlyBranch = (user: User, catalog: ReadonlyCatalog) => {
 };
 
 const isReadOnlyEnterprise = async (user: User, catalog: ReadonlyCatalog) => {
-	if (getExecutingEnvironment() === "next") return true;
+	if (getExecutingEnvironment() === "docportal") return true;
 	if (user.type !== "enterprise") return false;
 
 	const readOnly = await isReadOnlyCatalog(user, catalog);

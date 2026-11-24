@@ -8,6 +8,7 @@ import type MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Form
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
 import { editName as BLOCK_PROPERTY } from "@ext/markdown/elements/blockProperty/consts";
+import { scanConflictRegions } from "@ext/markdown/elements/gitConflict/logic/conflictMarkers";
 import { fillMarkdownTemplate, recursiveFindNode } from "@ext/templates/logic/utils";
 import type FileStructure from "../../../logic/FileStructue/FileStructure";
 import type { FSEvents } from "../../../logic/FileStructue/FileStructure";
@@ -36,12 +37,14 @@ export default class FSTemplateEvents {
 
 	private async _onItemPropsUpdated({ item, catalog }: EventArgs<FSEvents, "item-props-updated">) {
 		if (!item.props.template) return;
-		const content = await (item as Article).getContent();
+		const article = item as Article;
+		article.markParseStale();
+		const content = await article.getContent();
 		if (content) return;
 
 		const mutable = { item };
 		this._onBeforeItemCreate({ mutableItem: mutable, catalog });
-		await (item as Article).updateContent("", true);
+		await article.updateContent("", true);
 	}
 
 	private _onBeforeItemCreate({ catalog, mutableItem }: EventArgs<FSEvents, "before-item-create">) {
@@ -70,11 +73,12 @@ export default class FSTemplateEvents {
 		);
 		if (!template) return;
 
-		mutableContent.content = fillMarkdownTemplate(
-			item.props.fields,
-			item.props.properties,
-			await template.article.getContent(),
-		);
+		const content = await template.article.getContent();
+		// A conflict in the template is a decision nobody has answered; copied here, git's markers read
+		// as prose, in an article that has nothing to resolve them by.
+		if (scanConflictRegions(content).length > 0) return;
+
+		mutableContent.content = fillMarkdownTemplate(item.props.fields, item.props.properties, content);
 	}
 
 	private async _onItemPreSave({ item, catalog, mutable }: ItemPreSaveEventArgs) {

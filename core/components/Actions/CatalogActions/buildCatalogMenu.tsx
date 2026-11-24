@@ -142,7 +142,7 @@ export function buildCatalogMenu(ctx: CatalogActionsContextValue): MenuItemDescr
 		{
 			id: "catalog-move",
 			component: (children) => <CatalogMoveItem>{children}</CatalogMoveItem>,
-			visible: !platform.isStatic && !platform.isStaticCli && !platform.isDocPortal,
+			visible: !gesCloudEnabled && !platform.isStatic && !platform.isStaticCli && !platform.isDocPortal,
 			children: [
 				{
 					id: "catalog-move-select",

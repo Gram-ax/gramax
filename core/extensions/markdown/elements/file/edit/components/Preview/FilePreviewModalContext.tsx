@@ -12,6 +12,7 @@ interface FilePreviewModalContextValue {
 	meta: FilePreviewMeta;
 	minZoom: number;
 	openInSupportedApp?: () => void;
+	downloadResource?: () => void;
 	pageItems: number[];
 	path: Path;
 	selectedSheetName?: string;

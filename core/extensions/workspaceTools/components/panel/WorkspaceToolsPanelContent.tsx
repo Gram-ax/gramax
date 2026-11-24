@@ -6,7 +6,6 @@ import { ProviderPanelSearch } from "@ext/articleProvider/components/ProviderPan
 import t from "@ext/localization/locale/translate";
 import { PanelList } from "@ui-kit/FloatingPanel";
 import type { ToolsTreeNode, ToolsType } from "../../model/types";
-import { tui } from "../locale";
 import { useWorkspaceToolsActions } from "../store/useWorkspaceToolsActions";
 import { ToolsUnavailable } from "../tree/ToolsUnavailable";
 import { useToolsRows } from "../tree/useToolsRows";
@@ -36,6 +35,13 @@ const PANEL_TEXTS = {
 		icon: "layout-template",
 		testId: "templates-empty-state",
 	},
+	skill: {
+		search: "agent.skills.search-placeholder",
+		loading: "agent.skills.loading",
+		notFound: "list.no-results-found",
+		icon: "wand-sparkles",
+		testId: "agent-skills-empty-state",
+	},
 } as const;
 
 export const WorkspaceToolsPanelContent = ({ type, query, onQueryChange }: WorkspaceToolsPanelContentProps) => {
@@ -54,7 +60,11 @@ export const WorkspaceToolsPanelContent = ({ type, query, onQueryChange }: Works
 			) : (
 				<ProviderPanelBody
 					data-testid={texts.testId}
-					empty={{ icon: texts.icon, title: tui(`empty.${type}`), description: tui(`empty-hint.${type}`) }}
+					empty={{
+						icon: texts.icon,
+						title: t(`workspace-tools.empty.${type}`),
+						description: t(`workspace-tools.empty-hint.${type}`),
+					}}
 					loadingLabel={t(texts.loading)}
 					notFound={t(texts.notFound)}
 					status={providerPanelStatus(view.kind === "loading", nodes.length, rows.length)}

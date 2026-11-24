@@ -3,7 +3,7 @@ import { useViewSurfaceVariant } from "@ext/markdown/elements/view/models/ViewSu
 import ViewEmptyState from "@ext/markdown/elements/view/render/components/ViewEmptyState";
 import getCountArticles from "@ext/markdown/elements/view/render/logic/getCountArticles";
 import type { PropertyValue, ViewRenderGroup } from "@ext/properties/models";
-import { Display } from "@ext/properties/models/display";
+import type { Display } from "@ext/properties/models/display";
 import { getDisplayComponent } from "@ext/properties/models/displays";
 import { memo } from "react";
 
@@ -41,7 +41,7 @@ const ViewRenderContent = memo(
 				/>
 			);
 
-		const Component = getDisplayComponent(isPrint ? Display.List : display, surface);
+		const Component = getDisplayComponent(display, surface, isPrint);
 
 		return (
 			<div data-component="view">

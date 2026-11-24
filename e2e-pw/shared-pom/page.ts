@@ -7,6 +7,8 @@ import { fileURLToPath } from "url";
 export type { PlaywrightPage };
 
 const DEFAULT_LOAD_TIMEOUT = 60_000;
+/** What a loading page shows; the publish button always carries a progressbar (hidden while idle), it is not a loader. */
+export const LOADERS = `[data-qa="loader"], [aria-label='app-loader'], [role="progressbar"]:not([data-testid="publish-action"] *)`;
 /** Клон test-catalog: ~20 c на пак в 51.7 МБ плюс ~22 c на checkout в WASM/OPFS. */
 export const CLONE_LOAD_TIMEOUT = 150_000;
 
@@ -70,7 +72,7 @@ export default class BaseSharedPage {
 	 * самое, что видит юзер, и ждать его исчезновения честнее, чем ждать флага занятости.
 	 *
 	 * Корень разный по платформам: web, cli и docportal монтируются в `#root`
-	 * (apps/docportal/server/ssr/ssr.tsx), apps/next — в `#__next`. У docportal разметка приходит
+	 * (apps/docportal/server/ssr/ssr.tsx). У docportal разметка приходит
 	 * с сервера уже заполненной, и первая проверка там выполняется сразу — это верно по существу,
 	 * содержимое действительно на месте.
 	 *
@@ -80,10 +82,14 @@ export default class BaseSharedPage {
 	async waitForLoad(timeout = DEFAULT_LOAD_TIMEOUT) {
 		const deadline = Date.now() + timeout;
 
-		const appRoot = this.page.locator("#root, #__next").first();
+		// biome-ignore lint/plugin: the app root has no role or accessible name, it is the mount point itself
+		const appRoot = this.page.locator("#root").first();
+		// biome-ignore lint/plugin: the first child of the mount point, there is nothing to name
 		await expect(appRoot.locator("> *").first()).toBeAttached({ timeout });
 
-		const loaders = this.page.locator(`[data-qa="loader"], [aria-label='app-loader'], [role="progressbar"]`);
+		// The publish button always carries a progressbar (hidden while idle); it is not a loader.
+		// biome-ignore lint/plugin: loaders are spinners without a name; they are exactly what is waited out
+		const loaders = this.page.locator(LOADERS);
 		await expect(loaders).toHaveCount(0, { timeout: Math.max(0, deadline - Date.now()) });
 	}
 
@@ -154,6 +160,29 @@ export default class BaseSharedPage {
 				await processNode(tree, basePath);
 			},
 			{ tree, basePath },
+		);
+	}
+
+	async fileExists(page: PlaywrightPage, path: string): Promise<boolean> {
+		return evaluateOnApp(
+			page,
+			async (path: string) => {
+				const { wm } = await window.app!;
+				return wm.current().getFileProvider().exists(window.debug.intoPath(path));
+			},
+			path,
+		);
+	}
+
+	/** Past Gramax and its trash, as another program would. */
+	async deleteFile(page: PlaywrightPage, path: string): Promise<void> {
+		await evaluateOnApp(
+			page,
+			async (path: string) => {
+				const { wm } = await window.app!;
+				await wm.current().getFileProvider().delete(window.debug.intoPath(path));
+			},
+			path,
 		);
 	}
 

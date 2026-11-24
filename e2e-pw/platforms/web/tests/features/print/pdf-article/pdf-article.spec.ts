@@ -1,4 +1,5 @@
 import { PRINT_CATALOG, PRINT_PREVIEW } from "@utils/budgets";
+import { articleActionsButton, navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 import type { FileTree } from "@web/utils";
 import { expect, type Locator, type Page } from "playwright/test";
@@ -25,10 +26,13 @@ catalogTest.use({
 
 catalogTest.setTimeout(120_000);
 
+const printPreview = (page: Page) => page.getByRole("region", { name: "Print preview" });
+const closePreviewButton = (page: Page) => printPreview(page).getByRole("button", { name: "Close", exact: true });
+
 catalogTest.afterEach(async ({ sharedPage }) => {
-	const close = sharedPage.locator(".print-debug-close");
+	const close = closePreviewButton(sharedPage);
 	if (await close.count()) await close.click();
-	await expect(sharedPage.locator(".print-body")).toHaveCount(0, { timeout: PRINT_PREVIEW });
+	await expect(printPreview(sharedPage)).toHaveCount(0, { timeout: PRINT_PREVIEW });
 	await sharedPage.evaluate(() => localStorage.removeItem("exportPdfProps"));
 });
 
@@ -40,8 +44,8 @@ const open = async (target: Locator) => {
 };
 
 const openArticleExport = async (page: Page) => {
-	await page.locator('[data-sidebar="menu-item"]', { hasText: "Одна статья" }).hover();
-	await open(page.getByTestId("article-actions"));
+	await navItem(page, "Одна статья").hover();
+	await open(articleActionsButton(page, "Одна статья"));
 	await open(page.getByRole("menuitem", { name: /Export/i }));
 	await open(page.getByRole("menuitem", { name: /Article to PDF/i }));
 	await expect(page.getByRole("dialog", { name: /Export article to PDF/i })).toBeVisible();
@@ -56,7 +60,7 @@ const openCatalogExport = async (page: Page) => {
 
 const exportToPdf = async (page: Page) => {
 	await open(page.getByRole("button", { name: /Open print dialog/i }));
-	await expect(page.locator(".print-debug-close")).toBeVisible({ timeout: PRINT_CATALOG });
+	await expect(closePreviewButton(page)).toBeVisible({ timeout: PRINT_CATALOG });
 };
 
 /** By the start of its name: a checkbox is named by its label and description, and "Section numbering" describes itself with "article titles". */
@@ -88,16 +92,10 @@ catalogTest.describe("PDF export of one article", () => {
 		await articleTitle(sharedPage).uncheck();
 		await exportToPdf(sharedPage);
 
+		// biome-ignore lint/plugin: a printed page is a plain div with no role to select by
 		const page = sharedPage.locator(".print-body > .page").first();
-		await expect(page.locator("p", { hasText: "Первый абзац статьи." })).toBeVisible();
-		await expect(sharedPage.locator(".print-body h1")).toHaveCount(0);
-	});
-
-	catalogTest("Prints the article title when it is checked", async ({ sharedPage }) => {
-		await openArticleExport(sharedPage);
-		await exportToPdf(sharedPage);
-
-		await expect(sharedPage.locator(".print-body > .page").first().locator("h1")).toHaveText("Одна статья");
+		await expect(page.getByText("Первый абзац статьи.", { exact: true })).toBeVisible();
+		await expect(printPreview(sharedPage).getByRole("heading", { level: 1 })).toHaveCount(0);
 	});
 
 	catalogTest(
@@ -112,9 +110,11 @@ catalogTest.describe("PDF export of one article", () => {
 			await openArticleExport(sharedPage);
 			await exportToPdf(sharedPage);
 
+			// biome-ignore lint/plugin: the title page is a plain div with no role to select by
 			await expect(sharedPage.locator(".print-body .title-page")).toHaveCount(0);
+			// biome-ignore lint/plugin: the contents page is a plain div with no role to select by
 			await expect(sharedPage.locator(".print-body .toc-page")).toHaveCount(0);
-			await expect(sharedPage.locator(".print-body h1")).toHaveText("Одна статья");
+			await expect(printPreview(sharedPage).getByRole("heading", { level: 1 })).toHaveText("Одна статья");
 		},
 	);
 });

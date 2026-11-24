@@ -20,3 +20,6 @@ export const MAXIMIZED_PANEL_Z_INDEX = 50;
 
 export const INITIAL_Z_INDEX = 10;
 export const MAX_PANEL_Z_INDEX = 49;
+
+// matches the size-[30px] of FloatingIconButton and FloatingTriggerButton
+export const HEADER_ACTION_WIDTH = 30;

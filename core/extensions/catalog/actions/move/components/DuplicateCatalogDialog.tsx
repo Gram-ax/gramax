@@ -29,9 +29,8 @@ const DuplicateCatalogDialog = ({ catalogName, targetWorkspaceName, onResolve }:
 					<AlertDialogTitle>{t("catalog.duplicate.title")}</AlertDialogTitle>
 					<AlertDialogDescription
 						dangerouslySetInnerHTML={{
-							__html: t("catalog.duplicate.description")
-								.replace("{{catalogName}}", catalogName)
-								.replace("{{targetWorkspaceName}}", targetWorkspaceName),
+							// biome-ignore lint/style/useNamingConvention: __html is React's own key for dangerouslySetInnerHTML
+							__html: t("catalog.duplicate.description", { catalogName, targetWorkspaceName }),
 						}}
 					></AlertDialogDescription>
 				</AlertDialogHeader>

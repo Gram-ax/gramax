@@ -1,6 +1,15 @@
 import path from "node:path";
 import fs from "fs";
 
+// The stubs add one line above the chunk, so every generated line moves down by one: an empty leading
+// segment group (";") in the mappings keeps the chunk's source map pointing at the right code.
+function shiftSourceMapByOneLine(mapFile: string) {
+	if (!fs.existsSync(mapFile)) return;
+	const map = JSON.parse(fs.readFileSync(mapFile, "utf8"));
+	map.mappings = `;${map.mappings}`;
+	fs.writeFileSync(mapFile, JSON.stringify(map), "utf8");
+}
+
 export function fixBrokenChunkExports(dir: string) {
 	const walk = (d: string): string[] =>
 		fs
@@ -45,7 +54,7 @@ export function fixBrokenChunkExports(dir: string) {
 				if (name && /^[\w$]+$/.test(name)) allDeclaredNames.add(name);
 			}
 		}
-		for (const m of codeWithoutExports.matchAll(/(?:function|class)\s+([\w$]+)/g)) {
+		for (const m of codeWithoutExports.matchAll(/(?:function\s*\*\s*|function\s+|class\s+)([\w$]+)/g)) {
 			allDeclaredNames.add(m[1]);
 		}
 
@@ -60,5 +69,6 @@ export function fixBrokenChunkExports(dir: string) {
 
 		const stubs = [...broken].map((n) => `var ${n}=void 0;`).join("");
 		fs.writeFileSync(file, `${stubs}\n${src}`, "utf8");
+		shiftSourceMapByOneLine(`${file}.map`);
 	}
 }

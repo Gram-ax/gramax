@@ -19,7 +19,7 @@ declare module "@tiptap/core" {
 }
 
 const Diagrams = Node.create({
-	...getExtensionOptions({ schema: diagramsSchema, name: "diagrams", withResource: true }),
+	...getExtensionOptions({ schema: diagramsSchema, name: "diagrams" }),
 
 	parseHTML() {
 		return [{ tag: "diagrams-react-component" }];

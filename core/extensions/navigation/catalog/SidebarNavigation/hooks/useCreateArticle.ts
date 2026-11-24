@@ -1,6 +1,6 @@
 import { useRouter } from "@core/Api/useRouter";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import { followRenamedPath, whenRenameSettled } from "@core-ui/utils/renameInFlight";
 import { isGroupNode } from "@ext/navigation/catalog/SidebarNavigation/utils/isGroupNode";
@@ -22,7 +22,7 @@ export type PutArticleIntoGroup = (articlePath: string, group: CategoryLink) => 
  */
 export const useProvideCreateArticle = (putIntoGroup?: PutArticleIntoGroup) => {
 	const router = useRouter();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const routerRef = useRef(router);
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	const putIntoGroupRef = useRef(putIntoGroup);

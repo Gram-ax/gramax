@@ -17,6 +17,7 @@ interface PreviewModalProps extends FilePreviewProps {
 	path: Path;
 	className?: string;
 	openInSupportedApp?: () => void;
+	downloadResource?: () => void;
 	onClose: () => void;
 	onError?: (error: unknown) => void;
 }
@@ -28,7 +29,7 @@ const ZOOM_STEP = 0.1;
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(zoom.toFixed(2))));
 
 const PreviewModal = (props: PreviewModalProps): ReactElement => {
-	const { className, onClose, file, path, openInSupportedApp, onError: onErrorProps } = props;
+	const { className, onClose, file, path, openInSupportedApp, downloadResource, onError: onErrorProps } = props;
 	const [isClosing, setClosing] = useState<boolean>(false);
 	const [meta, setMeta] = useState<FilePreviewMeta>({});
 	const [selectedSheetName, setSelectedSheetName] = useState<string>();
@@ -135,6 +136,7 @@ const PreviewModal = (props: PreviewModalProps): ReactElement => {
 			meta,
 			minZoom: MIN_ZOOM,
 			openInSupportedApp,
+			downloadResource,
 			pageItems,
 			path,
 			selectSheet,
@@ -156,6 +158,7 @@ const PreviewModal = (props: PreviewModalProps): ReactElement => {
 			lastPage,
 			meta,
 			openInSupportedApp,
+			downloadResource,
 			pageItems,
 			path,
 			selectSheet,

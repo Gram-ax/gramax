@@ -13,6 +13,17 @@ const apiUrlCreator = {
 	getFragmentRenderData: (id: string, scope?: string) => `render:${scope ?? "catalog"}:${id}`,
 } as unknown as ApiUrlCreator;
 
+// The registry is a module-level Map: the first subscriber of a new key is stored with Map.set on it.
+const subscriberRegistry = () => {
+	const set = jest.spyOn(Map.prototype, "set");
+	const probe = jest.fn();
+	FragmentUpdateService.addUpdateContent("probe", probe);
+	const registry = set.mock.contexts[0] as Map<string, unknown>;
+	set.mockRestore();
+	FragmentUpdateService.removeUpdateContent("probe", probe);
+	return registry;
+};
+
 describe("fragment content updates", () => {
 	const catalogNode = jest.fn();
 	const scopeNode = jest.fn();
@@ -67,6 +78,21 @@ describe("fragment content updates", () => {
 		await FragmentUpdateService.updateContent("both", apiUrlCreator, "workspace");
 
 		expect(scopeNode).toHaveBeenCalledWith({ content: null, error });
+	});
+
+	test("a fragment whose last block is gone leaves nothing in the registry", () => {
+		const registry = subscriberRegistry();
+		const keys = registry.size;
+		const first = jest.fn();
+		const second = jest.fn();
+
+		FragmentUpdateService.addUpdateContent("shown", first);
+		FragmentUpdateService.addUpdateContent("shown", second);
+		FragmentUpdateService.removeUpdateContent("shown", first);
+		expect(registry.size).toBe(keys + 1);
+
+		FragmentUpdateService.removeUpdateContent("shown", second);
+		expect(registry.size).toBe(keys);
 	});
 
 	test("a fragment the user may not read answers nothing, and its blocks keep what they show", async () => {

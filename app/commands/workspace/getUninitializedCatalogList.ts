@@ -5,9 +5,11 @@ import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddlewar
 import type Context from "@core/Context/Context";
 import type { CatalogSummary } from "@ext/workspace/UnintializedWorkspace";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
+import assert from "assert";
+import { isArticleMoveTargetReady } from "../article/moveTarget";
 
 const getUninitializedCatalogList: Command<
-	{ ctx: Context; workspacePath: WorkspacePath },
+	{ ctx: Context; workspacePath: WorkspacePath; onlyReady?: boolean },
 	{ catalogSummary: CatalogSummary[] }
 > = Command.create({
 	path: "workspace/getUninitializedCatalogList",
@@ -16,14 +18,24 @@ const getUninitializedCatalogList: Command<
 
 	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
-	async do({ workspacePath }) {
+	async do({ workspacePath, onlyReady }) {
+		if (onlyReady) {
+			const workspace = this._app.wm.current();
+			assert(workspace.path() === workspacePath, "Article moves only support the current workspace");
+			const catalogSummary: CatalogSummary[] = [];
+			for (const entry of Array.from(workspace.getAllCatalogs().values())) {
+				if (await isArticleMoveTargetReady(this._app, workspace, entry))
+					catalogSummary.push({ name: entry.name, title: entry.props.title || entry.name });
+			}
+			return { catalogSummary };
+		}
 		const workspace = await this._app.wm.getUnintializedWorkspace(workspacePath);
 
 		return { catalogSummary: await workspace.getCatalogSummary() };
 	},
 
 	params(ctx, q) {
-		return { ctx, workspacePath: q.workspacePath };
+		return { ctx, workspacePath: q.workspacePath, onlyReady: q.onlyReady === "true" };
 	},
 });
 

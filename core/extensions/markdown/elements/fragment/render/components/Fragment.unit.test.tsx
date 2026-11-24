@@ -48,7 +48,7 @@ describe("a fragment whose scope has not loaded its content", () => {
 		);
 
 		expect(container.textContent).toContain("req: loading");
-		expect(container.querySelector(".alert-error")).toBeNull();
+		expect(container.querySelector("[role=alert]")).toBeNull();
 	});
 
 	test("shows an error once it failed", () => {
@@ -56,6 +56,6 @@ describe("a fragment whose scope has not loaded its content", () => {
 			createElement(Fragment, { id: "req", type: "workspace", content: null, error: notReady("failed") }),
 		);
 
-		expect(container.querySelector(".alert-error")?.textContent).toContain("req: failed");
+		expect(container.querySelector("[role=alert]")?.textContent).toContain("req: failed");
 	});
 });

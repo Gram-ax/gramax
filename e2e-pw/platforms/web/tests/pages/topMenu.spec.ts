@@ -3,6 +3,8 @@ import { expect, type Page } from "playwright/test";
 
 homeTest.use({});
 
+const pageTheme = (page: Page) => page.evaluate(() => document.documentElement.className);
+
 const openUserMenu = async (page: Page) => {
 	const trigger = page.getByTestId("top-menu").getByRole("button").last();
 	await expect(trigger).toBeVisible();
@@ -29,7 +31,7 @@ homeTest.describe("Top Bar", () => {
 		const dropdown = await homePage.topBar.getAddCatalog();
 		await dropdown.open();
 
-		dropdown.assertHasItems([
+		await dropdown.assertHasItems([
 			{
 				title: "Create new catalog",
 				description: "Stored locally until first publication",
@@ -67,25 +69,46 @@ homeTest.describe("Top Bar", () => {
 		await homePage.topBar.assertVisible();
 
 		let dialog = await openSettings(sharedPage);
-		await dialog.locator("main").getByRole("combobox").nth(1).click();
+		await dialog.getByRole("combobox").nth(1).click();
 		await sharedPage.getByRole("option", { name: "Dark" }).click();
 		await saveSettings(sharedPage);
 
-		await expect(sharedPage.locator("html")).toHaveClass(/dark/);
+		await expect.poll(() => pageTheme(sharedPage)).toMatch(/dark/);
 
 		dialog = await openSettings(sharedPage);
-		await dialog.locator("main").getByRole("combobox").nth(1).click();
+		await dialog.getByRole("combobox").nth(1).click();
 		await sharedPage.getByRole("option", { name: "Light" }).click();
 		await saveSettings(sharedPage);
 
-		await expect(sharedPage.locator("html")).not.toHaveClass(/dark/);
+		await expect.poll(() => pageTheme(sharedPage)).not.toMatch(/dark/);
+	});
+
+	homeTest("system theme follows the OS", async ({ sharedPage, homePage }) => {
+		await homePage.topBar.assertVisible();
+		await sharedPage.emulateMedia({ colorScheme: "dark" });
+
+		let dialog = await openSettings(sharedPage);
+		await dialog.getByRole("combobox").nth(1).click();
+		await sharedPage.getByRole("option", { name: "System" }).click();
+		await saveSettings(sharedPage);
+
+		await expect.poll(() => pageTheme(sharedPage)).toMatch(/dark/);
+
+		await sharedPage.emulateMedia({ colorScheme: "light" });
+		await expect.poll(() => pageTheme(sharedPage)).toMatch(/light/);
+
+		dialog = await openSettings(sharedPage);
+		await dialog.getByRole("combobox").nth(1).click();
+		await sharedPage.getByRole("option", { name: "Light" }).click();
+		await saveSettings(sharedPage);
+		await sharedPage.emulateMedia({ colorScheme: null });
 	});
 
 	homeTest("switch language", async ({ sharedPage, homePage }) => {
 		await homePage.topBar.assertVisible();
 
 		let dialog = await openSettings(sharedPage);
-		await dialog.locator("main").getByRole("combobox").first().click();
+		await dialog.getByRole("combobox").first().click();
 		await sharedPage.getByRole("option", { name: "Русский" }).click();
 		await saveSettings(sharedPage);
 
@@ -96,7 +119,7 @@ homeTest.describe("Top Bar", () => {
 		await expect(sharedPage.getByRole("dialog")).toBeVisible();
 
 		dialog = sharedPage.getByRole("dialog");
-		await dialog.locator("main").getByRole("combobox").first().click();
+		await dialog.getByRole("combobox").first().click();
 		await sharedPage.getByRole("option", { name: "English" }).click();
 		await saveSettings(sharedPage);
 

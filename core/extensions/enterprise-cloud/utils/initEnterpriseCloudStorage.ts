@@ -21,8 +21,13 @@ export const initEnterpriseCloudStorage = async (
 	if (!gesCloudUrl.includes(gitStorageData.source.domain)) return;
 
 	const res = await new GesCloudApi(gesCloudUrl).initStorage(`${gitStorageData.group}/${gitStorageData.name}`);
-	if (!res) throw new DefaultError(t("enterprise.init-repo.error"));
+	const notRegistered = () =>
+		new DefaultError(t("enterprise-cloud.init-repo.not-registered"), null, {
+			titleTemplate: { key: "enterprise.init-repo.error-title", values: {} },
+		});
+
+	if (!res) throw notRegistered();
 
 	if (am instanceof ClientGesCloudAuthManager) await am.updateUserPermissions();
-	else throw new DefaultError(t("enterprise.init-repo.error"));
+	else throw notRegistered();
 };

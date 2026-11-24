@@ -20,7 +20,7 @@ const CheckboxComponent = memo((props: BaseComponentProps<"checkbox">): JSX.Elem
 
 	const onChangeHandler = useCallback(
 		(v: boolean) => {
-			onChange(v);
+			onChange?.(v);
 		},
 		[onChange],
 	);
@@ -41,11 +41,11 @@ const RadioComponent = memo((props: BaseComponentProps<"radio">): JSX.Element =>
 	const { value, onChange, disabled } = props;
 
 	const onChangeHandler = () => {
-		onChange(!!value);
+		onChange?.(!!value);
 	};
 
 	return (
-		<RadioGroup>
+		<RadioGroup contentEditable={false}>
 			<RadioGroupItem
 				checked={value}
 				data-selected={value}

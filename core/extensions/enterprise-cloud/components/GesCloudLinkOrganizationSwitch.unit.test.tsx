@@ -107,7 +107,7 @@ describe("GesCloudLinkOrganizationSwitch", () => {
 	});
 
 	it("shows a load error when the organization list failed to load", () => {
-		mockStoreState = { organizations: [], isLoading: false, error: "Failed to get user organizations: 500" };
+		mockStoreState = { organizations: [], isLoading: false, error: "ges:unavailable" };
 		render(<GesCloudLinkOrganizationSwitch organizationId="6dtad" />);
 
 		expect(screen.getByText("enterprise-cloud.link-organization-switch.load-error")).toBeTruthy();

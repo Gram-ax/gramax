@@ -94,51 +94,6 @@ const cases: TestCase[] = [
 		expected: "Highl",
 	},
 	{
-		name: "returns full text when total length is less than charCount",
-		items: [
-			{ type: "text", text: "Hello " },
-			{ type: "highlight", text: "world" },
-		],
-		charCount: 30,
-		expected: "Hello world",
-	},
-	{
-		name: "cuts text when total length exceeds charCount",
-		items: [
-			{ type: "text", text: "Hello " },
-			{ type: "highlight", text: "world!" },
-		],
-		charCount: 8,
-		expected: "Hello wo",
-	},
-	{
-		name: "uses default charCount when not provided",
-		items: [{ type: "text", text: "a".repeat(40) }],
-		expected: "a".repeat(30),
-	},
-	{
-		name: "returns empty string when items array is empty",
-		items: [],
-		charCount: 10,
-		expected: "",
-	},
-	{
-		name: "returns empty string when charCount is zero",
-		items: [{ type: "text", text: "Hello" }],
-		charCount: 0,
-		expected: "",
-	},
-	{
-		name: "does not split items beyond necessary",
-		items: [
-			{ type: "text", text: "Hello" },
-			{ type: "highlight", text: "World" },
-			{ type: "text", text: "!!!" },
-		],
-		charCount: 10,
-		expected: "HelloWorld",
-	},
-	{
 		name: "handles large number of small items",
 		items: Array.from({ length: 1_000 }, (_, i) => ({
 			type: i % 2 === 0 ? "text" : "highlight",

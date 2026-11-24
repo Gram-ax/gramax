@@ -235,7 +235,8 @@
 	display: block;
 	margin-bottom: 0.7em;
 	font-weight: 500;
-	line-height: 1.5em;
+	/* The icon beside it is sized for a body line */
+	line-height: 1.8em;
 	word-break: break-word;
 	overflow-wrap: anywhere;
 }
@@ -248,11 +249,6 @@
    `.admonition-content > *:last-child` from matching it, so reset its margin here */
 .admonition-collapsed .admonition-content .note-title {
 	margin-bottom: 0;
-}
-
-/* Collapsed: the icon column would otherwise be taller than the single title line */
-.admonition-collapsed .admonition-icon i {
-	padding-bottom: 0;
 }
 
 .admonition-quote .note-title,

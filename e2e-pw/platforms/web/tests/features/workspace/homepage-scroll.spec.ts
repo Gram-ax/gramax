@@ -24,9 +24,10 @@ const ROOT_CATALOGS = Array.from({ length: 10 }, (_, i) => `root-${i + 1}`);
 const MISC_CATALOGS = ["misc-1", "misc-2"];
 
 // Canonical `layout.items` format: a section (`docs`) with ten catalogs and a nested folder
-// (`guides`), plus ten root-level catalogs and a root-level folder (`misc`) that become the
-// "uncategorized" group. Catalog directories live flat at the workspace root, as elsewhere in this
-// suite — the layout is what places them, not their location on disk.
+// (`guides`), a one-catalog section (`archive`) that starts below the first screen, plus ten
+// root-level catalogs and a root-level folder (`misc`) that become the "uncategorized" group.
+// Catalog directories live flat at the workspace root, as elsewhere in this suite — the layout is
+// what places them, not their location on disk.
 const workspaceYaml = `name: Scroll workspace
 layout:
   items:
@@ -49,6 +50,12 @@ ${catalogListYaml(ROOT_CATALOGS, "    ")}
       view: folder
       items:
 ${catalogListYaml(MISC_CATALOGS, "        ")}
+    - type: section
+      id: archive
+      title: Archive
+      view: section
+      items:
+${catalogListYaml(["archive-1"], "        ")}
 `;
 
 homeTest.use({
@@ -59,6 +66,7 @@ homeTest.use({
 		...catalogRange("guides", "Guide", 24),
 		...catalogRange("root", "Root", 10),
 		...catalogRange("misc", "Misc", 2),
+		...catalogRange("archive", "Archive", 1),
 	},
 });
 
@@ -256,8 +264,9 @@ homeTest.describe("Homepage scroll restoration", () => {
 	);
 
 	homeTest("smooth-scrolls to the section header for a direct section link", async ({ homePage, sharedPage }) => {
-		await homePage.goto("/home/docs");
-		await expect(sharedPage.getByText("Documentation", { exact: true })).toBeInViewport();
+		await homePage.goto("/home/archive");
+		await expect(sharedPage.getByText("Archive", { exact: true })).toBeInViewport();
+		await expect.poll(() => homePage.getScrollTop(), "the page scrolled down to the section").toBeGreaterThan(0);
 	});
 
 	homeTest(

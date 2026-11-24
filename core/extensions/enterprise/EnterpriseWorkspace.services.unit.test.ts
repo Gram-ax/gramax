@@ -47,6 +47,7 @@ const createWorkspace = (values: Record<string, unknown>) => {
 		delete: jest.fn(),
 	};
 	const workspace = Object.create(EnterpriseWorkspace.prototype) as EnterpriseWorkspace;
+	Reflect.set(workspace, "_searchSynonyms", []);
 	Reflect.set(workspace, "_config", config);
 	Reflect.set(workspace, "_assets", {
 		style: { getContent: async () => null, delete: jest.fn(), setContent: jest.fn() },

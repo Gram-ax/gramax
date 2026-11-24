@@ -131,6 +131,10 @@ abstract class ArticleViewService {
 	static isDefaultView(): boolean {
 		return ArticleViewService._isDefaultView;
 	}
+
+	static get currentView(): ArticleViewComponent {
+		return ArticleViewService._currentComponent;
+	}
 }
 
 export default ArticleViewService;

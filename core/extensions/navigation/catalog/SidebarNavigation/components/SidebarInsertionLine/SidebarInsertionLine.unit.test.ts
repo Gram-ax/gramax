@@ -11,7 +11,7 @@ describe("SidebarInsertionLine", () => {
 
 	afterEach(() => {
 		jest.restoreAllMocks();
-		navigationTreeStore.setState({ draggingId: null });
+		navigationTreeStore.setState({ draggedIds: [] });
 	});
 
 	const renderLine = () =>
@@ -46,10 +46,10 @@ describe("SidebarInsertionLine", () => {
 		// would ever hide them again and the next hover would skip the fade-in
 		const { container } = renderLine();
 
-		act(() => navigationTreeStore.setState({ draggingId: "dragged" }));
+		act(() => navigationTreeStore.setState({ draggedIds: ["dragged"] }));
 		expect(visualsOf(container)?.classList.contains("opacity-100")).toBe(true);
 
-		act(() => navigationTreeStore.setState({ draggingId: null }));
+		act(() => navigationTreeStore.setState({ draggedIds: [] }));
 		expect(visualsOf(container)).toBeNull();
 	});
 
@@ -57,8 +57,8 @@ describe("SidebarInsertionLine", () => {
 		const { container } = renderLine();
 		fireEvent.pointerEnter(container.querySelector('[data-sidebar="sidebar-insertion-line"]')!);
 
-		act(() => navigationTreeStore.setState({ draggingId: "dragged" }));
-		act(() => navigationTreeStore.setState({ draggingId: null }));
+		act(() => navigationTreeStore.setState({ draggedIds: ["dragged"] }));
+		act(() => navigationTreeStore.setState({ draggedIds: [] }));
 
 		expect(visualsOf(container)?.classList.contains("opacity-100")).toBe(true);
 	});

@@ -1,10 +1,12 @@
 import { DEFAULT_MAX_ZOOM_SCALE } from "@components/Atoms/Image/modalImage/getMaxZoomScale";
+import { getSvgViewBoxSize } from "@components/Atoms/Image/modalImage/getSvgAspectRatio";
 import Header from "@components/Atoms/Image/modalImage/Header";
 import { MediaAnimation } from "@components/Atoms/Image/modalImage/MediaAnimation";
 import MediaRenderer from "@components/Atoms/Image/modalImage/MediaRenderer";
 import { useBreakpoint } from "@core-ui/hooks/useBreakpoint";
 import { cn } from "@core-ui/utils/cn";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import t from "@ext/localization/locale/translate";
 import type { ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
 import { Overlay } from "@ui-kit/Overlay";
 import {
@@ -58,6 +60,7 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 		onDownload,
 		title,
 		onClose,
+		openedElement,
 	} = props;
 
 	const transformRef = useRef<ReactZoomPanPinchRef>();
@@ -92,10 +95,11 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 	}, []);
 
 	useEffect(() => {
-		window.addEventListener("keydown", onKeyDown);
+		// The toolbar of the selected block stops Escape on the window's capture phase; a listener there still hears it.
+		window.addEventListener("keydown", onKeyDown, { capture: true });
 
 		return () => {
-			window.removeEventListener("keydown", onKeyDown);
+			window.removeEventListener("keydown", onKeyDown, { capture: true });
 		};
 	}, [onKeyDown]);
 
@@ -110,6 +114,7 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 
 	return (
 		<div
+			aria-label={title || t("image")}
 			className={cn(
 				"static flex justify-center items-center pointer-events-auto w-screen h-screen left-0 top-0 z-[var(--z-index-overlay)]",
 				className,
@@ -117,6 +122,7 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 			data-qa={DATA_QA_LIGHTBOX}
 			key={downloadSrc}
 			onClick={onModalClick}
+			role="dialog"
 		>
 			<Overlay
 				className={cn(
@@ -145,7 +151,8 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 				centerOnInit
 				disablePadding
 				doubleClick={{ mode: "reset" }}
-				initialScale={breakpoint === "sm" ? 1 : 0.8}
+				// A drawing with a known shape takes its size from its box: see getSvgPreviewWidth.
+				initialScale={breakpoint === "sm" || getSvgViewBoxSize(svg) ? 1 : 0.8}
 				maxScale={maxScale}
 				minScale={0.25}
 				onTransformed={(_, state) => setScale(state.scale)}
@@ -160,6 +167,7 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 						modalStyle={modalStyle}
 						objects={objects}
 						onMaxScaleChange={setMaxScale}
+						openedElement={openedElement}
 						src={src}
 						svg={svg}
 					/>

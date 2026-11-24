@@ -1,5 +1,7 @@
+import clearSelectedNoteContent from "@ext/markdown/elements/note/edit/logic/clearSelectedNoteContent";
 import type NoteAttrs from "@ext/markdown/elements/note/edit/model/NoteAtrrs";
 import note from "@ext/markdown/elements/note/edit/model/noteSchema";
+import { NOTE_TITLE_NODE } from "@ext/markdown/elements/note/logic/noteTitleNode";
 import { NoteType } from "@ext/markdown/elements/note/render/component/Note";
 import { readyToPlace, stopExecution } from "@ext/markdown/elementsUtils/cursorFunctions";
 import getSelectedText from "@ext/markdown/elementsUtils/getSelectedText";
@@ -62,19 +64,35 @@ const Note = Node.create({
 
 	addKeyboardShortcuts() {
 		return {
+			Delete: ({ editor }) => clearSelectedNoteContent(editor, this.name),
+			"Mod-Delete": ({ editor }) => clearSelectedNoteContent(editor, this.name),
+			"Shift-Backspace": ({ editor }) => clearSelectedNoteContent(editor, this.name),
+			"Mod-Backspace": ({ editor }) => clearSelectedNoteContent(editor, this.name),
 			Backspace: ({ editor }) => {
+				if (clearSelectedNoteContent(editor, this.name)) return true;
+
 				const { selection } = editor.state;
 				const parentNote = findParentNode((node) => node.type.name === this.name)(selection);
-				const nodeBefore = parentNote && selection.$anchor.doc.resolve(parentNote.pos).nodeBefore;
+				if (!parentNote) return false;
 
-				const isAtStartOfNote =
-					parentNote &&
-					selection.$anchor.parentOffset === 0 &&
-					selection.$anchor.index(parentNote.depth) === 0;
+				const { $anchor } = selection;
+				const nodeBefore = $anchor.doc.resolve(parentNote.pos).nodeBefore;
+				const isAtStartOfNote = $anchor.parentOffset === 0 && $anchor.index(parentNote.depth) === 0;
 				const isAfterList = nodeBefore?.type.spec.group?.includes("list");
+				if (isAtStartOfNote && isAfterList) return editor.commands.lift(this.name);
 
-				if (!isAtStartOfNote || !isAfterList) return false;
-				return editor.commands.lift(this.name);
+				// `block+` forbids joining the only body block into the title or removing it, so nothing else handles this key
+				const title = parentNote.node.firstChild;
+				const isAtStartOfOnlyBody =
+					selection.empty &&
+					title.type.name === NOTE_TITLE_NODE &&
+					parentNote.node.childCount === 2 &&
+					$anchor.depth === parentNote.depth + 1 &&
+					$anchor.index(parentNote.depth) === 1 &&
+					$anchor.parentOffset === 0;
+				if (!isAtStartOfOnlyBody) return false;
+
+				return editor.commands.setTextSelection(parentNote.start + title.nodeSize - 1);
 			},
 		};
 	},

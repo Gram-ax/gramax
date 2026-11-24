@@ -1,7 +1,11 @@
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
+import { useRouter } from "@core/Api/useRouter";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
-import tryOpenMergeResolver from "@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeResolver";
+import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
+import { useApiUrlCreator, useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import tryOpenMergeConflict from "@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeConflict";
+import { PUBLISH_PANEL_ID } from "@ext/git/core/GitPublish/PublishPanel/constants";
 import t from "@ext/localization/locale/translate";
 import {
 	AlertDialog,
@@ -14,8 +18,8 @@ import {
 	AlertDialogIcon,
 	AlertDialogTitle,
 } from "@ui-kit/AlertDialog";
+import { usePanelToggle } from "@ui-kit/FloatingPanel";
 import { useEffect, useRef, useState } from "react";
-import ApiUrlCreatorService from "../../../../../ui-logic/ContextServices/ApiUrlCreator";
 import BranchUpdaterService from "../../Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import MergeConflictCaller from "../model/MergeConflictCaller";
 import type MergeData from "../model/MergeData";
@@ -29,7 +33,10 @@ export interface MergeConflictConfirmProps {
 }
 
 const MergeConflictConfirm = ({ mergeData, title, errorText, onResolve, onAbort }: MergeConflictConfirmProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
+	const getApiUrlCreator = useGetApiUrlCreator();
+	const router = useRouter();
+	const { open: openPublishPanel } = usePanelToggle(PUBLISH_PANEL_ID);
 	const caller = mergeData.caller;
 
 	const [isOpen, setIsOpen] = useState(true);
@@ -47,21 +54,34 @@ const MergeConflictConfirm = ({ mergeData, title, errorText, onResolve, onAbort 
 		if (caller === MergeConflictCaller.Sync) return t("git.merge.confirm.sync");
 	};
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
+		const apiUrlCreator = getApiUrlCreator();
 		void (async () => {
 			await BranchUpdaterService.updateBranch(apiUrlCreator);
 			window.onbeforeunload = () => true;
 		})();
-	}, []);
+	}, [getApiUrlCreator]);
 
 	const onClose = async () => {
 		setIsOpen(false);
-		if (!shouldAbort.current) {
+		let freshMergeData: MergeData = null;
+		if (shouldAbort.current) {
+			const res = await FetchService.fetch<MergeData>(apiUrlCreator.abortMerge());
+			freshMergeData = res.ok ? await res.json() : null;
+		}
+		window.onbeforeunload = undefined;
+
+		if (freshMergeData && !freshMergeData.ok && !freshMergeData.deferred) {
+			tryOpenMergeConflict({
+				mergeData: freshMergeData,
+				title,
+				errorText: t("git.merge.conflict.resolver.description-after-failed-abort"),
+				onResolve,
+				onAbort,
+			});
 			return;
 		}
-		await FetchService.fetch<void>(apiUrlCreator.abortMerge());
-		window.onbeforeunload = undefined;
+
 		await BranchUpdaterService.updateBranch(apiUrlCreator);
 		await ArticleUpdaterService.update(apiUrlCreator);
 		ModalToOpenService.resetValue();
@@ -71,6 +91,19 @@ const MergeConflictConfirm = ({ mergeData, title, errorText, onResolve, onAbort 
 	const onOpenChange = (open: boolean) => {
 		setIsOpen(open);
 		if (!open) void onClose();
+	};
+
+	const openConflict = () => {
+		shouldAbort.current = false;
+		window.onbeforeunload = undefined;
+		ModalToOpenService.resetValue();
+		ArticleViewService.setDefaultView();
+		// Source mode for a file the article renderer cannot parse, and the panel either way: it is the
+		// list of what is left to decide, whatever holds it, and `mode=markdown` on its own only
+		// switches the article already on screen — rarely one of the conflicted ones.
+		router.pushQuery({ ...(router.query || {}), mode: mergeData.mergeFiles?.length ? "markdown" : undefined });
+		openPublishPanel();
+		void ArticleUpdaterService.update(apiUrlCreator);
 	};
 
 	return (
@@ -86,17 +119,7 @@ const MergeConflictConfirm = ({ mergeData, title, errorText, onResolve, onAbort 
 				</AlertDialogHeader>
 				<AlertDialogFooter>
 					<AlertDialogCancel variant="outline">{t("cancel")}</AlertDialogCancel>
-					<AlertDialogAction
-						onClick={() => {
-							tryOpenMergeResolver({
-								mergeData,
-								onResolve,
-								onAbort,
-							});
-							shouldAbort.current = false;
-						}}
-						variant="primary"
-					>
+					<AlertDialogAction onClick={openConflict} variant="primary">
 						{t("resolve-conflict")}
 					</AlertDialogAction>
 				</AlertDialogFooter>

@@ -2,6 +2,7 @@ import Icon from "@components/Atoms/Icon";
 import { classNames } from "@components/libs/classNames";
 import { useRouter } from "@core/Api/useRouter";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+// biome-ignore lint/style/noRestrictedImports: legacy styled component, migrate to Tailwind later
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import Alert, { AlertType } from "@ext/markdown/elements/alert/render/component/Alert";
@@ -32,7 +33,8 @@ const NotActualRevisionWarning = (props: NotActualRevisionWarningProps) => {
 					</div>
 					<div
 						dangerouslySetInnerHTML={{
-							__html: t("versions.not-actual-warning.2").replace("{{link}}", url),
+							// biome-ignore lint/style/useNamingConvention: __html is React's own key for dangerouslySetInnerHTML
+							__html: t("versions.not-actual-warning.2", { link: url }),
 						}}
 					/>
 				</div>

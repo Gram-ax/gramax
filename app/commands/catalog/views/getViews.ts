@@ -18,10 +18,9 @@ const getViews: Command<
 		assert(catalog, "Catalog not found");
 
 		const isReadOnly = this._app.conf.isReadOnly;
-		const views = await catalog.customProviders.viewProvider.getViews(offset, limit + 1, search, { isReadOnly });
-		const hasMore = views.length > limit;
+		const page = await catalog.customProviders.viewProvider.getViews(offset, limit + 1, search, { isReadOnly });
 
-		return { views, hasMore };
+		return { views: page.slice(0, limit), hasMore: page.length > limit };
 	},
 
 	params(ctx, q) {

@@ -9,6 +9,7 @@ abstract class Base {
 	protected _componentIsSet: boolean;
 	protected _componentIsShow: boolean;
 	protected _lastPosition: number = null;
+	private _destroyed = false;
 
 	constructor(
 		protected _view: EditorView,
@@ -23,6 +24,10 @@ abstract class Base {
 	public abstract update(view: EditorView, lastState?: EditorState): void;
 
 	public destroy() {
+		if (this._destroyed) return;
+		this._destroyed = true;
+		const root = this._root;
+		queueMicrotask(() => root.unmount());
 		this._tooltip.remove();
 	}
 
@@ -59,7 +64,7 @@ abstract class Base {
 	protected abstract _setTooltipPosition(element: HTMLElement | MouseEvent): void;
 
 	private _stateIsUpdated(state: EditorState, lastState?: EditorState) {
-		return !(lastState && lastState.doc.eq(state.doc) && lastState.selection.eq(state.selection));
+		return !(lastState?.doc.eq(state.doc) && lastState.selection.eq(state.selection));
 	}
 }
 

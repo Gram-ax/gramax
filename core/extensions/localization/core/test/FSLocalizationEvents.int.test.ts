@@ -1,7 +1,6 @@
 import getApp from "@app/web/app";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
-import ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { UpdateItemProps } from "@core/FileStructue/Item/Item";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
@@ -224,16 +223,9 @@ supportedLanguages:
 
 	describe("удаляет статью в основном и дочернем каталогах", () => {
 		const doTest = async (useInner: boolean) => {
-			const { wm, app, fp } = await makeApp();
+			const { wm, fp } = await makeApp();
 
 			const catalog = await wm.getContextlessCatalog("catalog");
-			const articleParser = new ArticleParser(
-				await app.contextFactory.fromWeb({
-					language: null,
-				}),
-				app.parser,
-				app.parserContextFactory,
-			);
 
 			expect(catalog.findArticle("catalog/article", [])?.logicPath).toEqual("catalog/article");
 
@@ -241,10 +233,7 @@ supportedLanguages:
 			expect(await fp.exists(p("catalog/article.md"))).toBeTruthy();
 			expect(await fp.exists(p("catalog/en/article.md"))).toBeTruthy();
 
-			await catalog.deleteItem(
-				fp.getItemRef(p(useInner ? "catalog/en/article.md" : "catalog/article.md")),
-				articleParser,
-			);
+			await catalog.deleteItem(fp.getItemRef(p(useInner ? "catalog/en/article.md" : "catalog/article.md")));
 
 			expect(catalog.findArticle("catalog/article", [])?.logicPath).toBeUndefined();
 			expect(catalog.findArticle("catalog/en/article", [])?.logicPath).toBeUndefined();
@@ -317,31 +306,19 @@ supportedLanguages:
 			expect(otherArticle).not.toBeNull();
 			expect(await otherArticle.getContent()).toBe("en");
 		});
+	});
 
-		test("creates missing default-language article when localized root article props change", async () => {
-			const { wm, fp, makeResourceUpdater } = await makeApp();
-			await fp.delete(p("catalog/untitled.md"));
-			await fp.delete(p("catalog/en/untitled.md"));
+	test("creates the default-language twin of an article created in the localized root (gh#310)", async () => {
+		const { wm, fp, makeResourceUpdater } = await makeApp();
+		const catalog = await wm.getContextlessCatalog("catalog");
+		const enRoot = resolveRootCategory(catalog, catalog.props, ContentLanguage.en);
 
-			const catalog = await wm.getContextlessCatalog("catalog");
-			const enRoot = resolveRootCategory(catalog, catalog.props, ContentLanguage.en);
-			const enArticle = await catalog.createArticle(makeResourceUpdater, "", enRoot.ref);
+		const enArticle = await catalog.createArticle(makeResourceUpdater, "", enRoot.ref);
 
-			expect(enArticle.logicPath).toBe("catalog/en/untitled");
-			expect(await fp.exists(p("catalog/en/untitled.md"))).toBeTruthy();
-			expect(await fp.exists(p("catalog/untitled.md"))).toBeTruthy();
-
-			await catalog.updateItemProps(
-				enArticle,
-				{
-					order: 1,
-					description: "created in English",
-				},
-				makeResourceUpdater,
-			);
-
-			expect(await fp.exists(p("catalog/untitled.md"))).toBeTruthy();
-		});
+		expect(enArticle.logicPath).toBe("catalog/en/untitled");
+		expect(await fp.exists(p("catalog/en/untitled.md"))).toBeTruthy();
+		expect(catalog.findArticle("catalog/untitled", [])).not.toBeNull();
+		expect(await fp.exists(p("catalog/untitled.md"))).toBeTruthy();
 	});
 
 	describe("works with catalogs that have docroot", () => {
@@ -363,34 +340,22 @@ docroot: docs`,
 		test("updates article properties in all languages with docroot", async () => {
 			const { wm, makeResourceUpdater, fp } = await makeApp();
 			const catalog = await wm.getContextlessCatalog("catalog-with-docroot");
-
-			expect(await fp.exists(p("catalog-with-docroot/docs/article.md"))).toBeTruthy();
-			expect(await fp.exists(p("catalog-with-docroot/docs/en/article.md"))).toBeTruthy();
-
 			const ruArticle = catalog.findItemByItemPath(new Path("catalog-with-docroot/docs/article.md"));
-			const enArticle = catalog.findItemByItemPath(new Path("catalog-with-docroot/docs/en/article.md"));
-			expect(ruArticle).not.toBeNull();
-			expect(enArticle).not.toBeNull();
 
 			await catalog.updateItemProps(
 				ruArticle,
-				{
-					order: 5,
-					description: "New description",
-				},
+				{ fileName: "article-renamed", description: "New description" } as unknown as UpdateItemProps,
 				makeResourceUpdater,
 			);
 
-			await catalog.update();
-
-			const updatedRuArticle = catalog.findItemByItemPath(new Path("catalog-with-docroot/docs/article.md"));
-			const updatedEnArticle = catalog.findItemByItemPath(new Path("catalog-with-docroot/docs/en/article.md"));
-
-			expect(updatedRuArticle).not.toBeNull();
-			expect(updatedEnArticle).not.toBeNull();
-
-			expect(await fp.exists(p("catalog-with-docroot/docs/article.md"))).toBeTruthy();
-			expect(await fp.exists(p("catalog-with-docroot/docs/en/article.md"))).toBeTruthy();
+			expect(await fp.exists(p("catalog-with-docroot/docs/en/article.md"))).toBeFalsy();
+			expect(await fp.read(p("catalog-with-docroot/docs/en/article-renamed.md"))).toContain("en content");
+			const enRenamed = catalog.findArticle("catalog-with-docroot/en/article-renamed", []);
+			expect(enRenamed).not.toBeNull();
+			expect(enRenamed.props.description).toBeUndefined();
+			expect(catalog.findArticle("catalog-with-docroot/article-renamed", []).props.description).toBe(
+				"New description",
+			);
 		});
 	});
 

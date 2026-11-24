@@ -1,5 +1,5 @@
+import t from "@ext/localization/locale/translate";
 import { type ReactNode, useId } from "react";
-import { tui } from "../locale";
 import { useEnabledToolsState } from "../store/useWorkspaceToolsStore";
 import { UnpublishedDot } from "./UnpublishedDot";
 
@@ -20,7 +20,7 @@ export const WorkspaceToolsManage = ({ catalogItem }: WorkspaceToolsManageProps)
 		<>
 			{catalogItem({ indicator: <UnpublishedDot />, describedBy: descriptionId })}
 			<span hidden id={descriptionId}>
-				{tui("unpublished")}
+				{t("workspace-tools.unpublished")}
 			</span>
 		</>
 	);

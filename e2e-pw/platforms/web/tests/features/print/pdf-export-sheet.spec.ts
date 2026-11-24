@@ -53,7 +53,7 @@ catalogTest.use({
 	},
 });
 
-// Every scenario exports the whole catalog, which is several pages of text dealt out node by node.
+// Each test exports the whole catalog, which is several pages of text dealt out node by node.
 catalogTest.setTimeout(120_000);
 
 // The preview is a bottom view that outlives the test unless dismissed — nothing reloads the page between
@@ -185,67 +185,63 @@ const printedSheets = async (page: Page): Promise<Sheet[]> => {
 };
 
 catalogTest.describe("A catalog in the PDF export", () => {
-	catalogTest("Prints one sheet per page box, all of them A4", async ({ sharedPage, basePage }) => {
+	// One export and one PDF of it, read every way the sheets can come out wrong. Each step checks softly, so
+	// the report names every broken one of the same print.
+	catalogTest("prints the catalog onto A4 sheets", async ({ sharedPage, basePage }) => {
 		await basePage.waitForLoad();
 		await exportCatalogToPdf(sharedPage);
 
 		const boxes = await sharedPage.locator(".print-body > .page").count();
-		const sheets = await printedSheets(sharedPage);
-
-		// More than one, or the scenarios below would be reading a single sheet and calling it a document.
-		expect(boxes).toBeGreaterThan(2);
-		expect(sheets.length).toBe(boxes);
-		// A4 — 595.28 x 841.89pt — within a few points: which way Chrome rounds depends on the options it
-		// was handed. A box taller than the sheet is what shows up here, as a document one sheet too long.
-		for (const sheet of sheets) {
-			expect(sheet.width).toBeCloseTo(595.28, -1);
-			expect(sheet.height).toBeCloseTo(841.89, -1);
-		}
-	});
-
-	catalogTest("Centres the page box on the sheet, equal margin either side", async ({ sharedPage, basePage }) => {
-		await basePage.waitForLoad();
-		await exportCatalogToPdf(sharedPage);
-
-		// The box is the sheet's shape and is printed to the sheet's size, so its sides meet the sheet's and the
-		// margins are the box's own padding, the same on both sides. When the box was 900x1350 and fitted by its
-		// height, the sheet was 12mm wider than the box and those 12mm went to the right-hand edge alone: a
-		// blank band down every page with the text against the left edge. This scenario keeps either shape
-		// honest: whatever the box is, it has to sit in the middle of the sheet.
-		//
-		// Read through the page number, the one element the export puts at the box's own edge: the paper
-		// says where it printed, the layout says how far it sits from the edge of the box, and the two
-		// together place the box on the sheet.
 		const inBoxes = await numberGapsInBoxes(sharedPage);
 		const sheets = await printedSheets(sharedPage);
 
-		expect(sheets.length).toBe(inBoxes.length);
-		expect(sheets.filter((sheet) => !sheet.number)).toEqual([]);
-
-		const margins = sheets.map((sheet, index) => {
-			// The box is printed at whatever scale puts its height onto the sheet's, so the sheet itself says
-			// what one box pixel is worth and nothing has to be imported to find out.
-			const box = inBoxes[index];
-			const scale = sheet.height / box.height;
-			const right = sheet.width - (sheet.number.right + box.gap * scale);
-			const left = sheet.width - right - box.width * scale;
-			return { sheet: index + 1, off: Math.round(left - right) };
+		await catalogTest.step("Prints one sheet per page box, all of them A4", async () => {
+			// More than one, or the steps below would be reading a single sheet and calling it a document.
+			expect.soft(boxes).toBeGreaterThan(2);
+			expect.soft(sheets.length).toBe(boxes);
+			// A4 — 595.28 x 841.89pt — within a few points: which way Chrome rounds depends on the options it
+			// was handed. A box taller than the sheet is what shows up here, as a document one sheet too long.
+			for (const sheet of sheets) {
+				expect.soft(sheet.width).toBeCloseTo(595.28, -1);
+				expect.soft(sheet.height).toBeCloseTo(841.89, -1);
+			}
 		});
 
-		expect(margins.filter((sheet) => Math.abs(sheet.off) > 2)).toEqual([]);
-	});
+		await catalogTest.step("Centres the page box on the sheet, equal margin either side", async () => {
+			// The box is the sheet's shape and is printed to the sheet's size, so its sides meet the sheet's and
+			// the margins are the box's own padding, the same on both sides. When the box was 900x1350 and fitted
+			// by its height, the sheet was 12mm wider than the box and those 12mm went to the right-hand edge
+			// alone: a blank band down every page with the text against the left edge. This step keeps either
+			// shape honest: whatever the box is, it has to sit in the middle of the sheet.
+			//
+			// Read through the page number, the one element the export puts at the box's own edge: the paper
+			// says where it printed, the layout says how far it sits from the edge of the box, and the two
+			// together place the box on the sheet.
+			expect.soft(sheets.length).toBe(inBoxes.length);
+			expect.soft(sheets.filter((sheet) => !sheet.number)).toEqual([]);
 
-	catalogTest("Prints the page number at the same height on every sheet", async ({ sharedPage, basePage }) => {
-		await basePage.waitForLoad();
-		await exportCatalogToPdf(sharedPage);
+			// A sheet without a number is already reported above; the margins are read on the rest.
+			const margins = sheets.flatMap((sheet, index) => {
+				const box = inBoxes[index];
+				if (!sheet.number || !box) return [];
+				// The box is printed at whatever scale puts its height onto the sheet's, so the sheet itself says
+				// what one box pixel is worth and nothing has to be imported to find out.
+				const scale = sheet.height / box.height;
+				const right = sheet.width - (sheet.number.right + box.gap * scale);
+				const left = sheet.width - right - box.width * scale;
+				return [{ sheet: index + 1, off: Math.round(left - right) }];
+			});
 
-		const sheets = await printedSheets(sharedPage);
-		const baselines = new Set(sheets.map((sheet) => Math.round(sheet.number?.baseline ?? -1)));
+			expect.soft(margins.filter((sheet) => Math.abs(sheet.off) > 2)).toEqual([]);
+		});
 
-		// One box to one sheet. When a box does not fit its sheet the boxes run together instead, each sheet
-		// takes a little of the next, and the number climbs a little further up the page every time.
-		expect(sheets.map((sheet) => sheet.number?.value)).toEqual(sheets.map((_, index) => index + 1));
-		expect([...baselines]).toHaveLength(1);
+		await catalogTest.step("Prints the page number at the same height on every sheet", async () => {
+			const baselines = new Set(sheets.map((sheet) => Math.round(sheet.number?.baseline ?? -1)));
+			// One box to one sheet. When a box does not fit its sheet the boxes run together instead, each sheet
+			// takes a little of the next, and the number climbs a little further up the page every time.
+			expect.soft(sheets.map((sheet) => sheet.number?.value)).toEqual(sheets.map((_, index) => index + 1));
+			expect.soft([...baselines]).toHaveLength(1);
+		});
 	});
 
 	catalogTest("Paginates out of the reader's sight", async ({ sharedPage, basePage }) => {

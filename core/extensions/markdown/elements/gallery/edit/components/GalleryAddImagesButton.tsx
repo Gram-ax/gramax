@@ -2,6 +2,7 @@ import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import t from "@ext/localization/locale/translate";
 import { saveGalleryImages } from "@ext/markdown/elements/gallery/edit/logic/createGallery";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type { Editor } from "@tiptap/core";
 import { GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
 import { type ChangeEvent, useRef } from "react";
@@ -13,7 +14,7 @@ interface GalleryAddImagesButtonProps {
 
 const GalleryAddImagesButton = ({ editor, getPos }: GalleryAddImagesButtonProps) => {
 	const inputRef = useRef<HTMLInputElement>(null);
-	const fileName = ArticlePropsService.value?.fileName;
+	const fileName = ArticlePropsService.value?.fileName ?? getEditorContext(editor).articleProps?.fileName;
 	const resourceService = ResourceService.value;
 	const label = t("editor.gallery.add");
 

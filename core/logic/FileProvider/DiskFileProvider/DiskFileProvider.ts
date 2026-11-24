@@ -1,7 +1,7 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { EventEmitter } from "@core/Event/EventEmitter";
 import { moveToTrash, RustFs } from "@core/FileProvider/DiskFileProvider/DFPIntermediateCommands";
-import { isPermissionDenied } from "@core/FileProvider/DiskFileProvider/DFPIOError";
+import { isNotFound, isPermissionDenied } from "@core/FileProvider/DiskFileProvider/DFPIOError";
 import type CompressOptions from "@core/FileProvider/model/CompressOptions";
 import type FileInfo from "@core/FileProvider/model/FileInfo";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
@@ -84,7 +84,6 @@ export default class DiskFileProvider implements FileProvider {
 		return stat.isDirectory();
 	}
 
-	@trace({ level: Level.Full })
 	exists(uri: Path) {
 		return this._backend().exists(this._rel(uri));
 	}
@@ -127,19 +126,15 @@ export default class DiskFileProvider implements FileProvider {
 		}
 	}
 
-	@trace({ level: Level.Files })
-	async write(path: Path, data: string | Buffer, compress?: CompressOptions) {
-		await traced(
-			"DiskFileProvider.write",
-			{ level: Level.Files, args: [path, typeof data === "string" ? data : "<Buffer>", compress] },
-			async () => {
-				if (!(await this.exists(path.parentDirectoryPath))) await this.mkdir(path.parentDirectoryPath);
-				await this._backend().writeFile(this._rel(path), data, compress);
-				PendingSelfWrites.mark(this.toAbsolute(path));
-				broadcastFsEvent(this.rootPath.value, { relPath: path.value, kind: { type: "modified" } });
-				await DiskFileProvider.events.emit("write", { path, data });
-			},
-		);
+	@trace({ level: Level.Files, omitArgs: true })
+	async write(path: Path, data: string | Buffer, compress?: CompressOptions, signal?: AbortSignal) {
+		await traced("DiskFileProvider.write", { level: Level.Files, args: [path, compress] }, async () => {
+			if (!(await this.exists(path.parentDirectoryPath))) await this.mkdir(path.parentDirectoryPath);
+			await this._backend().writeFile(this._rel(path), data, compress, signal);
+			PendingSelfWrites.mark(this.toAbsolute(path));
+			broadcastFsEvent(this.rootPath.value, { relPath: path.value, kind: { type: "modified" } });
+			await DiskFileProvider.events.emit("write", { path, data });
+		});
 	}
 
 	@trace({ level: Level.Files })
@@ -182,7 +177,6 @@ export default class DiskFileProvider implements FileProvider {
 		broadcastFsEvent(this.rootPath.value, { relPath: path.value, kind: { type: "created" } });
 	}
 
-	@trace({ level: Level.Full })
 	async read(path: Path): Promise<string> {
 		return utf8Decoder.decode(await this._backend().readFile(this._rel(path)));
 	}
@@ -191,16 +185,9 @@ export default class DiskFileProvider implements FileProvider {
 	async readAsBinary(path: Path): Promise<Buffer> {
 		try {
 			return await this._backend().readFile(this._rel(path));
-		} catch (e: unknown) {
-			const err = e as { name?: string; code?: string };
-			if (
-				err?.name === "ENOENT" ||
-				err?.code === "ENOENT" ||
-				err?.name === "NotFound" ||
-				err?.code === "NotFound"
-			)
-				return;
-			throw e;
+		} catch (error: unknown) {
+			if (isNotFound(error)) return;
+			throw error;
 		}
 	}
 
@@ -243,19 +230,12 @@ export default class DiskFileProvider implements FileProvider {
 		try {
 			await this.readdir(Path.empty);
 			return true;
-		} catch (e: unknown) {
-			const err = e as { name?: string; code?: string };
-			if (
-				err?.name === "ENOENT" ||
-				err?.code === "ENOENT" ||
-				err?.name === "NotFound" ||
-				err?.code === "NotFound"
-			)
-				return false;
+		} catch (error: unknown) {
+			if (isNotFound(error)) return false;
 			// A folder we are not allowed to read is not a folder that is gone. Let the refusal
 			// through under its own name so the workspace layer can offer System Settings.
-			if (isPermissionDenied(e)) throw e;
-			throw new Error(`Root path ${this._rootPath.value} not exist`, { cause: e });
+			if (isPermissionDenied(error)) throw error;
+			throw new Error(`Root path ${this._rootPath.value} not exist`, { cause: error });
 		}
 	}
 
@@ -304,9 +284,12 @@ export default class DiskFileProvider implements FileProvider {
 		await this._backend().copy(this._rel(oldPath), this._rel(newPath));
 	}
 
+	// Copied by the backend, not read into memory: in the web worker a file read whole stays in the wasm heap for good.
 	private async _copyFile(oldFilePath: Path, newFilePath: Path) {
-		const content = await this.readAsBinary(oldFilePath);
 		if (!(await this.exists(oldFilePath))) return;
-		await this.write(newFilePath, content);
+		if (!(await this.exists(newFilePath.parentDirectoryPath))) {
+			await this._backend().makeDir(this._rel(newFilePath.parentDirectoryPath), true);
+		}
+		await this._backend().copy(this._rel(oldFilePath), this._rel(newFilePath));
 	}
 }

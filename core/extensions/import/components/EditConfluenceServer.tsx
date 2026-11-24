@@ -1,14 +1,16 @@
-import parseStorageUrl from "@core/utils/parseStorageUrl";
 import { useSetFooterButton } from "@core-ui/hooks/useFooterPortal";
-import ConfluenceServerAPI from "@ext/confluence/core/api/ConfluenceServerAPI";
+import ConfluenceServerError from "@ext/confluence/core/server/logic/ConfluenceServerError";
 import type ConfluenceServerSourceData from "@ext/confluence/core/server/model/ConfluenceServerSourceData.schema";
+import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import ErrorCode from "@ext/errorHandlers/model/ErrorCode";
+import validateConfluenceServerSource from "@ext/import/logic/validateConfluenceServerSource";
 import t from "@ext/localization/locale/translate";
-import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@ui-kit/Button";
 import { Form, FormField, FormStack } from "@ui-kit/Form";
 import { Input, SecretInput } from "@ui-kit/Input";
-import { useLayoutEffect } from "react";
+import { type BaseSyntheticEvent, useCallback, useLayoutEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -17,17 +19,13 @@ interface EditConfluenceServerProps {
 	onSubmit: (data: ConfluenceServerSourceData) => void;
 }
 
-const validateToken = (token: string) => {
-	// eslint-disable-next-line no-control-regex
-	const hasNonISOChars = /[^\x00-\xFF]/.test(token);
-	return !hasNonISOChars;
-};
+const validateToken = (token: string) => Array.from(token).every((char) => char.charCodeAt(0) <= 0xff);
 
 const getFormSchema = () =>
 	z.object({
-		url: z.string().transform((val) => (val.startsWith("https://") ? val : "https://" + val)),
+		url: z.string(),
 		token: z.string().refine((val) => validateToken(val), {
-			message: t("invalid2") + " " + t("token"),
+			message: `${t("invalid2")} ${t("token")}`,
 		}),
 	});
 
@@ -43,28 +41,29 @@ const EditConfluenceServer = ({ onSubmit, data }: EditConfluenceServerProps) => 
 		mode: "onChange",
 	});
 
-	const formSubmit = (e) => {
-		form.handleSubmit(async (data) => {
-			const { origin } = parseStorageUrl(data.url);
-			const user = await new ConfluenceServerAPI({
-				domain: origin || data.url,
-				token: data.token,
-				sourceType: SourceType.confluenceServer,
-				userName: "",
-				userEmail: "",
-			}).getUser();
-
-			if (!user) return form.setError("token", { type: "invalid", message: t("invalid2") + " " + t("token") });
-
-			onSubmit({
-				sourceType: SourceType.confluenceServer,
-				token: data.token,
-				domain: origin || data.url,
-				userName: user.name,
-				userEmail: user.email,
-			});
-		})(e);
-	};
+	const { handleSubmit, clearErrors, setError } = form;
+	const formSubmit = useCallback(
+		(e: BaseSyntheticEvent) => {
+			void handleSubmit(async (data) => {
+				clearErrors();
+				let source: ConfluenceServerSourceData;
+				try {
+					source = await validateConfluenceServerSource({ url: data.url, token: data.token });
+				} catch (error) {
+					if (error instanceof ConfluenceServerError) {
+						setError(error.field, { type: "server", message: error.message });
+					} else {
+						ErrorConfirmService.notify(
+							new DefaultError(null, error, { errorCode: ErrorCode.CommandFailed }),
+						);
+					}
+					return;
+				}
+				onSubmit(source);
+			})(e);
+		},
+		[handleSubmit, clearErrors, setError, onSubmit],
+	);
 
 	useLayoutEffect(() => {
 		const primaryButton = (
@@ -78,7 +77,7 @@ const EditConfluenceServer = ({ onSubmit, data }: EditConfluenceServerProps) => 
 		return () => {
 			setPrimaryButton(null);
 		};
-	}, []);
+	}, [formSubmit, setPrimaryButton]);
 
 	return (
 		<Form asChild {...form}>

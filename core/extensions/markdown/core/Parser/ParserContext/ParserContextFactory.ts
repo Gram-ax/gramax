@@ -9,6 +9,7 @@ import type UiLanguage from "../../../../localization/core/model/Language";
 import type UserRepository from "../../../../security/logic/UserRepository";
 import type MarkdownFormatter from "../../edit/logic/Formatter/Formatter";
 import type MarkdownParser from "../Parser";
+import { HomeWidgetParserContext } from "./HomeWidgetParserContext";
 import type ParserContext from "./ParserContext";
 import { ArticleParserContext } from "./ParserContext";
 
@@ -40,10 +41,33 @@ class ParserContextFactory {
 			: (await this._wm.current().config()).services?.diagramRenderer?.url;
 	}
 
-	async fromArticle(article: Article, catalog: ReadonlyCatalog, language: UiLanguage): Promise<ParserContext> {
-		return new ArticleParserContext(
+	/** `fromScratch`: a parse that takes nothing from memory, to check a cached parse against. */
+	async fromArticle(
+		article: Article,
+		catalog: ReadonlyCatalog,
+		language: UiLanguage,
+		fromScratch = false,
+	): Promise<ParserContext> {
+		const context = new ArticleParserContext(
 			article,
 			catalog,
+			this._basePath,
+			language,
+			await this.getDiagramRendererServerUrl(),
+			this._tablesManager,
+			this._ur ? this._ur.getUser.bind(this._ur) : (m) => ({ name: m }),
+			this._wm,
+			this._rp,
+			this._wm.current().getFileProvider(),
+			this._parser,
+			this._formatter,
+		);
+		return fromScratch ? context.fromScratch() : context;
+	}
+
+	async fromHomeWidget(documentPath: Path, language: UiLanguage): Promise<ParserContext> {
+		return new HomeWidgetParserContext(
+			documentPath,
 			this._basePath,
 			language,
 			await this.getDiagramRendererServerUrl(),

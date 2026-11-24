@@ -1,4 +1,5 @@
 import { FRAGMENTS_DIRECTORY, GRAMAX_DIRECTORY } from "@app/config/const";
+import { articleDependency, fragmentDependency, replayDependencies, vouchesFor } from "@core/ContentCache/Dependency";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article, Content } from "@core/FileStructue/Article/Article";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
@@ -15,14 +16,21 @@ import type {
 import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
 
 export const parseFragment = async (fragment: Article, context: ParserContext): Promise<Content> => {
+	const parse = async () => {
+		const text = await fragment.getContent();
+		context.dependOn(articleDependency(fragment, text));
+		return context.parser.parse(text, context);
+	};
+	// A check of a cached parse neither takes the fragment's parse from memory nor leaves its own there.
+	if (context.parsesFromScratch()) return await parse();
+
 	const markCurrent = fragment.beginParse();
 	const cached = fragment.parsedContent.peek();
-	if (cached && !fragment.isParseStale()) {
+	if (cached && !fragment.isParseStale() && vouchesFor(cached.dependencies, fragment)) {
 		for (const name of context.getCatalog().articleScopes.dependenciesOf(fragment)) context.dependOnScope(name);
+		replayDependencies(context, cached.dependencies);
 		return cached;
 	}
-
-	const parse = async () => context.parser.parse(await fragment.getContent(), context);
 
 	let content: Content;
 	const underLock = await fragment.parsedContent.tryWrite(async () => {
@@ -85,6 +93,9 @@ const notFound = async (
 	return { reason: "not-found", id, path };
 };
 
+const isTransient = (error: FragmentError | undefined) =>
+	error?.reason === "unavailable" || error?.reason === "scope-not-ready";
+
 const pathInOwner = ({ article, owner }: ResolvedArticle) =>
 	(owner.basePath.subDirectory(article.ref.path) ?? article.ref.path).value;
 
@@ -112,7 +123,12 @@ export const resolveFragment = async (
 			context.dependOnScope(name),
 		);
 		resolved = lookup.resolved;
-		if (!resolved) return await missingFragment(catalog, id, scope, lookup.unavailable);
+		context.dependOn(fragmentDependency(catalog, scope, id, resolved));
+		if (!resolved) {
+			const missing = await missingFragment(catalog, id, scope, lookup.unavailable);
+			if (isTransient(missing.error)) context.markIncomplete();
+			return missing;
+		}
 		if (context.getEmbeddingChain().includes(resolved.article.ref.path.value))
 			return failed(id, { reason: "cycle", id, path: pathInOwner(resolved) });
 
@@ -121,6 +137,7 @@ export const resolveFragment = async (
 		if (!scope) context.fragment.add(id);
 		return { ...data, owner: resolved.owner.name, foreign: resolved.owner !== catalog };
 	} catch {
+		context.markIncomplete();
 		return failed(
 			id,
 			resolved ? { reason: "failed", path: pathInOwner(resolved) } : { reason: "unavailable", id, scopes: [] },

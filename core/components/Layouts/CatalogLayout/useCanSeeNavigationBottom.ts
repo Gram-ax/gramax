@@ -18,7 +18,7 @@ export const useCanSeeNavigationBottom = () => {
 		"shallow",
 	);
 	const workspacePath = WorkspaceService.current()?.path;
-	const { isNext, isStatic, isStaticCli } = usePlatform();
+	const { isDocportal, isStatic, isStaticCli } = usePlatform();
 	const canConfigureCatalog = PermissionService.useCheckPermission(configureCatalogPermission, workspacePath);
 	const canEditContentCatalog = PermissionService.useCheckPermission(
 		editCatalogContentPermission,
@@ -31,8 +31,8 @@ export const useCanSeeNavigationBottom = () => {
 		!!catalogName &&
 		!isStatic &&
 		!isStaticCli &&
-		((isNext && canConfigureCatalog) ||
-			(!isNext && (canEditContentCatalog || canReadContentCatalog || !sourceName))) &&
+		((isDocportal && canConfigureCatalog) ||
+			(!isDocportal && (canEditContentCatalog || canReadContentCatalog || !sourceName))) &&
 		!resolvedVersion
 	);
 };

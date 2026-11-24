@@ -4,13 +4,21 @@ import type { AccessChange } from "../../../members/model/AccessChange";
 import type { UserMember } from "../../../members/model/Member";
 import { useUserCard } from "../useUserCard";
 
+const mockConnector = { ssoUsersEnabled: false, ssoUsersRegistry: false };
+
 jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
 	useSettings: () => ({
 		settings: { resources: [] },
 		searchBranches: async () => [],
 		getUserRules: require("../../../members/model/roleRules").getUserRules,
+		...mockConnector,
 	}),
 }));
+
+beforeEach(() => {
+	mockConnector.ssoUsersEnabled = false;
+	mockConnector.ssoUsersRegistry = false;
+});
 
 type RenderDeps = Parameters<typeof makeAggregate>[0];
 
@@ -23,34 +31,26 @@ const render = (user: UserMember | null, deps: RenderDeps = {}) => {
 };
 
 describe("useUserCard", () => {
-	describe("create user", () => {
-		it("calls onApply with setUserAccess when email and access provided", async () => {
-			const repo = makeRepo("repo-1");
-			const { result, onApply } = render(null, {
-				repos: [repo],
-				editorsCount: 3,
-				editors: [],
+	describe("archived group", () => {
+		it("cannot be removed from the user: removing the selected groups leaves it in place", () => {
+			const user = makeUser("u@test.com");
+			const active = makeGroup("team");
+			const archived = makeGroup("old", { isArchived: true });
+			const { result } = render(user, {
+				users: [user],
+				groups: [active, archived],
+				userToGroups: [["u@test.com", ["team", "old"]]],
 			});
 
-			act(() => {
-				result.current.data.setEmail("new@test.com");
-			});
-			act(() => {
-				result.current.access.picker.picked([makeAccess("repo-1", "reader")]);
-			});
+			act(() => result.current.group.setSelection({ team: true, old: true }));
+			act(() => result.current.group.removeSelected());
 
-			await act(async () => {
-				await result.current.form.persist();
-			});
-
-			expect(onApply).toHaveBeenCalledWith([
-				{ kind: "setUserAccess", userId: "new@test.com", resourceId: "repo-1", role: "reader" },
-			]);
+			expect(result.current.group.rows.map((x) => x.id)).toEqual(["old"]);
 		});
 	});
 
-	describe("create user with access", () => {
-		it("calls onApply with setUserAccess and create", async () => {
+	describe("create user", () => {
+		it.each(["reader", "editor"] as const)("calls onApply with setUserAccess for a new %s", async (role) => {
 			const repo = makeRepo("repo-1");
 			const { result, onApply } = render(null, {
 				repos: [repo],
@@ -62,7 +62,7 @@ describe("useUserCard", () => {
 				result.current.data.setEmail("new@test.com");
 			});
 			act(() => {
-				result.current.access.picker.picked([makeAccess("repo-1", "editor")]);
+				result.current.access.picker.picked([makeAccess("repo-1", role)]);
 			});
 
 			await act(async () => {
@@ -70,7 +70,7 @@ describe("useUserCard", () => {
 			});
 
 			expect(onApply).toHaveBeenCalledWith([
-				{ kind: "setUserAccess", userId: "new@test.com", resourceId: "repo-1", role: "editor" },
+				{ kind: "setUserAccess", userId: "new@test.com", resourceId: "repo-1", role },
 			]);
 		});
 	});
@@ -380,6 +380,50 @@ describe("useUserCard", () => {
 			});
 
 			expect(onApply).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("a user with no access", () => {
+		const persistNewUser = async () => {
+			const { result } = render(null, { editorsCount: 3, editors: [] });
+			act(() => {
+				result.current.data.setEmail("new@test.com");
+			});
+			let ok = true;
+			await act(async () => {
+				ok = await result.current.form.persist();
+			});
+			return ok;
+		};
+
+		const persistSsoUser = async () => {
+			const user = makeUser("ivanov@test.com", { isSso: true });
+			const { result } = render(user, { users: [user], editorsCount: 3, editors: [] });
+			let ok = false;
+			await act(async () => {
+				ok = await result.current.form.persist();
+			});
+			return ok;
+		};
+
+		it("is refused when typed by hand in the users registry mode", async () => {
+			mockConnector.ssoUsersEnabled = true;
+			mockConnector.ssoUsersRegistry = true;
+
+			expect(await persistNewUser()).toBe(false);
+		});
+
+		it("is kept when the users registry has them", async () => {
+			mockConnector.ssoUsersEnabled = true;
+			mockConnector.ssoUsersRegistry = true;
+
+			expect(await persistSsoUser()).toBe(true);
+		});
+
+		it("is kept when typed by hand with a user directory", async () => {
+			mockConnector.ssoUsersEnabled = true;
+
+			expect(await persistNewUser()).toBe(true);
 		});
 	});
 });

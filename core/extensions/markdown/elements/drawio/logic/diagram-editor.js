@@ -1,5 +1,7 @@
 // @ts-nocheck
 
+import { Buffer } from "buffer";
+
 /**
  * Copyright (c) 2006-2020, JGraph Ltd
  * Copyright (c) 2006-2020, Gaudenz Alder
@@ -372,12 +374,19 @@ DiagramEditor.prototype.configureEditor = function () {
  * Posts load message to editor.
  */
 DiagramEditor.prototype.initializeEditor = function () {
+	var data = this.getData();
+
+	// draw.io 24.3.1 decodes SVG data URIs with atob without decoding UTF-8.
+	if (data.substring(0, 26) === "data:image/svg+xml;base64,") {
+		data = Buffer.from(data.substring(26), "base64").toString("utf8");
+	}
+
 	this.postMessage({
 		action: "load",
 		autosave: 1,
 		saveAndExit: "1",
 		modified: "unsavedChanges",
-		xml: this.getData(),
+		xml: data,
 		title: this.getTitle(),
 	});
 	this.setWaiting(false);

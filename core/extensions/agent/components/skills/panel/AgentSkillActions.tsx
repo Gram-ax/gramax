@@ -1,5 +1,5 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator, useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import EditMarkdownTrigger from "@ext/article/actions/EditMarkdownTrigger";
 import t from "@ext/localization/locale/translate";
 import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
@@ -16,22 +16,24 @@ type AgentSkillActionsProps = {
 };
 
 export const AgentSkillActions = ({ id, onDelete, onMarkdownChange, className }: AgentSkillActionsProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 
 	const loadContent = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		const response = await FetchService.fetch(apiUrlCreator.getFileContentInGramaxDir(id, "agentSkill"));
 		return response.ok ? response.text() : "";
-	}, [id]);
+	}, [id, getApiUrlCreator]);
 
 	const saveContent = useCallback(
 		async (content: string) => {
+			const apiUrlCreator = getApiUrlCreator();
 			const response = await FetchService.fetch(
 				apiUrlCreator.updateFileInGramaxDir(id, "agentSkill"),
 				JSON.stringify({ content }),
 			);
 			if (response.ok) onMarkdownChange(id, content);
 		},
-		[id, onMarkdownChange],
+		[id, onMarkdownChange, getApiUrlCreator],
 	);
 
 	return (
@@ -59,7 +61,7 @@ export const AgentSkillActions = ({ id, onDelete, onMarkdownChange, className }:
 };
 
 const DeleteSkillItem = ({ id, onDelete }: Pick<AgentSkillActionsProps, "id" | "onDelete">) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const deleteSkill = async () => {
 		const response = await FetchService.fetch(apiUrlCreator.removeFileInGramaxDir(id, "agentSkill"));

@@ -5,12 +5,12 @@ import { BranchButton } from "./BranchButton";
 import { useCatalogViewportWidthStore } from "./catalogViewportWidthStore";
 import { EXPANDED_RIGHT_NAVIGATION_CONTENT_CLASS_NAME, RIGHT_NAVIGATION_EXPAND_WIDTH_PINNED } from "./constants";
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	__esModule: true,
-	default: { value: {} },
-}));
-jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isNext: false }) }));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
+jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isDocportal: false }) }));
 const catalogProps: { repositoryError?: unknown; resolvedView?: unknown } = {};
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (selector: (state: unknown) => unknown) => selector({ data: catalogProps }),

@@ -2,10 +2,10 @@
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
 import Icon from "@components/Atoms/Icon";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import Workspace from "@core-ui/ContextServices/Workspace";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import type MergeModal from "@ext/git/actions/Branch/components/MergeModal";
@@ -34,7 +34,7 @@ const BranchMenu = (props: BranchMenuProps) => {
 
 	const [isLoading, setIsLoading] = useState(false);
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const workspace = Workspace.current();
 	const gesUrl = workspace?.enterprise?.gesUrl;
 	const isEnterprise = !!gesUrl;

@@ -52,13 +52,11 @@ class TemplateProcessor {
 			const patchedTemplate = await this._patchTemplate(this._templateBuffer);
 			return patchedTemplate;
 		} catch (error) {
-			throw new DefaultError(
-				t("app.error.command-failed.body"),
-				error,
-				{ showCause: true, html: true },
-				false,
-				t("word.template.error.processing-error"),
-			);
+			// Unpacking the .docx failed: a reload cannot help, only uploading the template again.
+			throw new DefaultError(t("word.template.error.processing-error-description"), error, {
+				showCause: true,
+				titleTemplate: { key: "word.template.error.processing-error", values: {} },
+			});
 		}
 	}
 

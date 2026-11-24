@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/complexity/noStaticOnlyClass: expected */
+import useDeepStable from "@core-ui/hooks/useDeepStable";
 import useWatch from "@core-ui/hooks/useWatch";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
@@ -12,6 +13,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useMemo,
 	useState,
 } from "react";
 
@@ -32,7 +34,8 @@ class PropertyServiceProvider {
 		const [articleProperties, setArticleProperties] = useState<Property[]>([]);
 		const [properties, setProperties] = useState<Map<string, Property>>(new Map());
 
-		const catalogProperties = useCatalogPropsStore((state) => state.data?.properties, "shallow");
+		const catalogProperties = useDeepStable(useCatalogPropsStore((state) => state.data?.properties));
+		const templateProperties = useDeepStable(useArticlePropsStore((state) => state?.data?.templateProperties));
 		const { articlePath, articleProps } = useArticlePropsStore(
 			(state) => ({ articlePath: state?.data?.ref?.path, articleProps: state?.data?.properties }),
 			"shallow",
@@ -50,19 +53,23 @@ class PropertyServiceProvider {
 			const map = catalogProperties
 				? new Map(catalogProperties.filter((prop) => !SystemProperties[prop.id]).map((prop) => [prop.id, prop]))
 				: new Map();
+			for (const property of templateProperties ?? []) {
+				if (!SystemProperties[property.id]) map.set(property.id, property);
+			}
 
 			setProperties(map);
-		}, [catalogProperties]);
+		}, [catalogProperties, templateProperties]);
 
 		useWatch(() => {
 			updateProperties();
 		}, [updateProperties]);
 
-		return (
-			<PropertyContext.Provider value={{ properties, articleProperties, setArticleProperties }}>
-				{children}
-			</PropertyContext.Provider>
+		const value = useMemo(
+			() => ({ properties, articleProperties, setArticleProperties }),
+			[properties, articleProperties],
 		);
+
+		return <PropertyContext.Provider value={value}>{children}</PropertyContext.Provider>;
 	}
 
 	static get value(): PropertyService {

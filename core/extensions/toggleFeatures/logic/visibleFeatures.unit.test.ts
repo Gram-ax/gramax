@@ -16,7 +16,7 @@ const makeFeature = (name: string, overrides: Partial<Feature> = {}): Feature =>
 const context = (overrides: Partial<FeatureVisibilityContext> = {}): FeatureVisibilityContext => ({
 	isMac: false,
 	isTauri: false,
-	isNext: false,
+	isDocportal: false,
 	isRelease: false,
 	canConfigure: true,
 	...overrides,
@@ -44,7 +44,7 @@ describe("visibleFeatures", () => {
 	it("hides everything in docportal from a user who cannot configure the workspace", () => {
 		const features = [makeFeature("cloud")];
 
-		expect(visibleFeatures(features, context({ isNext: true, canConfigure: false }))).toEqual([]);
-		expect(visibleFeatures(features, context({ isNext: true, canConfigure: true }))).toHaveLength(1);
+		expect(visibleFeatures(features, context({ isDocportal: true, canConfigure: false }))).toEqual([]);
+		expect(visibleFeatures(features, context({ isDocportal: true, canConfigure: true }))).toHaveLength(1);
 	});
 });

@@ -98,7 +98,7 @@ const useAgentStore = create<AgentStoreState>()(
 			name: "agent-state",
 			storage: createJSONStorage(() => withSessionsQuotaEviction(localStorage)),
 			partialize: (s) =>
-				getExecutingEnvironment() === "next"
+				getExecutingEnvironment() === "docportal"
 					? {
 							activeSessionId: s.activeSessionId,
 							sessions: keepLatestSessions(s.sessions, s.activeSessionId),

@@ -7,11 +7,20 @@ import type { DiffHunk } from "@ext/VersionControl/DiffHandler/model/DiffHunk";
 import { Popover, PopoverAnchor } from "@ui-kit/Popover";
 import { useState } from "react";
 
-export const BreadcrumbLine = ({ placement, hunks }: { placement: DiffLinePlacement; hunks: DiffHunk[] }) => {
+export const BreadcrumbLine = ({
+	placement,
+	hunks,
+	className,
+}: {
+	placement: DiffLinePlacement;
+	hunks: DiffHunk[];
+	className?: string;
+}) => {
 	const [open, setOpen] = useState(false);
 	return (
 		<Popover onOpenChange={setOpen} open={open}>
 			<DiffLineContainer
+				className={className}
 				interactive
 				onClick={() => setOpen(true)}
 				placement={placement}

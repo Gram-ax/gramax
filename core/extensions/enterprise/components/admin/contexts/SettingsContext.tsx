@@ -2,7 +2,8 @@ import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import { useConfigLoaders } from "@ext/enterprise/components/admin/hooks/useConfigLoaders";
 import { type UpdatePayloads, useConfigUpdaters } from "@ext/enterprise/components/admin/hooks/useConfigUpdaters";
 import { useSearchMetrics } from "@ext/enterprise/components/admin/hooks/useSearchMetrics";
-import type { GroupValue } from "@ext/enterprise/components/admin/settings/components/roles/Access";
+import { useStorageAwareUpdaters } from "@ext/enterprise/components/admin/hooks/useStorageAwareUpdaters";
+import type { AccessSave } from "@ext/enterprise/components/admin/settings/members/model/AccessSave";
 import {
 	getBulkRepoUserRules,
 	getUserRules,
@@ -27,7 +28,7 @@ import type {
 	SearchedAnsweredUsers,
 	SearchedQuizTest,
 } from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
-import type { ResourcesSettings } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
+import type { GitGroup } from "@ext/enterprise/components/admin/settings/workspace/types/WorkspaceComponent";
 import type {
 	RequestCursor,
 	RequestData,
@@ -39,6 +40,7 @@ import type {
 	SearchStatisticsExportParams,
 	searchGroupInfo,
 	searchUserInfo,
+	UsersConnector,
 	ViewHistoryExportParams,
 } from "@ext/enterprise/EnterpriseService";
 import { type GesErrorCode, toGesErrorCode } from "@ext/enterprise/errors/GesError";
@@ -98,13 +100,11 @@ export type SettingsContextType = {
 	reloadGlobal: () => Promise<void>;
 	ssoUsersEnabled: boolean;
 	ssoUsersEagerList: boolean;
+	/** Users come from the registry of SSO sign-ins: one not in it has nowhere to be kept without an access. */
+	ssoUsersRegistry: boolean;
 	ssoGroupsEnabled: boolean;
 	update: <K extends keyof UpdatePayloads>(tab: K, value: UpdatePayloads[K]) => Promise<void>;
-	addGroup: (group: { groupId: string; groupValue: GroupValue[]; groupName?: string }) => Promise<void>;
-	deleteGroups: (groupIds: string[]) => Promise<void>;
-	renameGroup: (groupId: string, newName: string) => Promise<void>;
-	addResource: (resource: ResourcesSettings) => Promise<void>;
-	deleteResources: (resourceIds: string[]) => Promise<void>;
+	saveAccess: (save: AccessSave) => Promise<void>;
 	checkStyleGuide: (
 		chunks: CheckChunk[],
 		providers: ["languageTool" | "llm"],
@@ -119,6 +119,8 @@ export type SettingsContextType = {
 	searchGroups: (query: string) => Promise<searchGroupInfo[]>;
 	searchGroupsByIds: (ids: string[]) => Promise<searchGroupInfo[]>;
 	searchBranches: (repoName: string, params: LoadOptionsParams) => Promise<string[]>;
+	searchGitGroups: (params: LoadOptionsParams) => Promise<GitGroup[]>;
+	getGitGroup: (id: number, signal?: AbortSignal) => Promise<GitGroup | null>;
 	getUserRules: () => RoleRules;
 	getBulkRepoUserRules: () => RoleRules;
 	getQuizUsersAnswers: (
@@ -199,7 +201,7 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 
 	const [settings, setSettings] = useState<SettingsState>({});
 	const [globalError, setGlobalError] = useState<GesErrorCode | null>(null);
-	const [hasUsers, setHasUsers] = useState(false);
+	const [usersConnector, setUsersConnector] = useState<UsersConnector>("none");
 	const [hasGroups, setHasGroups] = useState(false);
 	const [allGitResources, setAllGitResources] = useState<string[]>([]);
 	const [initialLoading, setInitialLoading] = useState<Record<TabKey, boolean>>(makeTabKeyMap(true));
@@ -218,12 +220,14 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 		token,
 	});
 
-	const { update, addGroup, deleteGroups, renameGroup, addResource, deleteResources } = useConfigUpdaters({
-		enterpriseService,
-		setSettings,
-		settings,
-		token,
-	});
+	const { update, saveAccess } = useStorageAwareUpdaters(
+		useConfigUpdaters({
+			enterpriseService,
+			setSettings,
+			settings,
+			token,
+		}),
+	);
 
 	const {
 		getMetricsTableData,
@@ -250,7 +254,7 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 		setGlobalError(null);
 		const onError = (e: unknown) => setGlobalError(toGesErrorCode(e));
 		await Promise.all([
-			enterpriseService.checkConnector().then(setHasUsers, onError),
+			enterpriseService.checkConnector().then(setUsersConnector, onError),
 			enterpriseService.checkGroupsConnector().then(setHasGroups, onError),
 			loadAllGitResources(enterpriseService, token).then(setAllGitResources, onError),
 		]);
@@ -355,7 +359,16 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 		[enterpriseService, token],
 	);
 
+	const searchGitGroups = useCallback(
+		({ searchQuery, signal }: LoadOptionsParams) => enterpriseService.getGitGroups(token, searchQuery, signal),
+		[enterpriseService, token],
+	);
+
 	const getLicenseInfo = useCallback(() => enterpriseService.getLicenseInfo(token), [enterpriseService, token]);
+	const getGitGroup = useCallback(
+		(id: number, signal?: AbortSignal) => enterpriseService.getGitGroup(token, id, signal),
+		[enterpriseService, token],
+	);
 	const exportViewHistory = useCallback(
 		(params: ViewHistoryExportParams, signal?: AbortSignal) =>
 			enterpriseService.exportViewHistory(token, params, signal),
@@ -410,21 +423,20 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 				gesUrl: enterpriseService.getGesUrl(),
 				globalError,
 				reloadGlobal: loadGlobal,
-				ssoUsersEnabled: hasUsers,
-				ssoUsersEagerList: false,
+				ssoUsersEnabled: usersConnector !== "none",
+				ssoUsersEagerList: usersConnector === "registry",
+				ssoUsersRegistry: usersConnector === "registry",
 				ssoGroupsEnabled: hasGroups,
 				update,
 				checkStyleGuide,
-				addGroup,
-				deleteGroups,
-				renameGroup,
-				addResource,
-				deleteResources,
+				saveAccess,
 				searchUsers,
 				searchUsersByEmails,
 				searchGroups,
 				searchGroupsByIds,
 				searchBranches,
+				searchGitGroups,
+				getGitGroup,
 				getUserRules,
 				getBulkRepoUserRules,
 				ensureLoaded,

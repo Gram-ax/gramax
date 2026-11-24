@@ -6,6 +6,7 @@ import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import { CACHE_DIR, MODULITH_BASE } from "@ext/serach/modulith/consts";
+import type { CloudUploadResult } from "@ext/static/logic/CloudUploadResult";
 import CloudUploadStatus from "@ext/static/logic/CloudUploadStatus";
 import convertCatalogLink from "@ext/static/logic/convertCatalogLink";
 import { WorkspaceLfsPointerPuller } from "@ext/static/logic/LfsPointerPuller";
@@ -13,12 +14,12 @@ import VersionedCloudApi from "@ext/static/logic/VersionedCloudApi";
 import ZipFileProvider from "@ext/static/logic/ZipFileProvider";
 import assert from "assert";
 import type { DirectoryInfoBasic } from "../../../../apps/cli/src/logic/initialDataUtils/types";
-import StaticSiteBuilder from "../../../../apps/cli/src/logic/StaticSiteBuilder";
+import type { StaticVideoFiles } from "../../../../apps/cli/src/logic/StaticContentCopier";
 import { Command } from "../../../types/Command";
 
-const uploadStatic: Command<{ ctx: Context; catalogName: string }, void> = Command.create({
+const uploadStatic: Command<{ ctx: Context; catalogName: string }, CloudUploadResult> = Command.create({
 	path: "catalog/cloud/upload",
-	kind: ResponseKind.none,
+	kind: ResponseKind.json,
 
 	middlewares: [new DesktopModeMiddleware()],
 
@@ -35,8 +36,14 @@ const uploadStatic: Command<{ ctx: Context; catalogName: string }, void> = Comma
 			const cloudServiceUrl = this._app.conf.services.cloud.url;
 			if (!cloudServiceUrl) throw new Error("Cloud service URL is not set");
 			const cloudApi = new VersionedCloudApi(cloudServiceUrl);
-			if (!(await cloudApi.getServerState())) throw new DefaultError(t("cloud.error.failed-to-connect"));
+			const serverState = await cloudApi.getServerState();
+			if (!serverState.reachable)
+				throw new DefaultError(t("cloud.error.failed-to-connect"), serverState.cause, {
+					titleTemplate: { key: "cloud.error.failed-to-connect-title", values: {} },
+				});
 
+			// Dynamic: a static import pulls in `apps/web/src/Gramax`, cycling back to `ContextProviders`.
+			const { default: StaticSiteBuilder } = await import("../../../../apps/cli/src/logic/StaticSiteBuilder");
 			const { htmlTemplate, baseUrl } = await cloudApi.getTemplateHtml();
 			const modulithBasePath = new Path(baseCatalogName).join(MODULITH_BASE);
 			const getCache = {
@@ -61,11 +68,20 @@ const uploadStatic: Command<{ ctx: Context; catalogName: string }, void> = Comma
 					return treeToMerge;
 				},
 			};
+			// The site is zipped in memory, and a video runs to hundreds of megabytes.
+			let videosOmitted = false;
+			const videos: StaticVideoFiles = {
+				copy: () => {
+					videosOmitted = true;
+					return Promise.resolve(false);
+				},
+			};
 			const staticSiteBuilder = new StaticSiteBuilder({
 				fp: zipFileProvider,
 				app: this._app,
 				html: htmlTemplate,
 				getCache,
+				videos,
 				lfs: new WorkspaceLfsPointerPuller(workspace.getFileProvider(), catalog, ctx, this._app.rp),
 			});
 
@@ -80,6 +96,7 @@ const uploadStatic: Command<{ ctx: Context; catalogName: string }, void> = Comma
 			const catalogLink = (await sitePresenterFactory.fromContext(ctx).serializeCatalogProps(catalog)).link;
 			const convertedCatalogLink = convertCatalogLink(baseCatalogName, catalogLink);
 			await cloudApi.uploadCatalogLink(baseCatalogName, convertedCatalogLink);
+			return { videosOmitted };
 		} finally {
 			CloudUploadStatus.delete(baseCatalogName);
 			this._app.conf.isReadOnly = wasReadOnly;

@@ -24,6 +24,7 @@ interface EditFolderItemProps {
 	open: boolean;
 	isNested: boolean;
 	isSelected: boolean;
+	isMultiSelected: boolean;
 	children: ReactNode;
 	virtualized?: boolean;
 	itemRef: MutableRefObject<HTMLDivElement>;
@@ -41,6 +42,7 @@ export const EditFolderItem = ({
 	open,
 	isNested,
 	isSelected,
+	isMultiSelected,
 	children,
 	virtualized = false,
 	itemRef,
@@ -53,7 +55,7 @@ export const EditFolderItem = ({
 }: EditFolderItemProps) => {
 	const { animating, handleOpenChange, handleAnimationEnd } = useCollapsibleAnimation(onToggle);
 
-	const { isDragging, isInsertionTarget, isDragTarget, dropMode, isDragLocked, isUndraggable } = dnd;
+	const { isDragging, isInsertionTarget, isDragTarget, dropMode, dropDepthDelta, isDragLocked, isUndraggable } = dnd;
 	const isGroup = isGroupNode(data);
 	const treeId = getTreeId(data);
 	const { minDepth, maxDepth, handleAdd, handleParentHover, showsLine, isAnchor } = insertionLine;
@@ -81,6 +83,7 @@ export const EditFolderItem = ({
 					isCategory
 					isDropTarget={isDragTarget}
 					isInsertionTarget={isInsertionTarget}
+					isMultiSelected={isMultiSelected}
 					isNested={isNested}
 					isSelected={isSelected}
 					level={level}
@@ -97,7 +100,11 @@ export const EditFolderItem = ({
 					onAdd={handleAdd}
 					onParentHover={handleParentHover}
 				/>
-				<ItemDragInsertionLine childOwnsSlotBelow={open && !isGroup} dropMode={dropMode} />
+				<ItemDragInsertionLine
+					childOwnsSlotBelow={open && !isGroup}
+					depthDelta={dropDepthDelta}
+					dropMode={dropMode}
+				/>
 			</ItemDroppable>
 			{!virtualized && (
 				<CollapsibleContent

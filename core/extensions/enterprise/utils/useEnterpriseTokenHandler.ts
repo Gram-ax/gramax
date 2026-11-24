@@ -1,13 +1,16 @@
 import type { SyncWorkspaceResult } from "@app/commands/enterpriseCloud/syncWorkspace";
+import { useHomepageLayoutStore } from "@components/HomePage/store/homepageLayoutStore";
+import { clearTextBlockResources } from "@components/HomePage/widgets/content/useTextBlockResources";
 import type { Router } from "@core/Api/Router";
 import { useRouter } from "@core/Api/useRouter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import initEnterprise from "@ext/enterprise/utils/initEnterprise";
 import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import initEnterpriseCloud from "@ext/enterprise-cloud/utils/initEnterpriseCloud";
@@ -26,11 +29,16 @@ const syncEnterpriseCloudWorkspace = async (router: Router, apiUrlCreator: ApiUr
 	const result = await res.json();
 	if (result === "removed") await initEnterpriseCloud(router, apiUrlCreator);
 	if (result === "tokenUpdated") await SourceDataService.reload();
+	if (result === "workspaceUpdated") {
+		clearTextBlockResources();
+		await SourceDataService.reload();
+		refreshPage();
+	}
 };
 
 const useEnterpriseTokenHandler = (isFirstLoad: boolean) => {
 	const router = useRouter();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { isReadOnly } = PageDataContextService.value.conf;
 
 	const { isWeb } = usePlatform();
@@ -43,16 +51,19 @@ const useEnterpriseTokenHandler = (isFirstLoad: boolean) => {
 		const oneTimeCode = router.query.oneTimeCode;
 
 		if (isFirstLoad && !isReadOnly) {
-			if (shouldInitGesCloud) {
-				void initEnterpriseCloudIfSignedIn(gesCloudUrl, router, apiUrlCreator);
-			} else if (isWeb && isGesCloudActive) {
-				void syncEnterpriseCloudWorkspace(router, apiUrlCreator);
-			} else if (oneTimeCode) {
+			// The code is single-use, and a Cloud sync may refresh the page while the GES sign-in is still running.
+			if (oneTimeCode) {
 				void router.pushPath("/");
 				void initEnterprise(
 					apiUrlCreator.getAddEnterpriseWorkspaceUrl(oneTimeCode),
 					apiUrlCreator.getCloneEnterpriseCatalogsUrl(),
 				);
+			} else if (shouldInitGesCloud) {
+				void initEnterpriseCloudIfSignedIn(gesCloudUrl, router, apiUrlCreator);
+			} else if (isWeb && isGesCloudActive) {
+				const { setCloudSyncing } = useHomepageLayoutStore.getState();
+				setCloudSyncing(true);
+				void syncEnterpriseCloudWorkspace(router, apiUrlCreator).finally(() => setCloudSyncing(false));
 			}
 		}
 	}, [isFirstLoad]);

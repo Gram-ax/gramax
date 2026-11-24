@@ -32,6 +32,7 @@ import { taskListWordLayout } from "@ext/markdown/elements/list/word/taskList";
 import { moduleWordLayout } from "@ext/markdown/elements/module/word/module";
 import { noteWordLayout } from "@ext/markdown/elements/note/word/note";
 import { paragraphWordLayout } from "@ext/markdown/elements/paragraph/word/paragraph";
+import { scenarioWordLayout } from "@ext/markdown/elements/scenario/word/scenario";
 import {
 	sourceCommentWordBlockLayout,
 	sourceCommentWordInlineLayout,
@@ -118,6 +119,7 @@ export const blockLayouts = {
 	drawio: drawioWordLayout,
 	hr: hrWordLayout,
 	tabs: tabsWordLayout,
+	scenario: scenarioWordLayout,
 	gallery: galleryWordLayout,
 	fragment: fragmentWordLayout,
 	Video: videoWordLayout,
@@ -139,6 +141,7 @@ export const getExportedKeys = () => {
 		...Object.keys(blockLayouts),
 		...Object.keys(tableLayout),
 		"tab",
+		"step",
 		undefined,
 	]);
 };

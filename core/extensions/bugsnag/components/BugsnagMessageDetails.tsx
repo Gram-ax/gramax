@@ -1,3 +1,4 @@
+// biome-ignore lint/style/noRestrictedImports: legacy styled component, migrate to Tailwind later
 import styled from "@emotion/styled";
 import ModalErrorHandler from "@ext/errorHandlers/client/components/ModalErrorHandler";
 import t from "@ext/localization/locale/translate";
@@ -31,7 +32,7 @@ const BugsnagMessageDetails = ({ getDetails }: { getDetails: () => Promise<JSONC
 				</Button>
 			</DialogTrigger>
 			<DialogContent data-modal-root data-monaco-modal-normal-width>
-				<ModalErrorHandler onClose={() => setOpen(false)} onError={console.error}>
+				<ModalErrorHandler onClose={() => setOpen(false)}>
 					<FormHeader
 						description={t("bug-report.tech-details-description")}
 						title={t("bug-report.tech-details")}

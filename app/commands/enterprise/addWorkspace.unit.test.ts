@@ -1,6 +1,8 @@
 import Path from "@core/FileProvider/Path/Path";
+import YamlFileConfig from "@core/utils/YamlFileConfig";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import type UserSettings from "@ext/enterprise/types/UserSettings";
+import type { WorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import addWorkspace from "./addWorkspace";
 
 const userSettings = (toolsRepository?: string) =>
@@ -11,18 +13,20 @@ const userSettings = (toolsRepository?: string) =>
 	}) as unknown as UserSettings;
 
 const run = async (settings: UserSettings, existing: boolean) => {
-	jest.spyOn(EnterpriseApi.prototype, "getToken").mockResolvedValue("token");
-	jest.spyOn(EnterpriseApi.prototype, "getUserSettings").mockResolvedValue(settings);
+	jest.spyOn(EnterpriseApi.prototype, "getToken").mockResolvedValue({ data: "token" });
+	jest.spyOn(EnterpriseApi.prototype, "getUserSettings").mockResolvedValue({ data: settings });
 	const create = jest.fn();
 	const edit = jest.fn();
 	const setAiData = jest.fn();
 	const removeAiData = jest.fn();
 	const path = "/workspaces/test";
+	const config = YamlFileConfig.dummy<WorkspaceConfig>();
 
 	Reflect.set(addWorkspace, "_app", {
 		wm: {
 			defaultPath: () => new Path("/workspaces/default"),
 			workspaces: () => (existing ? [{ path, enterprise: { gesUrl: "https://ges.example" } }] : []),
+			getWorkspaceConfig: () => ({ config }),
 			setWorkspace: jest.fn(),
 		},
 		em: { getConfig: () => ({ gesUrl: "https://ges.example" }) },
@@ -85,5 +89,11 @@ describe("enterprise/addWorkspace", () => {
 
 		expect(removeAiData).toHaveBeenCalledWith(expect.objectContaining({ workspacePath: "/workspaces/test" }));
 		expect(setAiData).not.toHaveBeenCalled();
+	});
+
+	test("a new workspace keeps the error check levels GES sent at sign-in", async () => {
+		const settings = { ...userSettings(undefined), errorCheck: { title: "error" } } as UserSettings;
+
+		expect((await run(settings, false)).created.errorCheck).toEqual({ title: "error" });
 	});
 });

@@ -26,6 +26,12 @@ import Fragment from "@ext/markdown/elements/fragment/edit/model/fragment";
 import FragmentLink from "@ext/markdown/elements/fragment-link/edit/model/fragmentLink";
 import Gallery from "@ext/markdown/elements/gallery/edit/model/gallery";
 import GapParagraph from "@ext/markdown/elements/gapParagraph/plugin";
+import {
+	GitConflict,
+	GitConflictBaseSide,
+	GitConflictIncomingSide,
+	GitConflictMineSide,
+} from "@ext/markdown/elements/gitConflict/edit/model/gitConflict";
 import Heading from "@ext/markdown/elements/heading/edit/model/heading";
 import Highlight from "@ext/markdown/elements/highlight/edit/model/mark";
 import HorizontalRule from "@ext/markdown/elements/hr/edit/horizontalRule";
@@ -51,6 +57,9 @@ import OpenApi from "@ext/markdown/elements/openApi/edit/models/openApi";
 import Paragraph from "@ext/markdown/elements/paragraph/edit/model/paragraph";
 import PasteMarkdown from "@ext/markdown/elements/pasteMarkdown/pasteMarkdown";
 import Question from "@ext/markdown/elements/question/edit/models/question";
+import QuestionColumn from "@ext/markdown/elements/question/edit/models/questionColumn";
+import Scenario from "@ext/markdown/elements/scenario/edit/model/scenario";
+import Step from "@ext/markdown/elements/scenario/edit/model/step";
 import { InlineSourceComment, SourceComment } from "@ext/markdown/elements/sourceComment/edit/models/sourceComment";
 import Strike from "@ext/markdown/elements/strikethrough/edit/strike";
 import Strong from "@ext/markdown/elements/strong/edit/strong";
@@ -100,9 +109,15 @@ const getExtensions = (options?: GetExtensionsPropsOptions): Extensions => {
 		Dropcursor,
 		Tabs,
 		Tab,
+		Scenario,
+		Step,
 		Gallery,
 		Suggestion,
 		Fragment,
+		GitConflict,
+		GitConflictMineSide,
+		GitConflictBaseSide,
+		GitConflictIncomingSide,
 		CustomTableCell,
 		CustomTableRow,
 		TableKeyboardShortcuts,
@@ -123,7 +138,7 @@ const getExtensions = (options?: GetExtensionsPropsOptions): Extensions => {
 			scope: options?.isTemplateInstance ? "article" : "catalog-view",
 		}),
 
-		...(options?.includeQuestions ? [Question, QuestionAnswer] : []),
+		...(options?.includeQuestions ? [Question, QuestionAnswer, QuestionColumn] : []),
 
 		...(options?.includeResources ? getResourcesExtensions() : []),
 

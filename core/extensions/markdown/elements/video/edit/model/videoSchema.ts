@@ -6,8 +6,12 @@ const videoSchema = {
 	attrs: {
 		title: { default: null },
 		path: { default: null },
-		isLink: { default: true },
 		scale: { default: null },
+		width: { default: null },
+		height: { default: null },
+		staticSrc: { default: null },
+		cover: { default: null },
+		coverSrc: { default: null },
 	},
 };
 

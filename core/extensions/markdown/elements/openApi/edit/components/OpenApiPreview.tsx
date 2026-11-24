@@ -1,4 +1,4 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import { collectRefsFromJson } from "@ext/markdown/elements/openApi/edit/logic/getAllRefs";
@@ -19,7 +19,7 @@ const LazyOpenApiViewer = lazy(() => import("@ext/markdown/elements/openApi/rend
 
 /** Live preview of the spec being edited in the diagram editor: same viewer as the article, plus editor-only diagnostics. */
 const OpenApiPreview = ({ content, src }: { content: string; src?: string }) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const parsedResult = useMemo(() => parseOpenApiText(content, src ?? ""), [content, src]);
 	// Memoized together with the parse result: on a syntax error `spec` is undefined and `?? {}` would build
 	// a new object on every render. It sits in the deps of the effect below -- setSpec kept receiving a new

@@ -199,6 +199,248 @@ describe("Containers of quizzes and templates", () => {
 		);
 	});
 
+	test("a date period keeps range", async () => {
+		const doc = md(
+			'<question id="q1" type="date" required="true" range="true">',
+			"  Даты командировки",
+			"",
+			'  <questionAnswer answerId="d">',
+			"  </questionAnswer>",
+			"</question>",
+		);
+		await expectStandard(doc, doc);
+	});
+
+	test("keeps showIf on a question and an answer", async () => {
+		const doc = md(
+			'<question id="office" type="select" showIf="msk,kzn">',
+			"  Офис",
+			"",
+			'  <questionAnswer answerId="o1" showIf="msk">',
+			"    Москва, Тверская 1",
+			"  </questionAnswer>",
+			'  <questionAnswer answerId="o2" showIf="kzn">',
+			"    Казань, Баумана 10",
+			"  </questionAnswer>",
+			"</question>",
+		);
+		await expectStandard(doc, doc);
+	});
+
+	test("select, date and user questions keep type and multiple", async () => {
+		const doc = md(
+			'<question id="q1" type="select" required="true" multiple="true">',
+			"  Направления",
+			"",
+			'  <questionAnswer answerId="a1" correct="true">',
+			"    Кредитование",
+			"  </questionAnswer>",
+			'  <questionAnswer answerId="a2">',
+			"    Комплаенс",
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="q2" type="date">',
+			"  Дата визита",
+			"",
+			'  <questionAnswer answerId="d">',
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="q3" type="user" multiple="true">',
+			"  Участники",
+			"",
+			'  <questionAnswer answerId="u">',
+			"  </questionAnswer>",
+			"</question>",
+		);
+		await expectStandard(doc, doc);
+	});
+
+	test("number and slider questions keep their settings and correct answer", async () => {
+		const doc = md(
+			'<question id="age" type="number" required="true" min="18" max="99" step="1" unit="лет">',
+			"  Сколько вам лет?",
+			"",
+			'  <questionAnswer answerId="age-value">',
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="probation" type="number" unit="дней" correct="90" tolerance="0">',
+			"  Сколько дней длится испытательный срок?",
+			"",
+			'  <questionAnswer answerId="p">',
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="hours" type="slider" min="1" max="20" step="0.5" unit="ч" correct="10" tolerance="2">',
+			"  Сколько часов в неделю?",
+			"",
+			'  <questionAnswer answerId="h">',
+			"  </questionAnswer>",
+			"</question>",
+		);
+		await expectStandard(doc, doc);
+	});
+
+	test("scale, rating, ranking and matrix keep their settings and correct answers", async () => {
+		const doc = md(
+			'<question id="nps" type="scale" min="0" max="10" correct="10" minLabel="Точно нет" maxLabel="Точно да">',
+			"  Порекомендуете курс?",
+			"",
+			'  <questionAnswer answerId="nps-value">',
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="mentor" type="rating" max="7">',
+			"  Оцените наставника",
+			"",
+			'  <questionAnswer answerId="mentor-value">',
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="topics" type="ranking">',
+			"  Расставьте темы",
+			"",
+			'  <questionAnswer answerId="credit" correctPosition="2">',
+			"    Кредитование",
+			"  </questionAnswer>",
+			'  <questionAnswer answerId="compliance" correctPosition="1">',
+			"    Комплаенс",
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="statements" type="matrix" required="true">',
+			"  Оцените утверждения",
+			"",
+			'  <questionColumn columnId="no">',
+			"    Не согласен",
+			"  </questionColumn>",
+			'  <questionColumn columnId="yes">',
+			"    Согласен",
+			"  </questionColumn>",
+			'  <questionAnswer answerId="row-1" correct="yes">',
+			"    Материал понятен",
+			"  </questionAnswer>",
+			'  <questionAnswer answerId="row-2">',
+			"    Примеры полезны",
+			"  </questionAnswer>",
+			"</question>",
+		);
+		await expectStandard(doc, doc);
+	});
+
+	test("behaviour settings of every type are kept", async () => {
+		const doc = md(
+			'<question id="age" type="number" min="18" max="99" unit="лет" placeholder="Например, 30">',
+			"  Возраст",
+			"",
+			'  <questionAnswer answerId="age-value">',
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="hours" type="slider" min="1" max="20" initial="5">',
+			"  Часы",
+			"",
+			'  <questionAnswer answerId="hours-value">',
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="nps" type="scale" min="0" max="10" minLabel="Нет" maxLabel="Да" preset="nps">',
+			"  NPS",
+			"",
+			'  <questionAnswer answerId="nps-value">',
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="mentor" type="rating" max="10" step="0.5" correct="7" correctMax="9" minLabel="Плохо" icon="heart">',
+			"  Наставник",
+			"",
+			'  <questionAnswer answerId="mentor-value">',
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="topics" type="ranking" rankCount="2" minRanked="1" shuffle="true">',
+			"  Темы",
+			"",
+			'  <questionAnswer answerId="credit" correctPosition="1">',
+			"    Кредитование",
+			"  </questionAnswer>",
+			'  <questionAnswer answerId="retail">',
+			"    Розница",
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="grid" type="matrix" multiple="true" shuffle="true" notApplicable="true" minPerRow="1" maxPerRow="2">',
+			"  Утверждения",
+			"",
+			'  <questionColumn columnId="a">',
+			"    А",
+			"  </questionColumn>",
+			'  <questionColumn columnId="b">',
+			"    Б",
+			"  </questionColumn>",
+			'  <questionAnswer answerId="row" correct="a,b">',
+			"    Строка",
+			"  </questionAnswer>",
+			"</question>",
+			"",
+			'<question id="index" type="text" pinned="true">',
+			"  Индекс",
+			"",
+			'  <questionAnswer answerId="zip" label="Индекс" placeholder="123456" pattern="\\\\d&#123;6&#125;" minLength="6" maxLength="6">',
+			"  </questionAnswer>",
+			"</question>",
+		);
+		await expectStandard(doc, doc.replace(' minRanked="1"', ""));
+		const { parser, context } = await getXmlSyntaxTestData();
+		const { parsedContext } = await parser.parse(doc, context);
+		expect(parsedContext.questions.get("index").answers.zip.pattern).toBe("\\d{6}");
+	});
+
+	test("a ranking with correctOrder takes the correct places from the order of options", async () => {
+		const doc = md(
+			'<question id="steps" type="ranking" rankCount="2" correctOrder="true">',
+			"  Шаги",
+			"",
+			'  <questionAnswer answerId="stop">',
+			"    Остановить",
+			"  </questionAnswer>",
+			'  <questionAnswer answerId="notify">',
+			"    Сообщить",
+			"  </questionAnswer>",
+			'  <questionAnswer answerId="ask">',
+			"    Запросить",
+			"  </questionAnswer>",
+			"</question>",
+		);
+		await expectStandard(doc, doc);
+		const { parser, context } = await getXmlSyntaxTestData();
+		const { parsedContext } = await parser.parse(doc, context);
+		const answers = parsedContext.questions.get("steps").answers;
+		expect([answers.stop.correctPosition, answers.notify.correctPosition, answers.ask.correctPosition]).toEqual([
+			1,
+			2,
+			undefined,
+		]);
+	});
+
+	test("text fields keep label, width, format and required", async () => {
+		const doc = md(
+			'<question id="contacts" type="text" required="true">',
+			"  Контактные данные",
+			"",
+			'  <questionAnswer answerId="last-name" label="Фамилия" width="1/2">',
+			"  </questionAnswer>",
+			'  <questionAnswer answerId="email" label="Email" width="1/2" format="email" required="false">',
+			"  </questionAnswer>",
+			'  <questionAnswer answerId="flat" label="Кв." width="1/4" required="false">',
+			"  </questionAnswer>",
+			"</question>",
+		);
+		await expectStandard(doc, doc);
+	});
+
 	test("block-property and block-field are containers like any other", async () => {
 		await expectStandard(
 			md('<block-property bind="x">', "", "Текст", "", "- пункт", "", "</block-property>"),
@@ -964,6 +1206,25 @@ describe("A diagram written in the article", () => {
 
 	test("a bare diagram keeps its fence", async () => {
 		await expectStandard(md("```mermaid", body, "```"), md("```mermaid", body, "```"));
+	});
+
+	test("a file diagram's title stays a title and is not written as its float", async () => {
+		await expectStandard(
+			'<mermaid path="./x.mermaid" title="Сейчас" />',
+			'<mermaid path="./x.mermaid" title="Сейчас" />',
+		);
+	});
+
+	test("a file diagram without a size keeps its float", async () => {
+		const article = '<mermaid path="./x.mermaid" title="Сейчас" float="left" />';
+		await expectStandard(article, article);
+	});
+
+	test("a title an earlier save wrote into float is dropped", async () => {
+		await expectStandard(
+			'<mermaid path="./x.mermaid" title="Сейчас" float="Сейчас" />',
+			'<mermaid path="./x.mermaid" title="Сейчас" />',
+		);
 	});
 
 	test("title, width and float live in the info string", async () => {

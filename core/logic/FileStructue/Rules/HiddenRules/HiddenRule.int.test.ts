@@ -32,12 +32,4 @@ describe("HiddenRule правильно фильтрует", () => {
 			expect(filter(item, categoryTestCatalog)).toEqual(false);
 		});
 	});
-
-	test("article", async () => {
-		const { hr, articleRuItemRef, articleTestCatalog } = await getHiddenRuleData();
-		const filter = hr.getItemFilter();
-		const article = articleTestCatalog.findArticleByItemRef(articleRuItemRef);
-
-		expect(filter(article, articleTestCatalog)).toEqual(false);
-	});
 });

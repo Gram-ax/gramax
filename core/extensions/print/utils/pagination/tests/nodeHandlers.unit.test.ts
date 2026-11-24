@@ -73,23 +73,6 @@ describe("nodeHandlers", () => {
 		jest.restoreAllMocks();
 	});
 
-	describe("printHandlers structure", () => {
-		it("should export required and conditional handler groups", () => {
-			expect(printHandlers).toHaveProperty("required");
-			expect(printHandlers).toHaveProperty("conditional");
-			expect(Array.isArray(printHandlers.required)).toBe(true);
-			expect(Array.isArray(printHandlers.conditional)).toBe(true);
-		});
-
-		it("should have required handlers", () => {
-			expect(printHandlers.required.length).toBeGreaterThan(0);
-		});
-
-		it("should have conditional handlers", () => {
-			expect(printHandlers.conditional.length).toBeGreaterThan(0);
-		});
-	});
-
 	describe("headingHandler", () => {
 		it("should handle H1 elements and create new page when `breakBefore` is `page`", async () => {
 			const h1 = document.createElement("h1");
@@ -137,7 +120,7 @@ describe("nodeHandlers", () => {
 	});
 
 	describe("tableHandler", () => {
-		it("should handle TABLE elements and delegate to TablePaginator", async () => {
+		it("should move the table rows into the current page container", async () => {
 			const tableWrapper = document.createElement("div");
 			tableWrapper.dataset.component = "table";
 			const table = document.createElement("table");
@@ -150,21 +133,12 @@ describe("nodeHandlers", () => {
 			table.appendChild(tbody);
 			tableWrapper.appendChild(table);
 
-			const mockTablePaginator = {
-				paginateNode: jest.fn().mockResolvedValue(undefined),
-				currentContainer: document.createElement("div"),
-			};
-
-			const TablePaginatorMock = jest.fn().mockReturnValue(mockTablePaginator);
-			jest.doMock("@ext/markdown/elements/table/print/TablePaginator", () => ({
-				TablePaginator: TablePaginatorMock,
-			}));
-
 			const { default: tableHandler } = await import("@ext/markdown/elements/table/print/tableHandler");
 
 			const result = await tableHandler.handle(tableWrapper, mockPaginator);
 
 			expect(result).toBe(true);
+			expect(mockPaginator.currentContainer.contains(row)).toBe(true);
 		});
 
 		it("should return false for non-TABLE elements", async () => {
@@ -200,7 +174,7 @@ describe("nodeHandlers", () => {
 			expect(result).toBe(true);
 		});
 
-		it("should return false for PRE elements without child-wrapper", async () => {
+		it("should reject PRE elements without child-wrapper", async () => {
 			const pre = document.createElement("pre");
 			pre.textContent = "console.log('test');";
 
@@ -208,55 +182,25 @@ describe("nodeHandlers", () => {
 				"@ext/markdown/elements/codeBlockLowlight/print/codeBlockHandler"
 			);
 
-			await expect(codeBlockHandler.handle(pre, mockPaginator)).rejects.toThrow();
+			await expect(codeBlockHandler.handle(pre, mockPaginator)).rejects.toThrow(
+				"CodeBlock without .child-wrapper",
+			);
 		});
 	});
 
 	describe("listHandler", () => {
-		it("should handle UL and OL elements and delegate to ListPaginator", async () => {
-			const ul = document.createElement("ul");
+		it.each(["ul", "ol"])("should move %s items into the current page container", async (tag) => {
+			const list = document.createElement(tag);
 			const li = document.createElement("li");
 			li.textContent = "List item";
-			ul.appendChild(li);
-
-			const mockListPaginator = {
-				paginateNode: jest.fn().mockResolvedValue(undefined),
-				currentContainer: document.createElement("div"),
-			};
-
-			const ListPaginatorMock = jest.fn().mockReturnValue(mockListPaginator);
-			jest.doMock("@ext/markdown/elements/list/print/ListPaginator", () => ({
-				ListPaginator: ListPaginatorMock,
-			}));
+			list.appendChild(li);
 
 			const { default: listHandler } = await import("@ext/markdown/elements/list/print/listHandler");
 
-			const result = await listHandler.handle(ul, mockPaginator);
+			const result = await listHandler.handle(list, mockPaginator);
 
 			expect(result).toBe(true);
-		});
-
-		it("should handle OL elements", async () => {
-			const ol = document.createElement("ol");
-			const li = document.createElement("li");
-			li.textContent = "Ordered item";
-			ol.appendChild(li);
-
-			const mockListPaginator = {
-				paginateNode: jest.fn().mockResolvedValue(undefined),
-				currentContainer: document.createElement("div"),
-			};
-
-			const ListPaginatorMock = jest.fn().mockReturnValue(mockListPaginator);
-			jest.doMock("@ext/markdown/elements/list/print/ListPaginator", () => ({
-				ListPaginator: ListPaginatorMock,
-			}));
-
-			const { default: listHandler } = await import("@ext/markdown/elements/list/print/listHandler");
-
-			const result = await listHandler.handle(ol, mockPaginator);
-
-			expect(result).toBe(true);
+			expect(mockPaginator.currentContainer.contains(li)).toBe(true);
 		});
 
 		it("should return false for non-list elements", async () => {
@@ -292,6 +236,26 @@ describe("nodeHandlers", () => {
 			const result = await fragmentHandler.handle(div, mockPaginator);
 
 			expect(result).toBe(false);
+		});
+	});
+
+	describe("scenarioHandler", () => {
+		it("lays a printed scenario out block by block, in its order, inside a copy of the scenario", async () => {
+			const scenario = document.createElement("div");
+			scenario.dataset.component = "scenario";
+			scenario.innerHTML =
+				'<h4 data-step-id="a">A</h4><p>Text A</p><div class="scenario-choices">Next</div><h4 data-step-id="b">B</h4>';
+
+			const { default: scenarioHandler } = await import("@ext/markdown/elements/scenario/print/scenarioHandler");
+
+			expect(await scenarioHandler.handle(scenario, mockPaginator)).toBe(true);
+			const printed = mockPaginator.currentContainer.querySelector<HTMLElement>("[data-component='scenario']");
+			expect([...printed.children].map((child) => child.textContent)).toEqual(["A", "Text A", "Next", "B"]);
+		});
+
+		it("leaves any other block to other handlers", async () => {
+			const { default: scenarioHandler } = await import("@ext/markdown/elements/scenario/print/scenarioHandler");
+			expect(await scenarioHandler.handle(document.createElement("div"), mockPaginator)).toBe(false);
 		});
 	});
 

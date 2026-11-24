@@ -63,7 +63,6 @@ export default class MdParser {
 	private _formulaRegExp: RegExp;
 	private _squareRegExp: RegExp;
 	private _arrowRegExp: RegExp;
-	private _oldArrowRegExp: RegExp;
 	private _dashRegExp: RegExp;
 	private _idRegExp: RegExp;
 	private _brRegExp: RegExp;
@@ -72,7 +71,7 @@ export default class MdParser {
 	private _findHtmlRegExp: RegExp;
 	private _findHtmlTagRegExp: RegExp;
 	private _preParseSyntaxRegExp =
-		/<!--|<pre>|<kbd>|<html|<br|{% table|{%property|\[\/\/\]:|\[comment\]:|\[include:|\[html|[[{] ?#|-|\[|\{|\$/g;
+		/<!--|<pre>|<kbd>|<html|<br|{% table|{%property|\[\/\/\]:|\[comment\]:|\[include:|\[html|[[{] ?#|--|->|\[|\{|\$/g;
 
 	private _backDashRegExp: RegExp;
 	private _backArrowRegExp: RegExp;
@@ -126,9 +125,8 @@ export default class MdParser {
 			substitution,
 		);
 		this._squareRegExp = this._createIgnoreRegExp(String.raw`\[(.*?)\](\()?`);
-		this._arrowRegExp = this._createIgnoreRegExp(String.raw`\\->|[^\\\r\n]?(->)`);
-		this._oldArrowRegExp = this._createIgnoreRegExp(String.raw`\\-->|[^\\\r\n]?(-->)`);
-		this._dashRegExp = this._createIgnoreRegExp(String.raw`.?-->.?|\\--|.?--[-]+|[^\\\n\r]?(--)`);
+		this._arrowRegExp = this._createIgnoreRegExp(String.raw`(?<![-\\])(->)`);
+		this._dashRegExp = this._createIgnoreRegExp(String.raw`(?<![-\\])(--)(?![->])`);
 		this._idRegExp = this._createIgnoreRegExp(String.raw`[[{] ?(#.*?) ?[\]}]`);
 		this._brRegExp = this._createIgnoreRegExp(String.raw`(<br>|<br\/>)`);
 		this._kbdRegExp = this._createIgnoreRegExp(String.raw`<kbd>([\s\S]*?)<\/kbd>`);
@@ -230,7 +228,8 @@ export default class MdParser {
 				case "[include:":
 					syntax |= PreParseSyntax.Include | PreParseSyntax.Square | PreParseSyntax.Formula;
 					break;
-				case "-":
+				case "--":
+				case "->":
 					syntax |= PreParseSyntax.Dash;
 					break;
 				case "{%property":
@@ -313,7 +312,6 @@ export default class MdParser {
 
 	private _backdashArrowParser(content: string): string {
 		return content
-			.replaceAll(this._oldArrowRegExp, replaceGroup("->"))
 			.replaceAll(this._backArrowRegExp, replaceGroup("->"))
 			.replaceAll(this._backDashRegExp, replaceGroup("--"));
 	}
@@ -327,10 +325,7 @@ export default class MdParser {
 	}
 
 	private _dashArrowParser(content: string): string {
-		return content
-			.replaceAll(this._oldArrowRegExp, replaceGroup("→"))
-			.replaceAll(this._arrowRegExp, replaceGroup("→"))
-			.replaceAll(this._dashRegExp, replaceGroup("—"));
+		return content.replaceAll(this._arrowRegExp, replaceGroup("→")).replaceAll(this._dashRegExp, replaceGroup("—"));
 	}
 
 	private _brParser(content: string): string {
@@ -438,7 +433,7 @@ export default class MdParser {
 	}
 
 	private _replaceNotLowerCase(content: string): string {
-		return content.replaceAll("questionanswer", "questionAnswer");
+		return content.replaceAll("questionanswer", "questionAnswer").replaceAll("questioncolumn", "questionColumn");
 	}
 
 	private _createIgnoreRegExp(reg: string, ...additionalIgnore: string[]): RegExp {

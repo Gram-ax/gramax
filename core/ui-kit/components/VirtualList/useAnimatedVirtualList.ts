@@ -16,7 +16,7 @@ export const useAnimatedVirtualList = <T>(
 	enabled: boolean,
 	onAnimationEnd?: () => void,
 ) => {
-	const disclosure = useVirtualListDisclosure({ ...options, enabled });
+	const disclosure = useVirtualListDisclosure({ ...options, enabled: enabled && !options.measureItems });
 	const { entries } = disclosure;
 	const estimateSize = useCallback((index: number) => getEntrySize(entries[index]), [entries]);
 	const { listRef, virtualizer, scrollMargin, setInteractedKey, interactedKey } = useVirtualList({
@@ -59,5 +59,6 @@ export const useAnimatedVirtualList = <T>(
 		height: virtualizer.getTotalSize(),
 		setInteractedKey,
 		animating: disclosure.disclosure !== null,
+		measureElement: virtualizer.measureElement,
 	};
 };

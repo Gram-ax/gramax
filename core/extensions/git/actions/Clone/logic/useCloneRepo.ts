@@ -14,6 +14,7 @@ export type UseCloneRepoProps = {
 	branch?: string;
 	isBare?: boolean;
 	redirectOnClone?: string;
+	existingCatalogPath?: string;
 	deleteIfExists?: boolean;
 	skipLfsPull?: boolean;
 } & Pick<UseApiProps, "onStart" | "onError">;
@@ -25,19 +26,19 @@ export type StartCloneProps = {
 export const useCloneRepo = ({ onError, ...props }: UseCloneRepoProps) => {
 	const router = useRouter();
 
-	const { isNext, isWeb, isTauri } = usePlatform();
-	const { redirectOnClone } = props;
+	const { isDocportal, isWeb, isTauri } = usePlatform();
+	const { existingCatalogPath = props.redirectOnClone } = props;
 
 	const redirect = useCallback(
 		(data: GitStorageData) => {
-			if (isNext) return;
-			if (!redirectOnClone && !data) return;
+			if (isDocportal) return;
+			if (!existingCatalogPath && !data) return;
 
-			const path = redirectOnClone || getClonePathname(data);
+			const path = existingCatalogPath || getClonePathname(data);
 
 			if (path) void router.pushPath(path);
 		},
-		[router, isNext, redirectOnClone],
+		[router, isDocportal, existingCatalogPath],
 	);
 
 	const { call } = useDeferApi<StartCloneResponse>({

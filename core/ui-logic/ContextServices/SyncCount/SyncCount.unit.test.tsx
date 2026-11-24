@@ -22,14 +22,14 @@ jest.mock("@ext/errorHandlers/client/ErrorConfirmService", () => ({
 	__esModule: true,
 	default: { notify: jest.fn() },
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => {
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
 	const { default: Url } = jest.requireActual("@core-ui/ApiServices/Types/Url");
 	const apiUrlCreator = {
 		getAllSyncCountUrl: () => Url.fromBasePath("/api/storage/getAllSyncCount", ""),
 		getAllSyncableWorkspacesUrl: () => Url.fromBasePath("/api/storage/getAllSyncableWorkspaces", ""),
 	};
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	return { __esModule: true, default: { value: apiUrlCreator } };
+	const getCreator = () => apiUrlCreator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
 });
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker

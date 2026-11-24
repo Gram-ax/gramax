@@ -3,11 +3,11 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import type Url from "@core-ui/ApiServices/Types/Url";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useApi, useDeferApi } from "@core-ui/hooks/useApi";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { AgentErrorType } from "@ext/agent/core/agentError";
 import type { AgentEvent } from "@ext/agent/core/events";
 import type {
@@ -16,6 +16,7 @@ import type {
 	AgentLlmModelSelection,
 	AiAgentModel,
 } from "@ext/agent/llm";
+import { useGesCloudAnalytics } from "@ext/enterprise-cloud/ui-logic/analytics/GesCloudAnalyticsProvider";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import { useWorkspaceAi } from "@ext/workspace/components/useWorkspaceAi";
 import { useCallback } from "react";
@@ -148,7 +149,7 @@ export const useAgentSender = ({
 	const workspacePath = WorkspaceService.current()?.path ?? "";
 	const sourceDatas = SourceDataService.value;
 	const { getData: getWorkspaceAiData } = useWorkspaceAi(workspacePath);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 
 	const browserAllowed = useActiveSessionBrowserAllowed();
 	const { call: callSetBrowserAllowed } = useDeferApi<unknown>({
@@ -187,8 +188,8 @@ export const useAgentSender = ({
 	const {
 		draft,
 		setDraft,
-		selectedSkillName,
-		setSelectedSkillName,
+		selectedSkill,
+		setSelectedSkill,
 		draftAttachments: attachments,
 		setDraftAttachments: setAttachments,
 		hydrating,
@@ -209,10 +210,11 @@ export const useAgentSender = ({
 	const { url: gesCloudUrl, enabled: gesCloudEnabled } = PageDataContextService.value.conf.enterpriseCloud;
 	const selection = useSelectedAgentModel();
 	const { imageRecognitionModel } = useAgentChatHealthcheck();
+	const analytics = useGesCloudAnalytics();
 
 	const resolveEndpoint = useCallback(
 		async (activeId: string): Promise<AgentLlmEndpoint | AgentErrorType | null> => {
-			if (getExecutingEnvironment() === "next" || gesUrl || (gesCloudUrl && gesCloudEnabled)) {
+			if (getExecutingEnvironment() === "docportal" || gesUrl || (gesCloudUrl && gesCloudEnabled)) {
 				if (!selection) return null;
 				const modelSelection = toModelSelection(selection);
 				markSessionModelUsed(activeId, {
@@ -221,7 +223,7 @@ export const useAgentSender = ({
 					reasoningEffort: modelSelection.reasoningEffort,
 				});
 				return toManagedEndpoint({
-					isPortal: getExecutingEnvironment() === "next",
+					isPortal: getExecutingEnvironment() === "docportal",
 					gesUrl,
 					gesToken: getEnterpriseSourceData(sourceDatas ?? [], gesUrl)?.token ?? "",
 					gesCloudUrl,
@@ -246,11 +248,12 @@ export const useAgentSender = ({
 	);
 
 	const send = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		const text = draft.trim();
 		if (!text || sending) return;
 
 		const pickedAttachments = attachments;
-		const pickedSkill = selectedSkillName;
+		const pickedSkill = selectedSkill;
 		const pickedQuote = quote;
 		const restoreDraft = () => {
 			setDraft(text);
@@ -289,6 +292,8 @@ export const useAgentSender = ({
 				restoreDraft();
 				return;
 			}
+			if (endpoint.kind !== "direct")
+				analytics?.track({ name: "agent_message_sent", props: { model: endpoint.modelName } });
 
 			startPolling(() => pollTickRef.current().then(() => undefined));
 
@@ -302,10 +307,11 @@ export const useAgentSender = ({
 				quote: pickedQuote ?? undefined,
 				openCatalogName,
 				openItemPath,
-				useSkill: pickedSkill,
+				useSkill: pickedSkill?.name,
+				useSkillWorkspaceId: pickedSkill?.workspaceId,
 			};
 			let { ok, data } = await requestMessageSend(url, body);
-			if (getExecutingEnvironment() === "next" && data?.error === "session_not_found") {
+			if (getExecutingEnvironment() === "docportal" && data?.error === "session_not_found") {
 				const clientSession = getSessions().find((s) => s.id === activeId);
 				({ ok, data } = await requestMessageSend(url, { ...body, clientSession }));
 			}
@@ -323,6 +329,7 @@ export const useAgentSender = ({
 			await pollTickRef.current();
 		}
 	}, [
+		analytics,
 		appendError,
 		attachments,
 		clearOnSend,
@@ -335,7 +342,7 @@ export const useAgentSender = ({
 		quote,
 		resolveEndpoint,
 		restoreBaseline,
-		selectedSkillName,
+		selectedSkill,
 		sending,
 		sendingRef,
 		sessionId,
@@ -345,6 +352,7 @@ export const useAgentSender = ({
 		setSending,
 		startPolling,
 		setShowAgentThinkingIfChanged,
+		getApiUrlCreator,
 	]);
 
 	const retry = useCallback(async () => {
@@ -355,6 +363,7 @@ export const useAgentSender = ({
 		setShowAgentThinkingIfChanged(true);
 
 		try {
+			const apiUrlCreator = getApiUrlCreator();
 			const endpoint = await resolveEndpoint(sessionId);
 			if (typeof endpoint === "string") {
 				appendError(endpoint, "retry");
@@ -364,7 +373,7 @@ export const useAgentSender = ({
 
 			startPolling(() => pollTickRef.current().then(() => undefined));
 			const clientSession =
-				getExecutingEnvironment() === "next" ? getSessions().find((s) => s.id === sessionId) : undefined;
+				getExecutingEnvironment() === "docportal" ? getSessions().find((s) => s.id === sessionId) : undefined;
 			const { ok, data } = await requestMessageSend(apiUrlCreator.getAgentMessageRetryUrl(), {
 				sessionId,
 				endpoint,
@@ -379,6 +388,7 @@ export const useAgentSender = ({
 		}
 	}, [
 		appendError,
+		getApiUrlCreator,
 		pollTickRef,
 		resolveEndpoint,
 		sending,
@@ -413,8 +423,8 @@ export const useAgentSender = ({
 		setDraft,
 		attachments,
 		setAttachments,
-		selectedSkillName,
-		setSelectedSkillName,
+		selectedSkill,
+		setSelectedSkill,
 		browserAllowed,
 		setBrowserAllowed,
 		send,

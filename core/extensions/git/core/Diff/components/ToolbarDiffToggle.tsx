@@ -8,7 +8,13 @@ import t from "@ext/localization/locale/translate";
 import { useIsStorageConnected } from "@ext/storage/logic/utils/useStorage";
 import { GlassToolbarIcon, GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
 
-export const ToolbarDiffToggle = () => {
+export interface ToolbarDiffToggleProps {
+	active?: boolean;
+	onToggle?: () => void;
+	disabled?: boolean;
+}
+
+export const ToolbarDiffToggle = ({ active, onToggle, disabled }: ToolbarDiffToggleProps) => {
 	const isReadOnly = PageDataContext.value.conf.isReadOnly;
 	const isDiffView = useIsDiffView();
 	const isRevision = useIsRevision();
@@ -21,10 +27,10 @@ export const ToolbarDiffToggle = () => {
 
 	return (
 		<GlassToolbarToggleButton
-			active={diffEnabled}
+			active={active ?? diffEnabled}
 			data-testid="tb-diff-toggler"
-			disabled={(!isRevision && !isDiffView && isReadOnly) || isRevisionCompare}
-			onClick={toggleDiffMode}
+			disabled={disabled ?? ((!isRevision && !isDiffView && isReadOnly) || isRevisionCompare)}
+			onClick={onToggle ?? toggleDiffMode}
 			tooltipText={t("editor.diff")}
 		>
 			<GlassToolbarIcon icon="diff" />

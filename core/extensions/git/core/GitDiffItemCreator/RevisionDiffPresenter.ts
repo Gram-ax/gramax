@@ -1,5 +1,8 @@
+import { CATEGORY_ROOT_FILENAME } from "@app/config/const";
 import Path from "@core/FileProvider/Path/Path";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import type { ProviderItemRef } from "@ext/articleProvider/models/types";
 import type { CategoryLink, ItemLink } from "@ext/navigation/NavigationLinks";
 import type { DiffItemOrResource, DiffItemResourceCollection, DiffResource } from "@ext/VersionControl/model/Diff";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -26,6 +29,8 @@ export type TotalOverview = {
 export type DiffTree = {
 	data: DiffFlattenTreeAnyItem[];
 	overview: TotalOverview;
+	/** The live catalog cannot be written: a page compared with a commit is read-only either way. */
+	isCatalogReadOnly?: boolean;
 };
 
 export type DiffTreeBreadcrumb = DiffTreeItemName & {
@@ -43,6 +48,8 @@ export type DiffTreeNode = HasChilds & {
 	type: "node";
 	breadcrumbs: DiffTreeBreadcrumb[];
 	logicpath: string;
+	/** The group holds what a provider keeps outside the tree; the interface names it. */
+	provider?: ArticleProviderType;
 };
 
 export type DiffFlattenTreeNode = Omit<DiffTreeNode, "childs"> & {
@@ -81,9 +88,11 @@ type DiffTreeItemBase = DiffTreeItemName & {
 	isChanged: boolean;
 };
 
-type DiffTreeItemType = DiffTreeItemBase &
+type DiffTreeItemType = Omit<DiffTreeItemBase, "pathname"> &
 	HasChilds & {
-		pathname: string;
+		/** Absent for an article the navigation never points at: a provider keeps its own outside the tree. */
+		pathname?: string;
+		provider?: ProviderItemRef;
 		/**
 		 * The article's pathname in the live catalog, set when the tree is read from a commit (`pathname` then names
 		 * the catalog in that commit). Comments are keyed by it.
@@ -177,7 +186,63 @@ export default class RevisionDiffPresenter {
 		const paths = this._items.items.map((item) =>
 			old ? item.filePath.oldPath || item.filePath.path : item.filePath.path,
 		);
-		return this._walkFlat(paths, this._links, 0);
+		// The walk takes the paths it placed out of the list. What is left is either an article this
+		// pass has no navigation for -- a deletion, which the other pass places -- or one no navigation
+		// will ever have, and only the second kind is ours to emit.
+		const linked = this._walkFlat(paths, this._links, 0);
+		const unlinked = paths
+			.map((path) => this._transformIntoUnlinkedItem(path))
+			.filter((item) => item?.type === "item" && item.provider);
+
+		return [...linked, ...this._groupByProvider(unlinked)];
+	}
+
+	private _groupByProvider(items: DiffTreeItem[]): DiffFlattenTreeAnyItem[] {
+		const grouped = new Map<ArticleProviderType, DiffTreeItem[]>();
+		const ungrouped: DiffTreeItem[] = [];
+
+		for (const item of items) {
+			const provider = item.type === "item" ? item.provider : null;
+			if (!provider) ungrouped.push(item);
+			else grouped.set(provider.type, [...(grouped.get(provider.type) ?? []), item]);
+		}
+
+		const flat = ungrouped.map((item) => this._toFlatItem(item, 0));
+		for (const [provider, groupItems] of grouped) {
+			const node: DiffTreeNode = { type: "node", breadcrumbs: [], logicpath: provider, provider, childs: [] };
+			flat.push(this._toFlatNode(node, 0, true));
+			flat.push(...groupItems.map((item) => this._toFlatItem(item, 1)));
+		}
+
+		return flat;
+	}
+
+	private _transformIntoUnlinkedItem(filepath: string): DiffTreeItem {
+		const diffItem = this._items.items.find(
+			(item) => item.filePath.path === filepath || item.filePath.oldPath === filepath,
+		);
+		if (!diffItem) return null;
+
+		return {
+			name: this._resolveTitle(diffItem.title, filepath),
+			filepath: {
+				new: diffItem.filePath.path,
+				old: diffItem.filePath.oldPath || diffItem.filePath.path,
+			},
+			logicpath: filepath,
+			type: "item",
+			provider: diffItem.provider,
+			isChanged: diffItem.isChanged,
+			resources: diffItem.resources || [],
+			overview: {
+				added: diffItem.added ?? 0,
+				removed: diffItem.deleted ?? 0,
+				isLfs: diffItem.isLfs,
+				size: diffItem.size,
+				status: diffItem.status,
+			},
+			childs: diffItem.resources?.map((resource) => this._transformIntoResource(resource)) ?? [],
+		};
 	}
 
 	private _walkFlat(
@@ -280,7 +345,9 @@ export default class RevisionDiffPresenter {
 			const { subtree: oldSubtree, endIndex: oldEnd } = this._extractSubtree(oldFlat, i);
 			i = oldEnd;
 
-			const newIdx = newFlat.findIndex((n) => n.type === "node" && n.logicpath === oldItem.logicpath);
+			const newIdx = newFlat.findIndex(
+				(n) => (n.type === "node" && n.logicpath === oldItem.logicpath) || this._isSectionPageOf(n, oldSubtree),
+			);
 
 			if (newIdx === -1) {
 				newFlat.push(oldItem, ...oldSubtree);
@@ -291,6 +358,14 @@ export default class RevisionDiffPresenter {
 			this._mergeFlatInto(newSubtree, oldSubtree);
 			newFlat.splice(newIdx + 1, newEnd - newIdx - 1, ...newSubtree);
 		}
+	}
+
+	/** A section whose page changed too is a row of the new tree, not a node: its deleted articles go under it. */
+	private _isSectionPageOf(row: DiffFlattenTreeAnyItem, subtree: DiffFlattenTreeAnyItem[]): boolean {
+		if (row.type !== "item" || !row.filepath.new.endsWith(`/${CATEGORY_ROOT_FILENAME}`)) return false;
+		const folder = row.filepath.new.slice(0, -CATEGORY_ROOT_FILENAME.length);
+		const files = subtree.flatMap((entry) => (entry.type === "node" ? [] : [entry.filepath.old]));
+		return files.length > 0 && files.every((path) => path.startsWith(folder));
 	}
 
 	private _extractSubtree(

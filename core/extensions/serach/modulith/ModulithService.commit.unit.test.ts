@@ -9,7 +9,13 @@ type Sap = Pick<SearchArticleParser, "withResourceParsingPaused">;
 const createService = (
 	localClient: { commit: () => Promise<void> },
 	options: { sap?: Sap; pauseResourceParsingOnCommit?: boolean } = {},
-) => new ModulithService({ localClient, sap: new SearchArticleParser({} as never), ...options } as never);
+) =>
+	new ModulithService({
+		localClient,
+		sap: new SearchArticleParser({} as never),
+		builtCatalogs: { prepareSave: () => async () => {} },
+		...options,
+	} as never);
 
 describe("Search index saving", () => {
 	beforeEach(() => jest.useFakeTimers());

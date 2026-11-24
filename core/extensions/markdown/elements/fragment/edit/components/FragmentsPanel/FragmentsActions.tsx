@@ -1,7 +1,7 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import EditMarkdownTrigger from "@ext/article/actions/EditMarkdownTrigger";
 import t from "@ext/localization/locale/translate";
 import type { FragmentAlreadyUseWarnProps } from "@ext/markdown/elements/fragment/edit/components/FragmentAlreadyUseWarn";
@@ -19,7 +19,7 @@ type FragmentsActionsProps = {
 };
 
 export const FragmentsActions = ({ fragment, onRefresh }: FragmentsActionsProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { selectedID } = FragmentService.value;
 
 	const loadContent = async () => {

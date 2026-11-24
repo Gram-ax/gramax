@@ -9,6 +9,7 @@ type NodeFormatterKeys = "alert" | "note" | "table" | "tableRow" | "tableCell";
 type SupportedElement =
 	| "fragment"
 	| "tabs"
+	| "scenario"
 	| "gallery"
 	| "HTML"
 	| "view"
@@ -16,6 +17,7 @@ type SupportedElement =
 	| "mermaid"
 	| "plant-uml"
 	| "bpmn"
+	| "salt"
 	| "openApi"
 	| "video"
 	| "icon"

@@ -4,7 +4,7 @@ import { PlatformEnvironments } from "@plugins/api/sdk/utilities";
 const environmentToPlatformMap: Partial<Record<Environment, keyof typeof PlatformEnvironments>> = {
 	web: "Web",
 	tauri: "Desktop",
-	next: "DocPortal",
+	docportal: "DocPortal",
 	static: "Static",
 	cli: "StaticCli",
 };

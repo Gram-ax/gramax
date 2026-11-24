@@ -3,6 +3,7 @@
 import type Cookie from "../../../../cookie/Cookie";
 import { Encoder } from "../../../../encoder/Encoder";
 import type WorkspaceManager from "../../../../workspace/WorkspaceManager";
+import SourceType from "../model/SourceType";
 import { SourceDataProvider } from "./SourceDataProvider";
 
 describe("SourceDataProvider", () => {
@@ -40,7 +41,7 @@ describe("SourceDataProvider", () => {
 
 	describe("compatibility with old cookie paths", () => {
 		const testSourceData = {
-			sourceType: "git",
+			sourceType: SourceType.git,
 			url: "https://github.com/test/repo",
 		};
 		let encodedSourceData: string;
@@ -111,8 +112,6 @@ describe("SourceDataProvider", () => {
 
 				(cookie.getAllNames as jest.Mock).mockReturnValue(Object.keys(cookieData));
 				(cookie.get as jest.Mock).mockImplementation((name) => cookieData[name]);
-
-				jest.spyOn(Object, "values").mockReturnValue(["git"]);
 
 				const results = provider.getSourceDatas();
 

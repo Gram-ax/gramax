@@ -23,6 +23,11 @@ export interface AnchorProps {
 	isPrint?: boolean;
 }
 
+const SameArticleAnchor = ({ href, ...props }: Omit<AnchorProps, "basePath" | "resourcePath">) => {
+	const resolvedHref = useGetHref(href);
+	return <a {...props} href={resolvedHref} />;
+};
+
 const Anchor = (Props: AnchorProps) => {
 	const { children, basePath, onClick, target: propTarget = "_blank", resourcePath, ...props } = Props;
 	const isAnchor = props.href?.match(/^#/);
@@ -69,15 +74,9 @@ const Anchor = (Props: AnchorProps) => {
 		);
 	}
 
-	if (isAnchor) return <HashAnchor {...props}>{children}</HashAnchor>;
+	if (isAnchor) return <SameArticleAnchor {...props}>{children}</SameArticleAnchor>;
 
 	return <a {...props}>{children}</a>;
-};
-
-// A static site carries `<base>` pointing at its root, so a bare `#hash` there leaves the article.
-const HashAnchor = (props: Omit<AnchorProps, "basePath" | "onClick" | "target" | "resourcePath">) => {
-	const href = useGetHref(props.href);
-	return <a {...props} href={href} />;
 };
 
 export default Anchor;

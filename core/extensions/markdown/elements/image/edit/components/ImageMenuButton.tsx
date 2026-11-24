@@ -3,10 +3,12 @@ import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import t from "@ext/localization/locale/translate";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type { Editor } from "@tiptap/core";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
 import { type ChangeEvent, useCallback } from "react";
+import createArticleImages from "../logic/createArticleImages";
 import createImages from "../logic/createImages";
 
 interface ImageMenuButtonProps {
@@ -18,7 +20,10 @@ interface ImageMenuButtonProps {
 
 const ImageMenuButton = ({ editor, fileName, onSave, onStart }: ImageMenuButtonProps) => {
 	const articleProps = ArticlePropsService.value;
-	const resourceService = ResourceService.value;
+	// An editor over somebody else's content (the fixture playground) carries a service that cannot
+	// write in its context; the global one is for when there is no context at all.
+	const fallbackResourceService = ResourceService.value;
+	const resourceService = getEditorContext(editor).resourceService ?? fallbackResourceService;
 
 	const { disabled: actionDisabled, isActive } = ButtonStateService.useCurrentAction({ action: "image" });
 	const disabled = actionDisabled || !editor;
@@ -31,7 +36,8 @@ const ImageMenuButton = ({ editor, fileName, onSave, onStart }: ImageMenuButtonP
 	const onChange = useCallback(
 		async (event: ChangeEvent<HTMLInputElement>) => {
 			if (!editor) return;
-			await createImages(
+			const insertImages = getEditorContext(editor).hasTitle === false ? createImages : createArticleImages;
+			await insertImages(
 				[...event.currentTarget.files],
 				editor.view,
 				fileName || articleProps?.fileName,

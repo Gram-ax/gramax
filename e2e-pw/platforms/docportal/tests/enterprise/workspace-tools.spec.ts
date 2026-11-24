@@ -3,7 +3,7 @@ import { SSO_LOGIN } from "@utils/budgets";
 import { env } from "@utils/utils";
 import { ownedTool, toolFile } from "@web/enterprise/utils/toolsData";
 import { toolsRepoPath, writeToolsFiles } from "@web/enterprise/utils/toolsRepo";
-import { type DocportalServer, sendPushHook, startDocportal } from "./docportalServer";
+import { type DocportalServer, sendPushHook, signIn, startDocportal } from "./docportalServer";
 
 /**
  * A DocPortal on the GES stand: a published article with a workspace fragment. The server clones the
@@ -37,16 +37,6 @@ const expectScriptsRan = async (page: Page) => {
 	await page.getByTestId("catalog-actions").click();
 	await expect(page.getByRole("menu")).toBeVisible();
 	await page.keyboard.press("Escape");
-};
-
-/** DocPortal signs in on the server: its login endpoint sends the browser through the GES sign-in page and back. */
-const signIn = async (page: Page, server: DocportalServer, from: string, role = "WORKSPACE_OWNER") => {
-	await page.goto(`${server.url}/api/auth/login?from=${encodeURIComponent(from)}`);
-	await expect(page.getByRole("heading", { name: "Test sign in" })).toBeVisible({ timeout: SSO_LOGIN });
-	await page.getByRole("textbox", { name: "Username" }).fill(env(`E2E_TEST_${role}_USERNAME`));
-	await page.getByLabel("Password").fill(env(`E2E_TEST_${role}_PASSWORD`));
-	await page.getByRole("button", { name: "Sign in" }).click({ timeout: SSO_LOGIN });
-	await page.waitForURL((url) => url.origin === server.url, { timeout: SSO_LOGIN });
 };
 
 // Every DocPortal here listens on the one port GES lets sign in from, so the file runs its servers one after another.

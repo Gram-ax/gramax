@@ -1,8 +1,8 @@
 import { useRouter } from "@core/Api/useRouter";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import BranchUpdaterService, {
 	type OnBranchUpdateListener,
@@ -65,7 +65,7 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 	const abortControllerRef = useRef<AbortController>(null);
 	const diffTreeOidRef = useRef<string>(null);
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 
 	useWatch(() => {
@@ -75,7 +75,8 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 	const requestDiffTree = useCallback(
 		async (oid: string, parentOid?: string) => {
 			if (abortControllerRef.current) abortControllerRef.current.abort();
-			abortControllerRef.current = new AbortController();
+			const controller = new AbortController();
+			abortControllerRef.current = controller;
 			diffTreeOidRef.current = oid;
 
 			setIsDiffTreeLoading(true);
@@ -91,16 +92,19 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 					undefined,
 					undefined,
 					undefined,
-					abortControllerRef.current.signal,
+					controller.signal,
 				),
 				new Promise((resolve) => setTimeout(resolve, 250)),
 			]);
+			// A card hovered later owns the tree now: this one's rows would be restored from the other commit.
+			if (controller.signal.aborted) return;
 			setIsDiffTreeLoading(false);
 			if (!res.ok) {
 				diffTreeOidRef.current = null;
 				return;
 			}
 			const data = await res.json();
+			if (controller.signal.aborted) return;
 			setDiffTree(data);
 		},
 		[setDiffTree],
@@ -321,6 +325,8 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 		});
 	}, [filters]);
 
+	// A revision lives either in the path (the catalog at a commit) or in the address's `scope` (the
+	// same article on the live editor), and only one of the two is set.
 	const selectedCommitOid = useMemo(() => {
 		const pathnameData = RouterPathProvider.parsePath(router.path);
 		const commitOid =

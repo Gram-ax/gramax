@@ -1,15 +1,14 @@
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type { CommentBlock } from "@core-ui/CommentBlock";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useRef } from "react";
 
 const useCommentsStorage = (editor: Editor, articlePath?: string) => {
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const abortControllerRef = useRef<AbortController | null>(null);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: apiUrlCreator is a context service, but it does change with the article — reload when it does
 	const load = useCallback(
 		async (updatedArticlePath?: string) => {
 			if (!editor || editor.isDestroyed) return;

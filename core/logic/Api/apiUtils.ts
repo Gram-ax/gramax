@@ -1,6 +1,7 @@
 import { CLIENT_CLOSED_STATUS_CODE } from "@core/Api/consts";
 import type MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import type DefaultError from "../../extensions/errorHandlers/logic/DefaultError";
+import serializeError from "../../extensions/errorHandlers/logic/serializeError";
 import ErrorType from "../../extensions/errorHandlers/model/ErrorTypes";
 import Path from "../FileProvider/Path/Path";
 import type HashItemProvider from "../Hash/HashItemProvider";
@@ -25,24 +26,9 @@ export const apiUtils = {
 	},
 
 	sendError(res: ApiResponse, error: DefaultError, code = 500) {
-		const showCause = error.props?.showCause !== false;
 		res.statusCode = code;
 		res.setHeader("Content-type", "application/json");
-		apiUtils.send(res, {
-			isWarning: error.isWarning,
-			message: error.message,
-			stack: showCause ? error.stack : undefined,
-			cause: error.cause
-				? {
-						stack: showCause ? error.cause.stack : undefined,
-						message: error.cause.message,
-					}
-				: null,
-			props: error.props,
-			title: error.title,
-			icon: error.icon,
-			type: error.type,
-		});
+		apiUtils.send(res, serializeError(error));
 	},
 
 	/**

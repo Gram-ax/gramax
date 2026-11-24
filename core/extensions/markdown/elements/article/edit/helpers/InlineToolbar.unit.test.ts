@@ -10,14 +10,15 @@ import { createElement, type ReactNode } from "react";
 let mockShouldShow: (props: { editor: unknown }) => boolean;
 interface MockTippyOptions {
 	appendTo: () => HTMLElement | null;
+	zIndex?: number;
 	onShow: (instance: unknown) => void;
-	onHide: () => void;
+	onHide: (instance?: { popper: HTMLElement }) => void;
 	onHidden: () => void;
-	zIndex: number;
+	moveTransition: string;
 	popperOptions?: {
 		modifiers: {
 			name: string;
-			options: { boundary: HTMLElement; padding: Record<string, number> };
+			options: { boundary: HTMLElement | HTMLElement[] | "clippingParents"; padding: Record<string, number> };
 		}[];
 	};
 }
@@ -73,6 +74,7 @@ describe("InlineToolbar", () => {
 			on: jest.fn(),
 			off: jest.fn(),
 			state: { inTable: false, selection: {}, context: { kind: "container", pos: 1 } as ToolbarContext },
+			storage: { comment: { openedComment: null, positions: new Map() } },
 			view: { dom: document.createElement("div") },
 		};
 		let visible = true;
@@ -190,6 +192,7 @@ describe("InlineToolbar", () => {
 			state: { inTable: false, selection: {} },
 			view: { dom: editorDom },
 		};
+		editorContainer.style.overflowY = "auto";
 		const setProps = jest.fn();
 		render(
 			createElement(InlineToolbar, {
@@ -256,119 +259,75 @@ describe("InlineToolbar", () => {
 		catalogViewportContent.remove();
 	});
 
-	test("does not show the file toolbar of a link anywhere under the open comment", () => {
+	test("mounts the toolbar in the body out of a container that clips it, without animating its scroll moves", () => {
+		const card = document.createElement("div");
+		const editorDom = document.createElement("div");
+		card.append(editorDom);
 		const editor = {
 			commands: { focus: jest.fn() },
 			on: jest.fn(),
 			off: jest.fn(),
-			state: {
-				inTable: false,
-				selection: {},
-				context: { kind: "file", from: 3, to: 5, resourcePath: "./a.pdf" } as ToolbarContext,
-			},
-			storage: {
-				comment: {
-					openedComment: { id: "c1", position: { from: 1, to: 3 } },
-					positions: new Map([
-						[
-							"c1",
-							[
-								{ from: 1, to: 3 },
-								{ from: 3, to: 5 },
-							],
-						],
-					]),
-				},
-			},
-			view: { dom: document.createElement("div") },
+			state: { inTable: false, selection: {} },
+			view: { dom: editorDom },
 		};
-		render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => true }));
+		render(
+			createElement(InlineToolbar, {
+				boundaryRef: { current: card },
+				editor: editor as never,
+				portalToBody: true,
+				shouldShow: () => true,
+			}),
+		);
 
-		let shown: boolean;
-		act(() => {
-			shown = mockShouldShow({ editor });
-		});
-
-		expect(shown).toBe(false);
-		expect(screen.queryByTestId("inline-edit-panel")).toBeNull();
+		expect(mockTippyOptions.appendTo()).toBe(document.body);
+		expect(mockTippyOptions.moveTransition).toBe("");
 	});
 
-	test("does not show the file toolbar of a link outside the open comment", () => {
-		const editor = {
-			commands: { focus: jest.fn() },
-			on: jest.fn(),
-			off: jest.fn(),
-			state: {
-				inTable: false,
-				selection: {},
-				context: { kind: "file", from: 10, to: 15, resourcePath: "./a.pdf" } as ToolbarContext,
-			},
-			storage: {
-				comment: {
-					openedComment: { id: "c1", position: { from: 1, to: 10 } },
-					positions: new Map([["c1", [{ from: 1, to: 10 }]]]),
-				},
-			},
-			view: { dom: document.createElement("div") },
+	describe("focus when the toolbar hides", () => {
+		const setup = () => {
+			const editor = {
+				commands: { focus: jest.fn() },
+				on: jest.fn(),
+				off: jest.fn(),
+				state: { inTable: false, selection: {}, context: { kind: "text" } as ToolbarContext },
+				view: { dom: document.createElement("div") },
+			};
+			render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => true }));
+			act(() => mockShouldShow({ editor }));
+			return editor;
 		};
-		render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => true }));
+		const popper = document.createElement("div");
+		const field = (parent: HTMLElement) => {
+			const input = document.createElement("input");
+			parent.appendChild(input);
+			input.focus();
+			return input;
+		};
 
-		let shown: boolean;
-		act(() => {
-			shown = mockShouldShow({ editor });
+		afterEach(() => {
+			document.body.innerHTML = "";
 		});
 
-		expect(shown).toBe(false);
-		expect(screen.queryByTestId("inline-edit-panel")).toBeNull();
-	});
-
-	test("shows the file toolbar once no comment is open", () => {
-		const editor = {
-			commands: { focus: jest.fn() },
-			on: jest.fn(),
-			off: jest.fn(),
-			state: {
-				inTable: false,
-				selection: {},
-				context: { kind: "file", from: 10, to: 15, resourcePath: "./a.pdf" } as ToolbarContext,
-			},
-			storage: { comment: { openedComment: null, positions: new Map() } },
-			view: { dom: document.createElement("div") },
-		};
-		render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => true }));
-
-		let shown: boolean;
-		act(() => {
-			shown = mockShouldShow({ editor });
+		test("goes back to the text it worked on", () => {
+			const editor = setup();
+			act(() => mockTippyOptions.onHide({ popper }));
+			expect(editor.commands.focus).toHaveBeenCalled();
 		});
 
-		expect(shown).toBe(true);
-		expect(screen.getByTestId("inline-edit-panel").getAttribute("data-context")).toBe("file");
-	});
-
-	test("shows the file toolbar when the open comment is gone from the document", () => {
-		const editor = {
-			commands: { focus: jest.fn() },
-			on: jest.fn(),
-			off: jest.fn(),
-			state: {
-				inTable: false,
-				selection: {},
-				context: { kind: "file", from: 10, to: 15, resourcePath: "./a.pdf" } as ToolbarContext,
-			},
-			storage: {
-				comment: { openedComment: { id: "c1", position: { from: 10, to: 15 } }, positions: new Map() },
-			},
-			view: { dom: document.createElement("div") },
-		};
-		render(createElement(InlineToolbar, { editor: editor as never, shouldShow: () => true }));
-
-		let shown: boolean;
-		act(() => {
-			shown = mockShouldShow({ editor });
+		test("stays in a field of the article the author went on to, such as a scenario answer", () => {
+			const editor = setup();
+			field(document.body);
+			act(() => mockTippyOptions.onHide({ popper }));
+			expect(editor.commands.focus).not.toHaveBeenCalled();
 		});
 
-		expect(shown).toBe(true);
+		test("leaves a field of the toolbar itself for the text", () => {
+			const editor = setup();
+			document.body.appendChild(popper);
+			field(popper);
+			act(() => mockTippyOptions.onHide({ popper }));
+			expect(editor.commands.focus).toHaveBeenCalled();
+		});
 	});
 
 	test("keeps the inline toolbar below the floating panel layer", () => {
@@ -387,5 +346,54 @@ describe("InlineToolbar", () => {
 		);
 
 		expect(mockTippyOptions.zIndex).toBe(49);
+	});
+
+	test("positions the toolbar of an embedded editor by its scroll area", () => {
+		const editor = {
+			commands: { focus: jest.fn() },
+			on: jest.fn(),
+			off: jest.fn(),
+			state: { inTable: false, selection: {} },
+			view: { dom: document.createElement("div") },
+		};
+		render(
+			createElement(InlineToolbar, {
+				constrainToScrollArea: true,
+				editor: editor as never,
+				shouldShow: () => true,
+			}),
+		);
+
+		expect(mockTippyOptions.popperOptions?.modifiers.map((modifier) => modifier.name)).toEqual([
+			"flip",
+			"preventOverflow",
+			"visibleReference",
+		]);
+	});
+
+	test("delegates visibility to its caller without reading comment storage", () => {
+		const editor = {
+			commands: { focus: jest.fn() },
+			on: jest.fn(),
+			off: jest.fn(),
+			state: {
+				inTable: false,
+				selection: {},
+				context: { kind: "file", from: 1, to: 3, resourcePath: "a.pdf" } as ToolbarContext,
+			},
+			view: { dom: document.createElement("div") },
+			get storage() {
+				throw new Error("Toolbar must not read comment storage");
+			},
+		};
+		const shouldShow = jest.fn(() => true);
+		render(createElement(InlineToolbar, { editor: editor as never, shouldShow }));
+
+		act(() => {
+			mockShouldShow({ editor });
+		});
+
+		expect(shouldShow).toHaveBeenCalledWith({ editor });
+		expect(screen.getByTestId("inline-edit-panel").getAttribute("data-context")).toBe("file");
 	});
 });

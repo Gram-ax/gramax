@@ -51,9 +51,8 @@ export async function runCreateCatalogItem({
 	sessionId,
 }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { catalogName, itemPath, title } = input as CreateCatalogItemInput;
-	if (AgentResourcesProvider.isSystemCatalog(catalogName)) {
-		return fail("System catalog is read-only");
-	}
+	const readOnlyError = AgentResourcesProvider.readOnlyError(catalogName);
+	if (readOnlyError) return fail(readOnlyError);
 	try {
 		const { isCategory, fileName, parentAgentItemPath } = CatalogItemLookup.parseItemPath(itemPath);
 		const type = isCategory ? ItemType.category : ItemType.article;

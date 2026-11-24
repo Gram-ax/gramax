@@ -23,6 +23,7 @@ const row = ({ isNested = false, ...state }: Partial<RowState>) => {
 			data={{ title: "Archive", pathname: "/archive", ref: { path: "archive" } } as ItemLink}
 			dragAttributes={{ role: "button" } as DraggableAttributes}
 			isCategory
+			isMultiSelected={false}
 			isNested={isNested}
 			isSelected
 			level={isNested ? 2 : 1}

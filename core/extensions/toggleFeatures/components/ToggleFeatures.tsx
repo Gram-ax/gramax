@@ -104,7 +104,7 @@ const FeatureItem = ({ feature, disabled }: { feature: Feature; disabled: boolea
 };
 
 export const FeatureList = () => {
-	const { isNext, isStatic } = usePlatform();
+	const { isDocportal, isStatic } = usePlatform();
 	const features = useVisibleFeatures();
 
 	// Capture enabled state on mount; reload on unmount (settings close) if any
@@ -123,7 +123,7 @@ export const FeatureList = () => {
 	return (
 		<div className="flex flex-col gap-5">
 			{features.map((feature) => (
-				<FeatureItem disabled={isNext || isStatic} feature={feature} key={feature.name} />
+				<FeatureItem disabled={isDocportal || isStatic} feature={feature} key={feature.name} />
 			))}
 		</div>
 	);

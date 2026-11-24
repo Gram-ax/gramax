@@ -2,7 +2,7 @@ import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import useChatStore from "@ext/agent/components/store/ChatStore";
 import { agentConfig } from "@ext/agent/core/agentConfig";
 import { AgentAttachmentStore, type StoredAttachment } from "@ext/agent/core/attachmentStore";
@@ -45,12 +45,13 @@ export const useAttachFiles = (
 	attachments: StoredAttachment[],
 	onAttachmentsChange: Dispatch<SetStateAction<StoredAttachment[]>>,
 ) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const [fileError, setFileError] = useState<AgentFileErrorType | null>(null);
 	const pendingCountRef = useRef(0);
 
 	const attachFiles = useCallback(
 		(files: File[]) => {
+			const apiUrlCreator = getApiUrlCreator();
 			const errors = files.map(getAttachmentError);
 			const valid = files.filter((_, i) => !errors[i]);
 			const freeSlots = agentConfig.maxAttachments - attachments.length - pendingCountRef.current;
@@ -75,17 +76,18 @@ export const useAttachFiles = (
 					pendingCountRef.current -= accepted.length;
 				});
 		},
-		[attachments.length, onAttachmentsChange],
+		[attachments.length, onAttachmentsChange, getApiUrlCreator],
 	);
 
 	const detachFile = useCallback(
 		(index: number) => {
+			const apiUrlCreator = getApiUrlCreator();
 			const sessionId = useChatStore.getState().activeSessionId;
 			const attachment = attachments[index];
 			onAttachmentsChange(attachments.filter((_, i) => i !== index));
 			if (sessionId) deleteAttachment(apiUrlCreator, sessionId, attachment);
 		},
-		[attachments, onAttachmentsChange],
+		[attachments, onAttachmentsChange, getApiUrlCreator],
 	);
 
 	const isAttaching = useCallback(() => pendingCountRef.current > 0, []);

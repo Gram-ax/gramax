@@ -4,7 +4,7 @@ import { gesCloudTest } from "../fixtures/gesCloud.fixture";
 import { GesCloudSignInPom } from "../pom/signIn.pom";
 import { shiftEmailCodes } from "../utils/runDatabase";
 
-const RESEND_INTERVAL_SECONDS = 60;
+const EMAIL_BLOCK_SECONDS = 15 * 60;
 
 gesCloudTest.describe("GES Cloud email sign-in", () => {
 	gesCloudTest("signs a new user up into an organization of their own", async ({ page, signIn, signUp }) => {
@@ -27,11 +27,8 @@ gesCloudTest.describe("GES Cloud email sign-in", () => {
 	for (const { title, typed } of returningEmails) {
 		gesCloudTest(
 			`brings a returning user back to their organization ${title}`,
-			async ({ page, signUp, enterOrganization }) => {
-				const { email, organizationId } = await signUp();
-				await page.context().clearCookies();
-				// GES holds a second code to the same email for a minute.
-				await shiftEmailCodes(email, RESEND_INTERVAL_SECONDS + 1);
+			async ({ page, seedAccount: { email, organizationId }, enterOrganization }) => {
+				await shiftEmailCodes(email, EMAIL_BLOCK_SECONDS + 1);
 
 				await gotoWhenReady(page, "/");
 				await new GesCloudSignInPom(page).signInWithEmail(typed(email));

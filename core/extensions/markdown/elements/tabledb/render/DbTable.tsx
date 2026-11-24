@@ -21,8 +21,7 @@ interface TableDBProps {
 export const TableDB = ({ object, error, className }: TableDBProps) => {
 	const lang = useUiLanguage();
 
-	if (error)
-		return <DiagramError diagramName="Db-Table" error={error} title={t("diagram.error.tabledb-render-failed")} />;
+	if (error) return <DiagramError error={error} title={t("diagram.error.tabledb-render-failed")} />;
 
 	if (!object) return <SpinnerLoader height={75} width={75} />;
 	const [popup, setPopup] = useState(null);

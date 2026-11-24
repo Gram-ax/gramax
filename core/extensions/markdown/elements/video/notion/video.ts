@@ -11,7 +11,6 @@ const video: NotionNodeConverter = async (videoNode, ctx) => {
 			attrs: {
 				title: title,
 				path: fileLink,
-				isLink: true,
 			},
 		};
 
@@ -32,7 +31,7 @@ const video: NotionNodeConverter = async (videoNode, ctx) => {
 					},
 				},
 			],
-			text: resourceName.title + " ",
+			text: `${resourceName.title} `,
 		},
 	];
 

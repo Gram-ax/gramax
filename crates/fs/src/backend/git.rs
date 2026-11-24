@@ -38,6 +38,11 @@ impl Fs for GitFs {
 		Err(IoError::not_supported("write"))
 	}
 
+	#[instrument(target = TAG, skip(_data))]
+	fn append(&self, _path: &Path, _data: &[u8]) -> Result<()> {
+		Err(IoError::not_supported("append"))
+	}
+
 	#[instrument(target = TAG)]
 	fn mv(&self, _from: &Path, _to: &Path) -> Result<()> {
 		Err(IoError::not_supported("mv"))

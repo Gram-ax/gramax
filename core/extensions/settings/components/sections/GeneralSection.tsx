@@ -1,10 +1,11 @@
+import { PlatformServiceNew } from "@core-ui/PlatformService";
 import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import UiLanguage from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
 import SectionHeader from "@ext/settings/components/SectionHeader";
 import SettingField from "@ext/settings/components/SettingField";
 import SwitchSettingField from "@ext/settings/components/SwitchSettingField";
-import Theme from "@ext/Theme/Theme";
+import Theme, { SYSTEM_THEME } from "@ext/Theme/Theme";
 import { FormDivider } from "@ui-kit/Form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
 
@@ -42,6 +43,9 @@ const GeneralSection = () => {
 						<SelectContent>
 							<SelectItem value={Theme.light}>{t("app-settings.general.theme.light")}</SelectItem>
 							<SelectItem value={Theme.dark}>{t("app-settings.general.theme.dark")}</SelectItem>
+							{!PlatformServiceNew.isHostedSsr && (
+								<SelectItem value={SYSTEM_THEME}>{t("app-settings.general.theme.system")}</SelectItem>
+							)}
 						</SelectContent>
 					</Select>
 				)}

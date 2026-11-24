@@ -1,4 +1,4 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import type { ViewSettings } from "@ext/markdown/elements/view/models/ViewSettings";
 import ViewRenderContent from "@ext/markdown/elements/view/render/components/ViewRenderContent";
@@ -42,7 +42,7 @@ const View = (props: ViewProps) => {
 		className,
 		loading = null,
 	} = props;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const catalogProperties = useCatalogPropsStore((state) => state.data?.properties);
 	const groupby = useCatalogPropertyIds(props.groupby, catalogProperties);
 	const select = useCatalogPropertyIds(props.select, catalogProperties);

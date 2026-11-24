@@ -33,7 +33,7 @@ const publicApi = async (serverContext: ServerContext) => {
 	const { path } = serverContext;
 	if (!isPublicApiRoute(path.pathname)) return;
 
-	// The chain of apps/next/pages/api/catalogs: only the routes that read data answer to browsers of other origins.
+	// The chain of the public API: only the routes that read data answer to browsers of other origins.
 	const middlewares = isDataRoute(path.pathname)
 		? [
 				new MainMiddleware(),

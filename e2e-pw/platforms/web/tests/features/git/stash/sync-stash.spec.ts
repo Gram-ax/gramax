@@ -1,8 +1,9 @@
 import { expect } from "@playwright/test";
-import { commitToRemote, type GitlabProject } from "@utils/gitlab";
+import { commitToRemote, type GitlabProject, nextTempRepoName } from "@utils/gitlab";
 import { attachTimings, measure } from "@utils/timings";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { remoteCatalogUrl } from "../catalog-setup";
 import {
 	fileExists,
@@ -31,11 +32,9 @@ const pushIncoming = async (article: string, body: string) =>
 	);
 
 test.describe("sync stashes local changes", () => {
-	test("links a fresh catalog and finds the repository behind it", async ({
-		catalogPage,
-		sharedPage,
-		tempRepoName,
-	}) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		project = await prepareStashCatalog(catalogPage, sharedPage, { name: catalogName });
 
@@ -108,12 +107,14 @@ test.describe("sync stashes local changes", () => {
 		await writeWorkdirFile(sharedPage, ignoredPath, IGNORED_CONTENT);
 		expect(await fileExists(sharedPage, ignoredPath)).toBe(true);
 
-		await pushIncoming(OTHER_ARTICLE, "Incoming while an ignored file sat in the working copy");
+		const incoming = "Incoming while an ignored file sat in the working copy";
+		await pushIncoming(OTHER_ARTICLE, incoming);
 
 		const git = catalogPage.git();
 		await measure(testInfo, "sync-ignored", () => git.sync());
 		await catalogPage.waitForLoad();
 
+		await expect.poll(() => readWorkdirFile(sharedPage, `${catalogName}/${OTHER_ARTICLE}.md`)).toContain(incoming);
 		expect(await fileExists(sharedPage, ignoredPath)).toBe(true);
 		expect(await readWorkdirFile(sharedPage, ignoredPath)).toBe(IGNORED_CONTENT);
 

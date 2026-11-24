@@ -1,5 +1,6 @@
 import { createEventEmitter } from "@core/Event/EventEmitter";
 import type { CatalogFilesUpdated } from "@core/FileStructue/Catalog/CatalogEvents";
+import { getScopeSeparator } from "@ext/versioning/addScopeToPath";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
 import type { WorkspaceManagerEvents } from "@ext/workspace/WorkspaceManager";
 import ApplicationCache, { ApplicationCacheZone } from "./ApplicationCache";
@@ -138,5 +139,44 @@ describe("ApplicationCache", () => {
 		await read();
 
 		expect(loads).toBe(1);
+	});
+
+	it("invalidates versioned scopes of a catalog without affecting sibling catalogs", async () => {
+		const cache = new ApplicationCache();
+		let versionLoads = 0;
+		let siblingLoads = 0;
+		const version = { workspacePath: "/workspace", catalogName: `docs${getScopeSeparator()}feature%2Ffoo` };
+		const sibling = { workspacePath: "/workspace", catalogName: "docs-other" };
+		const getVersion = () =>
+			cache.getOrCreate(ApplicationCacheZone.Navigation, version, "tree", async () => ++versionLoads);
+		const getSibling = () =>
+			cache.getOrCreate(ApplicationCacheZone.Navigation, sibling, "tree", async () => ++siblingLoads);
+
+		await Promise.all([getVersion(), getSibling()]);
+		cache.invalidateCatalog(docs, [ApplicationCacheZone.Navigation]);
+		await Promise.all([getVersion(), getSibling()]);
+
+		expect(versionLoads).toBe(2);
+		expect(siblingLoads).toBe(1);
+	});
+
+	it("invalidates only the matching version when given a scoped catalog name", async () => {
+		const cache = new ApplicationCache();
+		let baseLoads = 0;
+		let v1Loads = 0;
+		let v2Loads = 0;
+		const v1 = { workspacePath: "/workspace", catalogName: `docs${getScopeSeparator()}v1` };
+		const v2 = { workspacePath: "/workspace", catalogName: `docs${getScopeSeparator()}v2` };
+		const getBase = () => cache.getOrCreate(ApplicationCacheZone.Navigation, docs, "tree", async () => ++baseLoads);
+		const getV1 = () => cache.getOrCreate(ApplicationCacheZone.Navigation, v1, "tree", async () => ++v1Loads);
+		const getV2 = () => cache.getOrCreate(ApplicationCacheZone.Navigation, v2, "tree", async () => ++v2Loads);
+
+		await Promise.all([getBase(), getV1(), getV2()]);
+		cache.invalidateCatalog(v1, [ApplicationCacheZone.Navigation]);
+		await Promise.all([getBase(), getV1(), getV2()]);
+
+		expect(baseLoads).toBe(1);
+		expect(v1Loads).toBe(2);
+		expect(v2Loads).toBe(1);
 	});
 });

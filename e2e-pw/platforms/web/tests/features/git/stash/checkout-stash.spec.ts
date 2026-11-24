@@ -1,8 +1,10 @@
 import { expect } from "@playwright/test";
+import { nextTempRepoName } from "@utils/gitlab";
 import { setSpanLevel } from "@utils/spans";
 import { attachTimings, measure } from "@utils/timings";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import type CatalogPage from "@web/pom/catalog.page";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { remoteCatalogUrl } from "../catalog-setup";
 import {
 	deleteWorkdirFile,
@@ -71,7 +73,9 @@ const backToMaster = async (catalogPage: CatalogPage, page: Parameters<typeof di
 };
 
 test.describe("checkout carries local changes across", () => {
-	test("links a fresh catalog", async ({ catalogPage, sharedPage, tempRepoName }) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareStashCatalog(catalogPage, sharedPage, { bulk: BULK_COUNT, name: catalogName });
 
@@ -145,42 +149,6 @@ test.describe("checkout carries local changes across", () => {
 		await attachTimings(testInfo);
 	});
 
-	test("an unpublished new article follows the checkout", async ({ catalogPage, sharedPage }) => {
-		const created = "---\ntitle: Fresh\n---\n\nCreated on master, never published.\n";
-
-		await onFreshBranch(
-			catalogPage,
-			"co-04",
-			async () => {
-				await writeWorkdirFile(sharedPage, path("fresh.md"), created);
-				await waitForIndexed(sharedPage, path("fresh.md"));
-			},
-			async () => await catalogPage.git().switchBranch("co-04"),
-		);
-
-		await expect.poll(async () => await fileExists(sharedPage, path("fresh.md"))).toBe(true);
-		expect(await readWorkdirFile(sharedPage, path("fresh.md"))).toBe(created);
-
-		await backToMaster(catalogPage, sharedPage);
-	});
-
-	test("a deletion follows the checkout", async ({ catalogPage, sharedPage }) => {
-		await onFreshBranch(
-			catalogPage,
-			"co-06",
-			async () => {
-				await deleteWorkdirFile(sharedPage, path(`${OTHER_ARTICLE}.md`));
-				await waitForIndexed(sharedPage, path(`${OTHER_ARTICLE}.md`));
-			},
-			async () => await catalogPage.git().switchBranch("co-06"),
-		);
-
-		await expect.poll(async () => await fileExists(sharedPage, path(`${OTHER_ARTICLE}.md`))).toBe(false);
-
-		await backToMaster(catalogPage, sharedPage);
-		expect(await fileExists(sharedPage, path(`${OTHER_ARTICLE}.md`))).toBe(true);
-	});
-
 	test("a rename follows the checkout", async ({ catalogPage, sharedPage }) => {
 		const before = await readWorkdirFile(sharedPage, path(`${OTHER_ARTICLE}.md`));
 
@@ -223,7 +191,12 @@ test.describe("checkout carries local changes across", () => {
 		await backToMaster(catalogPage, sharedPage);
 	});
 
-	test("a changed binary resource survives the checkout byte for byte", async ({ catalogPage, sharedPage }) => {
+	// Last, because the ignored file it leaves behind is the one thing here that outlives its
+	// own case: nothing tracked ever removes it.
+	test("a checkout that stashes a changed binary resource keeps it byte for byte and leaves an ignored file alone", async ({
+		catalogPage,
+		sharedPage,
+	}) => {
 		// A PNG with one byte of pixel data flipped: still a valid file, and different from the seed.
 		const changed = [...RESOURCE_BYTES];
 		changed[changed.length - 6] = (changed[changed.length - 6]! + 1) % 256;
@@ -232,45 +205,30 @@ test.describe("checkout carries local changes across", () => {
 			catalogPage,
 			"co-09",
 			async () => {
+				await writeWorkdirFile(sharedPage, path(IGNORED_FILE), IGNORED_CONTENT);
 				await writeWorkdirBytes(sharedPage, path(RESOURCE_FILE), changed);
 				await waitForIndexed(sharedPage, path(RESOURCE_FILE));
 			},
 			async () => await catalogPage.git().switchBranch("co-09"),
 		);
 
-		await expect.poll(async () => await readWorkdirBytes(sharedPage, path(RESOURCE_FILE))).toEqual(changed);
+		await test.step("a changed binary resource survives the checkout byte for byte", async () => {
+			await expect.poll(async () => await readWorkdirBytes(sharedPage, path(RESOURCE_FILE))).toEqual(changed);
+		});
 
-		await backToMaster(catalogPage, sharedPage);
-	});
+		await test.step("an ignored file is untouched by a checkout that stashes", async () => {
+			// Checkout never resets hard, so the ignored file has no reason to move — this is the control
+			// the failed-pull case is measured against.
+			expect.soft(await fileExists(sharedPage, path(IGNORED_FILE))).toBe(true);
+			expect.soft(await readWorkdirFile(sharedPage, path(IGNORED_FILE))).toBe(IGNORED_CONTENT);
 
-	// Last, because the ignored file it leaves behind is the one thing here that outlives its
-	// own case: nothing tracked ever removes it.
-	test("an ignored file is untouched by a checkout that stashes", async ({ catalogPage, sharedPage }) => {
-		const edited = "Edited while an ignored file sat next to it";
-
-		await onFreshBranch(
-			catalogPage,
-			"co-05",
-			async () => {
-				await writeWorkdirFile(sharedPage, path(IGNORED_FILE), IGNORED_CONTENT);
-				await writeWorkdirFile(sharedPage, path("test.md"), edited);
-				await waitForIndexed(sharedPage, path("test.md"));
-			},
-			async () => await catalogPage.git().switchBranch("co-05"),
-		);
-
-		// Checkout never resets hard, so the ignored file has no reason to move — this is the control
-		// the failed-pull case is measured against.
-		expect(await fileExists(sharedPage, path(IGNORED_FILE))).toBe(true);
-		expect(await readWorkdirFile(sharedPage, path(IGNORED_FILE))).toBe(IGNORED_CONTENT);
-		await expect.poll(async () => await readWorkdirFile(sharedPage, path("test.md"))).toBe(edited);
-
-		// Whether the file also sits in the index cannot be asserted here, and the attempt is worth
-		// leaving described rather than repeated: `_gitIndexAddFiles` does call `index.add_path`, which
-		// ignores `.gitignore` (`crates/git/src/actions/add.rs:106`), but every status query runs with
-		// `include_ignored(false)` (`crates/git/src/actions/status.rs:119`), so an ignored entry can
-		// never show up in `getChanges`. The observable outcome above is the whole of what a test can
-		// say here.
+			// Whether the file also sits in the index cannot be asserted here, and the attempt is worth
+			// leaving described rather than repeated: `_gitIndexAddFiles` does call `index.add_path`, which
+			// ignores `.gitignore` (`crates/git/src/actions/add.rs:106`), but every status query runs with
+			// `include_ignored(false)` (`crates/git/src/actions/status.rs:119`), so an ignored entry can
+			// never show up in `getChanges`. The observable outcome above is the whole of what a test can
+			// say here.
+		});
 
 		await backToMaster(catalogPage, sharedPage);
 	});

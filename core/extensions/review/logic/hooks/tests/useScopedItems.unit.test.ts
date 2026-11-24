@@ -19,6 +19,7 @@ const mockReviewStore = {
 };
 
 jest.mock("@ext/review/logic/store/ReviewStore", () => ({
+	...jest.requireActual("@ext/review/logic/store/ReviewStore"),
 	useReviewStore: jest.fn((selector) => selector(mockReviewStore)),
 }));
 
@@ -177,20 +178,17 @@ describe("useScopedItems", () => {
 			expect(groupSizes).toEqual([1, 2]);
 		});
 
-		test("grouping=none in article scope returns flat array", () => {
-			setStoreState({ articleItems: [item1, item2], grouping: "article" });
+		test.each<["none" | "article", "catalog" | "article"]>([
+			["none", "catalog"],
+			["none", "article"],
+			["article", "article"],
+		])("grouping=%s in %s scope returns the items as a flat list", (grouping, scope) => {
+			setStoreState({ catalogItems: [item1, item2, item3], articleItems: [item1, item2, item3], grouping });
 
-			const { result } = renderHook(() => useScopedItems("article"));
+			const { result } = renderHook(() => useScopedItems(scope));
 
-			expect(Array.isArray(result.current.items)).toBe(true);
-		});
-
-		test("grouping=none returns flat array regardless of scope", () => {
-			setStoreState({ catalogItems: [item1, item2, item3], grouping: "none" });
-
-			const { result } = renderHook(() => useScopedItems("catalog"));
-
-			expect(Array.isArray(result.current.items)).toBe(true);
+			expect(result.current.isGrouped).toBe(false);
+			expect(result.current.items).toEqual([item1, item2, item3]);
 			expect(result.current.count).toBe(3);
 		});
 	});

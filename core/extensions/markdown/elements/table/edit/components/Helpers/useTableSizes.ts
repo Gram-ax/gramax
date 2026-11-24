@@ -61,16 +61,30 @@ const useTableSizes = (tableRef: MutableRefObject<HTMLTableElement>, onChangeChi
 			return true;
 		};
 
+		// Columns laid out by content trade width with each other while the tbody keeps its size.
+		const columnsObserver = new ResizeObserver(updateSizes);
+		const observeColumns = () => {
+			columnsObserver.disconnect();
+			for (const cell of Array.from(table.tHead?.rows[0]?.cells ?? [])) columnsObserver.observe(cell);
+		};
+		const headObserver = new MutationObserver(observeColumns);
+
 		const bodyObserver = new MutationObserver(() => {
 			if (observeBody()) updateSizes();
+			if (table.tHead) headObserver.observe(table.tHead, { childList: true, subtree: true });
+			observeColumns();
 		});
 		bodyObserver.observe(table, { childList: true });
+		if (table.tHead) headObserver.observe(table.tHead, { childList: true, subtree: true });
 
 		observeBody();
+		observeColumns();
 		updateSizes();
 
 		return () => {
 			bodyObserver.disconnect();
+			headObserver.disconnect();
+			columnsObserver.disconnect();
 			tableObserver.disconnect();
 			observer.disconnect();
 		};

@@ -1,4 +1,5 @@
 import Input from "@components/Atoms/Input";
+import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/ConfigStorageStatusContext";
 import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
 import { PluginsEmptyState } from "@ext/enterprise/components/admin/settings/plugins/PluginPage/components/PluginsEmptyState";
 import type { PluginTableRow } from "@ext/enterprise/components/admin/settings/plugins/PluginPage/PluginsTableConfig";
@@ -8,6 +9,7 @@ import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
+import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
 import { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
 import t from "@ext/localization/locale/translate";
@@ -35,6 +37,7 @@ const PluginsComponent = () => {
 	} = usePluginsViewModel();
 
 	const isContentUnavailable = isInitialLoading || Boolean(tabError);
+	const { locked, hint } = useSettingsWriteLock();
 
 	useAdminHeader({
 		title: (
@@ -43,10 +46,12 @@ const PluginsComponent = () => {
 			</>
 		),
 		actions: isContentUnavailable ? undefined : (
-			<Button onClick={triggerFileSelect}>
-				<Icon icon="plus" size="md" />
-				{t("plugins.list.add-button")}
-			</Button>
+			<WithTooltip tooltip={hint}>
+				<Button disabled={locked} onClick={triggerFileSelect}>
+					<Icon icon="plus" size="md" />
+					{t("plugins.list.add-button")}
+				</Button>
+			</WithTooltip>
 		),
 	});
 
@@ -74,10 +79,13 @@ const PluginsComponent = () => {
 					searchColumnId="name"
 					searchPlaceholder={t("enterprise.admin.plugins.find")}
 					toolbarActions={
-						<DeleteSelectedButton
-							count={selectedPlugins.length}
-							onClick={() => handleDeleteSelected(selectedPlugins)}
-						/>
+						<WithTooltip tooltip={hint}>
+							<DeleteSelectedButton
+								count={selectedPlugins.length}
+								disabled={locked}
+								onClick={() => handleDeleteSelected(selectedPlugins)}
+							/>
+						</WithTooltip>
 					}
 				/>
 			) : (

@@ -36,7 +36,7 @@ const Table = ({ content, className, groupby, select, commentId }: TableProps) =
 			<WidthWrapper tableRef={ref}>
 				<BlockCommentView commentId={commentId}>
 					<table data-focusable="true" ref={ref}>
-						<ColGroup init={{ colCount }} tableRef={ref} />
+						<ColGroup init={{ colCount }} />
 						<tbody>
 							<tr>
 								{groupby?.map((name) => (

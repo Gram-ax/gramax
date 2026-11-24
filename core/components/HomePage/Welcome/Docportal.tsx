@@ -1,10 +1,10 @@
 import { EmptyWelcome } from "@components/HomePage/Welcome/Empty";
 import { useRouter } from "@core/Api/useRouter";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useSignIn } from "@ext/enterprise/components/SingInOut/hooks/useSignIn";
 import SignInEnterpriseForm from "@ext/enterprise/components/SingInOut/SignInEnterpriseForm";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
@@ -12,8 +12,8 @@ import type CloneModal from "@ext/git/actions/Clone/components/CloneModal";
 import t from "@ext/localization/locale/translate";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import { configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
-import { useSetting } from "@ext/settings/logic/hooks";
 import Theme from "@ext/Theme/Theme";
+import { useTheme } from "@ext/Theme/useTheme";
 import { Icon } from "@ui-kit/Icon";
 import {
 	PageState,
@@ -26,7 +26,7 @@ import type { ComponentProps } from "react";
 
 const EnterpriseSignIn = () => {
 	const router = useRouter();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const isLogged = PageDataContextService.value.isLogged;
 	const authUrl = apiUrlCreator.getAuthUrl(router, isLogged).toString();
 
@@ -38,7 +38,7 @@ const EnterpriseSignIn = () => {
 };
 
 export const DocportalWelcome = () => {
-	const [theme] = useSetting("general.theme");
+	const theme = useTheme();
 	const workspacePath = WorkspaceService?.current()?.path;
 	const isLogged = PageDataContextService.value.isLogged;
 	const isEnterprise = useIsEnterprise();

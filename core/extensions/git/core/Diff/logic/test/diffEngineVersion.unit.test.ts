@@ -85,4 +85,39 @@ describe("diff engine version", () => {
 			expect(typesOf(same, same)).toEqual([]);
 		});
 	});
+
+	it("keeps an article conflict replacement inline instead of cloning the stored paragraph", () => {
+		const paragraph = (text: string) => DocCreator.p(text);
+		const conflict = (mine: string, incoming: string) => ({
+			type: "gitConflict",
+			attrs: { raw: "conflict", resolution: null },
+			content: [
+				{
+					type: "gitConflictMineSide",
+					attrs: { kind: "mine", label: "HEAD", raw: mine, author: null, date: null },
+					content: [paragraph(mine)],
+				},
+				{
+					type: "gitConflictIncomingSide",
+					attrs: { kind: "incoming", label: "main", raw: incoming, author: null, date: null },
+					content: [paragraph(incoming)],
+				},
+			],
+		});
+		const incoming = "The release is available on Wednesday.";
+		const mine = "The release is available on Monday.";
+		const changes = compare([conflict(incoming, incoming)], [conflict(mine, incoming)]);
+
+		expect(changes).toHaveLength(1);
+		expect(changes[0]).toMatchObject({ type: "modified", nodeB: { type: { name: "gitConflictMineSide" } } });
+		expect(changes[0].inlineChanges).toEqual([
+			{
+				type: "replace",
+				fromA: 30,
+				toA: 39,
+				fromB: 30,
+				toB: 36,
+			},
+		]);
+	});
 });

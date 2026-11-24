@@ -1,12 +1,4 @@
 import { memo } from "react";
-import { QuizRetakeButton } from "./QuizRetakeButton";
-import { QuizSubmitButton } from "./QuizSubmitButton";
+import { QuizFormFooter } from "./QuizFormFooter";
 
-export const QuizArticleBottom = memo(() => {
-	return (
-		<>
-			<QuizSubmitButton />
-			<QuizRetakeButton />
-		</>
-	);
-});
+export const QuizArticleBottom = memo(() => <QuizFormFooter />);

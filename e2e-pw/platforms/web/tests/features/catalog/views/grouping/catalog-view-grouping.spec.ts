@@ -40,46 +40,28 @@ const dragOnto = async (page: Page, source: string, target: string) => {
 
 viewTest.describe("Catalog view grouping", () => {
 	viewTest(
-		"grouping starts at by-parent and sits between filters and variables",
+		"grouping starts at by-parent, sits between filters and variables, and offers by-parent with the catalog properties",
 		async ({ sharedPage, openViewsPopover }) => {
 			await openViewsPopover();
 			const popover = sharedPage.getByRole("dialog");
 
-			await expect(popover.getByText("By parent")).toBeVisible();
+			await viewTest.step("grouping starts at by-parent and sits between filters and variables", async () => {
+				await expect(popover.getByText("By parent")).toBeVisible();
 
-			// The section labels are uppercased by CSS, and innerText reports what is rendered.
-			const sections = (await popover.innerText()).toLowerCase();
-			expect(sections.indexOf("filters")).toBeLessThan(sections.indexOf("grouping"));
-			expect(sections.indexOf("grouping")).toBeLessThan(sections.indexOf("variables"));
-		},
-	);
+				// The section labels are uppercased by CSS, and innerText reports what is rendered.
+				const sections = (await popover.innerText()).toLowerCase();
+				expect.soft(sections.indexOf("filters")).toBeLessThan(sections.indexOf("grouping"));
+				expect.soft(sections.indexOf("grouping")).toBeLessThan(sections.indexOf("variables"));
+			});
 
-	viewTest(
-		"by-parent is offered in the same menu as the catalog properties",
-		async ({ sharedPage, openViewsPopover }) => {
-			await openViewsPopover();
+			await viewTest.step("by-parent is offered in the same menu as the catalog properties", async () => {
+				const dropdown = new Dropdown(sharedPage, groupingTrigger(sharedPage));
+				await dropdown.open();
 
-			const dropdown = new Dropdown(sharedPage, groupingTrigger(sharedPage));
-			await dropdown.open();
-
-			await dropdown.assertHasItem({ title: "By parent" });
-			await dropdown.assertHasItem({ title: "Status" });
-			await dropdown.assertHasItem({ title: "Teams" });
-		},
-	);
-
-	viewTest(
-		"grouping by a property replaces the folders with its values",
-		async ({ catalogPage, sharedPage, openViewsPopover }) => {
-			await openViewsPopover();
-			await groupBy(sharedPage, "Status");
-			await awaitGroupingApplied(sharedPage);
-
-			const tree = catalogPage.articleTree;
-			await expect(tree.getByText("Draft", { exact: true })).toBeVisible();
-			await expect(tree.getByText("Done", { exact: true })).toBeVisible();
-			await expect(tree.getByText("(empty)", { exact: true })).toBeVisible();
-			await expect(tree.getByText("Install", { exact: true })).toBeVisible();
+				await dropdown.assertHasItem({ title: "By parent" });
+				await dropdown.assertHasItem({ title: "Status" });
+				await dropdown.assertHasItem({ title: "Teams" });
+			});
 		},
 	);
 
@@ -104,18 +86,25 @@ viewTest.describe("Catalog view grouping", () => {
 		await expect(sharedPage.getByText("Add article", { exact: true })).toBeVisible();
 	});
 
-	viewTest("a group hides its articles when collapsed", async ({ catalogPage, sharedPage, openViewsPopover }) => {
-		await openViewsPopover();
-		await groupBy(sharedPage, "Status");
-		await awaitGroupingApplied(sharedPage);
+	viewTest(
+		"grouping by a property replaces the folders with its values, and a group hides its articles when collapsed",
+		async ({ catalogPage, sharedPage, openViewsPopover }) => {
+			await openViewsPopover();
+			await groupBy(sharedPage, "Status");
+			await awaitGroupingApplied(sharedPage);
 
-		const tree = catalogPage.articleTree;
-		await expect(tree.getByText("Install", { exact: true })).toBeVisible();
+			const tree = catalogPage.articleTree;
+			// Grouping by a property replaces the folders with its values.
+			await expect.soft(tree.getByText("Draft", { exact: true })).toBeVisible();
+			await expect.soft(tree.getByText("Done", { exact: true })).toBeVisible();
+			await expect.soft(tree.getByText("(empty)", { exact: true })).toBeVisible();
+			await expect(tree.getByText("Install", { exact: true })).toBeVisible();
 
-		await catalogPage.navItemChevron("Draft").click();
+			await catalogPage.navItemChevron("Draft").click();
 
-		await expect(tree.getByText("Install", { exact: true })).toBeHidden();
-	});
+			await expect(tree.getByText("Install", { exact: true })).toBeHidden();
+		},
+	);
 
 	viewTest(
 		"dragging an article into another group writes the property",

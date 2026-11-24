@@ -53,4 +53,16 @@ describe("buildDiffTreeItems", () => {
 		expect(result.items).toEqual([]);
 		expect(result.entriesById.size).toBe(0);
 	});
+
+	it("decorates conflicted publish entries without replacing their Git status in the source tree", () => {
+		const source = item("article.md", 0);
+
+		const result = buildDiffTreeItems([source], new Set(["article.md"]));
+		const decorated = result.items[0];
+
+		expect(decorated.entry).not.toBe(source);
+		expect(decorated.entry.type === "node" ? undefined : decorated.entry.overview.status).toBe(FileStatus.conflict);
+		expect(decorated.accentColor).toBe("hsl(var(--status-warning))");
+		expect(source.overview.status).toBe(FileStatus.modified);
+	});
 });

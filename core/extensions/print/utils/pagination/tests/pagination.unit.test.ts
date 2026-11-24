@@ -8,7 +8,6 @@ import { RowPaginator } from "@ext/markdown/elements/table/print/RowPaginator";
 import { TablePaginator } from "@ext/markdown/elements/table/print/TablePaginator";
 import { TabsPaginator } from "@ext/markdown/elements/tabs/print/TabsPaginator";
 import type { NodeDimensions } from "@ext/print/utils/pagination/NodeDimensions";
-import NodePaginator from "@ext/print/utils/pagination/NodePaginator";
 import Paginator from "@ext/print/utils/pagination/Paginator";
 import { AbortController } from "abort-controller";
 
@@ -85,6 +84,21 @@ describe("Paginator System", () => {
 	afterEach(() => {
 		jest.restoreAllMocks();
 	});
+
+	const createPagedParent = () => {
+		const pages = [document.createElement("div")];
+		const parent = {
+			currentContainer: pages[0],
+			headingElements: [],
+			createPage: jest.fn(() => {
+				const page = document.createElement("div");
+				pages.push(page);
+				parent.currentContainer = page;
+				return page;
+			}),
+		};
+		return { parent, pages };
+	};
 
 	describe("TablePaginator", () => {
 		it("should create repeatable thead from existing thead", () => {
@@ -445,21 +459,20 @@ describe("Paginator System", () => {
 			expect(mockPaginator.currentContainer.children[0].classList.contains("fragment")).toBe(true);
 		});
 
-		it("should create new page container when content overflows", () => {
+		it("should continue the fragment on a new page when its content overflows", async () => {
 			const fragment = document.createElement("div");
+			fragment.classList.add("fragment");
+			const first = document.createElement("p");
+			const second = document.createElement("p");
+			fragment.append(first, second);
+			mockNodeDimensions.canUpdateAccumulatedHeight.mockImplementation((node) => node !== second);
+			const { parent, pages } = createPagedParent();
 
-			const mockParentPaginator = {
-				createPage: jest.fn(() => document.createElement("div")),
-				currentContainer: document.createElement("div"),
-			};
+			await new FragmentPaginator(fragment, parent as any).paginateNode();
 
-			const paginator = new FragmentPaginator(fragment, mockParentPaginator as any);
-			paginator.currentContainer = fragment.cloneNode(true) as HTMLDivElement;
-
-			const newContainer = paginator.createPage();
-
-			expect(mockParentPaginator.createPage).toHaveBeenCalled();
-			expect(newContainer).not.toBeNull();
+			expect(pages).toHaveLength(2);
+			expect(first.closest(".fragment").parentElement).toBe(pages[0]);
+			expect(second.closest(".fragment").parentElement).toBe(pages[1]);
 		});
 	});
 
@@ -488,7 +501,7 @@ describe("Paginator System", () => {
 			expect(mockPaginator.currentContainer.children).toHaveLength(1);
 		});
 
-		it("should create new page container when content overflows", () => {
+		it("should continue the note on a new page when its content overflows", async () => {
 			const note = document.createElement("div");
 			note.classList.add("admonition");
 
@@ -498,20 +511,21 @@ describe("Paginator System", () => {
 
 			const content = document.createElement("div");
 			content.classList.add("admonition-content");
+			const contentInner = document.createElement("div");
+			const first = document.createElement("p");
+			const second = document.createElement("p");
+			contentInner.append(first, second);
+			content.appendChild(contentInner);
 			note.appendChild(content);
 
-			const mockParentPaginator = {
-				createPage: jest.fn(() => document.createElement("div")),
-				currentContainer: document.createElement("div"),
-			};
+			mockNodeDimensions.canUpdateAccumulatedHeight.mockImplementation((node) => node !== second);
+			const { parent, pages } = createPagedParent();
 
-			const paginator = new NotePaginator(note, mockParentPaginator as any);
-			paginator.currentContainer = content.cloneNode(true) as HTMLDivElement;
+			await new NotePaginator(note, parent as any).paginateNode();
 
-			const newContainer = paginator.createPage();
-
-			expect(mockParentPaginator.createPage).toHaveBeenCalled();
-			expect(newContainer).not.toBeNull();
+			expect(pages).toHaveLength(2);
+			expect(first.closest(".admonition").parentElement).toBe(pages[0]);
+			expect(second.closest(".admonition").parentElement).toBe(pages[1]);
 		});
 	});
 
@@ -539,45 +553,43 @@ describe("Paginator System", () => {
 			expect(mockPaginator.currentContainer.children).toHaveLength(1);
 		});
 
-		it("should create new page container when content overflows", () => {
+		it("should move a tab that overflows the page to a new page", async () => {
 			const tabs = document.createElement("div");
-			tabs.appendChild(document.createElement("div"));
+			const tabsContainer = document.createElement("div");
+			tabsContainer.classList.add("tabs");
+			tabs.appendChild(tabsContainer);
 
-			const mockParentPaginator = {
-				createPage: jest.fn(() => document.createElement("div")),
-				currentContainer: document.createElement("div"),
+			const createTab = (text: string) => {
+				const tab = document.createElement("div");
+				tab.classList.add("tab");
+				const content = document.createElement("div");
+				content.classList.add("content");
+				content.textContent = text;
+				tab.appendChild(content);
+				tabsContainer.appendChild(tab);
+				return tab;
 			};
+			const first = createTab("First tab");
+			const second = createTab("Second tab");
 
-			const paginator = new TabsPaginator(tabs, mockParentPaginator as any) as any;
-			paginator.currentContainer = document.createElement("div");
-			paginator._tabsWrapper = document.createElement("div");
-			paginator._tabsContainer = document.createElement("div");
-			paginator._currentTabContainer = document.createElement("div");
-			paginator.addTabDimension = jest.fn();
+			mockNodeDimensions.get.mockImplementation((node) => ({
+				height: node === second ? 90 : 20,
+				marginTop: 0,
+				marginBottom: 0,
+				paddingH: 5,
+			}));
+			mockNodeDimensions.canUpdateAccumulatedHeight.mockReturnValue(true);
+			const { parent, pages } = createPagedParent();
 
-			const newContainer = paginator.createPage();
+			await new TabsPaginator(tabs, parent as any).paginateNode();
 
-			expect(mockParentPaginator.createPage).toHaveBeenCalled();
-			expect(newContainer).not.toBeNull();
+			expect(pages).toHaveLength(2);
+			expect(pages[0].contains(first)).toBe(true);
+			expect(pages[1].querySelector(".tab").textContent).toBe("Second tab");
 		});
 	});
 
 	describe("Base Paginator Classes", () => {
-		it("should initialize NodePaginator with node and parent", () => {
-			const node = document.createElement("div");
-			const parent = {} as Paginator;
-
-			const paginator = new (class extends NodePaginator {
-				paginateNode() {}
-				createPage() {
-					return document.createElement("div");
-				}
-			})(node, parent);
-
-			expect((paginator as any).node).toBe(node);
-			expect(paginator.parentPaginator).toBe(parent);
-		});
-
 		it("should handle element fitting logic", () => {
 			const node = document.createElement("div");
 			const element = document.createElement("p");
@@ -627,53 +639,6 @@ describe("Paginator System", () => {
 			const fits = paginator.tryFitElement(element);
 
 			expect(fits).toBe(false);
-		});
-	});
-
-	describe("Handler Integration", () => {
-		it("should handle table elements through tableHandler", async () => {
-			const tableWrapper = document.createElement("div");
-			tableWrapper.dataset.component = "table";
-			const table = document.createElement("table");
-			const tbody = document.createElement("tbody");
-			const row = document.createElement("tr");
-			const cell = document.createElement("td");
-
-			cell.textContent = "Test";
-			row.appendChild(cell);
-			tbody.appendChild(row);
-			table.appendChild(tbody);
-			tableWrapper.appendChild(table);
-
-			const { default: tableHandler } = await import("@ext/markdown/elements/table/print/tableHandler");
-
-			const result = await tableHandler.handle(tableWrapper, mockPaginator);
-
-			expect(result).toBe(true);
-		});
-
-		it("should handle list elements through listHandler", async () => {
-			const ul = document.createElement("ul");
-			const li = document.createElement("li");
-			li.textContent = "List item";
-			ul.appendChild(li);
-
-			const { default: listHandler } = await import("@ext/markdown/elements/list/print/listHandler");
-
-			const result = await listHandler.handle(ul, mockPaginator);
-
-			expect(result).toBe(true);
-		});
-
-		it("should return false for non-table elements in tableHandler", async () => {
-			const div = document.createElement("div");
-			const mockPaginator = {} as any;
-
-			const { default: tableHandler } = await import("@ext/markdown/elements/table/print/tableHandler");
-
-			const result = await tableHandler.handle(div, mockPaginator);
-
-			expect(result).toBe(false);
 		});
 	});
 });

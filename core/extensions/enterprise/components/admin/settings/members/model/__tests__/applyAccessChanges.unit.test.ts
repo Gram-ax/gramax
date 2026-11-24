@@ -340,29 +340,25 @@ describe("applyAccessChanges", () => {
 				expect(aggregate.groupToUsers.get("original-id")).toEqual(members.map((member) => member.value));
 				expect(aggregate.groupAccesses.get("original-id")).toEqual([{ resourceId: "repo-1", role: "editor" }]);
 
-				const mutators: jest.Mocked<AccessDraftMutators> = {
-					addResource: jest.fn(),
-					deleteResources: jest.fn(),
-					addGroup: jest.fn(),
-					renameGroup: jest.fn(),
-					deleteGroups: jest.fn(),
-					update: jest.fn(),
-					ensureLoaded: jest.fn(),
-				};
+				const mutators: jest.Mocked<AccessDraftMutators> = { saveAccess: jest.fn(), ensureLoaded: jest.fn() };
 				await flushAccessDraft(snapshot, draft, mutators);
-				if (changeMembers) {
-					expect(mutators.addGroup).toHaveBeenCalledWith({
-						groupId: "original-id",
-						groupName: "New Name",
-						groupValue: members,
-					});
-					expect(mutators.renameGroup).not.toHaveBeenCalled();
-				} else {
-					expect(mutators.renameGroup).toHaveBeenCalledWith("original-id", "New Name");
-					expect(mutators.addGroup).not.toHaveBeenCalled();
-				}
-				expect(mutators.addResource).not.toHaveBeenCalled();
-				expect(mutators.deleteGroups).not.toHaveBeenCalled();
+				const [save] = mutators.saveAccess.mock.calls[0];
+				expect(save.groups).toEqual(
+					changeMembers
+						? {
+								upserts: [{ groupId: "original-id", groupName: "New Name", groupValue: members }],
+								renames: [],
+								deletes: [],
+								archives: [],
+							}
+						: {
+								upserts: [],
+								renames: [{ groupId: "original-id", groupName: "New Name" }],
+								deletes: [],
+								archives: [],
+							},
+				);
+				expect(save.resources).toEqual({ upserts: [], deletes: [] });
 				expect(mutators.ensureLoaded).toHaveBeenCalledWith("groups", true);
 			},
 		);
@@ -406,12 +402,7 @@ describe("applyAccessChanges", () => {
 		});
 
 		const createMutators = (): jest.Mocked<AccessDraftMutators> => ({
-			addResource: jest.fn(),
-			deleteResources: jest.fn(),
-			addGroup: jest.fn(),
-			deleteGroups: jest.fn(),
-			renameGroup: jest.fn(),
-			update: jest.fn(),
+			saveAccess: jest.fn(),
 			ensureLoaded: jest.fn(),
 		});
 
@@ -503,34 +494,34 @@ describe("applyAccessChanges", () => {
 			}
 		});
 
-		it("saves catalog and workspace cleanup before deleting group definitions", async () => {
+		it("saves the catalog and workspace cleanup with the group deletion as one save", async () => {
 			const base = createSnapshot();
 			const draft = removeGroup(base);
 			const mutators = createMutators();
 
 			await flushAccessDraft(base, draft, mutators);
 
-			expect(mutators.addResource.mock.calls).toEqual(draft.resources.map((resource) => [resource]));
-			expect(mutators.update).toHaveBeenCalledWith("workspace", draft.workspace);
-			expect(mutators.deleteGroups).toHaveBeenCalledWith(["removed"]);
-			const deletionOrder = mutators.deleteGroups.mock.invocationCallOrder[0];
-			for (const order of mutators.addResource.mock.invocationCallOrder)
-				expect(order).toBeLessThan(deletionOrder);
-			expect(mutators.update.mock.invocationCallOrder[0]).toBeLessThan(deletionOrder);
+			expect(mutators.saveAccess).toHaveBeenCalledTimes(1);
+			expect(mutators.saveAccess).toHaveBeenCalledWith({
+				resources: { upserts: draft.resources, deletes: [] },
+				groups: { upserts: [], renames: [], deletes: ["removed"], archives: [] },
+				workspace: draft.workspace,
+				users: { deletes: [] },
+			});
 			expect(mutators.ensureLoaded.mock.calls).toEqual([
 				["groups", true],
 				["resources", true],
 			]);
 		});
 
-		it.each(["addResource", "update"] as const)("keeps group definitions when %s cleanup fails", async (method) => {
+		it("reloads nothing when the save fails", async () => {
 			const base = createSnapshot();
 			const mutators = createMutators();
-			const error = new Error("Cleanup failed");
-			mutators[method].mockRejectedValueOnce(error);
+			const error = new Error("Save failed");
+			mutators.saveAccess.mockRejectedValueOnce(error);
 
 			await expect(flushAccessDraft(base, removeGroup(base), mutators)).rejects.toThrow(error);
-			expect(mutators.deleteGroups).not.toHaveBeenCalled();
+			expect(mutators.ensureLoaded).not.toHaveBeenCalled();
 		});
 	});
 
@@ -572,6 +563,74 @@ describe("applyAccessChanges", () => {
 			expect(result.groups["group-1"].members).toEqual([{ value: "u@test.com" }]);
 			expect(result.groups["group-2"].members).toEqual([]);
 			expect(result.groups["group-3"].members).toEqual([{ value: "u@test.com" }]);
+		});
+	});
+
+	describe("group archive", () => {
+		const createSnapshot = (): AccessSnapshot => ({
+			resources: [],
+			groups: {
+				cards: { name: "Cards", members: [{ value: "u@test.com" }] },
+				pilot: { name: "Pilot", members: [{ value: "u@test.com" }], archived: true },
+			},
+		});
+		const mutators = (): jest.Mocked<AccessDraftMutators> => ({ saveAccess: jest.fn(), ensureLoaded: jest.fn() });
+
+		it("archives and restores a group without touching its members", () => {
+			const result = applyAccessChanges(createSnapshot(), [
+				{ kind: "setGroupArchived", groupId: "cards", archived: true },
+				{ kind: "setGroupArchived", groupId: "pilot", archived: false },
+			]);
+
+			expect(result.groups.cards).toEqual({ name: "Cards", members: [{ value: "u@test.com" }], archived: true });
+			expect(result.groups.pilot).toEqual({ name: "Pilot", members: [{ value: "u@test.com" }] });
+		});
+
+		it("saves the archive as groups.archives and nothing else, then reloads the groups", async () => {
+			const base = createSnapshot();
+			const m = mutators();
+
+			await flushAccessDraft(
+				base,
+				applyAccessChanges(base, [
+					{ kind: "setGroupArchived", groupId: "cards", archived: true },
+					{ kind: "setGroupArchived", groupId: "pilot", archived: false },
+				]),
+				m,
+			);
+
+			expect(m.saveAccess.mock.calls[0][0].groups).toEqual({
+				upserts: [],
+				renames: [],
+				deletes: [],
+				archives: [
+					{ groupId: "cards", archived: true },
+					{ groupId: "pilot", archived: false },
+				],
+			});
+			expect(m.ensureLoaded).toHaveBeenCalledWith("groups", true);
+		});
+
+		it("keeps the user in an archived group whatever the user card saves", () => {
+			const result = applyAccessChanges(createSnapshot(), [
+				{ kind: "setUserGroups", email: "u@test.com", groupIds: [] },
+				{ kind: "setUserGroups", email: "new@test.com", groupIds: ["pilot"] },
+			]);
+
+			expect(result.groups.cards.members).toEqual([]);
+			expect(result.groups.pilot.members).toEqual([{ value: "u@test.com" }]);
+		});
+
+		it("marks archived Gramax groups in the aggregate and keeps them there", async () => {
+			const aggregate = await buildMemberAggregate({
+				draft: createSnapshot(),
+				searchGroupsByIds: async () => [],
+				searchUsersByEmails: async () => [],
+			});
+
+			expect(aggregate.groupsById.get("pilot")?.isArchived).toBe(true);
+			expect(aggregate.groupsById.get("cards")?.isArchived).toBe(false);
+			expect(aggregate.groupToUsers.get("pilot")).toEqual(["u@test.com"]);
 		});
 	});
 
@@ -686,18 +745,23 @@ describe("applyAccessChanges", () => {
 			expect(aggregate.usersByValue.has("user@test.com")).toBe(false);
 			expect(aggregate.usersByValue.get("other@test.com")?.isWorkspaceOwner).toBe(true);
 
-			const update = jest.fn();
-			await flushAccessDraft(snapshot, result, {
-				update,
-				addResource: jest.fn(),
-				deleteResources: jest.fn(),
-				addGroup: jest.fn(),
-				deleteGroups: jest.fn(),
-				renameGroup: jest.fn(),
-				ensureLoaded: jest.fn(),
-			});
-			expect(update).toHaveBeenCalledTimes(1);
-			expect(update).toHaveBeenCalledWith("workspace", result.workspace);
+			const saveAccess = jest.fn();
+			await flushAccessDraft(snapshot, result, { saveAccess, ensureLoaded: jest.fn() });
+			expect(saveAccess).toHaveBeenCalledTimes(1);
+			expect(saveAccess.mock.calls[0][0].workspace).toEqual(result.workspace);
+			expect(saveAccess.mock.calls[0][0].users).toEqual({ deletes: ["user@test.com"] });
+		});
+
+		it("drops the user from the users registry even with no role left anywhere", async () => {
+			const snapshot = emptySnapshot();
+			const result = applyAccessChanges(snapshot, [{ kind: "removeUserEverywhere", userId: "user@test.com" }]);
+
+			expect(result.removedUsers).toEqual(["user@test.com"]);
+
+			const saveAccess = jest.fn();
+			await flushAccessDraft(snapshot, result, { saveAccess, ensureLoaded: jest.fn() });
+			expect(saveAccess).toHaveBeenCalledTimes(1);
+			expect(saveAccess.mock.calls[0][0].users).toEqual({ deletes: ["user@test.com"] });
 		});
 
 		it("removes user from all resources, groups, and editors", () => {

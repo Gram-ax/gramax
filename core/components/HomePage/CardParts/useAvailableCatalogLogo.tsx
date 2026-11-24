@@ -13,8 +13,8 @@ import {
 } from "@ext/enterprise/utils/availableCatalogsServer";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import { useSetting } from "@ext/settings/logic/hooks";
 import Theme from "@ext/Theme/Theme";
+import { useTheme } from "@ext/Theme/useTheme";
 import useCachedLogo from "./useCachedLogo";
 
 const isFileLogo = (logo: string | undefined): boolean => !!logo && !isLogoIcon(logo) && !isLogoEmoji(logo);
@@ -50,7 +50,7 @@ const useLogoFile = (repo: string | undefined, logo: string | undefined, variant
 };
 
 const useAvailableCatalogLogo = (link?: CatalogLink): CatalogLogo | null => {
-	const [theme] = useSetting("general.theme");
+	const theme = useTheme();
 	const light = useLogoFile(link?.repo, link?.logo, Theme.light);
 	const dark = useLogoFile(link?.repo, link?.logoDark, Theme.dark);
 

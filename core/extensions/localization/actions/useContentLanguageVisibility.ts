@@ -8,13 +8,13 @@ export const useContentLanguageVisibility = () => {
 		(state) => ({ language: state.data?.language, supportedLanguages: state.data?.supportedLanguages }),
 		"shallow",
 	);
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 
 	return Boolean(
 		articleProps &&
 			language &&
 			articleProps.pathname &&
 			!articleProps.welcome &&
-			(!isNext || (supportedLanguages?.length ?? 0) >= 2),
+			(!isDocportal || (supportedLanguages?.length ?? 0) >= 2),
 	);
 };

@@ -1,8 +1,9 @@
 import getAppVersion from "@core/utils/getAppVersion";
 import { isAbortError } from "@core/utils/isAbortError";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import ErrorCode from "@ext/errorHandlers/model/ErrorCode";
 import NetworkApiError from "@ext/errorHandlers/network/NetworkApiError";
-import t from "@ext/localization/locale/translate";
+import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import type ApiRequest from "../ApiRequest";
 import type ApiResponse from "../ApiResponse";
 import { apiUtils } from "../apiUtils";
@@ -40,17 +41,18 @@ export class MainMiddleware extends Middleware {
 			} else {
 				const error = this._getPathError(e);
 				this._app.logger.logError(error, true);
-				defaultError = new DefaultError(
-					t("app.error.command-failed.body"),
-					error,
-					{ html: true, showCause: true, version: appVersion },
-					false,
-					t("app.error.command-failed.title"),
-				);
+				defaultError = new DefaultError(null, error, {
+					version: appVersion,
+					errorCode: ErrorCode.CommandFailed,
+				});
 			}
-			if (this._app.conf.hideErrorCause) defaultError.setShowCause(false);
-			if (defaultError.props?.logCause && defaultError.cause) {
-				console.error({ version: appVersion, cause: defaultError.cause });
+			if (this._app.conf.hideErrorCause) defaultError.setProps({ causeHidden: true });
+			// Not `logger.logError`: in production that is Bugsnag, and every handled error would be sent there.
+			if (defaultError.cause && !defaultError.isWarning && defaultError.props?.logCause !== false) {
+				addEvent("error-cause", Level.Important, {
+					version: appVersion,
+					cause: defaultError.cause.stack ?? String(defaultError.cause),
+				});
 			}
 			if (defaultError?.cause?.stack && defaultError.props?.version) {
 				defaultError.cause.stack = this._addVersionToStack(

@@ -2,8 +2,8 @@ import { createEventEmitter, type Event, type EventEmitter } from "@core/Event/E
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type { CommentBlock } from "@core-ui/CommentBlock";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import CommentView from "@ext/markdown/elements/comment/edit/components/View/CommentView";
 import CommentBlockMark from "@ext/markdown/elements/comment/edit/logic/BlockMark";
 import useCommentsStorage from "@ext/markdown/elements/comment/edit/logic/hooks/useCommentsStorage";
@@ -54,7 +54,7 @@ const CommentEditorProvider = (props: CommentEditorProviderProps): JSX.Element =
 		});
 	}, [editor, articleRef]);
 
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const openedCommentId = useEditorState({
 		editor,

@@ -5,10 +5,17 @@ interface UseAddGroupSheetArgs {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	existingKeys?: Set<string>;
+	archivedKeys?: Set<string>;
 	onCreate: (id: string) => void;
 }
 
-export const useAddGroupSheet = ({ open, onOpenChange, existingKeys, onCreate }: UseAddGroupSheetArgs) => {
+export const useAddGroupSheet = ({
+	open,
+	onOpenChange,
+	existingKeys,
+	archivedKeys,
+	onCreate,
+}: UseAddGroupSheetArgs) => {
 	const [value, setValue] = useState("");
 	const [error, setError] = useState<string | null>(null);
 
@@ -21,9 +28,10 @@ export const useAddGroupSheet = ({ open, onOpenChange, existingKeys, onCreate }:
 	const validate = useCallback(() => {
 		const id = value.trim();
 		if (!id) return t("enterprise.admin.groups.errors.name-required");
+		if (archivedKeys?.has(id)) return t("enterprise.admin.groups.archive.exists");
 		if (existingKeys?.has(id)) return t("enterprise.admin.groups.errors.exists");
 		return null;
-	}, [value, existingKeys]);
+	}, [value, existingKeys, archivedKeys]);
 
 	const handleAdd = useCallback(() => {
 		const err = validate();

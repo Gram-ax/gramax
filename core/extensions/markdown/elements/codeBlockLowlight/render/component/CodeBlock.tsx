@@ -41,6 +41,7 @@ const CodeBlock = (props: CodeBlockProps) => {
 				`[&_.child-wrapper]:px-[1.625em]`,
 				isPrint && "[&_.child-wrapper]:!whitespace-pre-wrap",
 			)}
+			data-component="code-block"
 			isPrint={isPrint}
 			spellCheck={false}
 			style={style}

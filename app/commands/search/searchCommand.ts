@@ -8,10 +8,19 @@ import SecurityRules from "@ext/security/logic/SecurityRules";
 import { type ArticleLanguage, isArticleLanguage } from "@ext/serach/modulith/SearchArticle";
 import type { PropertyFilter, ResourceFilter, SearchResult } from "@ext/serach/Searcher";
 import { isSearcherType, type SearcherType } from "@ext/serach/SearcherManager";
+import { searchWithSynonyms } from "@ext/serach/synonyms/searchWithSynonyms";
 import { getAccessibleArticleIds } from "@ext/serach/utils/getAccessibleArticleIds";
 import { getCatalogPropertyFilter } from "@ext/serach/utils/getCatalogPropertyFilter";
 import { getDescendantArticleIds } from "@ext/serach/utils/getDescendantArticleIds";
+import { keepArticlesInView } from "@ext/serach/utils/keepArticlesInView";
+import type { Workspace } from "@ext/workspace/Workspace";
 import { Command } from "../../types/Command";
+
+// `config` brings the workspace up to date with GES first, the dictionary among the rest.
+const getSearchSynonyms = async (workspace: Workspace) => {
+	await workspace.config();
+	return workspace.searchSynonyms();
+};
 
 const searchCommand: Command<
 	{
@@ -50,6 +59,7 @@ const searchCommand: Command<
 			catalogNames?: Set<string>,
 			modPropertyFilter?: PropertyFilter,
 		) => {
+			const synonyms = query ? await getSearchSynonyms(this._app.wm.current()) : undefined;
 			const search = async (query: string) => {
 				const result = await this._app.searcherManager.getSearcher(type).search({
 					query,
@@ -64,7 +74,7 @@ const searchCommand: Command<
 
 			const doSearch = query
 				? multiLayoutSearcher<SearchResult[]>({
-						searcher: search,
+						searcher: (typed) => searchWithSynonyms(typed, synonyms, search),
 						signal,
 					})
 				: search;
@@ -84,7 +94,9 @@ const searchCommand: Command<
 			await catalogs.forEachAsync(async (c) => {
 				catalogNamesSet.add(c.name);
 				const catalog = await this._app.wm.current().getContextlessCatalog(c.name);
-				(await getAccessibleArticleIds(ctx, catalog)).forEach((id) => articleRefPaths.add(id));
+				if (!catalog) return;
+				const articleIds = await getAccessibleArticleIds(ctx, catalog);
+				keepArticlesInView(ctx, catalog, articleIds).forEach((id) => articleRefPaths.add(id));
 			});
 
 			return await getSearchData(query, articleRefPaths, catalogNamesSet);
@@ -98,7 +110,8 @@ const searchCommand: Command<
 		)
 			return [];
 		const realCatalog = await this._app.wm.current().getContextlessCatalog(BaseCatalog.parseName(catalogName).name);
-		const accessibleRefPaths = new Set(await getAccessibleArticleIds(ctx, realCatalog, true));
+		const accessibleArticleIds = await getAccessibleArticleIds(ctx, realCatalog, true);
+		const accessibleRefPaths = new Set(keepArticlesInView(ctx, realCatalog, accessibleArticleIds));
 		let articleRefPaths = new Set<string>();
 		if (articleRefFilter) {
 			// If there is an articleRefPath, then we filter only this article and its descendant articles

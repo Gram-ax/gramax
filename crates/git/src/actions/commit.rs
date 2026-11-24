@@ -100,6 +100,16 @@ impl<C: Creds> Repo<'_, C> {
 				// merge commit — deleting it for everyone. Its parents say it was committed.
 				let parent_trees = parents.iter().map(|parent| parent.tree()).collect::<std::result::Result<Vec<_>, _>>()?;
 
+				// Unmerged entries are a conflict a sync left in an article, and the reset below drops them: they
+				// are put back as they were, never staged with their markers. The next stash is built from them.
+				let conflicts = index
+					.conflicts()?
+					.collect::<std::result::Result<Vec<_>, _>>()?
+					.into_iter()
+					.filter(|conflict| conflict_paths(conflict).is_some_and(|path| !files.iter().any(|file| file.as_path() == path)))
+					.collect::<Vec<_>>();
+				let conflicted = conflicts.iter().flat_map(conflict_paths).collect::<Vec<_>>();
+
 				info!(target: TAG, "reset index & add specified files: {files:?}");
 				index.read_tree(&head_tree)?;
 				purge_trash_from_index(&mut index)?;
@@ -115,8 +125,23 @@ impl<C: Creds> Repo<'_, C> {
 					let rest = paths
 						.iter()
 						.filter(|path| !files.iter().any(|file| file.as_path() == Path::new(path)))
+						.filter(|path| !conflicted.iter().any(|conflict| conflict.as_path() == Path::new(path)))
 						.collect::<Vec<_>>();
 					stage_paths(self.repo(), &mut index, &rest, &parent_trees)?;
+					index.write()?;
+				}
+
+				if !conflicts.is_empty() {
+					for path in &conflicted {
+						index.remove_path(path)?;
+					}
+					for entry in conflicts
+						.iter()
+						.flat_map(|conflict| [&conflict.ancestor, &conflict.our, &conflict.their])
+						.flatten()
+					{
+						index.add(entry)?;
+					}
 					index.write()?;
 				}
 
@@ -138,12 +163,17 @@ impl<C: Creds> Repo<'_, C> {
 		};
 
 		for shortname in shortnames {
-			let branch = self
+			// A parent may be named by oid: a merge held open while its conflicts are resolved has to
+			// commit against the revision it actually merged, and the branch it came from can move
+			// meanwhile.
+			let commit = self
 				.0
 				.find_branch(&shortname, BranchType::Local)
-				.or_else(|_| self.0.find_branch(&shortname, BranchType::Remote))?;
+				.or_else(|_| self.0.find_branch(&shortname, BranchType::Remote))
+				.and_then(|branch| branch.get().peel_to_commit())
+				.or_else(|_| self.0.revparse_single(&shortname).and_then(|object| object.peel_to_commit()))?;
 
-			commits.push(branch.get().peel_to_commit()?);
+			commits.push(commit);
 		}
 		Ok(commits)
 	}
@@ -177,4 +207,13 @@ fn purge_trash_from_index(index: &mut Index) -> Result<()> {
 	}
 
 	Ok(())
+}
+
+fn conflict_paths(conflict: &IndexConflict) -> Option<PathBuf> {
+	[&conflict.ancestor, &conflict.our, &conflict.their]
+		.into_iter()
+		.flatten()
+		.next()
+		.and_then(|entry| String::from_utf8(entry.path.clone()).ok())
+		.map(PathBuf::from)
 }

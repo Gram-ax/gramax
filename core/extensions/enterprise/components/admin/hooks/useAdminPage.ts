@@ -1,11 +1,11 @@
-import { useAdminNavigation } from "@ext/enterprise/components/admin/contexts/AdminNavigationContext";
+import { type PageParams, useAdminNavigation } from "@ext/enterprise/components/admin/contexts/AdminNavigationContext";
 import { useGuard } from "@ext/enterprise/components/admin/contexts/GuardProvider";
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { adminPageDescriptors } from "@ext/enterprise/model/AdminPageModel";
 import type { Page } from "@ext/enterprise/types/Page";
 import { useCallback, useRef } from "react";
 
-export type AdminNavigateFunction = (nextPage: Page, params?: { selectedPluginId: string }) => Promise<void>;
+export type AdminNavigateFunction = <P extends Page>(nextPage: P, params?: PageParams[P]) => Promise<void>;
 
 export const useAdminPage = () => {
 	const { settings, globalError, reloadGlobal, ensureLoaded } = useSettings();
@@ -15,7 +15,7 @@ export const useAdminPage = () => {
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
 
 	const tryNavigate = useCallback<AdminNavigateFunction>(
-		async (nextPage: Page, params?: { selectedPluginId: string }) => {
+		async <P extends Page>(nextPage: P, params?: PageParams[P]) => {
 			if (nextPage === page) return;
 			const go = () => {
 				void adminPageDescriptors[nextPage]?.loader({ ensureLoaded });

@@ -1,21 +1,19 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import GitIndexService from "@core-ui/ContextServices/GitIndexService";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import BranchUpdaterService, {
 	type OnBranchUpdateListener,
 } from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
-import type { DiffTree, TotalOverview } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import PublishChangesProvider from "@ext/git/core/GitPublish/PublishChangesProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type UsePublishDiffEntries = {
 	diffTree?: DiffTree;
-	overview: TotalOverview;
-
 	isEntriesLoading: boolean;
 	isEntriesReady: boolean;
 
@@ -23,7 +21,7 @@ export type UsePublishDiffEntries = {
 };
 
 const usePublishDiffEntries = ({ autoUpdate }: { autoUpdate?: boolean }): UsePublishDiffEntries => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const catalogName = useCatalogPropsStore((state) => state.data.name);
 
 	const [diffTree, setDiffTree] = useState<DiffTree>(null);
@@ -33,7 +31,6 @@ const usePublishDiffEntries = ({ autoUpdate }: { autoUpdate?: boolean }): UsePub
 	const apiUrlCreatorRef = useRef<ApiUrlCreator>(apiUrlCreator);
 	apiUrlCreatorRef.current = apiUrlCreator;
 
-	const overview = GitIndexService.getOverview();
 	const gitStatus = GitIndexService.getStatus();
 
 	// useWatch do react warning: bad state update
@@ -83,7 +80,7 @@ const usePublishDiffEntries = ({ autoUpdate }: { autoUpdate?: boolean }): UsePub
 
 	const resetDiffTree = useCallback(() => request(), [request]);
 
-	return { diffTree, overview, isEntriesLoading, isEntriesReady, resetDiffTree };
+	return { diffTree, isEntriesLoading, isEntriesReady, resetDiffTree };
 };
 
 export default usePublishDiffEntries;

@@ -2,7 +2,9 @@ import t from "@ext/localization/locale/translate";
 import {
 	getStandardCaseByLower,
 	StandardCaseLangList,
+	sortByFirstLetter,
 } from "@ext/markdown/elements/codeBlockLowlight/edit/logic/LowlightLangs";
+import { SALT_BLOCK_LABEL } from "@ext/markdown/elements/diagrams/diagrams/salt/codeBlockToSalt";
 import type { Node } from "@tiptap/pm/model";
 import {
 	DropdownEmpty,
@@ -26,7 +28,7 @@ interface CodeBlockActionsProps {
 	onChange: (lang: string) => void;
 }
 
-const languages = StandardCaseLangList.map((label) => ({ label }));
+const languages = sortByFirstLetter([...StandardCaseLangList, SALT_BLOCK_LABEL]).map((label) => ({ label }));
 
 const CodeBlockActions = ({ node, onChange }: CodeBlockActionsProps) => {
 	const tooltip = t("language.name");

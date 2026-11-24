@@ -1,5 +1,4 @@
 import { expect } from "@playwright/test";
-import { gotoWhenReady } from "@utils/navigation";
 import { gesCloudTest } from "../fixtures/gesCloud.fixture";
 import {
 	answerCodeSent,
@@ -9,26 +8,26 @@ import {
 	waitForVerify,
 	wrongCode,
 } from "../utils/emailCodeApi";
-import { waitForSignInCode } from "../utils/mailpit";
+import { mailCountFor, waitForSignInCode } from "../utils/mailpit";
 import { shiftEmailCodes } from "../utils/runDatabase";
 
 const MAX_ATTEMPTS = 5;
-const CODE_TTL_SECONDS = 5 * 60;
-const RESEND_INTERVAL_SECONDS = 60;
+const CODE_TTL_SECONDS = 10 * 60;
+const EMAIL_BLOCK_SECONDS = 15 * 60;
 
 gesCloudTest.describe("GES Cloud sign-in: the code screen", () => {
-	gesCloudTest("says where the code went and holds the resend", async ({ page, signIn, email }) => {
+	gesCloudTest("says where the code went and offers the resend right away", async ({ page, signIn, email }) => {
 		await signIn.requestCode(email);
 
 		await expect(page.getByText("We sent a 6-digit code to")).toBeVisible();
 		await expect(signIn.message(email)).toBeVisible();
-		await expect(signIn.countdownButton("Resend in")).toBeDisabled();
+		await expect(page.getByRole("button", { name: "Resend code", exact: true })).toBeEnabled();
 		await expect(signIn.message("Didn't get the email? Check your spam folder")).toBeVisible();
 	});
 
 	gesCloudTest("goes back to the email form with the email kept", async ({ signIn, email }) => {
 		await signIn.requestCode(email);
-		await signIn.changeEmailButton.click();
+		await signIn.backButton.click();
 
 		await expect(signIn.emailInput).toHaveValue(email);
 		await expect(signIn.checkEmailHeading).toBeHidden();
@@ -47,14 +46,20 @@ gesCloudTest.describe("GES Cloud sign-in: the code screen", () => {
 		await expect(signIn.codeInput).toBeEnabled();
 	});
 
-	gesCloudTest("signs in with the right code after a wrong one", async ({ signIn, email, enterNewOrganization }) => {
-		await signIn.requestCode(email);
-		const code = await waitForSignInCode(email);
-		await signIn.enterCode(wrongCode(code));
-		await expect(signIn.message(`Wrong code. Attempts left: ${MAX_ATTEMPTS - 1}`)).toBeVisible();
+	gesCloudTest(
+		"signs in with the right code after a wrong one",
+		async ({ signIn, seedAccount: { email, organizationId }, enterOrganization }) => {
+			await shiftEmailCodes(email, EMAIL_BLOCK_SECONDS + 1);
+			const mailCount = await mailCountFor(email);
+			await signIn.requestCode(email);
+			const code = await waitForSignInCode(email, mailCount + 1);
+			await signIn.enterCode(wrongCode(code));
+			await expect(signIn.message(`Wrong code. Attempts left: ${MAX_ATTEMPTS - 1}`)).toBeVisible();
 
-		expect(await enterNewOrganization(() => signIn.enterCode(code))).toBeTruthy();
-	});
+			await signIn.enterCode(code);
+			expect(await enterOrganization()).toBe(organizationId);
+		},
+	);
 
 	gesCloudTest("gives the code up after the last wrong attempt", async ({ page, signIn, email }) => {
 		await signIn.requestCode(email);
@@ -76,7 +81,22 @@ gesCloudTest.describe("GES Cloud sign-in: the code screen", () => {
 		expect(new URL(page.url()).hostname).toBe("app.gramax.com");
 	});
 
-	gesCloudTest("refuses a code past its five minutes", async ({ page, signIn, email }) => {
+	gesCloudTest(
+		"accepts a code until its ten minutes run out",
+		async ({ signIn, seedAccount: { email, organizationId }, enterOrganization }) => {
+			await shiftEmailCodes(email, EMAIL_BLOCK_SECONDS + 1);
+			const mailCount = await mailCountFor(email);
+			await signIn.requestCode(email);
+			const code = await waitForSignInCode(email, mailCount + 1);
+			await shiftEmailCodes(email, CODE_TTL_SECONDS - 60);
+
+			await signIn.enterCode(code);
+
+			expect(await enterOrganization()).toBe(organizationId);
+		},
+	);
+
+	gesCloudTest("refuses a code past its ten minutes", async ({ page, signIn, email }) => {
 		await signIn.requestCode(email);
 		const code = await waitForSignInCode(email);
 		await shiftEmailCodes(email, CODE_TTL_SECONDS + 1);
@@ -90,24 +110,21 @@ gesCloudTest.describe("GES Cloud sign-in: the code screen", () => {
 	});
 
 	gesCloudTest(
-		"sends a new code once the minute has passed and drops the old one",
-		async ({ page, signIn, email, enterNewOrganization }) => {
-			// The countdown on the screen runs on the browser's clock: it is moved along with the server's.
-			await page.clock.install();
-			await gotoWhenReady(page, "/");
+		"sends a new code right away and drops the old one",
+		async ({ page, signIn, seedAccount: { email, organizationId }, enterOrganization }) => {
+			await shiftEmailCodes(email, EMAIL_BLOCK_SECONDS + 1);
+			const mailCount = await mailCountFor(email);
 			await signIn.requestCode(email);
-			const oldCode = await waitForSignInCode(email);
+			const oldCode = await waitForSignInCode(email, mailCount + 1);
 
-			await shiftEmailCodes(email, RESEND_INTERVAL_SECONDS + 1);
-			await page.clock.runFor((RESEND_INTERVAL_SECONDS + 1) * 1000);
 			await page.getByRole("button", { name: "Resend code", exact: true }).click();
-			const newCode = await waitForSignInCode(email, 2);
-			await expect(signIn.countdownButton("Resend in")).toBeDisabled();
+			const newCode = await waitForSignInCode(email, mailCount + 2);
 
 			await signIn.enterCode(oldCode);
 			await expect(signIn.message(`Wrong code. Attempts left: ${MAX_ATTEMPTS - 1}`)).toBeVisible();
 
-			expect(await enterNewOrganization(() => signIn.enterCode(newCode))).toBeTruthy();
+			await signIn.enterCode(newCode);
+			expect(await enterOrganization()).toBe(organizationId);
 		},
 	);
 
@@ -157,6 +174,7 @@ gesCloudTest.describe("GES Cloud sign-in: the code screen", () => {
 			const route = await held.route;
 			await expect(signIn.message("Checking the code")).toBeVisible();
 			await expect(signIn.codeInput).toBeDisabled();
+			await expect(signIn.message("Didn't get the email? Check your spam folder")).toBeVisible();
 
 			await route.fulfill({ status: 401, json: { reason: "invalid", attemptsLeft: 2 } });
 			await expect(signIn.message("Wrong code. Attempts left: 2")).toBeVisible();

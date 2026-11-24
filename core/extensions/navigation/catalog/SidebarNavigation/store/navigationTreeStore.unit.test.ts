@@ -1,3 +1,5 @@
+import { toClientCatalogBehavior } from "@core/FileStructue/Catalog/CatalogBehavior";
+import { ItemType } from "@core/FileStructue/Item/ItemType";
 import type { CategoryLink, ItemLink } from "@ext/navigation/NavigationLinks";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -33,9 +35,12 @@ beforeEach(() => {
 			hoveredParentId: null,
 			hoveredAnchorId: null,
 			hoveredNavigationId: null,
-			draggingId: null,
 			dragTarget: null,
 			isDragLocked: false,
+			multiSelectedIds: new Set<string>(),
+			selectionAnchorId: null,
+			isMultiSelectEnabled: false,
+			draggedIds: [],
 			onDrop: null,
 			onToggle: null,
 			onCreateArticle: null,
@@ -162,6 +167,28 @@ describe("buildFlatIndex", () => {
 			expect(second.flatIndex.gone).toBeUndefined();
 			expect(second.childrenMap.gone).toBeUndefined();
 			expect(second.flatIndex).not.toBe(first.flatIndex);
+		});
+
+		test("a section an article was moved out of gets the incoming link with its current items", () => {
+			const first = build([
+				link("platforms", [link("platforms/youtube"), link("platforms/superjob")]),
+				link("team"),
+			]);
+			const platforms = link("platforms", [link("platforms/youtube")]);
+
+			const second = rebuild([platforms, link("team", [link("team/superjob")])], first);
+
+			expect(second.flatIndex.platforms).toBe(platforms);
+		});
+
+		test("a section gets the incoming link when an article moves out of its subsection", () => {
+			const first = build([link("a", [link("a/s", [link("a/s/x"), link("a/s/y")])]), link("b")]);
+			const a = link("a", [link("a/s", [link("a/s/x")])]);
+
+			const second = rebuild([a, link("b", [link("b/y")])], first);
+
+			expect(second.childrenMap.a).toBe(first.childrenMap.a);
+			expect(second.flatIndex.a).toBe(a);
 		});
 
 		test("moving an item to a new parent rewrites parentMap", () => {
@@ -351,7 +378,7 @@ describe("setNavItems", () => {
 		expect([...state().expanded]).toEqual(["catalog/en"]);
 		expect(state().hoveredParentId).toBeNull();
 		expect(state().hoveredAnchorId).toBeNull();
-		expect(state().draggingId).toBeNull();
+		expect(state().draggedIds).toEqual([]);
 		expect(state().dragTarget).toBeNull();
 		expect(state().isDragLocked).toBe(false);
 	});
@@ -531,12 +558,6 @@ describe("setHover", () => {
 });
 
 describe("setHoveredNavigationId", () => {
-	test("shares the hovered navigation target between sidebar controls", () => {
-		state().setHoveredNavigationId("a/b");
-
-		expect(state().hoveredNavigationId).toBe("a/b");
-	});
-
 	test("keeps the state object when the hovered navigation target is unchanged", () => {
 		state().setHoveredNavigationId("a/b");
 		const before = state();
@@ -560,18 +581,20 @@ describe("drag state", () => {
 
 		state().setDragging("b");
 
-		expect(state().draggingId).toBe("b");
+		expect(state().draggedIds).toEqual(["b"]);
 		expect(state().dragTarget).toBeNull();
 	});
 
 	test("setDragTarget stores the target", () => {
 		const target = { anchorId: "a", parentId: "root", mode: DropMode.After };
+		state().setDragging("b");
 		state().setDragTarget(target);
 
 		expect(state().dragTarget).toEqual(target);
 	});
 
 	test("setDragTarget keeps the state object when the target is unchanged", () => {
+		state().setDragging("b");
 		state().setDragTarget({ anchorId: "a", parentId: "root", mode: DropMode.After });
 		const before = state();
 
@@ -579,30 +602,199 @@ describe("drag state", () => {
 
 		expect(state()).toBe(before);
 	});
-
-	test("setDragLocked toggles the lock", () => {
-		state().setDragLocked(true);
-		expect(state().isDragLocked).toBe(true);
-
-		state().setDragLocked(false);
-		expect(state().isDragLocked).toBe(false);
-	});
 });
 
-describe("callback registration", () => {
-	test("setOnDrop and setOnCreateArticle store and clear the callbacks", () => {
-		const onDrop = jest.fn();
-		const onCreateArticle = jest.fn();
+describe("multi-selection", () => {
+	const article = (path: string): ItemLink => ({ ...link(path), type: ItemType.article });
 
-		state().setOnDrop(onDrop);
-		state().setOnCreateArticle(onCreateArticle);
-		expect(state().onDrop).toBe(onDrop);
-		expect(state().onCreateArticle).toBe(onCreateArticle);
+	const seed = () =>
+		state().setNavItems([link("a", [link("a/c")]), link("b"), link("d"), link("e", [link("e/f")])], "scope");
 
-		state().setOnDrop(null);
-		state().setOnCreateArticle(null);
-		expect(state().onDrop).toBeNull();
-		expect(state().onCreateArticle).toBeNull();
+	test("toggleMultiSelected selects the open article with the clicked row and moves the anchor", () => {
+		seed();
+		state().select("a");
+
+		state().toggleMultiSelected("b");
+
+		expect([...state().multiSelectedIds]).toEqual(["a", "b"]);
+		expect(state().selectionAnchorId).toBe("b");
+		expect(state().selectedId).toBe("a");
+	});
+
+	test("extendMultiSelected takes the visible range from the anchor and keeps the anchor", () => {
+		seed();
+		state().select("a");
+		state().toggleMultiSelected("b");
+
+		state().extendMultiSelected("e");
+
+		expect([...state().multiSelectedIds]).toEqual(["b", "d", "e"]);
+		expect(state().selectionAnchorId).toBe("b");
+	});
+
+	test("extendMultiSelected skips rows hidden inside collapsed sections", () => {
+		seed();
+		state().toggleExpanded("a", false);
+		state().select("b");
+		state().toggleExpanded("b", false);
+
+		state().extendMultiSelected("a");
+
+		expect([...state().multiSelectedIds]).toEqual(["a", "b"]);
+	});
+
+	test("extendMultiSelected starts from the open article when there is no anchor", () => {
+		seed();
+		state().select("b");
+
+		state().extendMultiSelected("e");
+
+		expect([...state().multiSelectedIds]).toEqual(["b", "d", "e"]);
+		expect(state().selectionAnchorId).toBeNull();
+	});
+
+	test("clearMultiSelected empties the selection and drops the anchor", () => {
+		seed();
+		state().select("a");
+		state().toggleMultiSelected("b");
+
+		state().clearMultiSelected();
+
+		expect(state().multiSelectedIds.size).toBe(0);
+		expect(state().selectionAnchorId).toBeNull();
+	});
+
+	test("turning multi-select off clears the selection and the anchor", () => {
+		seed();
+		state().setMultiSelectEnabled(true);
+		state().select("a");
+		state().toggleMultiSelected("b");
+
+		state().setMultiSelectEnabled(false);
+
+		expect(state().isMultiSelectEnabled).toBe(false);
+		expect(state().multiSelectedIds.size).toBe(0);
+		expect(state().selectionAnchorId).toBeNull();
+	});
+
+	test("turning multi-select on keeps the selection", () => {
+		seed();
+		state().select("a");
+		state().toggleMultiSelected("b");
+
+		state().setMultiSelectEnabled(true);
+
+		expect([...state().multiSelectedIds]).toEqual(["a", "b"]);
+	});
+
+	test("setDragTarget takes no target while nothing is being dragged", () => {
+		seed();
+
+		state().setDragTarget({ anchorId: "b", parentId: null, mode: DropMode.After });
+		state().setDragTarget({ anchorId: "a", parentId: null, mode: DropMode.Into });
+
+		expect(state().draggedIds).toEqual([]);
+		expect(state().dragTarget).toBeNull();
+	});
+
+	test("setNavItems within one scope drops selected ids that left the tree", () => {
+		seed();
+		state().select("a");
+		state().toggleMultiSelected("b");
+		state().toggleMultiSelected("d");
+
+		state().setNavItems([link("a", [link("a/c")]), link("d")]);
+
+		expect([...state().multiSelectedIds]).toEqual(["a", "d"]);
+	});
+
+	test("setNavItems keeps the selection object when nothing left the tree", () => {
+		seed();
+		state().select("a");
+		state().toggleMultiSelected("b");
+		const before = state().multiSelectedIds;
+
+		state().setNavItems([link("a", [link("a/c")]), link("b"), link("d")]);
+
+		expect(state().multiSelectedIds).toBe(before);
+	});
+
+	test("setNavItems with a new scope clears the whole selection", () => {
+		seed();
+		state().select("a");
+		state().toggleMultiSelected("b");
+
+		state().setNavItems([link("a"), link("b")], "other");
+
+		expect(state().multiSelectedIds.size).toBe(0);
+		expect(state().selectionAnchorId).toBeNull();
+		expect(state().draggedIds).toEqual([]);
+	});
+
+	test("setDragging on a selected row drags the topmost selected rows in tree order and keeps the selection", () => {
+		seed();
+		navigationTreeStore.setState({ multiSelectedIds: new Set(["a/c", "b", "a"]) });
+
+		state().setDragging("b");
+
+		expect(state().draggedIds).toEqual(["a", "b"]);
+		expect(state().multiSelectedIds.size).toBe(3);
+	});
+
+	test("setDragging on a row outside the selection drags only that row and clears the selection", () => {
+		seed();
+		state().select("a");
+		state().toggleMultiSelected("b");
+
+		state().setDragging("e");
+
+		expect(state().draggedIds).toEqual(["e"]);
+		expect(state().multiSelectedIds.size).toBe(0);
+		expect(state().selectionAnchorId).toBeNull();
+	});
+
+	test("setDragging(null) empties draggedIds", () => {
+		seed();
+		state().setDragging("b");
+
+		state().setDragging(null);
+
+		expect(state().draggedIds).toEqual([]);
+	});
+
+	test("setDragTarget rejects a target that is forbidden for any dragged row", () => {
+		state().setCatalogBehavior(toClientCatalogBehavior({ noRootArticles: true }));
+		state().setNavItems(
+			[
+				link("s", [article("s/x")], { type: ItemType.category }),
+				link("t", [article("t/y")], { type: ItemType.category }),
+			],
+			"scope",
+		);
+		navigationTreeStore.setState({ multiSelectedIds: new Set(["s", "t/y"]) });
+
+		state().setDragging("s");
+		state().setDragTarget({ anchorId: "t", parentId: null, mode: DropMode.After });
+
+		expect(state().draggedIds).toEqual(["s", "t/y"]);
+		expect(state().dragTarget).toBeNull();
+	});
+
+	test("setDragTarget accepts the target when every dragged row may land there", () => {
+		state().setCatalogBehavior(toClientCatalogBehavior({ noRootArticles: true }));
+		state().setNavItems(
+			[
+				link("s", [article("s/x")], { type: ItemType.category }),
+				link("t", [article("t/y")], { type: ItemType.category }),
+			],
+			"scope",
+		);
+		navigationTreeStore.setState({ multiSelectedIds: new Set(["s", "t/y"]) });
+
+		state().setDragging("s");
+		state().setDragTarget({ anchorId: "t", parentId: "t", mode: DropMode.After });
+
+		expect(state().dragTarget).not.toBeNull();
 	});
 });
 

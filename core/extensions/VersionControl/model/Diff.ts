@@ -1,3 +1,4 @@
+import type { ProviderItemRef } from "@ext/articleProvider/models/types";
 import type { FileStatus } from "../../Watchers/model/FileStatus";
 import type { DiffHunk } from "../DiffHandler/model/DiffHunk";
 
@@ -32,6 +33,8 @@ export interface DiffItem extends DiffFile {
 	order: number;
 	resources: DiffResource[];
 	logicPath?: string;
+	/** Set for an article a provider keeps in `.gramax`: it is opened in that provider, not by route. */
+	provider?: ProviderItemRef;
 }
 
 export interface DiffItemResourceCollection {

@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 
+import { getConfig } from "@app/config/AppConfig";
 import getApp from "@app/node/app";
 import TestContext from "@app/test/TestContext";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
@@ -31,7 +32,10 @@ const mockUserData: SourceData = {
 };
 
 const getGitDiffItemCreatorData = async () => {
-	const { wm, rp, sitePresenterFactory, parser, parserContextFactory } = await getApp();
+	const { wm, rp, sitePresenterFactory, parser, parserContextFactory } = await getApp({
+		...getConfig(),
+		isReadOnly: false,
+	});
 	const ctx = new TestContext();
 	const dfp = new DiskFileProvider(TEST_GIT_CATALOG_PATH);
 	const workspace = wm.current();
@@ -76,7 +80,8 @@ describe("GitDiffItemCreator ", () => {
 			const oldRef = await git.getHeadCommit();
 
 			await repTestUtils.makeChanges(dfp);
-			await git.add(), await git.commit("", mockUserData);
+			await git.add();
+			await git.commit("", mockUserData);
 
 			const newRef = await git.getHeadCommit();
 			const { oldCatalog, newCatalog } = await getRefCatalogs(catalog, oldRef, newRef, fs);
@@ -111,7 +116,8 @@ describe("GitDiffItemCreator ", () => {
 				const oldRef = await git.getHeadCommit();
 
 				await repTestUtils.makeResourceChanges(dfp);
-				await git.add(), await git.commit("", mockUserData);
+				await git.add();
+				await git.commit("", mockUserData);
 
 				const newRef = await git.getHeadCommit();
 				const { oldCatalog, newCatalog } = await getRefCatalogs(catalog, oldRef, newRef, fs);
@@ -165,7 +171,8 @@ describe("GitDiffItemCreator ", () => {
 				const oldRef = await git.getHeadCommit();
 
 				await repTestUtils.makeResourceDeleteChanges(dfp);
-				await git.add(), await git.commit("", mockUserData);
+				await git.add();
+				await git.commit("", mockUserData);
 
 				const newRef = await git.getHeadCommit();
 				const { oldCatalog, newCatalog } = await getRefCatalogs(catalog, oldRef, newRef, fs);
@@ -206,7 +213,8 @@ describe("GitDiffItemCreator ", () => {
 				const oldRef = await git.getHeadCommit();
 
 				await repTestUtils.makeOnlyResourceDeleteChanges(dfp);
-				await git.add(), await git.commit("", mockUserData);
+				await git.add();
+				await git.commit("", mockUserData);
 
 				const newRef = await git.getHeadCommit();
 				const { oldCatalog, newCatalog } = await getRefCatalogs(catalog, oldRef, newRef, fs);
@@ -240,7 +248,8 @@ describe("GitDiffItemCreator ", () => {
 			const oldRef = await git.getHeadCommit();
 
 			await repTestUtils.makeRenameChanges(dfp);
-			await git.add(), await git.commit("", mockUserData);
+			await git.add();
+			await git.commit("", mockUserData);
 
 			const newRef = await git.getHeadCommit();
 			const { oldCatalog, newCatalog } = await getRefCatalogs(catalog, oldRef, newRef, fs);
@@ -269,7 +278,8 @@ describe("GitDiffItemCreator ", () => {
 				const oldRef = await git.getHeadCommit();
 
 				await repTestUtils.makeComplexResourceChanges(dfp);
-				await git.add(), await git.commit("", mockUserData);
+				await git.add();
+				await git.commit("", mockUserData);
 
 				const newRef = await git.getHeadCommit();
 				const { oldCatalog, newCatalog } = await getRefCatalogs(catalog, oldRef, newRef, fs);
@@ -312,7 +322,8 @@ describe("GitDiffItemCreator ", () => {
 				const { catalog, dfp, git, fs, sitePresenter, articleParser } = await getGitDiffItemCreatorData();
 				const oldRef = await git.getHeadCommit();
 				await repTestUtils.makeCommentsChanges(dfp);
-				await git.add(), await git.commit("", mockUserData);
+				await git.add();
+				await git.commit("", mockUserData);
 
 				const newRef = await git.getHeadCommit();
 				const { oldCatalog, newCatalog } = await getRefCatalogs(catalog, oldRef, newRef, fs);

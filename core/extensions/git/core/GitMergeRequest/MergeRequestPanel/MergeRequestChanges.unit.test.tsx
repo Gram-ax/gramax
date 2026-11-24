@@ -1,14 +1,14 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ESM mock markers */
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	__esModule: true,
-	default: {
-		value: {
-			getVersionControlDiffTreeUrl: jest.fn(() => "diff-tree-url"),
-			getDraftMergeRequest: jest.fn(() => "draft-url"),
-		},
-	},
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {
+		getVersionControlDiffTreeUrl: jest.fn(() => "diff-tree-url"),
+		getDraftMergeRequest: jest.fn(() => "draft-url"),
+	};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	__esModule: true,
 	default: { fetch: jest.fn() },
@@ -24,9 +24,11 @@ jest.mock("@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterServi
 jest.mock("@ext/git/core/Diff/components/Changes/DiffEntries", () => ({
 	DiffEntriesLoadStage: { NotLoaded: 0, Loading: 1, Ready: 2 },
 }));
+const mockOpenLive = jest.fn();
+const mockOpenAtCommit = jest.fn();
 jest.mock("@core-ui/hooks/diff/useSetArticleDiffView", () => ({
 	__esModule: true,
-	default: jest.fn(() => jest.fn()),
+	default: jest.fn((scope) => (scope ? mockOpenAtCommit : mockOpenLive)),
 }));
 jest.mock("@ext/git/core/Diff/components/store/DiffExtendedModeStore", () => ({
 	useDiffExtendedMode: () => false,
@@ -42,21 +44,24 @@ jest.mock("@ui-kit/FloatingPanel", () => ({
 	PanelLoader: () => null,
 }));
 jest.mock("@ui-kit/ScrollShadowContainer", () => ({
-	ScrollShadowContainer: () => null,
+	ScrollShadowContainer: ({ children }: { children: unknown }) => children,
 }));
+const mockTree: { onOpen?: (entry: unknown) => void } = {};
 jest.mock("./MergeRequestTree", () => ({
-	MergeRequestTree: () => null,
+	MergeRequestTree: (props: { onOpen: (entry: unknown) => void }) => {
+		mockTree.onOpen = props.onOpen;
+		return null;
+	},
 }));
 
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import useSetArticleDiffView from "@core-ui/hooks/diff/useSetArticleDiffView";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import { render, waitFor } from "@testing-library/react";
 import { MergeRequestChanges } from "./MergeRequestChanges";
 
 const mockFetch = FetchService.fetch as jest.Mock;
-const mockGetDiffTreeUrl = ApiUrlCreatorService.value.getVersionControlDiffTreeUrl as jest.Mock;
+const mockGetDiffTreeUrl = useApiUrlCreator().getVersionControlDiffTreeUrl as jest.Mock;
 const mockUseSetArticleDiffView = useSetArticleDiffView as jest.Mock;
 const branchUpdater = BranchUpdaterService as unknown as { branch: unknown };
 
@@ -78,6 +83,7 @@ describe("MergeRequestChanges", () => {
 
 	afterEach(() => {
 		jest.clearAllMocks();
+		delete mockTree.onOpen;
 	});
 
 	it("lists the changes between the merge base and the last commit of the source branch", async () => {
@@ -123,11 +129,51 @@ describe("MergeRequestChanges", () => {
 		await waitFor(() => expect(onPathnamesChange).toHaveBeenLastCalledWith([pathname]));
 	});
 
-	it("opens a changed article between the merge base and the last commit of the source branch", async () => {
+	it("opens an article of the live catalog against the merge base, keeping the catalog on its branch", async () => {
 		render(<MergeRequestChanges onPathnamesChange={jest.fn()} targetRef="master" />);
+		await waitFor(() => expect(mockTree.onOpen).toBeDefined());
+		await waitFor(() => expect(mockUseSetArticleDiffView).toHaveBeenCalledWith(undefined, { commit: MERGE_BASE }));
 
+		mockTree.onOpen({
+			type: "item",
+			pathname: `ges.example.com/team/repo/feature/repo:commit-${SOURCE_HEAD}/new`,
+			livePathname: "team/repo/feature/-/new",
+		});
+
+		expect(mockOpenLive).toHaveBeenCalledWith(expect.objectContaining({ pathname: "team/repo/feature/-/new" }));
+		expect(mockOpenAtCommit).not.toHaveBeenCalled();
+	});
+
+	it("opens an article the merge request deletes against the merge base, keeping the catalog on its branch", async () => {
+		render(<MergeRequestChanges onPathnamesChange={jest.fn()} targetRef="master" />);
+		await waitFor(() => expect(mockTree.onOpen).toBeDefined());
+		const entry = {
+			type: "item",
+			pathname: `ges.example.com/team/repo/feature/repo:commit-${MERGE_BASE}/gone`,
+			overview: { status: "delete" },
+		};
+
+		mockTree.onOpen(entry);
+
+		expect(mockOpenLive).toHaveBeenCalledWith(entry);
+		expect(mockOpenAtCommit).not.toHaveBeenCalled();
+	});
+
+	it("opens an article the live catalog does not have at the last commit of the source branch", async () => {
+		render(<MergeRequestChanges onPathnamesChange={jest.fn()} targetRef="master" />);
+		await waitFor(() => expect(mockTree.onOpen).toBeDefined());
 		await waitFor(() =>
-			expect(mockUseSetArticleDiffView).toHaveBeenLastCalledWith({ commit: SOURCE_HEAD }, { commit: MERGE_BASE }),
+			expect(mockUseSetArticleDiffView).toHaveBeenCalledWith({ commit: SOURCE_HEAD }, { commit: MERGE_BASE }),
 		);
+		const entry = {
+			type: "item",
+			pathname: `ges.example.com/team/repo/feature/repo:commit-${SOURCE_HEAD}/gone`,
+			overview: { status: "modified" },
+		};
+
+		mockTree.onOpen(entry);
+
+		expect(mockOpenAtCommit).toHaveBeenCalledWith(entry);
+		expect(mockOpenLive).not.toHaveBeenCalled();
 	});
 });

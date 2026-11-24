@@ -324,6 +324,6 @@ describe("Буквальная стрелка в редакторе", () => {
 		};
 
 		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
-		expect(testParseMarkdown).toEqual("a \\-> b \\-- c -\\-> d --- e");
+		expect(testParseMarkdown).toEqual("a \\-> b \\-- c --> d --- e");
 	});
 });

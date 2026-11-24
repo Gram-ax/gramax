@@ -3,9 +3,11 @@ import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import type Context from "@core/Context/Context";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import namedCause from "@ext/errorHandlers/logic/namedCause";
 import type ClientGitBranchData from "@ext/git/actions/Branch/model/ClientGitBranchData";
 import type { MergeRequest } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
+import type { CheckoutIfMissingResult } from "@ext/git/core/Repository/Repository";
 import t from "@ext/localization/locale/translate";
 import { Command } from "../../../types/Command";
 
@@ -29,14 +31,21 @@ const reset: Command<{ ctx: Context; catalogName: string }, ClientGitBranchData[
 			const storage = catalog.repo.storage;
 			const data = rp.getSourceData(ctx, await storage.getSourceName()) as GitSourceData;
 			const isBare = catalog.repo.isBare;
-			let hasCheckout = false;
+			let checkout: CheckoutIfMissingResult = { hasCheckout: false };
 			if (isBare) {
 				if (storage && !data.isInvalid) await storage.fetch(data);
-				hasCheckout = (await catalog.repo.checkoutIfCurrentBranchNotExist(data)).hasCheckout;
+				checkout = await catalog.repo.checkoutIfCurrentBranchNotExist(data);
 			}
 			if (storage && !data.isInvalid) await storage.fetch(data, isBare);
-			if (hasCheckout) {
-				throw new DefaultError(t("git.branch.error.not-found-reload"));
+			if (checkout.hasCheckout) {
+				throw new DefaultError(
+					t("git.branch.error.not-found-reload"),
+					namedCause(
+						"versionControl/branch/reset",
+						`branch '${checkout.missingBranch}' is gone from the remote; checked out '${checkout.checkedOutBranch}'`,
+					),
+					{ titleTemplate: { key: "git.branch.error.has-been-deleted.title", values: {} } },
+				);
 			}
 		}
 

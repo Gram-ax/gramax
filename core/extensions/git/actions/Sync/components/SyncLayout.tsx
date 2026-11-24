@@ -2,6 +2,7 @@ import PullPushCounter from "@ext/git/actions/Sync/components/PullPushCounter";
 import t, { pluralize } from "@ext/localization/locale/translate";
 import { GlassToolbarButton, GlassToolbarText } from "@ui-kit/GlassToolbar";
 import { Icon } from "@ui-kit/Icon";
+import { forwardRef } from "react";
 
 interface SyncLayoutProps {
 	pullCounter: number;
@@ -10,11 +11,13 @@ interface SyncLayoutProps {
 	syncProccess: boolean;
 	disabled?: boolean;
 	disabledReason?: string;
+	tooltipHidden?: boolean;
 	onClick?: () => void;
 }
 
-const SyncLayout = (props: SyncLayoutProps) => {
-	const { pullCounter, pushCounter, sourceInvalid, syncProccess, onClick, disabled, disabledReason } = props;
+const SyncLayout = forwardRef<HTMLButtonElement, SyncLayoutProps>((props, ref) => {
+	const { pullCounter, pushCounter, sourceInvalid, syncProccess, onClick, disabled, disabledReason, tooltipHidden } =
+		props;
 
 	const changesTooltip = [
 		pullCounter > 0 &&
@@ -44,6 +47,8 @@ const SyncLayout = (props: SyncLayoutProps) => {
 			disabled={disabled}
 			disabledReason={disabledReason}
 			onClick={onClick}
+			ref={ref}
+			tooltipHidden={tooltipHidden}
 			tooltipText={sourceInvalid ? err : ok}
 		>
 			<Icon icon={syncProccess ? "refresh-cw-animated" : "refresh-cw"} />
@@ -51,5 +56,5 @@ const SyncLayout = (props: SyncLayoutProps) => {
 			<PullPushCounter pullCounter={pullCounter} pushCounter={pushCounter} />
 		</GlassToolbarButton>
 	);
-};
+});
 export default SyncLayout;

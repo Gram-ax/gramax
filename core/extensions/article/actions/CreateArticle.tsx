@@ -5,8 +5,8 @@ import { useRouter } from "@core/Api/useRouter";
 import { expandParentOf } from "@core/SitePresenter/NavTreeStateManager";
 import type { ClientItemRef } from "@core/SitePresenter/SitePresenter";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 // biome-ignore lint/style/noRestrictedImports: it's ok
@@ -53,7 +53,7 @@ const CreateArticleComponent = (props: CreateArticleProps) => {
 	const content = item ? t("article.add-child") : t("article.add-root");
 
 	const router = useRouter();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const supportedLanguages = useCatalogPropsStore((state) => state.data?.supportedLanguages, "shallow");
 	const url = apiUrlCreator.createArticle(item ? item.ref.path : root?.path, after?.ref?.path);
 

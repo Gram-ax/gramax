@@ -18,30 +18,31 @@ import { AgentChatButton } from "@components/Layouts/CatalogLayout/RightNavigati
 import type { PageProps } from "@components/Pages/models/Pages";
 import type { HomePageData, Section } from "@core/SitePresenter/SitePresenter";
 import type { ReadonlyArticlePageData } from "@core/SitePresenter/types/ArticlePage";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import ArticleViewContainer from "@core-ui/ContextServices/views/articleView/ArticleViewContainer";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useBreakpoint } from "@core-ui/hooks/useBreakpoint";
 import useScrollToArticleAnchor from "@core-ui/hooks/useScrollToArticleAnchor";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import AddCatalogMenu from "@ext/catalog/actions/AddCatalogMenu";
 import NewsFeed from "@ext/enterprise/components/NewsFeed";
 import { SignInEnterprisePrivate } from "@ext/enterprise/components/SingInOut/SignInEnterprisePrivate";
 import { SignInDocportal } from "@ext/enterprise/components/SingInOut/SingInOut";
+import { isNotificationCenterOn } from "@ext/enterprise/notifications/center/isNotificationCenterOn";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
 import ArticleErrorHandler from "@ext/errorHandlers/client/components/ArticleErrorHandler";
 import NextPrevious from "@ext/navigation/NextPrevious";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import { configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
-import { useSetting } from "@ext/settings/logic/hooks";
+import { useTheme } from "@ext/Theme/useTheme";
 import { VIEWPORT_PADDING } from "../../../ui-kit/lib/floating";
 
 const HomeLogo = () => {
-	const [theme] = useSetting("general.theme");
+	const theme = useTheme();
 	const breakpoint = useBreakpoint();
 	const isMobile = breakpoint !== "xl" && breakpoint !== "lg" && breakpoint !== "2xl";
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const src = apiUrlCreator.getDocportalHomeLogo(theme, isMobile).toString();
 
 	return <img alt={`logo-${theme}`} className="home-icon h-[2.25rem]" src={src} />;
@@ -66,7 +67,7 @@ const DocportalTopMenu = ({ section }: { section?: Section }) => {
 			</TopMenuLeftSide>
 			<TopMenuRightSide>
 				<TopMenuSearch section={section} />
-				{!!gesUrl && <NewsFeed />}
+				{!!gesUrl && !isNotificationCenterOn(PageDataContextService.value) && <NewsFeed />}
 				<TopMenuSwitchUiLanguageButton />
 				<TopMenuThemeToggle />
 				{(!!gesUrl || isLogged) && <SignInDocportal />}

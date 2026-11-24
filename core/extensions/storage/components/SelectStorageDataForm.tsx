@@ -1,9 +1,9 @@
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import { getStorageDataByForm } from "@ext/git/actions/Clone/logic/getStorageDataByForm";
 import type GiteaSourceData from "@ext/git/actions/Source/Gitea/logic/GiteaSourceData";
@@ -102,7 +102,7 @@ const SelectStorageDataForm = (props: SelectStorageDataFormProps) => {
 	const { onSubmit, selectedStorage, mode = "clone", onClose, ...formProps } = props;
 
 	const sourceDatas = SourceDataService.value;
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const filteredSourceDatas = sourceDatas.filter((data) => isGitSourceType(data.sourceType)) as GitSourceDatas[];
 	const { isEnterprise, enterpriseSourceKey, shouldDisableStorageSelect } =

@@ -15,6 +15,7 @@ export const useHomeLayoutControls = () => {
 	const setActiveView = useHomepageLayoutStore((state) => state.setActiveView);
 	const beginEdit = useHomepageLayoutStore((state) => state.beginEdit);
 	const editScope = useHomepageLayoutStore((state) => state.editScope);
+	const isCloudSyncing = useHomepageLayoutStore((state) => state.isCloudSyncing);
 	const isMainPage = useHomepageLayoutStore((state) => state.homeHref === "/");
 	const isEditing = editScope !== null;
 	const { isDocportal, isStatic } = usePlatform();
@@ -50,6 +51,7 @@ export const useHomeLayoutControls = () => {
 		canShowSharedView,
 		editDisabledByPermission,
 		editScopeTarget,
+		isCloudSyncing,
 		isEditing,
 		isVisible:
 			!isDocportal &&

@@ -1,14 +1,15 @@
+/** biome-ignore-all lint/plugin: Diff state is encoded in decoration classes without accessible roles. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { evaluateOnApp } from "@utils/app";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { changeBars, changeCounter, diffPanel, expandDeletions, seamIsDrawn, toggleMarker } from "@web/utils/diffSeam";
 import { FIXTURES, openSituation, situationCatalog, situationIds } from "./situationCatalog";
 
-type Known = { kind: "model" | "view"; task: string; actual: string };
 type Change = { type: string; node: string; text?: string; attrs?: Record<string, string> };
 type DeletedForm = "seam" | "inline" | "tab";
-type Changes = { note?: string; known?: Known; expected?: Change[]; deletedForm?: DeletedForm };
+type Changes = { note?: string; expected?: Change[]; deletedForm?: DeletedForm };
 
 const RESOURCE_NODES = new Set(["image", "drawio", "openapi", "diagrams"]);
 
@@ -17,7 +18,6 @@ const situations = situationIds.map((id) => {
 	const expected = changes.expected ?? [];
 	return {
 		id,
-		known: changes.known,
 		expected,
 		deletes: expected.some((change) => change.type === "deleted"),
 		deletedForm: expected.some((change) => change.type === "deleted") ? (changes.deletedForm ?? "seam") : null,
@@ -40,7 +40,22 @@ const anyChange = (page: Page) =>
 
 // Old content keeps its own element and role; the class is the only thing that marks it as deleted.
 const deletedContent = (page: Page) => article(page).locator(".diff-deleted-block");
+// A resource that cannot be drawn leaves an error alert in its place. Its title is worded per node
+// (the image says "Failed to display the image", a diagram "The diagram was not rendered"), so the role is the handle.
+const resourceFailure = (scope: Locator) => scope.getByRole("alert");
 const changedLinks = (page: Page) => article(page).getByTitle(/^Link address changed/);
+
+// `evaluateOnApp` may replay the call, so a file already gone is left alone.
+const removeFromWorkingCopy = (page: Page, path: string) =>
+	evaluateOnApp(
+		page,
+		async (path) => {
+			const fp = (await window.app!).wm.current().getFileProvider();
+			const file = window.debug.intoPath(path);
+			if (await fp.exists(file)) await fp.delete(file);
+		},
+		path,
+	);
 
 const hoverUntilDiscard = async (page: Page, target: Locator) => {
 	await expect(async () => {
@@ -50,19 +65,68 @@ const hoverUntilDiscard = async (page: Page, target: Locator) => {
 	}).toPass({ timeout: 20_000 });
 };
 
+// Situations with no deletion and no check of their own: each only has to draw without failing and mark its change.
+// Two groups keep a group's medians under two minutes.
+const PLAIN_SITUATIONS = [
+	[
+		"code-block-edited",
+		"code-block-line-deleted",
+		"file-mark-removed",
+		"icon-deleted",
+		"inline-code-char-deleted",
+		"inline-image-deleted",
+		"inline-property-bind-changed",
+	],
+	[
+		"mark-added",
+		"moved-list-edited",
+		"nested-list-item",
+		"note-title-edited",
+		"repeated-headings",
+		"table-cell-edited",
+		"table-two-cells-edited",
+	],
+];
+const plainSituations = new Set(PLAIN_SITUATIONS.flat());
+
 test.use({ isolated: false });
 
 test.describe("node type situations", () => {
-	for (const situation of situations) {
-		const title = situation.known ? "known defect is named" : "change is visible";
-		test(`${situation.id}: ${title}`, async ({ catalogPage, sharedPage, tempRepoName }) => {
+	PLAIN_SITUATIONS.forEach((group, index) =>
+		test(`plain situations draw and mark their change (${index + 1} of ${PLAIN_SITUATIONS.length})`, async ({
+			catalogPage,
+			sharedPage,
+			tempRepoName,
+		}) => {
+			// 420 s for the situation catalog the first test of a worker prepares, plus 3 × 67.2 s (3 × 71.8 s for the
+			// second group), the medians of the 7 tests merged here, rounded up to 30 s.
+			test.setTimeout(420_000 + (index === 0 ? 210_000 : 240_000));
+			const catalogName = await situationCatalog(catalogPage, sharedPage, tempRepoName);
+			for (const id of group)
+				await test.step(`${id}: change is visible`, async () => {
+					await openSituation(catalogPage, sharedPage, catalogName, id);
+
+					await expect
+						.soft(sharedPage.getByRole("heading", { name: "Failed to display the article" }))
+						.toHaveCount(0);
+					// The first match in DOM may be a collapsed zero-height highlight.
+					await expect
+						.soft(anyChange(sharedPage).filter({ visible: true }).first())
+						.toBeVisible({ timeout: 10_000 });
+				});
+		}),
+	);
+
+	for (const situation of situations.filter(({ id }) => !plainSituations.has(id))) {
+		test(`${situation.id}: change is visible`, async ({ catalogPage, sharedPage, tempRepoName }) => {
 			test.setTimeout(420_000);
 			const catalogName = await situationCatalog(catalogPage, sharedPage, tempRepoName);
+			// A block deleted in the editor takes its file out of the catalog: only the old revision still has it.
+			if (situation.id === "video-file-deleted")
+				await removeFromWorkingCopy(sharedPage, `${catalogName}/${situation.id}/clip.webm`);
 			await openSituation(catalogPage, sharedPage, catalogName, situation.id);
 
 			await expect(sharedPage.getByRole("heading", { name: "Failed to display the article" })).toHaveCount(0);
-			// Setup failures stay unexpected; only the target rendering checks below may fail.
-			test.fail(situation.known?.kind === "view", situation.known?.task);
 			// A deleted inline node is old content inside a textblock: no role tells it apart.
 			const inlineDeletion = article(sharedPage)
 				.locator(":is(p, h1, h2, h3, h4, h5, h6) .diff-deleted-block")
@@ -331,6 +395,12 @@ test.describe("node type situations", () => {
 				if (situation.expected.some((change) => change.node === "video")) {
 					await expect(expanded.locator('[data-component="video"]').first()).toBeVisible();
 				}
+				if (situation.id === "video-file-deleted") {
+					await expect(expanded.getByRole("button", { name: "Play", exact: true })).toBeVisible({
+						timeout: 10_000,
+					});
+					await expect(expanded.getByText("File not found: clip.webm", { exact: true })).toHaveCount(0);
+				}
 				if (situation.id.startsWith("table-")) {
 					const cellCounts = await article(sharedPage)
 						.getByRole("table")
@@ -345,9 +415,9 @@ test.describe("node type situations", () => {
 			}
 			if (situation.resource) {
 				const expanded = deletedContent(sharedPage);
-				const placeholder = expanded.getByText(/failed to (display|render)|не удалось/i).first();
+				const placeholder = resourceFailure(expanded);
 				if (situation.id.endsWith("-missing")) {
-					await expect(placeholder).toBeVisible({ timeout: 10_000 });
+					await expect(placeholder.first()).toBeVisible({ timeout: 10_000 });
 				} else if (situation.id === "openapi-deleted") {
 					await expect(placeholder).toHaveCount(0);
 					await expect(expanded.getByText("/ping", { exact: true }).first()).toBeVisible();
@@ -359,14 +429,14 @@ test.describe("node type situations", () => {
 					await diagram.scrollIntoViewIfNeeded();
 					const diagramState = () =>
 						diagram.evaluate((node) => {
-							if (node.querySelector(".alert-error")) return "error";
+							if (node.querySelector('[role="alert"]')) return "error";
 							const image = node.querySelector("img");
 							if (image) return image.complete && image.naturalWidth > 0 ? "picture" : "loading";
 							if (node.querySelector("svg")) return "picture";
 							return (node.textContent ?? "").includes("@startuml") ? "source" : "empty";
 						});
 					await expect.poll(diagramState, { timeout: 20_000 }).toBe("picture");
-					await expect(diagram.locator(".alert-error")).toHaveCount(0);
+					await expect(resourceFailure(diagram)).toHaveCount(0);
 				} else if (situation.id === "mermaid-deleted") {
 					await expect(placeholder).toHaveCount(0);
 					for (const label of ["A", "B", "C"])
@@ -601,7 +671,7 @@ test.describe("node type situations", () => {
 			}
 			if (situation.id === "nested-image-replaced") {
 				const popover = await openPopover();
-				await expect(popover.getByRole("alert")).toHaveCount(0);
+				await expect(resourceFailure(popover)).toHaveCount(0);
 				await expect(popover.getByRole("listitem").first()).toContainText("Первая");
 				await expect(popover.getByText(/failed to (display|render)|не удалось/i)).toHaveCount(0);
 				// An image with an empty alt has no role.
@@ -618,9 +688,8 @@ test.describe("node type situations", () => {
 			}
 			if (situation.id === "nested-image-replaced-missing") {
 				const popover = await openPopover();
-				await expect(popover.getByRole("alert")).toHaveCount(0);
 				await expect(popover.getByRole("listitem").first()).toContainText("Первая");
-				await expect(popover.getByText(/failed to (display|render)|не удалось/i).first()).toBeVisible();
+				await expect(resourceFailure(popover)).toContainText(/failed to (display|render)|не удалось/i);
 			}
 			if (situation.id === "table-cell-rewritten") {
 				const bars = changeBars(sharedPage);

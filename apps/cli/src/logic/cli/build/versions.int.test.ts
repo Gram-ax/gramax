@@ -90,8 +90,8 @@ describe("gramax-cli build --versions", () => {
 		"builds a site per resolved version under versions/ plus HEAD, HEAD owns the root redirect",
 		() => {
 			const out = join(sandbox, "out-versions");
-			const { status } = build(cli, createFixture(), out, "--versions");
-			expect(status).toBe(0);
+			const { status, output } = build(cli, createFixture(), out, "--versions");
+			if (status !== 0) throw new Error(`CLI build failed with status ${status}:\n${output}`);
 
 			expect(readdirSync(out).filter((name) => name.startsWith("docs"))).toEqual(["docs"]);
 			expect(readdirSync(join(out, "versions")).sort()).toEqual(["release-1.0", "release-2.0"]);

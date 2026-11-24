@@ -6,7 +6,7 @@ import { useWorkspaceToolsStore } from "../store/useWorkspaceToolsStore";
 import { answer, toolsState } from "../testUtils/toolsState";
 import { WorkspaceToolsRoot } from "../WorkspaceToolsRoot";
 import { LOADING_STATUS_DELAY_MS, useWorkspaceToolsStatus } from "./useWorkspaceToolsStatus";
-import { becameFailed, becameReady, STATE_CHANGING_COMMANDS } from "./useWorkspaceToolsSync";
+import { becameFailed, becameReady, stateChanging } from "./useWorkspaceToolsSync";
 
 const mockPage = { isLogged: true, isReadOnly: false };
 const mockApi = {
@@ -22,12 +22,17 @@ jest.mock("@ui-kit/Toast", () => ({
 	toast: (...args: unknown[]) => mockToast(...args),
 }));
 
-jest.mock("@ext/localization/locale/translate", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: (key: string) => key,
-	getCurrentLanguage: () => "en",
-}));
+jest.mock("@ext/localization/locale/translate", () => {
+	const actual = jest.requireActual("@ext/localization/locale/translate");
+	return {
+		...actual,
+		// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+		__esModule: true,
+		default: (key: string, values?: Record<string, string | number>) =>
+			key.startsWith("workspace-tools.") ? actual.default(key, values, "en") : key,
+		getCurrentLanguage: () => "en",
+	};
+});
 const mockRefreshPage = jest.fn();
 
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: jest.fn() }) }));
@@ -37,28 +42,25 @@ const mockShowWaitingTools = jest.fn(async (_apiUrlCreator: unknown) => undefine
 const mockApiUrlCreator: { articlePath: string; catalogName?: string } = { articlePath: "catalog/article" };
 
 jest.mock("@core-ui/utils/initGlobalFuncs", () => ({ refreshPage: () => mockRefreshPage() }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: {
-		get value() {
-			return mockApiUrlCreator;
-		},
-	},
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const getCreator = () => {
+		return mockApiUrlCreator;
+	};
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("./showLandedTools", () => ({
 	showLandedTools: (apiUrlCreator: unknown) => mockShowLandedTools(apiUrlCreator),
 	showFailedTools: (apiUrlCreator: unknown) => mockShowFailedTools(apiUrlCreator),
 	showWaitingTools: (apiUrlCreator: unknown) => mockShowWaitingTools(apiUrlCreator),
 }));
 
-const mockPlatform = { isNext: false, canEditTools: false };
+const mockPlatform = { isDocportal: false, canEditTools: false };
 
 jest.mock("@core-ui/hooks/usePlatform", () => ({
 	usePlatform: () => ({
-		isWeb: !mockPlatform.isNext,
+		isWeb: !mockPlatform.isDocportal,
 		isTauri: false,
-		isNext: mockPlatform.isNext,
+		isDocportal: mockPlatform.isDocportal,
 		isStatic: false,
 		isStaticCli: false,
 	}),
@@ -260,7 +262,7 @@ describe("what refreshes the tools state", () => {
 		"storage/getAllSyncCount",
 		"fs/handleEvents",
 	])("includes %s, which can change what is unpublished", (command) => {
-		expect(STATE_CHANGING_COMMANDS.has(command)).toBe(true);
+		expect(stateChanging().has(command)).toBe(true);
 	});
 });
 
@@ -308,12 +310,12 @@ describe("a way into the tools after a failed load", () => {
 });
 
 describe("a failed load on DocPortal", () => {
-	afterEach(() => Object.assign(mockPlatform, { isNext: false, canEditTools: false }));
+	afterEach(() => Object.assign(mockPlatform, { isDocportal: false, canEditTools: false }));
 
 	const failedOnServer = () => answer(toolsState({ status: "error", error: cloneError }));
 
 	test("shows no error to someone who cannot edit the tools, as before", async () => {
-		Object.assign(mockPlatform, { isNext: true, canEditTools: false });
+		Object.assign(mockPlatform, { isDocportal: true, canEditTools: false });
 		mockPage.isLogged = true;
 		mockApi.getState.mockResolvedValue(failedOnServer());
 		await renderRoot();
@@ -322,7 +324,7 @@ describe("a failed load on DocPortal", () => {
 	});
 
 	test("shows the error with Reload to an editor of the tools", async () => {
-		Object.assign(mockPlatform, { isNext: true, canEditTools: true });
+		Object.assign(mockPlatform, { isDocportal: true, canEditTools: true });
 		mockPage.isLogged = true;
 		mockApi.getState.mockResolvedValue(failedOnServer());
 		await renderRoot();
@@ -332,7 +334,7 @@ describe("a failed load on DocPortal", () => {
 	});
 
 	test("offers an editor no way into the tools catalog, which DocPortal does not show", async () => {
-		Object.assign(mockPlatform, { isNext: true, canEditTools: true });
+		Object.assign(mockPlatform, { isDocportal: true, canEditTools: true });
 		mockPage.isLogged = true;
 		mockApi.getState.mockResolvedValue(failedOnServer());
 		await renderRoot();

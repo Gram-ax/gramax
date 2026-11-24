@@ -1,3 +1,4 @@
+import { replaceWithOutsideContent } from "@ext/markdown/elements/video/edit/logic/videoUploads";
 import type { Editor, JSONContent } from "@tiptap/core";
 
 const applyPageContent = (editor: Editor, content: JSONContent): void => {
@@ -6,12 +7,12 @@ const applyPageContent = (editor: Editor, content: JSONContent): void => {
 	// an emitted update would look like typing and save it back, over whatever the write
 	// that prompted the read had put there. The template controller of an article made from
 	// a template lets typing through only in its fields, and would drop the read altogether.
-	editor
-		.chain()
-		.clearHistory()
-		.setMeta("ignore-filter-controller", true)
-		.setContent(content, { emitUpdate: false })
-		.run();
+	// `ignoreDeleteNode`: the blocks it drops are gone from disk already, their files must not follow them.
+	replaceWithOutsideContent(editor, content, {
+		clearHistory: true,
+		emitUpdate: false,
+		meta: { ignoreDeleteNode: true, "ignore-filter-controller": true },
+	});
 };
 
 export default applyPageContent;

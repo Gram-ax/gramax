@@ -1,4 +1,4 @@
-import { resolveWorkspaceLayout } from "@components/HomePage/utils/workspaceLayout";
+import { isServerMode } from "@app/resolveModule/env";
 import { XxHash } from "@core/Hash/Hasher";
 import asyncUtils from "@core/utils/asyncUtils";
 import { svgToBase64 } from "@core/utils/CustomLogoDriver";
@@ -8,6 +8,12 @@ import { calcTemplatesHash } from "@ext/enterprise/utils/calcTemplatesHash";
 import { Level, traced } from "@ext/loggers/opentelemetry";
 import Theme from "@ext/Theme/Theme";
 import type { TemplateAsset } from "@ext/workspace/assets/TemplateAsset";
+import {
+	contentWidgetIds,
+	validWidgetDocuments,
+	widgetDocumentsHashInput,
+} from "@ext/workspace/layout/widgetDocuments";
+import { resolveWorkspaceLayout } from "@ext/workspace/layout/workspaceLayout";
 import { calcPluginsHash } from "@plugins/core/calcPluginsHash";
 import { Workspace } from "../workspace/Workspace";
 import applyWorkspaceGit from "./utils/applyWorkspaceGit";
@@ -16,10 +22,16 @@ import applyWorkspaceServiceSettings from "./utils/applyWorkspaceServiceSettings
 export class EnterpriseWorkspace extends Workspace {
 	private _updateInterval: number = 1000 * 60 * 5; // 5 minutes
 	private _configHash: string = "";
+	private _searchSynonyms: string[][] = [];
 
 	async config(forceUpdate = false) {
 		await this._updateConfig(forceUpdate);
 		return this._config.inner();
+	}
+
+	// Kept in memory, not in the config: the config reaches every page and the desktop disk.
+	searchSynonyms(): string[][] {
+		return this._searchSynonyms;
 	}
 
 	getGesUrl() {
@@ -35,7 +47,9 @@ export class EnterpriseWorkspace extends Workspace {
 
 		if (!forceUpdate) {
 			const timeDiff = Date.now() - this._updateInterval;
-			if (Number(this._config.get("enterprise")?.lastUpdateDate) > timeDiff) return;
+			if (Number(this._config.get("enterprise")?.lastUpdateDate) > timeDiff) {
+				return;
+			}
 		}
 
 		const gesUrl = this.getGesUrl();
@@ -85,14 +99,19 @@ export class EnterpriseWorkspace extends Workspace {
 			modules: this._config.get("enterprise")?.modules,
 			lfs: this._config.get("git")?.lfs ?? this._config.get("enterprise")?.lfs,
 			toolsRepository: this._config.get("toolsRepository"),
+			searchSynonyms: this._searchSynonyms.length ? JSON.stringify(this._searchSynonyms) : undefined,
 		});
 		baseHasher.hash(calcTemplatesHash(wordTemplates));
 		baseHasher.hash(calcTemplatesHash(pdfTemplates));
 		baseHasher.hash(calcPluginsHash(plugins.plugins));
+		const widgetsHash = this._config.get("enterprise")?.widgetsHash;
+		if (widgetsHash !== undefined) baseHasher.hash(widgetsHash);
+		const errorCheck = this._config.get("errorCheck");
+		if (errorCheck && Object.keys(errorCheck).length) baseHasher.hash(errorCheck);
 
 		this._configHash = baseHasher.finalize().toString();
 
-		const getConfigPromise = new EnterpriseApi(gesUrl).getClientWorkspace(this._configHash);
+		const getConfigPromise = new EnterpriseApi(gesUrl).getClientWorkspace(this._configHash, isServerMode());
 		let config: EnterpriseWorkspaceConfig | undefined;
 		try {
 			config = await Promise.race([
@@ -105,8 +124,18 @@ export class EnterpriseWorkspace extends Workspace {
 			console.error("Failed to get Enterprise workspace config in 10 seconds:", err);
 			return;
 		}
-		if (!config) return;
+		if (!config) {
+			return;
+		}
 
+		// The layout must not name text blocks whose files did not arrive: keep the previous config until the next update.
+		const widgetsSynced = await traced("enterprise-widgets-sync", { level: Level.Important }, () =>
+			this._updateWidgets(config),
+		).then(
+			() => true,
+			() => false,
+		);
+		if (!widgetsSynced) return;
 		this._config.set("name", config.name);
 		this._config.set("icon", config.icon);
 		const localLayout = resolveWorkspaceLayout(this._config.inner());
@@ -122,6 +151,8 @@ export class EnterpriseWorkspace extends Workspace {
 			...this._config.get("enterprise"),
 			modules: config.modules,
 		});
+		// No field: this GES is older or could not read the dictionary; the last one stays.
+		if (isServerMode() && config.searchSynonyms) this._searchSynonyms = config.searchSynonyms;
 		this._config.set("git", applyWorkspaceGit(this._config.get("git"), config));
 		const previousServices = {
 			services: this._config.get("services"),
@@ -134,6 +165,7 @@ export class EnterpriseWorkspace extends Workspace {
 			applyWorkspaceServiceSettings(this._config.get("settings"), previousServices, config),
 		);
 		this._config.set("toolsRepository", config.toolsRepository);
+		this._config.set("errorCheck", config.errorCheck);
 
 		config.style?.css ? await this._assets.style.setContent(config.style.css) : await this._assets.style.delete();
 		config.style?.logo
@@ -154,6 +186,26 @@ export class EnterpriseWorkspace extends Workspace {
 		await this._config.save();
 
 		await this.events.emit("config-updated", {});
+	}
+
+	private async _updateWidgets(config: EnterpriseWorkspaceConfig) {
+		if (config.widgets === undefined) return;
+		const remote = resolveWorkspaceLayout(config);
+		if (!validWidgetDocuments(config.widgets, remote.items)) throw new Error("Invalid shared widget files");
+		const local = resolveWorkspaceLayout(this._config.inner());
+		const sharedIds = contentWidgetIds(local.items);
+		if (config.widgets.length || sharedIds.length)
+			await this._assets.widgets.sync(config.widgets, sharedIds, [
+				...contentWidgetIds(remote.items),
+				...contentWidgetIds(local.personal?.items ?? []),
+			]);
+		const { widgetsHash: _previous, ...enterprise } = this._config.get("enterprise") ?? {};
+		this._config.set(
+			"enterprise",
+			config.widgets.length
+				? { ...enterprise, widgetsHash: XxHash.single(widgetDocumentsHashInput(config.widgets)) }
+				: enterprise,
+		);
 	}
 
 	private async _updateTemplates(config: EnterpriseWorkspaceConfig) {

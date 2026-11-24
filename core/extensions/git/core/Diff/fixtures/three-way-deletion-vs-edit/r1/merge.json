@@ -1,0 +1,11 @@
+{
+	"note": "One side removed the paragraph the other rewrote. Applying either silently discards the other's decision.",
+	"merged": ["Release notes", "First paragraph.", "Second paragraph.", "Third paragraph."],
+	"conflicts": [
+		{
+			"base": ["Second paragraph."],
+			"mine": [],
+			"incoming": ["Second paragraph, incoming."]
+		}
+	]
+}

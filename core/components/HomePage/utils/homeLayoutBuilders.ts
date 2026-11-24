@@ -1,6 +1,6 @@
 import type { Section } from "@core/SitePresenter/SitePresenter";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import { WorkspaceView } from "@ext/workspace/WorkspaceConfig";
+import { isSectionItem, isWidgetItem, WorkspaceView } from "@ext/workspace/WorkspaceConfig";
 import {
 	type HomeCatalog,
 	type HomeFolder,
@@ -22,7 +22,7 @@ export const sectionToFolder = (id: string, section: Section): HomeFolder => ({
 	href: section.href,
 	...(section.icon ? { icon: section.icon } : {}),
 	...(section.description ? { description: section.description } : {}),
-	...(section.layoutItems ? { children: section.layoutItems.filter((item) => item.type === "section") } : {}),
+	...(section.layoutItems ? { children: section.layoutItems.filter(isSectionItem) } : {}),
 });
 
 export const buildLinkIndex = (section: Section): Record<string, CatalogLink> => {
@@ -35,16 +35,15 @@ export const buildLinkIndex = (section: Section): Record<string, CatalogLink> =>
 	return linkByName;
 };
 
-const homeItemId = (item: HomeItem) => (item.type === "catalog" ? `catalog:${item.name}` : `section:${item.id}`);
-
 const sectionItems = (section: Section, includeFolder: (child: Section) => boolean = () => true): HomeItem[] => {
 	const candidates = [
 		...Object.entries(section.sections || {})
 			.filter(([, child]) => includeFolder(child))
 			.map(([id, child]) => sectionToFolder(id, child)),
 		...sectionCatalogs(section),
+		...(section.layoutItems ?? []).filter(isWidgetItem),
 	];
-	const byId = new Map(candidates.map((item) => [homeItemId(item), item]));
+	const byId = new Map(candidates.map((item) => [layoutItemId(item), item]));
 	const ordered = (section.layoutItems ?? []).flatMap((item) => {
 		const found = byId.get(layoutItemId(item));
 		return found ? [found] : [];
@@ -61,7 +60,8 @@ export const dropDuplicateCatalogs = (sections: HomeSections): HomeSections => {
 		...section,
 		items: section.items.flatMap((item): HomeItem[] => {
 			if (item.type === "catalog") return isNew(item.name) ? [item] : [];
-			return [{ ...item, items: item.items.filter(isNew) }];
+			if (item.type === "folder") return [{ ...item, items: item.items.filter(isNew) }];
+			return [item];
 		}),
 	}));
 };

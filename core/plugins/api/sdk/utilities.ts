@@ -3,7 +3,7 @@ import { getDeps } from "./core";
 export const PlatformEnvironments = {
 	Web: "web",
 	Desktop: "tauri",
-	DocPortal: "next",
+	DocPortal: "docportal",
 	Static: "static",
 	StaticCli: "cli",
 } as const;

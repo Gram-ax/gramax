@@ -8,6 +8,12 @@ import { XxHash as ServerXxHash } from "../../../services/core/Logic/utils/Hashe
 import GetClientWorkspace from "../../../services/target/enterprise/src/enterprise/services/config/GetWorkspaceConfig";
 import { EnterpriseWorkspace } from "./EnterpriseWorkspace";
 
+let mockServerMode = true;
+jest.mock("@app/resolveModule/env", () => ({
+	...jest.requireActual("@app/resolveModule/env"),
+	isServerMode: () => mockServerMode,
+}));
+
 const TOOLS = "gramax-test/workspace-tools";
 
 const serverWorkspace = (toolsRepository?: string) => ({
@@ -55,9 +61,19 @@ const createAssets = () => {
 
 const setup = () => {
 	let workspace = serverWorkspace(TOOLS);
-	const service = new GetClientWorkspace({ getWorkspace: async () => workspace } as never, {
-		repository: async () => workspace.toolsRepository,
-	});
+	let synonyms: string[][] = [];
+	let errorCheck: Record<string, string> = {};
+	const service = new GetClientWorkspace(
+		{
+			getWorkspace: async () => workspace,
+			getErrorCheck: async () => errorCheck,
+			getSynonyms: async () => ({ groups: synonyms }),
+			getWorkspaceWidgets: async () => [],
+		} as never,
+		{
+			repository: async () => workspace.toolsRepository,
+		},
+	);
 	const statuses: number[] = [];
 
 	jest.spyOn(global, "fetch").mockImplementation(async (input) => {
@@ -65,7 +81,7 @@ const setup = () => {
 		let status = 200;
 		let body: unknown;
 		await service.execute(
-			{ query: hash ? { hash } : {} } as never,
+			{ query: hash ? { hash, synonyms: new URL(input.toString()).searchParams.get("synonyms") } : {} } as never,
 			{
 				json: (value: unknown) => {
 					body = value;
@@ -88,6 +104,7 @@ const setup = () => {
 	Reflect.set(client, "_config", config);
 	Reflect.set(client, "_assets", createAssets());
 	Reflect.set(client, "_events", { emit });
+	Reflect.set(client, "_searchSynonyms", []);
 
 	return {
 		client,
@@ -96,6 +113,12 @@ const setup = () => {
 		statuses,
 		setServerTools: (toolsRepository?: string) => {
 			workspace = serverWorkspace(toolsRepository);
+		},
+		setServerErrorCheck: (levels: Record<string, string>) => {
+			errorCheck = levels;
+		},
+		setServerSynonyms: (groups: string[][]) => {
+			synonyms = groups;
 		},
 		setServerTemplates: (wordTemplates: { title: string; bufferBase64: string }[]) => {
 			workspace = { ...serverWorkspace(TOOLS), wordTemplates };
@@ -109,7 +132,10 @@ describe("EnterpriseWorkspace: tools repository from GES", () => {
 		await ServerXxHash.init();
 	});
 
-	afterEach(() => jest.restoreAllMocks());
+	afterEach(() => {
+		jest.restoreAllMocks();
+		mockServerMode = true;
+	});
 
 	test("applies the config and says it changed though a template cannot be written", async () => {
 		const { client, config, emit, setServerTemplates } = setup();
@@ -155,5 +181,56 @@ describe("EnterpriseWorkspace: tools repository from GES", () => {
 
 		await client.config(true);
 		expect(statuses).toEqual([200, 200, 200, 304]);
+	});
+
+	test("the error check levels reach the saved config, and the same levels keep the 304", async () => {
+		const { client, config, emit, statuses, setServerErrorCheck, setServerSynonyms } = setup();
+		setServerSynonyms([["вклад", "депозит"]]);
+		await client.config(true);
+		expect(config.get("errorCheck")).toEqual({});
+		expect(client.searchSynonyms()).toEqual([["вклад", "депозит"]]);
+
+		setServerErrorCheck({ title: "error" });
+		await client.config(true);
+		expect(config.get("errorCheck")).toEqual({ title: "error" });
+		expect(emit).toHaveBeenCalledTimes(2);
+
+		await client.config(true);
+		expect(statuses).toEqual([200, 200, 304]);
+	});
+
+	test("the portal keeps the dictionary out of the saved config, and an unchanged one costs a 304; a changed one comes again", async () => {
+		const { client, config, statuses, setServerSynonyms } = setup();
+		setServerSynonyms([["эдо", "электронный документооборот"]]);
+
+		await client.config(true);
+		expect(client.searchSynonyms()).toEqual([["эдо", "электронный документооборот"]]);
+		expect(JSON.stringify(config.inner())).not.toContain("эдо");
+
+		await client.config(true);
+		setServerSynonyms([["вклад", "депозит"]]);
+		await client.config(true);
+
+		expect(client.searchSynonyms()).toEqual([["вклад", "депозит"]]);
+		expect(statuses).toEqual([200, 304, 200]);
+
+		setServerSynonyms([]);
+		await client.config(true);
+		await client.config(true);
+
+		expect(client.searchSynonyms()).toEqual([]);
+		expect(statuses).toEqual([200, 304, 200, 200, 304]);
+	});
+
+	test("outside the portal the dictionary is neither asked for nor kept, and the hash still matches", async () => {
+		mockServerMode = false;
+		const { client, statuses, setServerSynonyms } = setup();
+		setServerSynonyms([["эдо", "электронный документооборот"]]);
+
+		await client.config(true);
+		await client.config(true);
+
+		expect(client.searchSynonyms()).toEqual([]);
+		expect(statuses).toEqual([200, 304]);
 	});
 });

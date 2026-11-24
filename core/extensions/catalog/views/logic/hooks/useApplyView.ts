@@ -1,19 +1,18 @@
 import type { ApplyViewResult } from "@app/commands/catalog/views/applyView";
 import { useRouter } from "@core/Api/useRouter";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useCallback } from "react";
 
 /** `background`: the view follows the page's address rather than the user's choice, so a refusal stays silent. */
 export const useApplyView = ({ background = false }: { background?: boolean } = {}) => {
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const router = useRouter();
 	const resolvedViewId = useCatalogPropsStore((state) => state.data?.resolvedView?.id);
 	const articleLogicPath = useArticlePropsStore((state) => state?.data?.logicPath);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the URL creator changes with the page, and so must the callback
 	const applyView = useCallback(
 		async (viewId: string) => {
 			const url = apiUrlCreator.applyCatalogView(viewId, articleLogicPath);

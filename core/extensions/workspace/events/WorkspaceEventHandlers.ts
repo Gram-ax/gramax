@@ -16,7 +16,7 @@ export default class WorkspaceEventHandlers extends EventHandlerProvider {
 		super();
 		this._handlers = [
 			new ManagedStoragePathnameResolver(workspace),
-			new CatalogVersionResolver(workspace, appConfig),
+			new CatalogVersionResolver(workspace, appConfig, rp.cache),
 			new ScopedCatalogsResolver(workspace, rp),
 			new RepositoryHealthcheckHandler(workspace, rp),
 			new WebhookPeerNotifier(workspace),

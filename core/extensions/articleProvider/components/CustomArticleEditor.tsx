@@ -13,6 +13,8 @@ interface TemplateEditorProps {
 	title: string;
 	content: JSONContent;
 	id: string;
+	/** The article in the repository: what its changes are compared against comes from there. */
+	diffPath?: string;
 	extensions?: Extensions;
 	providerType: ArticleProviderType;
 	extensionsOptions?: GetExtensionsPropsOptions;
@@ -34,6 +36,7 @@ const CustomArticleEditor = (props: TemplateEditorProps) => {
 		title,
 		content,
 		id,
+		diffPath,
 		extensions: customExtensions,
 		extensionsOptions,
 		onUpdate,
@@ -57,6 +60,7 @@ const CustomArticleEditor = (props: TemplateEditorProps) => {
 		<SmallEditor
 			articleType={providerType}
 			content={content}
+			diffPath={diffPath}
 			extensions={extensions}
 			id={id}
 			options={{

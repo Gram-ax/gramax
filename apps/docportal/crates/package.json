@@ -1,0 +1,9 @@
+{
+	"name": "crates",
+	"workspaces": [
+		"gramax-core-native"
+	],
+	"dependencies": {
+		"@napi-rs/cli": "^3.5.1"
+	}
+}

@@ -37,3 +37,16 @@ pub fn sandbox() -> TempDir {
 	std::fs::create_dir_all(&path).unwrap();
 	tempfile::Builder::new().prefix("tmp").tempdir_in(path).unwrap()
 }
+
+/// Incompressible content, for tests that measure what zlib leaves of a file.
+pub fn random_bytes(len: usize, seed: u64) -> Vec<u8> {
+	let mut state = seed | 1;
+	(0..len)
+		.map(|_| {
+			state ^= state << 13;
+			state ^= state >> 7;
+			state ^= state << 17;
+			(state >> 32) as u8
+		})
+		.collect()
+}

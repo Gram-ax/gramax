@@ -1,7 +1,7 @@
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorProvider from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { ArticlePropsStoreProvider } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import Renderer from "@ext/markdown/core/render/components/Renderer";
 import { PrintProvider } from "@ext/print/PrintContext";
@@ -18,13 +18,13 @@ const ArticleServices = ({
 	articleProps: ClientArticleProps;
 }) => {
 	return (
-		<ApiUrlCreatorProvider.Provider value={apiUrlCreator}>
+		<ApiUrlCreatorStoreProvider value={apiUrlCreator}>
 			<ArticlePropsStoreProvider data={articleProps}>
 				<ResourceService.Provider>
 					<>{children}</>
 				</ResourceService.Provider>
 			</ArticlePropsStoreProvider>
-		</ApiUrlCreatorProvider.Provider>
+		</ApiUrlCreatorStoreProvider>
 	);
 };
 

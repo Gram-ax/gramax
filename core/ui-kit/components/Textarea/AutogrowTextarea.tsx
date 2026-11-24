@@ -1,8 +1,7 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { clientOnly } from "./clientOnly";
 
-export const AutogrowTextarea = dynamic(
-	() => import("ics-ui-kit/components/textarea").then((mod) => ({ default: mod.AutogrowTextarea })),
-	{ ssr: false },
+export const AutogrowTextarea = clientOnly(() =>
+	import("ics-ui-kit/components/textarea").then((mod) => mod.AutogrowTextarea),
 );

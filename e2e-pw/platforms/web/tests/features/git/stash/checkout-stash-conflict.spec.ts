@@ -1,9 +1,14 @@
 import { expect } from "@playwright/test";
+import { GIT_CALL, GIT_UI } from "@utils/budgets";
+import { nextTempRepoName } from "@utils/gitlab";
 import { attachTimings, measure } from "@utils/timings";
 import { gitTest as test } from "@web/fixtures/git.fixture";
+import type CatalogPage from "@web/pom/catalog.page";
+import { chooseConflictVersion, closeConflictPanel } from "@web/pom/conflict-panel.pom";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { remoteCatalogUrl } from "../catalog-setup";
-import { listRepoStashes, readRepoState, readWorkdirFile, resolveConflict, waitForIndexed } from "./stash-helpers";
+import { listRepoStashes, readRepoState, readWorkdirFile } from "./stash-helpers";
 import { prepareStashCatalog } from "./stash-setup";
 
 test.use({ isolated: false });
@@ -16,15 +21,58 @@ const MASTER_TEXT = "Edited on master, never published";
 
 let catalogName: string;
 
+const CONFLICT_STRIPE = "Conflict";
+
 const path = () => `${catalogName}/${ARTICLE}`;
-const article = (body: string) => `---\ntitle: Test\n---\n\n${body}\n`;
+
+type Manifest = {
+	files: Record<string, { unresolvedCount: number }>;
+	operations: Record<string, { stashOids: string[] }>;
+};
+
+const readManifest = async (page: Parameters<typeof readWorkdirFile>[0]): Promise<Manifest> =>
+	JSON.parse(await readWorkdirFile(page, `${catalogName}/.git/gramax/conflicts.json`)) as Manifest;
+
+const heldStash = (manifest: Manifest) => (Object.values(manifest.operations)[0]?.stashOids ?? []).at(-1) ?? null;
+
+/** The conflict is decided in the window the stripe opens — there is no second set of buttons. */
+const takeIncomingInArticle = async (page: Parameters<typeof readWorkdirFile>[0]) => {
+	const stripe = page.getByRole("button", { exact: true, name: CONFLICT_STRIPE }).first();
+	await expect(stripe).toBeVisible({ timeout: GIT_UI });
+	await stripe.click();
+
+	const popover = page.getByRole("dialog", { name: "Conflict" });
+	await expect(popover).toBeVisible({ timeout: GIT_UI });
+	await chooseConflictVersion(popover, "incoming");
+	await closeConflictPanel(page);
+};
+
+/** Decides the conflict where the reader meets it — in the article. */
+const resolveInArticle = async (catalogPage: CatalogPage, page: Parameters<typeof readWorkdirFile>[0]) => {
+	const alert = catalogPage.git().syncConflictAlert;
+	// The window that announced the conflict is still up, and its other button is the abort.
+	if (await alert.isVisible()) {
+		await alert.getByRole("button", { name: "Resolve conflict" }).click();
+		await expect(alert).toBeHidden({ timeout: GIT_CALL });
+	}
+
+	// A case can leave the app anywhere, and the article that holds the conflict is a link in the
+	// navigation unless it is the one already open.
+	await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
+	await catalogPage.waitForLoad();
+	const link = page.getByRole("navigation", { name: "Catalog navigation" }).getByRole("link", { name: "Test" });
+	if (await link.isVisible()) await link.click();
+
+	await takeIncomingInArticle(page);
+	await expect(async () => {
+		expect(await readWorkdirFile(page, path())).not.toContain("<<<<<<<");
+	}).toPass({ timeout: GIT_CALL });
+};
 
 test.describe("a checkout whose stash cannot be replayed", () => {
-	test("links a fresh catalog and commits a change on a branch", async ({
-		catalogPage,
-		sharedPage,
-		tempRepoName,
-	}) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareStashCatalog(catalogPage, sharedPage, { name: catalogName });
 
@@ -44,7 +92,7 @@ test.describe("a checkout whose stash cannot be replayed", () => {
 		await git.assertCurrentBranch("master");
 	});
 
-	test("the overlap is recorded as a stash conflict, and the app offers to resolve it", async ({
+	test("the overlap is taken into the article, and the checkout announces it", async ({
 		catalogPage,
 		sharedPage,
 	}, testInfo) => {
@@ -54,41 +102,38 @@ test.describe("a checkout whose stash cannot be replayed", () => {
 		const editor = new ArticleEditorPom(catalogPage);
 		await editor.rewrite(MASTER_TEXT);
 		await editor.assertMarkdownContains(MASTER_TEXT);
-		await waitForIndexed(sharedPage, path());
 
 		const git = catalogPage.git();
 		await measure(testInfo, "checkout-conflict-ui", () => git.switchBranch(BRANCH));
 
-		// The branch label changes before the checkout handler has finished recording the conflict —
-		// wait for the operation's observable result rather than treating the label as its
-		// completion signal.
-		await expect.poll(async () => (await readRepoState(sharedPage, catalogName)).value).toBe("stashConflict");
+		// The article carries the conflict, so the repository comes out of its modal state; the branch
+		// that was checked out stays checked out, and the way back is the stash the operation holds.
+		await expect(async () => {
+			expect((await readManifest(sharedPage)).files[ARTICLE]?.unresolvedCount).toBe(1);
+		}).toPass({ timeout: GIT_CALL });
+		expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
+		expect(await readWorkdirFile(sharedPage, path())).toContain("<<<<<<<");
 
-		const state = await readRepoState(sharedPage, catalogName);
-		expect(state.stashHash).toBeTruthy();
-		expect(state.conflictPaths).toContainEqual(expect.stringContaining(ARTICLE));
-		expect(await listRepoStashes(sharedPage, catalogName)).toContain(state.stashHash);
+		const stash = heldStash(await readManifest(sharedPage));
+		expect(stash).toBeTruthy();
+		expect(await listRepoStashes(sharedPage, catalogName)).toContain(stash);
 
-		// The checkout command does throw the conflict away — `WorkdirRepository.checkout` returns the
-		// conflicting files and `app/commands/versionControl/branch/checkout.ts:23` answers with a
-		// pathname instead — but the frontend never needed them: `BranchActions.switchBranch` asks
-		// `getMergeData` right after the checkout and raises the dialog off the repository state.
-		// The resolver itself stays closed until the dialog's own button opens it.
+		// The checkout answers for its own conflicts, so the window comes up even though git is out of
+		// its modal state. The merge editor stays shut: the article is what holds the decision.
+		await expect(git.syncConflictAlert).toBeVisible({ timeout: GIT_CALL });
 		await expect(git.conflictResolver).toBeHidden();
-		await expect(git.syncConflictAlert).toBeVisible();
 
 		await attachTimings(testInfo);
 	});
 
-	test("resolving it drops the stash and clears the state", async ({ catalogPage, sharedPage }) => {
-		const resolved = article("Resolved after a checkout conflict");
+	test("resolving it in the article leaves the branch that was checked out", async ({ catalogPage, sharedPage }) => {
+		await resolveInArticle(catalogPage, sharedPage);
 
-		const before = await readRepoState(sharedPage, catalogName);
-		await resolveConflict(sharedPage, catalogName, [{ content: resolved, path: before.conflictPaths![0]! }]);
-
-		expect(await readWorkdirFile(sharedPage, path())).toBe(resolved);
-		expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
-		expect(await listRepoStashes(sharedPage, catalogName)).not.toContain(before.stashHash);
+		// Answered, and kept open to be changed until something else moves the repository.
+		await expect(async () => {
+			expect((await readManifest(sharedPage)).files[ARTICLE]?.unresolvedCount).toBe(0);
+		}).toPass({ timeout: GIT_CALL });
+		expect(await readWorkdirFile(sharedPage, path())).toContain(BRANCH_TEXT);
 
 		await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
 		await catalogPage.waitForLoad();

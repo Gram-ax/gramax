@@ -1,8 +1,8 @@
 import generateUniqueID from "@core/utils/generateUniqueID";
 import type { RawCommands } from "@tiptap/core";
 import { editName } from "../../../consts";
+import { getAnswerType } from "../../../logic/questionTypeTraits";
 import type { QuestionType } from "../../../types";
-import { answerTypeByQuestionType } from "../answerTypeByQuestionType";
 
 export const setQuestion: RawCommands["setQuestion"] =
 	({ options }: { options: { type: QuestionType } }) =>
@@ -13,7 +13,7 @@ export const setQuestion: RawCommands["setQuestion"] =
 			{
 				answerId: generateUniqueID(),
 				questionId,
-				type: answerTypeByQuestionType[options?.type || "one"],
+				type: getAnswerType(options?.type || "one"),
 				correct: null,
 			},
 			[paragraph.copy()],

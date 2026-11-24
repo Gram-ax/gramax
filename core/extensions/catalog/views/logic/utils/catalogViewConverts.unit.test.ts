@@ -3,33 +3,7 @@ import {
 	convertCatalogViewIdToScope,
 	convertScopeToCatalogViewId,
 	getCatalogViewIDFromPath,
-	removeCatalogViewScopeFromPath,
 } from "./catalogViewConverts";
-
-jest.mock("@core/RouterPath/RouterPathProvider", () => ({
-	// biome-ignore lint/style/useNamingConvention: expected
-	__esModule: true,
-	default: {
-		parsePath: jest.fn((path: string) => ({
-			catalogName: path.split("/")[1] ?? "",
-			filePath: path.split("/").slice(2),
-		})),
-		getPathname: jest.fn((data: { catalogName: string; filePath: string[] }) => ({
-			value: `/${data.catalogName}/${data.filePath.join("/")}`,
-		})),
-	},
-}));
-
-jest.mock("@ext/versioning/addScopeToPath", () => ({
-	addScopeToPath: jest.fn((path: string) => {
-		if (typeof path === "string" && path.includes(":")) {
-			const parts = path.split("/");
-			parts[0] = parts[0].split(":")[0];
-			return parts.join("/");
-		}
-		return path;
-	}),
-}));
 
 const makeView = (id: string): CatalogView => ({
 	id,
@@ -105,41 +79,5 @@ describe("getCatalogViewIDFromPath", () => {
 
 	test("handles id with dashes", () => {
 		expect(getCatalogViewIDFromPath("/catalog/view-some-long-id/file")).toBe("some-long-id");
-	});
-});
-
-describe("removeCatalogViewScopeFromPath", () => {
-	test("non-editor path delegates to addScopeToPath directly", () => {
-		const result = removeCatalogViewScopeFromPath("catalog:view-1/article", {
-			isEditorPath: false,
-		});
-
-		expect(result).toBe("catalog/article");
-	});
-
-	test("editor path parses, removes scope from catalogName, and rebuilds", () => {
-		const result = removeCatalogViewScopeFromPath("/catalog:scope/file", {
-			isEditorPath: true,
-		});
-
-		expect(result).toBe("/catalog/file");
-	});
-
-	test("editor path uses options.catalogName when parsePath returns no catalogName", () => {
-		const RouterPathProvider = jest.requireMock("@core/RouterPath/RouterPathProvider").default;
-		RouterPathProvider.parsePath.mockReturnValueOnce({
-			catalogName: null,
-			filePath: ["article"],
-		});
-
-		const result = removeCatalogViewScopeFromPath("/something/article", {
-			isEditorPath: true,
-			catalogName: "fallback-catalog",
-		});
-
-		expect(RouterPathProvider.getPathname).toHaveBeenCalledWith(
-			expect.objectContaining({ catalogName: "fallback-catalog" }),
-		);
-		expect(typeof result).toBe("string");
 	});
 });

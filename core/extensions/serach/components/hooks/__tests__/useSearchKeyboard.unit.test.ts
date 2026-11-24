@@ -1,6 +1,7 @@
 import { useSearchKeyboard } from "@ext/serach/components/hooks/useSearchKeyboard";
 import type { SearchFocus } from "@ext/serach/components/hooks/useSearchResults";
 import type { SearchState } from "@ext/serach/components/hooks/useSearchState";
+import type { SearchSuggestions } from "@ext/serach/components/suggestions/useSearchSuggestions";
 import { renderHook } from "@testing-library/react";
 import type { KeyboardEvent, MutableRefObject } from "react";
 
@@ -11,10 +12,33 @@ interface KeyOverrides {
 	metaKey?: boolean;
 }
 
-const render = (args: { aiEnabled?: boolean; handled?: boolean } = {}) => {
+const render = (
+	args: {
+		aiEnabled?: boolean;
+		handled?: boolean;
+		suggestions?: Partial<SearchSuggestions>;
+		focus?: Partial<SearchFocus>;
+	} = {},
+) => {
 	const handleKeyDown = jest.fn(() => args.handled ?? true);
-	const focus = { handleKeyDown } as unknown as SearchFocus;
-	const state = { aiEnabled: args.aiEnabled ?? false, focus } as unknown as SearchState;
+	const focus = {
+		handleKeyDown,
+		current: undefined,
+		keyboardRequest: 0,
+		isFirst: false,
+		set: jest.fn(),
+		focusFirst: jest.fn(() => true),
+		...args.focus,
+	} as unknown as SearchFocus;
+	const suggestions = {
+		open: false,
+		active: -1,
+		items: ["перевод", "перевыпуск", "пересчет"],
+		highlight: jest.fn(),
+		pick: jest.fn(),
+		...args.suggestions,
+	};
+	const state = { aiEnabled: args.aiEnabled ?? false, focus, suggestions } as unknown as SearchState;
 
 	const { result } = renderHook(() => useSearchKeyboard(state));
 
@@ -41,7 +65,7 @@ const render = (args: { aiEnabled?: boolean; handled?: boolean } = {}) => {
 		return preventDefault;
 	};
 
-	return { press, input, outside, handleKeyDown };
+	return { press, input, outside, handleKeyDown, suggestions, focus };
 };
 
 afterEach(() => {
@@ -117,5 +141,111 @@ describe("useSearchKeyboard", () => {
 
 		expect(handleKeyDown).not.toHaveBeenCalled();
 		expect(preventDefault).not.toHaveBeenCalled();
+	});
+
+	describe("with the suggestions open", () => {
+		it("goes down from the input through the suggestions, which the results do not see", () => {
+			const { press, input, handleKeyDown, suggestions } = render({ suggestions: { open: true, active: 1 } });
+
+			const down = press("ArrowDown", input);
+
+			expect(suggestions.highlight).toHaveBeenCalledWith(2);
+			expect(down).toHaveBeenCalledTimes(1);
+			expect(handleKeyDown).not.toHaveBeenCalled();
+		});
+
+		it("goes on from the last suggestion to the first result", () => {
+			const { press, input, suggestions, focus } = render({ suggestions: { open: true, active: 2 } });
+
+			press("ArrowDown", input);
+
+			expect(focus.focusFirst).toHaveBeenCalledTimes(1);
+			expect(suggestions.highlight).toHaveBeenCalledWith(-1);
+		});
+
+		it("stays on the last suggestion when there are no results", () => {
+			const { press, input, suggestions } = render({
+				suggestions: { open: true, active: 2 },
+				focus: { focusFirst: jest.fn(() => false) },
+			});
+
+			press("ArrowDown", input);
+
+			expect(suggestions.highlight).not.toHaveBeenCalled();
+		});
+
+		it("goes up from the first result to the last suggestion", () => {
+			const { press, input, handleKeyDown, suggestions, focus } = render({
+				suggestions: { open: true },
+				focus: { current: { id: "a" } as SearchFocus["current"], keyboardRequest: 1, isFirst: true },
+			});
+
+			press("ArrowUp", input);
+
+			expect(focus.set).toHaveBeenCalledWith(undefined);
+			expect(suggestions.highlight).toHaveBeenCalledWith(2);
+			expect(handleKeyDown).not.toHaveBeenCalled();
+		});
+
+		it("leaves the arrows inside the results to them", () => {
+			const { press, input, handleKeyDown, suggestions } = render({
+				suggestions: { open: true },
+				focus: { current: { id: "b" } as SearchFocus["current"], keyboardRequest: 1, isFirst: false },
+			});
+
+			press("ArrowUp", input);
+			press("ArrowDown", input);
+
+			expect(handleKeyDown).toHaveBeenCalledTimes(2);
+			expect(suggestions.highlight).not.toHaveBeenCalled();
+		});
+
+		it("starts from the suggestions when a result is only under the pointer", () => {
+			const { press, input, handleKeyDown, suggestions } = render({
+				suggestions: { open: true },
+				focus: { current: { id: "b" } as SearchFocus["current"], keyboardRequest: 0 },
+			});
+
+			press("ArrowDown", input);
+
+			expect(suggestions.highlight).toHaveBeenCalledWith(0);
+			expect(handleKeyDown).not.toHaveBeenCalled();
+		});
+
+		it("goes up from the first suggestion to the input and stays there", () => {
+			const { press, input, suggestions } = render({ suggestions: { open: true, active: 0 } });
+
+			press("ArrowUp", input);
+
+			expect(suggestions.highlight).toHaveBeenCalledWith(-1);
+		});
+
+		it("takes the highlighted suggestion on enter", () => {
+			const { press, input, handleKeyDown, suggestions } = render({ suggestions: { open: true, active: 1 } });
+
+			const preventDefault = press("Enter", input);
+
+			expect(suggestions.pick).toHaveBeenCalledTimes(1);
+			expect(preventDefault).toHaveBeenCalledTimes(1);
+			expect(handleKeyDown).not.toHaveBeenCalled();
+		});
+
+		it("leaves enter to the results while no suggestion is highlighted", () => {
+			const { press, input, handleKeyDown, suggestions } = render({ suggestions: { open: true, active: -1 } });
+
+			press("Enter", input);
+
+			expect(suggestions.pick).not.toHaveBeenCalled();
+			expect(handleKeyDown).toHaveBeenCalledWith(expect.objectContaining({ code: "Enter" }));
+		});
+
+		it("leaves the arrows to the results once the suggestions are closed", () => {
+			const { press, input, handleKeyDown, suggestions } = render({ suggestions: { open: false } });
+
+			press("ArrowDown", input);
+
+			expect(suggestions.highlight).not.toHaveBeenCalled();
+			expect(handleKeyDown).toHaveBeenCalledWith(expect.objectContaining({ code: "ArrowDown" }));
+		});
 	});
 });

@@ -11,7 +11,7 @@ const readCookie = (cookieString: string, name: string): string | null => {
 
 /**
  * zustand-persist storage adapter that writes to `document.cookie`.
- * Used in Next.js so SSR can read the same value from `req.headers.cookie`
+ * Used on the portal so SSR can read the same value from `req.headers.cookie`
  * and render the user's effective settings on first paint — localStorage
  * is invisible to the server.
  */

@@ -5,9 +5,9 @@ import TestContext from "@app/test/TestContext";
 import type Application from "@app/types/Application";
 import GitCommands from "@ext/git/core/GitCommands/GitCommands";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
+import t from "@ext/localization/locale/translate";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { Workspace } from "@ext/workspace/Workspace";
-import { tw } from "../locale/tw";
 import * as ensureTools from "../logic/ensureTools";
 import { RETRY_AFTER_FAILURE_MS } from "../logic/ToolsRuntime";
 import ToolsFixture, { enabled, git, md, SERVED_GROUP, SKELETON, serveRepository } from "./toolsFixture";
@@ -35,7 +35,7 @@ const ctx = new TestContext();
 const startOnTheWeb = async (toolsRepository: string) => {
 	fixture = new ToolsFixture({}, DOCS, "none");
 	jest.spyOn(ensureTools, "ensureOnServer").mockResolvedValue(undefined);
-	app = await fixture.start(toolsRepository, GES);
+	app = await fixture.start(toolsRepository, GES, "editor");
 	jest.spyOn(env, "getExecutingEnvironment").mockReturnValue("web");
 	jest.spyOn(app.rp, "getSourceDatas").mockReturnValue([user]);
 	jest.spyOn(app.rp, "getSourceData").mockReturnValue(user as never);
@@ -70,7 +70,7 @@ describe("A clone of the workspace tools that failed", () => {
 		expect(failed).toMatchObject({
 			status: "error",
 			onDisk: false,
-			error: { kind: "clone", message: tw("error-no-access"), code: "no-access" },
+			error: { kind: "clone", message: t("workspace-tools.error-no-access"), code: "no-access" },
 		});
 		expect(again.error).toEqual(failed.error);
 		expect(state).toMatchObject({ status: "error", onDisk: false, error: failed.error });

@@ -10,12 +10,13 @@ const repo = getTestRepoInfoFromEnv();
 export const ARTICLE = "test";
 export const ARTICLE_TITLE = "Test";
 export const ARTICLE_TEXT = "A";
+export const ARTICLE_CONTENT = `---\ntitle: ${ARTICLE_TITLE}\n---\n\n${ARTICLE_TEXT}\n`;
 
 /** A minimal catalog whose directory name is the repository name it will be pushed to. */
 export const catalogFiles = (name: string, extra: FileTree = {}): FileTree => ({
 	[name]: {
 		".doc-root.yaml": `title: ${name}\nsyntax: xml\n`,
-		[`${ARTICLE}.md`]: `---\ntitle: ${ARTICLE_TITLE}\n---\n\n${ARTICLE_TEXT}\n`,
+		[`${ARTICLE}.md`]: ARTICLE_CONTENT,
 		...extra,
 	},
 });

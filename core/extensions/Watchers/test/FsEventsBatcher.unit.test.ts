@@ -64,7 +64,7 @@ describe("FsEventsBatcher timers", () => {
 		});
 
 		batcher.enqueue(["a"]); // queued + debounce timer armed
-		batcher.stop();
+		expect(batcher.stop()).toBe(1);
 
 		jest.advanceTimersByTime(2000); // the armed timer must have been cleared by stop()
 		expect(batches).toEqual([]);
@@ -72,6 +72,7 @@ describe("FsEventsBatcher timers", () => {
 		batcher.enqueue(["b"]); // ignored while stopped
 		await batcher.flushNow(); // no-op while stopped
 		expect(batches).toEqual([]);
+		expect(batcher.stop()).toBe(0);
 	});
 
 	test("flushes at maxDelayMs even while the debounce keeps getting reset", async () => {

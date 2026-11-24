@@ -1,8 +1,9 @@
 /** biome-ignore-all lint/complexity/noStaticOnlyClass: expected */
 import Diagrams from "@core/components/Diagram/Diagrams";
 import type DiagramType from "@core/components/Diagram/DiagramType";
-import Path from "@core/FileProvider/Path/Path";
 import type ResourceManager from "@core/Resource/ResourceManager";
+import { reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
+import getDiagramContent from "@ext/markdown/elements/diagrams/logic/getDiagramContent";
 import { PDFImageExporter } from "@ext/markdown/elements/image/pdf/PdfImageProcessor";
 import type { JSONContent } from "@tiptap/core";
 
@@ -20,12 +21,12 @@ export class pdfDiagramRenderer {
 			const diagramContent = await this.getDiagramContent(node, resourceManager);
 			const diagram = await new Diagrams(diagramRendererServerUrl).getDiagram(diagramType, diagramContent);
 			return await PDFImageExporter.getImageFromSvgString(diagram, maxWidth);
-		} catch {}
+		} catch (error) {
+			reportDiagramError(error, { type: diagramType, phase: "pdf-export" });
+		}
 	}
 
 	static async getDiagramContent(node: JSONContent, resourceManager: ResourceManager) {
-		return (
-			(node.attrs.content as string) ?? (await resourceManager.getContent(new Path(node.attrs.src))).toString()
-		);
+		return getDiagramContent(node.attrs, resourceManager);
 	}
 }

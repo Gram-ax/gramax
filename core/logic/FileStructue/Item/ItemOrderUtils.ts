@@ -87,3 +87,35 @@ export const roundedOrderAfter = (orders: number[], order: number) => {
 	const rawOrder = rawOrderAfter(validOrders, order);
 	return rawOrderTryRound(validOrders, rawOrder);
 };
+
+export const hasBrokenOrders = (orders: number[]) =>
+	orders.some(Number.isNaN) || new Set(orders).size !== orders.length;
+
+const roundedChainAfter = (siblingOrders: number[], afterOrder: number, count: number) => {
+	const orders = [...siblingOrders].sort((x, y) => x - y);
+	const chain: number[] = [];
+	let after = afterOrder;
+	for (let i = 0; i < count; i++) {
+		after = roundedOrderAfter(orders, after);
+		chain.push(after);
+		orders.push(after);
+		orders.sort((x, y) => x - y);
+	}
+	return chain;
+};
+
+const evenChainBetween = (afterOrder: number, nextOrder: number, count: number) =>
+	Array.from({ length: count }, (_, i) =>
+		limit(afterOrder + ((nextOrder - afterOrder) * (i + 1)) / (count + 1), MAX_PRECISION),
+	);
+
+export const orderChainAfter = (siblingOrders: number[], afterOrder: number, count: number): number[] | undefined => {
+	const nextOrder = Math.min(...siblingOrders.filter((o) => o > afterOrder));
+	const fits = (chain: number[]) =>
+		chain.every((order, i) => order > (i ? chain[i - 1] : afterOrder) && order < nextOrder);
+
+	const rounded = roundedChainAfter(siblingOrders, afterOrder, count);
+	if (fits(rounded)) return rounded;
+	const even = evenChainBetween(afterOrder, nextOrder, count);
+	if (fits(even)) return even;
+};

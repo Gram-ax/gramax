@@ -3,7 +3,14 @@ import resolveBackendModule from "@app/resolveModule/backend";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { span, traced } from "@ext/loggers/opentelemetry";
 import type { CreateSearcherManagerArgs } from "@ext/serach/createSearcherManager";
-import { createModulithFileProviders, createModulithService } from "@ext/serach/modulith/createModulithService";
+import { SEARCH_DATA_BASE } from "@ext/serach/modulith/consts";
+import {
+	buildIdentity,
+	cacheVerifyShare,
+	createModulithFileProviders,
+	createModulithService,
+	removeOldSearchFolder,
+} from "@ext/serach/modulith/createModulithService";
 import ModulithChatBotSearcher from "@ext/serach/modulith/ModulithChatBotSearcher";
 import { ModulithSearcher } from "@ext/serach/modulith/ModulithSearcher";
 import { RemoteSearchHealthchecker } from "@ext/serach/modulith/RemoteSearchHealthchecker";
@@ -22,7 +29,7 @@ export const createSearcherManager = async ({
 }: CreateSearcherManagerArgs) => {
 	const remote = await createRemoteClient(config);
 
-	if (remote && getExecutingEnvironment() === "next") {
+	if (remote && getExecutingEnvironment() === "docportal") {
 		if (!remote.serverAvailable) console.log("AI Server is not available");
 		if (remote.serverAvailable && !remote.authAvailable) console.log("AI Token is invalid");
 	}
@@ -35,9 +42,9 @@ export const createSearcherManager = async ({
 
 	return await traced("node-search-create", async () => {
 		try {
-			const localClient = await resolveBackendModule("getModulithSearchClient")(
-				createModulithFileProviders(config.paths.data),
-			);
+			const fileProviders = createModulithFileProviders(config.paths.data, SEARCH_DATA_BASE);
+			await removeOldSearchFolder(config.paths.data);
+			const localClient = await resolveBackendModule("getModulithSearchClient")(fileProviders);
 			const resourceParseClient = await resolveBackendModule("getResourceParseClient")();
 			const modulithService = await createModulithService({
 				wm,
@@ -45,6 +52,10 @@ export const createSearcherManager = async ({
 				parserContextFactory,
 				resourceParseClient,
 				localClient,
+				builtCatalogsStorage: fileProviders.articleStorageFileProvider,
+				parseCacheStorage: fileProviders.articleStorageFileProvider,
+				buildIdentity: buildIdentity(config),
+				cacheVerifyShare: cacheVerifyShare(),
 				remoteClient: aiAvailable ? remote.client : undefined,
 				immediateIndexing: true,
 				tablesManager,

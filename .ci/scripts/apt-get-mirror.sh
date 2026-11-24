@@ -9,6 +9,7 @@ if [ -z "${NEXUS_APT_MIRROR:-}" ]; then
 fi
 
 base="${NEXUS_APT_MIRROR%/}"
+raw="$(printf '%s' "$base" | sed 's#^http://#https://#')"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -17,6 +18,9 @@ rewrite() {
 		-e "s#https?://(deb|security)\.debian\.org/debian-security#${base}/apt-debian-security#g" \
 		-e "s#https?://deb\.debian\.org/debian#${base}/apt-debian#g" \
 		-e "s#https?://(archive|security)\.ubuntu\.com/ubuntu#${base}/apt-ubuntu#g" \
+		-e "s#https?://download\.docker\.com/linux/ubuntu#${base}/apt-docker#g" \
+		-e "s#https?://deb\.nodesource\.com#${raw}/raw-nodesource#g" \
+		-e "s#https?://packages\.buildkite\.com/helm-linux/helm-debian#${raw}/raw-helm#g" \
 		"$1" > "$2"
 }
 

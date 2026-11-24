@@ -1,6 +1,7 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import DateUtils from "@core-ui/utils/dateUtils";
 import t, { getCurrentLanguage } from "@ext/localization/locale/translate";
+import { Alert, AlertDescription, AlertIcon, AlertTitle } from "@ui-kit/Alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -14,7 +15,7 @@ import {
 } from "@ui-kit/AlertDialog";
 import { Icon } from "@ui-kit/Icon";
 import { useCallback, useMemo, useState } from "react";
-import { GesCloudApi } from "../../../../GesCloudApi";
+import { type CancelSubscriptionResult, GesCloudApi } from "../../../../GesCloudApi";
 
 interface CancelSubscriptionModalProps {
 	currentPeriodEnd: string | null;
@@ -34,7 +35,7 @@ export const CancelSubscriptionModal = ({
 	const { url: gesCloudUrl } = PageDataContextService.value.conf.enterpriseCloud;
 	const gesCloudApi = useMemo(() => new GesCloudApi(gesCloudUrl), [gesCloudUrl]);
 
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<"failed" | Exclude<CancelSubscriptionResult, "canceled"> | null>(null);
 	const [isLoading, setIsLoading] = useState(false);
 
 	const formattedCurrentPeriodEnd = DateUtils.getDateFormatter(
@@ -46,12 +47,17 @@ export const CancelSubscriptionModal = ({
 		setIsLoading(true);
 		setError(null);
 		try {
-			await gesCloudApi.cancelSubscription("online_payment");
+			const result = await gesCloudApi.cancelSubscription("online_payment");
+			if (result !== "canceled") {
+				setIsLoading(false);
+				setError(result);
+				return;
+			}
 			onConfirm?.();
 			onClose();
 		} catch {
 			setIsLoading(false);
-			setError(t("enterprise-cloud.org-settings.billing.cancel-subscription.error"));
+			setError("failed");
 		}
 	}, [gesCloudApi, onClose, onConfirm]);
 
@@ -101,9 +107,15 @@ export const CancelSubscriptionModal = ({
 					</AlertDialogDescription>
 
 					{error && (
-						<AlertDialogDescription>
-							<div className="mb-3 text-destructive text-sm">{error}</div>
-						</AlertDialogDescription>
+						<Alert className="lg:col-start-2" focus="high" status="error">
+							<AlertIcon icon="circle-alert" />
+							<AlertTitle>
+								{t("enterprise-cloud.org-settings.billing.cancel-subscription.error.title")}
+							</AlertTitle>
+							<AlertDescription>
+								{t(`enterprise-cloud.org-settings.billing.cancel-subscription.error.${error}`)}
+							</AlertDescription>
+						</Alert>
 					)}
 				</AlertDialogHeader>
 				<AlertDialogFooter>

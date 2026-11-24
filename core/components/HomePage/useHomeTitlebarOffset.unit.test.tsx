@@ -28,13 +28,47 @@ const ScenarioView = ({ platform = "tauri", mac, url = "", enabled = false, logg
 	</PlatformService.Provider>
 );
 
+const WINDOWS_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36";
+
 describe("homepage titlebar offset", () => {
+	afterEach(() => {
+		jest.restoreAllMocks();
+		delete window.gramaxNativeTitlebar;
+	});
+
+	describe("Windows desktop", () => {
+		beforeEach(() => {
+			jest.spyOn(window.navigator, "userAgent", "get").mockReturnValue(WINDOWS_USER_AGENT);
+		});
+
+		it("clears the 36px caption buttons drawn by the page", () => {
+			render(<ScenarioView />);
+			expect(screen.getByTestId("offset").textContent).toBe("2rem");
+		});
+
+		it("clears them in GES Cloud mode too", () => {
+			render(<ScenarioView enabled loggedIn url="https://cloud.example" />);
+			expect(screen.getByTestId("offset").textContent).toBe("2rem");
+		});
+
+		it("adds nothing when the system keeps its own frame", () => {
+			window.gramaxNativeTitlebar = true;
+			render(<ScenarioView />);
+			expect(screen.getByTestId("offset").textContent).toBe("0rem");
+		});
+
+		it("adds nothing outside the desktop app", () => {
+			render(<ScenarioView platform="web" />);
+			expect(screen.getByTestId("offset").textContent).toBe("0rem");
+		});
+	});
+
 	it("reserves the existing 1rem padding on the regular Mac desktop homepage", () => {
 		render(<ScenarioView mac />);
 		expect(screen.getByTestId("offset").textContent).toBe("1rem");
 	});
 
-	it.each<Environment>(["web", "static", "docportal", "next", "cli", "test"])(
+	it.each<Environment>(["web", "static", "docportal", "cli", "test"])(
 		"does not reserve native titlebar space on %s, even on Mac",
 		(platform) => {
 			render(<ScenarioView mac platform={platform} />);

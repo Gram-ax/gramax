@@ -2,7 +2,7 @@ import { ArticleTooltip, useArticleTooltip } from "@core-ui/ContextServices/Arti
 import type { ReactNode } from "react";
 
 export const AgentChatTooltipProvider = ({ children }: { children: ReactNode }) => {
-	const { setLink, removeLink } = useArticleTooltip({ withMarkData: true });
+	const value = useArticleTooltip({ withMarkData: true });
 
-	return <ArticleTooltip.Provider value={{ setLink, removeLink }}>{children}</ArticleTooltip.Provider>;
+	return <ArticleTooltip.Provider value={value}>{children}</ArticleTooltip.Provider>;
 };

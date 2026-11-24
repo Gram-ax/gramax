@@ -2,16 +2,16 @@
 
 import FetchService from "@core-ui/ApiServices/FetchService";
 import AppBusy from "@core-ui/AppBusy";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import CatalogFetchTimersService from "@core-ui/ContextServices/CatalogFetchTimers";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useIsRepoOk } from "@ext/storage/logic/utils/useStorage";
 import { useEffect, useRef } from "react";
 
 const useFetchCatalog = () => {
 	const catalogProps = useCatalogPropsStore((state) => state.data, "shallow");
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const isRepoOk = useIsRepoOk(catalogProps) && !!catalogProps?.name;
 	const isRepoOkRef = useRef<boolean>(isRepoOk);
 	const readOnly = PageDataContextService.value.conf.isReadOnly;

@@ -6,10 +6,8 @@ import getUnsupportedElements from "@app/commands/storage/import/getUnsupportedE
 import lfsPrune from "@app/commands/storage/lfsPrune";
 import runGc from "@app/commands/storage/runGc";
 import sourceData from "@app/commands/storage/sourceData";
-import cancelClone from "./cancelClone";
 import canPull from "./canPull";
 import fetchCmd from "./fetch";
-import getCloneProgress from "./getCloneProgress";
 import getSyncCount from "./getSyncCount";
 import getUrl from "./getUrl";
 import haveToPull from "./haveToPull";
@@ -29,7 +27,6 @@ const storage = {
 	sync,
 	fetchCmd,
 	startClone,
-	cancelClone,
 	haveToPull,
 	canPull,
 	getUrl,
@@ -38,7 +35,6 @@ const storage = {
 	getSyncCount,
 	getAllSyncCount,
 	getAllSyncableWorkspaces,
-	getCloneProgress,
 	getSourceDataUsage,
 	getStorageStats,
 	lfsPrune,

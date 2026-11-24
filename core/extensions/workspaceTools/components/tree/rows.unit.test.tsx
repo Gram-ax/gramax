@@ -33,12 +33,17 @@ const mockApi = {
 };
 const mockPushPath = jest.fn();
 
-jest.mock("@ext/localization/locale/translate", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: (key: string) => key,
-	getCurrentLanguage: () => "ru",
-}));
+jest.mock("@ext/localization/locale/translate", () => {
+	const actual = jest.requireActual("@ext/localization/locale/translate");
+	return {
+		...actual,
+		// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+		__esModule: true,
+		default: (key: string, values?: Record<string, string | number>) =>
+			key.startsWith("workspace-tools.") ? actual.default(key, values, "ru") : key,
+		getCurrentLanguage: () => "ru",
+	};
+});
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: mockPushPath }) }));
 jest.mock("../api/workspaceToolsApi", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -49,7 +54,7 @@ jest.mock("../api/workspaceToolsApi", () => ({
 
 const renderPanel = async (query = "") => {
 	act(() => {
-		useToolsExpansionStore.setState({ opened: { fragment: {}, template: {} } });
+		useToolsExpansionStore.setState({ opened: { fragment: {}, template: {}, skill: {} } });
 		useWorkspaceToolsStore.setState({ workspace: null, loadingCount: 0 });
 		useWorkspaceToolsStore.getState().setState(null, toolsState());
 	});

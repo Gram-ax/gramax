@@ -69,6 +69,15 @@ export class GesCloudMembersPom extends GesCloudOrgSettingsPom {
 		return this.dialog.getByRole("heading", { name: /^Editor seats / });
 	}
 
+	/** Shown instead of the table while the owner is the organization's only member. */
+	get onlyOwnerState(): Locator {
+		return this.dialog.getByRole("heading", { name: "It's just you here for now", exact: true });
+	}
+
+	get emptySearchState(): Locator {
+		return this.dialog.getByRole("heading", { name: "No results found", exact: true });
+	}
+
 	row(email: string): Locator {
 		return this.rows.filter({ has: this._membersPage.getByRole("cell", { name: email, exact: true }) });
 	}
@@ -76,15 +85,21 @@ export class GesCloudMembersPom extends GesCloudOrgSettingsPom {
 	async open(): Promise<void> {
 		await super.open();
 		await this.openTab("Users");
-		await expect(this.rows.first()).toBeVisible({ timeout: REMOTE_LIST });
+		await expect(this.rows.first().or(this.onlyOwnerState)).toBeVisible({ timeout: REMOTE_LIST });
+		if (await this.onlyOwnerState.isVisible()) return;
 		// Access settings load separately from members and determine the default editor role.
 		await expect(this.dialog.getByRole("heading", { name: /^Editor seats [1-9]\d*\/[1-9]\d*$/ })).toBeVisible({
 			timeout: REMOTE_LIST,
 		});
 	}
 
+	/** "Invite" above the table, or "Invite colleagues" of the empty state. */
+	get inviteButton(): Locator {
+		return this.dialog.getByRole("button", { name: /^Invite( colleagues)?$/ });
+	}
+
 	async openInvite(): Promise<void> {
-		await this.dialog.getByRole("button", { name: "Invite", exact: true }).click();
+		await this.inviteButton.click();
 		await expect(this.inviteForm).toBeVisible();
 	}
 
@@ -127,7 +142,7 @@ export class GesCloudMembersPom extends GesCloudOrgSettingsPom {
 		await expect(this.deleteConfirmation).toBeHidden({ timeout: REMOTE_LIST });
 	}
 
-	async answerCloseConfirmation(answer: "Back" | "Don't save"): Promise<void> {
+	async answerCloseConfirmation(answer: "Cancel" | "Close without saving"): Promise<void> {
 		await this.closeConfirmation.getByRole("button", { name: answer, exact: true }).click();
 		await expect(this.closeConfirmation).toBeHidden();
 	}

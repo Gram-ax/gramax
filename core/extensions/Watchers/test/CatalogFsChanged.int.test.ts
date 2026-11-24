@@ -1,4 +1,5 @@
 import ApplicationCache from "@app/cache/ApplicationCache";
+import { getConfig } from "@app/config/AppConfig";
 import { BroadcastChannel as NodeBroadcastChannel } from "worker_threads";
 
 // jsdom has no BroadcastChannel; Node's one delivers between instances of the same process, as tabs of one origin do.
@@ -46,6 +47,7 @@ const setupApp = async () => {
 	delete global.app;
 	delete global.commands;
 	delete global.config;
+	getConfig().isReadOnly = false;
 	app = await getApp();
 	workspace = app.wm.maybeCurrent();
 	received = [];

@@ -8,8 +8,38 @@ mod tracing;
 
 pub use mem::force_find_processes;
 pub use mem::init_mem_watching;
+pub use opentelemetry::flush_log_writer;
 pub use tracing::init_tracing;
 pub use tracing::reload_filter;
+
+#[cfg(desktop)]
+pub fn log_updater_event<R: Runtime>(app: &AppHandle<R>, event: &str) {
+	let Ok(app_data_dir) = app.path().app_data_dir() else { return };
+	if let Err(err) = gramax_opentelemetry::updater_log::append(&app_data_dir.join("logs"), event) {
+		::tracing::warn!(target: "updater", "failed to append updater log: {err}");
+	}
+}
+
+/// Hands the attempt id and this process's pid to the Windows installer about to be launched,
+/// which logs them next to its own events (`nsis/updater-log.nsh`).
+#[cfg(windows)]
+pub fn hand_attempt_to_installer<R: Runtime>(app: &AppHandle<R>, attempt: &str) {
+	let Ok(app_data_dir) = app.path().app_data_dir() else { return };
+	let logs_dir = app_data_dir.join("logs");
+	if let Err(err) = gramax_opentelemetry::updater_log::write_attempt(&logs_dir, attempt, std::process::id()) {
+		::tracing::warn!(target: "updater", "failed to hand the update attempt to the installer: {err}");
+	}
+}
+
+/// Takes the handoff back after an install that failed before its installer could read it.
+#[cfg(windows)]
+pub fn withdraw_attempt_from_installer<R: Runtime>(app: &AppHandle<R>) {
+	let Ok(app_data_dir) = app.path().app_data_dir() else { return };
+	let logs_dir = app_data_dir.join("logs");
+	if let Err(err) = gramax_opentelemetry::updater_log::withdraw_attempt(&logs_dir, std::process::id()) {
+		::tracing::warn!(target: "updater", "failed to withdraw the update attempt: {err}");
+	}
+}
 
 const LATEST_FILE: &str = "gx-latest.ndjson";
 const FILE_PREFIX: &str = "gx-";
@@ -98,6 +128,12 @@ fn scoped_files(logs_dir: &Path, scope: LogScope, current: Option<&Path>) -> std
 	Ok(files)
 }
 
+fn archive_files(logs_dir: &Path, scope: LogScope, current: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
+	let mut files = scoped_files(logs_dir, scope, current)?;
+	files.extend(gramax_opentelemetry::updater_log::log_files(logs_dir));
+	Ok(files)
+}
+
 pub fn collect_logs<R: Runtime>(app: &AppHandle<R>, scope: LogScope) -> tauri::Result<()> {
 	use crate::error::ShowError as _;
 	use std::io::BufWriter;
@@ -110,7 +146,7 @@ pub fn collect_logs<R: Runtime>(app: &AppHandle<R>, scope: LogScope) -> tauri::R
 
 	self::opentelemetry::flush_log_writer();
 
-	let files = scoped_files(&logs_dir, scope, self::tracing::current_log_file())?;
+	let files = archive_files(&logs_dir, scope, self::tracing::current_log_file())?;
 	if files.is_empty() {
 		return Ok(());
 	}
@@ -152,9 +188,7 @@ mod tests {
 	use std::time::SystemTime;
 
 	fn temp_dir(name: &str) -> PathBuf {
-		let dir = std::env::temp_dir()
-			.join(format!("gramax-logs-test-{}", std::process::id()))
-			.join(name);
+		let dir = std::env::temp_dir().join(format!("gramax-logs-test-{}", std::process::id())).join(name);
 		_ = std::fs::remove_dir_all(&dir);
 		std::fs::create_dir_all(&dir).unwrap();
 		dir
@@ -253,5 +287,22 @@ mod tests {
 		let files = scoped_files(&dir, LogScope::Session, None).unwrap();
 
 		assert_eq!(names(&files), vec![LATEST_FILE.to_string()]);
+	}
+
+	#[test]
+	fn archive_always_includes_updater_logs_regardless_of_scope() {
+		use gramax_opentelemetry::updater_log::{INSTALLER_LOG_FILE, UPDATER_LOG_FILE};
+
+		let dir = temp_dir("updater-log");
+		std::fs::write(dir.join(UPDATER_LOG_FILE), "2026-11-23T13:15:02Z [app] startup version=2026.11.1\n").unwrap();
+		std::fs::write(dir.join(INSTALLER_LOG_FILE), "2026-11-23T13:15:02Z [nsis] postinstall\r\n").unwrap();
+		log_file(&dir, 5, 5);
+		let expected = vec![UPDATER_LOG_FILE.to_string(), INSTALLER_LOG_FILE.to_string()];
+
+		let today = archive_files(&dir, LogScope::Today, None).unwrap();
+		assert_eq!(names(&today), expected);
+
+		let session = archive_files(&dir, LogScope::Session, None).unwrap();
+		assert_eq!(names(&session), expected);
 	}
 }

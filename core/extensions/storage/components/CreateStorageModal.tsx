@@ -1,7 +1,7 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import CreateStorage from "@ext/storage/components/CreateStorage";
 import { type ComponentProps, useState } from "react";
 import type SourceData from "../logic/SourceDataProvider/model/SourceData";
@@ -13,7 +13,7 @@ interface CreateStorageModalProps extends Omit<ComponentProps<typeof CreateStora
 
 const CreateStorageModal = ({ onSubmit, onClose, ...props }: CreateStorageModalProps) => {
 	const [isOpen, setIsOpen] = useState(true);
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const sourceDatas = SourceDataService.value;
 
 	const handleCreateStorage = async (data: SourceData): Promise<string> => {

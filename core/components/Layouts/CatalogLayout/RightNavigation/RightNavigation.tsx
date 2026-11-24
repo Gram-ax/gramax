@@ -15,11 +15,15 @@ import { useCanSeeNavigationBottom } from "../useCanSeeNavigationBottom";
 import { RIGHT_NAVIGATION_PANEL_INSET, RIGHT_NAVIGATION_WIDTH } from "./constants";
 
 const asideStyles = tv({
-	base: "flex min-h-0 w-full flex-1 flex-col space-y-6 overflow-hidden",
+	base: [
+		"flex min-h-0 w-full flex-1 flex-col space-y-6 overflow-hidden",
+		// A flex column under max-h-fit collapses its scroller to 0 in WebKit; share-height sections lay out as grids.
+		"[&>[data-share-height]]:max-h-fit [&>[data-share-height]]:flex-[1_1_0]",
+	],
 });
 
 const gramaxLinkStyles = tv({
-	base: "w-full flex justify-end items-end flex-1 mt-[2em]",
+	base: "w-full flex shrink-0 justify-end items-end mt-[2em]",
 });
 
 const gramaxLinkTextStyles = tv({
@@ -30,7 +34,7 @@ const RightNavigation = (): JSX.Element => {
 	const ref = useRef<HTMLDivElement>(null);
 	const errorCode = useArticlePropsStore((s) => s.data?.errorCode);
 	const showArticleActions = errorCode !== 500;
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const canSeeNavigationBottom = useCanSeeNavigationBottom();
 
 	return (
@@ -38,7 +42,7 @@ const RightNavigation = (): JSX.Element => {
 			className="article-right-sidebar pointer-events-auto ml-auto flex h-full min-h-0 flex-1 flex-col bg-[var(--color-article-bg)]"
 			ref={ref}
 			style={{
-				paddingTop: RIGHT_NAVIGATION_PANEL_INSET,
+				paddingTop: `calc(var(--catalog-titlebar-offset-right,0rem) + ${RIGHT_NAVIGATION_PANEL_INSET}px)`,
 				paddingBottom: canSeeNavigationBottom ? RIGHT_NAVIGATION_PANEL_INSET : VIEWPORT_PADDING,
 				paddingLeft: VIEWPORT_PADDING,
 				marginRight: VIEWPORT_PADDING,
@@ -51,7 +55,7 @@ const RightNavigation = (): JSX.Element => {
 				{showArticleActions && <TableOfContents className="min-h-0 overflow-y-auto px-3" />}
 				<LinksSection />
 			</aside>
-			{isNext && (
+			{isDocportal && (
 				<div className={gramaxLinkStyles()}>
 					<Button buttonStyle={ButtonStyle.transparent} textSize={TextSize.XS}>
 						<IconLink

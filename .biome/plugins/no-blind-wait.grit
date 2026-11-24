@@ -9,6 +9,6 @@ or {
 	register_diagnostic(
 		span = $call,
 		message = "Blind wait. Wait on observable state instead: waitForLoad()/idle(), or the locator itself.",
-		severity = "warn"
+		severity = "error"
 	)
 }

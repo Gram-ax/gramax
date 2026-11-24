@@ -7,8 +7,9 @@ import { cssMedia } from "@core-ui/utils/cssUtils";
 // biome-ignore lint/style/noRestrictedImports: needs
 import styled from "@emotion/styled";
 import { ArticleBreadcrumbDiffLine } from "@ext/git/core/Diff/components/ArticleBreadcrumbDiffLine";
+import useArticleTocScan from "@ext/navigation/article/logic/useArticleTocScan";
 import { PAGE_WIDTH_PDF } from "@ext/print/const";
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { RIGHT_NAVIGATION_PANEL_INSET } from "../RightNavigation/constants";
 import { holdTransitionWhilePrinting, PRINTING_ATTRIBUTE } from "./holdTransitionWhilePrinting";
 import { smoothAnchorJumps } from "./smoothAnchorJumps";
@@ -36,6 +37,8 @@ const ArticleContainment = styled.div`
 	}
 `;
 
+const NORMAL_WIDTH_PROBE_STYLE = { width: "var(--article-max-width)" };
+
 export interface ArticleLayoutProps {
 	article: JSX.Element;
 	useArticleDefaultStyles: boolean;
@@ -47,8 +50,11 @@ const ArticleLayout = (props: ArticleLayoutProps) => {
 	const articleRef = ArticleRefService.value;
 	const dimensions = useMemo(createArticleDimensions, []);
 	useArticleScreenWidthVar();
+	useArticleTocScan(articleRef);
 
 	const { article, useArticleDefaultStyles, className } = props;
+
+	const normalWidthRef = useRef<HTMLDivElement>(null);
 
 	useLayoutEffect(() => {
 		const articleContentWrapper = articleRef.current?.firstElementChild as HTMLDivElement;
@@ -56,6 +62,8 @@ const ArticleLayout = (props: ArticleLayoutProps) => {
 
 		return dimensions.observe(articleContentWrapper, dimensions.setWidth);
 	}, [dimensions]);
+
+	useLayoutEffect(() => dimensions.observe(normalWidthRef.current, dimensions.setNormalWidth), [dimensions]);
 
 	useEffect(() => {
 		if (articleRef.current) return holdTransitionWhilePrinting(articleRef.current);
@@ -68,6 +76,13 @@ const ArticleLayout = (props: ArticleLayoutProps) => {
 	return (
 		<ArticleDimensionsContext.Provider value={dimensions}>
 			<ArticleContainment>
+				{/* Measured rather than read: getComputedStyle after a DOM change recalculates the whole document. */}
+				<div
+					aria-hidden
+					className="pointer-events-none invisible absolute h-0 print:hidden"
+					ref={normalWidthRef}
+					style={NORMAL_WIDTH_PROBE_STYLE}
+				/>
 				<div
 					className={classNames(cn("article-layout", className), {
 						article: useArticleDefaultStyles,

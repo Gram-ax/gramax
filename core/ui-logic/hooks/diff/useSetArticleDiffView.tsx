@@ -11,6 +11,7 @@ import { useResourceView } from "@ext/git/actions/Publish/logic/useResourceView"
 import type SideBarData from "@ext/git/actions/Publish/model/SideBarData";
 import type SideBarResourceData from "@ext/git/actions/Publish/model/SideBarResourceData";
 import { parsePathnameScope } from "@ext/git/actions/Revisions/logic/utils/parsePathnameScope";
+import ProviderArticleDiffView from "@ext/git/core/Diff/components/ProviderArticleDiffView";
 import { useDiffMode } from "@ext/git/core/Diff/logic/hooks/useDiffMode";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
@@ -23,6 +24,8 @@ interface SetArticleDiffViewProps {
 	router: Router;
 	scope?: TreeReadScope;
 	deleteScope?: TreeReadScope;
+	/** `markdown` opens the comparison in the source editor; the default keeps the article view. */
+	mode?: "markdown";
 }
 
 interface SetArticleViewProps extends SetArticleDiffViewProps {
@@ -30,13 +33,13 @@ interface SetArticleViewProps extends SetArticleDiffViewProps {
 }
 
 const setArticleView = (props: SetArticleViewProps) => {
-	const { data, router, scope, deleteScope, useDefaultStyles } = props;
+	const { data, router, scope, deleteScope, useDefaultStyles, mode } = props;
 	if (data.sideBarDataElement?.isResource) {
 		const sideBarResourceData = data.sideBarDataElement as SideBarResourceData;
 		const parentPath = sideBarResourceData.parentPath;
 
-		const relativeTo = parentPath.path ? new Path(parentPath.path) : undefined;
-		const oldRelativeTo = parentPath.oldPath ? new Path(parentPath.oldPath) : undefined;
+		const relativeTo = parentPath?.path ? new Path(parentPath.path) : undefined;
+		const oldRelativeTo = parentPath?.oldPath ? new Path(parentPath.oldPath) : undefined;
 
 		const resourceView = useResourceView({
 			parentPath,
@@ -63,6 +66,7 @@ const setArticleView = (props: SetArticleViewProps) => {
 		router.setPreventNextPushRefresh(false);
 		void router.pushPath(cleanPath, {
 			diff: "1",
+			mode,
 			scope: GitTreeScopeParser.toString(scope),
 			oldScope: GitTreeScopeParser.toString(effectiveDeleteScope),
 		});
@@ -70,8 +74,18 @@ const setArticleView = (props: SetArticleViewProps) => {
 };
 
 const SetArticleDiffView = (props: SetArticleDiffViewProps) => {
-	const { diff, router, scope, deleteScope, useDefaultStyles } = props;
-	const sideBarData = getSideBarData(diff ? [diff] : [], true, diff.type === "resource");
+	const { diff, router, scope, deleteScope, useDefaultStyles, mode } = props;
+	const isProviderItem = diff.type === "item" && !!diff.provider && !diff.pathname;
+	if (isProviderItem && scope && deleteScope && ["fragment", "template"].includes(diff.provider.type)) {
+		const [entry] = getSideBarData([diff], true, false);
+		ArticleViewService.setView(() => (
+			<ProviderArticleDiffView entry={entry} oldScope={deleteScope} scope={scope} />
+		));
+		return;
+	}
+
+	const isResource = diff.type === "resource" || isProviderItem;
+	const sideBarData = getSideBarData([diff], true, isResource);
 	setArticleView({
 		data: getSideBarElementByModelIdx(0, sideBarData),
 		router,
@@ -79,10 +93,11 @@ const SetArticleDiffView = (props: SetArticleDiffViewProps) => {
 		diff,
 		scope,
 		deleteScope,
+		mode,
 	});
 };
 
-const useSetArticleDiffView = (scope?: TreeReadScope, deleteScope?: TreeReadScope) => {
+const useSetArticleDiffView = (scope?: TreeReadScope, deleteScope?: TreeReadScope, mode?: "markdown") => {
 	const { isWysiwyg } = useDiffMode();
 	const useDefaultStylesRef = useRef(isWysiwyg);
 	const router = useRouter();
@@ -98,11 +113,12 @@ const useSetArticleDiffView = (scope?: TreeReadScope, deleteScope?: TreeReadScop
 				diff,
 				scope,
 				deleteScope,
+				mode,
 				router,
 				useDefaultStyles: useDefaultStylesRef.current,
 			});
 		},
-		[scope, deleteScope],
+		[scope, deleteScope, mode],
 	);
 
 	return SetArticleDiffViewMemo;

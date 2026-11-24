@@ -4,14 +4,36 @@ import type { MergeResult } from "@ext/git/core/GitCommands/LibGit2IntermediateC
 
 const gitMergeConverter = (mergeResult: MergeResult): GitMergeResult[] => {
 	return mergeResult.map((r) => {
-		if (r.ancestor && r.ours && r.theirs) return { status: GitMergeStatus.BothModified, path: r.ours };
-		if (r.ancestor && !r.ours && r.theirs) return { status: GitMergeStatus.DeletedByUs, path: r.theirs };
-		if (r.ancestor && r.ours && !r.theirs) return { status: GitMergeStatus.DeletedByThem, path: r.ours };
-		if (r.ancestor && !r.ours && !r.theirs) return { status: GitMergeStatus.BothDeleted, path: r.ancestor };
+		if (!("base" in r)) {
+			if (r.ancestor && r.ours && r.theirs) return { status: GitMergeStatus.BothModified, path: r.ours };
+			if (r.ancestor && !r.ours && r.theirs) return { status: GitMergeStatus.DeletedByUs, path: r.theirs };
+			if (r.ancestor && r.ours && !r.theirs) return { status: GitMergeStatus.DeletedByThem, path: r.ours };
+			if (r.ancestor && !r.ours && !r.theirs) return { status: GitMergeStatus.BothDeleted, path: r.ancestor };
+			if (!r.ancestor && r.ours && r.theirs) return { status: GitMergeStatus.BothAdded, path: r.ours };
+			if (!r.ancestor && !r.ours && r.theirs) return { status: GitMergeStatus.AddedByThem, path: r.theirs };
+			if (!r.ancestor && r.ours && !r.theirs) return { status: GitMergeStatus.AddedByUs, path: r.ours };
+			throw new Error("Conflict has no sides");
+		}
 
-		if (!r.ancestor && r.ours && r.theirs) return { status: GitMergeStatus.BothAdded, path: r.ours };
-		if (!r.ancestor && !r.ours && r.theirs) return { status: GitMergeStatus.AddedByThem, path: r.theirs };
-		if (!r.ancestor && r.ours && !r.theirs) return { status: GitMergeStatus.AddedByUs, path: r.ours };
+		let status: GitMergeStatus;
+		if (r.base && r.mine && r.incoming) status = GitMergeStatus.BothModified;
+		else if (r.base && !r.mine && r.incoming) status = GitMergeStatus.DeletedByUs;
+		else if (r.base && r.mine && !r.incoming) status = GitMergeStatus.DeletedByThem;
+		else if (r.base && !r.mine && !r.incoming) status = GitMergeStatus.BothDeleted;
+		else if (!r.base && r.mine && r.incoming) status = GitMergeStatus.BothAdded;
+		else if (!r.base && !r.mine && r.incoming) status = GitMergeStatus.AddedByThem;
+		else if (!r.base && r.mine && !r.incoming) status = GitMergeStatus.AddedByUs;
+		else throw new Error("Conflict has no sides");
+
+		return {
+			base: r.base,
+			incoming: r.incoming,
+			incomingChange: r.incomingChange ?? undefined,
+			incomingCommit: r.incomingCommit,
+			mineFallback: r.mine,
+			path: (r.mine ?? r.incoming ?? r.base).path,
+			status,
+		};
 	});
 };
 

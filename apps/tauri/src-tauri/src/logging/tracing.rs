@@ -32,8 +32,11 @@ pub fn reload_filter(directive: &str) -> std::result::Result<(), String> {
 		.filter(|d| d.contains('='))
 		.collect::<Vec<_>>()
 		.join(",");
-	let directives =
-		if scoped.is_empty() { directive.to_string() } else { format!("{directive},{scoped}") };
+	let directives = if scoped.is_empty() {
+		directive.to_string()
+	} else {
+		format!("{directive},{scoped}")
+	};
 
 	let filter = EnvFilter::builder().parse(directives).map_err(|err| err.to_string())?;
 	handle.reload(filter).map_err(|err| err.to_string())

@@ -1,5 +1,6 @@
 import { createCommands } from "@app/commands";
 import { getConfig } from "@app/config/AppConfig";
+import * as environment from "@app/resolveModule/env";
 import type Application from "@app/types/Application";
 import getApp from "@app/web/app";
 import type Context from "@core/Context/Context";
@@ -44,10 +45,32 @@ describe("healthcheck", () => {
 			settings: { "services.web-editor.endpoint": "https://editor.example.com/" },
 		});
 
-		const errors = await commands.healthcheck.do({ ctx, catalogName: "docs" });
+		const { errors } = await commands.healthcheck.do({ ctx, catalogName: "docs" });
 
 		expect(errors.images.map((error) => error.args.editorLink)).toEqual([
 			"https://editor.example.com/-/-/-/-/docs/article",
 		]);
+	});
+
+	test.each([
+		[undefined, "https://company.example/-/-/-/-/docs/article"],
+		["https://explicit.example/", "https://explicit.example/-/-/-/-/docs/article"],
+	])("uses the browser domain unless WEB_EDITOR_URL is set (%s)", async (webEditorUrl, expected) => {
+		await commands.updateSetting.do({
+			ctx,
+			level: "workspace",
+			settings: { "services.web-editor.endpoint": "https://stored.example/" },
+		});
+		app.wm.current().yaml().set("webEditorUrl", webEditorUrl);
+		const executingEnvironment = jest.spyOn(environment, "getExecutingEnvironment").mockReturnValue("web");
+		try {
+			const { errors } = await commands.healthcheck.do({
+				ctx: { ...ctx, domain: "https://company.example" },
+				catalogName: "docs",
+			});
+			expect(errors.images.map((error) => error.args.editorLink)).toEqual([expected]);
+		} finally {
+			executingEnvironment.mockRestore();
+		}
 	});
 });

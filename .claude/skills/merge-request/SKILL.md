@@ -1,6 +1,6 @@
 ---
 name: merge-request
-description: Use when creating, rewriting, OR reviewing a GitLab Merge Request in the Gramax product repo (`gramax/` → `gitlab.ics-it.ru/ics/doc-reader`). Triggers on "mr", "напиши описание MR", "опиши MR", "создай MR", "мерж реквест", "ревью MR", "проверь MR", "посмотри MR", "review MR", "review merge request", "code review for MR", "write MR description", "draft MR", "create merge request". Also pre-empts generic `/requesting-code-review`, `/code-review`, `/review` flows when target is a Gramax GitLab MR — team-convention checks (description, board link, `## Notes`) must run BEFORE code review.
+description: Use when creating, rewriting, OR reviewing a GitLab Merge Request in the Gramax product repo (`gramax/` → `gitlab.ics-it.ru/ics/doc-reader`). Triggers on "mr", "напиши описание MR", "опиши MR", "создай MR", "мерж реквест", "ревью MR", "проверь MR", "посмотри MR", "review MR", "review merge request", "code review for MR", "write MR description", "draft MR", "create merge request", "скинь на стенд", "выложи на стенд", "покажи на стенде", "отправь Мачулину", "show on the stand". Also pre-empts generic `/requesting-code-review`, `/code-review`, `/review` flows when target is a Gramax GitLab MR — team-convention checks (description, board link, `## Notes`) must run BEFORE code review.
 ---
 
 # Gramax MR Description
@@ -35,6 +35,7 @@ MR description:
 
 1. **Description** — a short lead paragraph, no heading, **in Russian** (title in English — see *Style rules*). What the user gets (US/Bug/Docs) or why we change it (Tech/Research/Epic/Fix). Right there/next — a link to the task in Gramax Board (`https://app.gram.ax/...`) or YouTrack (`https://support.ics-it.ru/issue/...`). Several tasks — a list of links (typical for ML/SOP/INT, whose tasks live in YouTrack). **Fix-MR without a task**: link is optional — GitHub issue / YouTrack / Bugsnag are allowed, or none if the fix is self-describing.
 2. **`## Notes`** — non-obvious places: a non-standard solution, a subtlety, a workaround, an implicit dependency. Only what's hard for a reviewer/future-you to infer from the diff. None of that — omit the section.
+3. **Product agreement** — a US, an epic, or a change users see (texts, UI, behaviour): the line `- [ ] Согласовано с продактом` right after the lead. It is criterion 3 of the automerge: the bot merges such an MR only with the line ticked. **Only the author ticks it, in GitLab, after the product agreed.** Claude writes the line unticked and never ticks it — not in a description it writes for a person, not in an edit, not in its own MR.
 
 `## What` is **not written** — the description replaces the heading.
 
@@ -148,10 +149,12 @@ Summarizing a YouTrack task (checking the diff matches the task) — skill `yout
 2. Type (`US | Tech | Bug | Fix | Epic | Research | Docs`) — pick the template.
 3. Title — **name of the work + what the MR does** (see *Title*). Description — **in Russian** (see *Style rules*). US → user outcome. Tech → cause + result for a developer.
 4. Read the code: non-trivial places? List them in *Notes*. None — remove the section. Architecture changed → add `## Architecture` with a Mermaid diagram (see *Optional sections*).
-5. Create/edit the MR — commands in [REFERENCE.md](REFERENCE.md) → *Create / update MR*.
+5. Create/edit the MR — commands in [REFERENCE.md](REFERENCE.md) → *Create / update MR*. Target: `Bug`/`Fix` → the current `release/*` branch, everything else → `develop`, unless the person named a branch.
 6. Pushing to it — only after *Green locally before pushing* below.
+   `review-ai` is manual in stage `ai`: when the author asks for CI review, play it in the existing MR pipeline on the current SHA, without supplying job or pipeline variables ([REFERENCE.md](REFERENCE.md) → *Run AI review*). Do not create another pipeline to run one job. A successful test pipeline does not replace the review verdict. After the review artifact is uploaded, retry `merge-gate` in that pipeline; in `shadow` the service only reads the result and never starts CI. A new author commit needs a new review.
 7. Hand it over for review — pipeline green, branch current, then assignee `stanislav` (and drop `Draft:` if it is there) — see *Handover for review*.
-8. Someone else's MR — follow *Review workflow* below.
+8. UI someone has to judge on the stand — see *Show an iteration on the stand*.
+9. Someone else's MR — follow *Review workflow* below.
 
 ## Green locally before pushing (hard block)
 
@@ -198,6 +201,20 @@ Before flipping it:
 
 Do not park the MR as Draft while CI runs: a `Draft:` title sets `DRAFT_MR=true` (`.gitlab-ci.yml`) and the MR pipeline then holds only the manual stand jobs — status `skipped`, nothing proven. Create it ready, leave the assignee empty until green, then set the assignee — [REFERENCE.md](REFERENCE.md) → *Hand over for review*. The assignee is what puts the MR in his queue.
 
+## Show an iteration on the stand («скинь на стенд», «покажи Мачулину»)
+
+A UI change goes to whoever judges the design — for Gramax UI, Alexander Machulin (`alexander.machulin@ics-it.ru`) — as the MR stand `https://mr-<IID>-app.gram.ax/`, one iteration at a time. Every iteration:
+
+1. Push after *Green locally before pushing* and let the **whole** MR pipeline run. `deploy-web-stand-mr` has `needs: []` and is up first, but the stand is announced only once the pipeline is green: a stand on red code wastes the reviewer's look. Cancel the other jobs only when АЛ asks for a stand-only build, and say so in the message; the MR still needs a full green pipeline before *Handover for review*.
+2. Check that the stand serves this build: fetch its `index.html` and grep the `assets/index-*.js`/`.css` it names for something only this change adds (a class, a CSS variable, a string).
+3. Screenshots of each state the change is about — at rest and on hover, before and after a click — from the built app (the local e2e stand or the MR stand). Shoot the changed element itself (`locator.screenshot`, `deviceScaleFactor: 2`) so a small control is readable: a whole 2560 px screen scaled down in a chat hides a 2 px line. Do not crop the file afterwards.
+4. One message with the screenshots attached — `ymsg gallery` (workspace skill `yandex-messenger`), not `send` plus an `image` per picture:
+   - what changed since the version they saw, in plain words: what they will see, not how it is built;
+   - the stand link on its own line;
+   - what to do to see it, as numbered steps, including content they must create first (a wide table, a nested article);
+   - any trade-off they did not ask for (a control moved, a width changed), named with its reason in one clause.
+5. The same screenshots go to the MR's `## Screenshots` and to the task on the board.
+
 ## Review workflow
 
 **The order is mandatory.** Any review request on a Gramax MR (including `/requesting-code-review`, `/code-review`, `/review`, "посмотри MR", "ревью MR") enters here first. Steps 1–3 happen before reading any diff.
@@ -241,6 +258,14 @@ return CATEGORY_ROOT_REGEXP.test(name) || (DOC_ROOT_FILENAMES as readonly string
 ```
 
 Why it's bad: three topics in one thread, status emoji, no fix.
+
+## Replying to a review thread
+
+Answer the reviewer's point, not an easier question.
+
+- **A proposed alternative is the subject.** Say what in it is right, then where it breaks, case by case (before → after), best with bugs that already happened. Numbers showing the current code is fine come after, as the price comparison, never instead. Your own counter-proposal goes last.
+- **Two reviewers in one thread — a part for each**, on their own question.
+- **Declined proposal — the reviewer resolves the thread.** Reply and leave it open.
 
 ## Missing description comment
 

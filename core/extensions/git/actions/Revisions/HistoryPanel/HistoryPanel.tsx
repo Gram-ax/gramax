@@ -38,7 +38,7 @@ const AvailableHistoryPanel = () => {
 };
 
 export const HistoryPanel = () => {
-	const { isNext } = usePlatform();
-	if (isNext) return null;
+	const { isDocportal } = usePlatform();
+	if (isDocportal) return null;
 	return <AvailableHistoryPanel />;
 };

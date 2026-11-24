@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
+
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { resolveFileKind } from "@core-ui/utils/resolveFileKind";
 import withObjectUrl from "@core-ui/utils/withObjectUrl";
@@ -6,12 +7,16 @@ import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewC
 import { resolveFloat } from "@ext/markdown/elements/float/edit/logic/resolveFloat";
 import Image from "@ext/markdown/elements/image/edit/components/Image";
 import getNaturalSize from "@ext/markdown/elements/image/edit/logic/getNaturalSize";
+import { isEmbeddedEditor } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
+import useIsNodeSelected from "@ext/markdown/elementsUtils/useIsNodeSelected";
 import type { NodeViewProps } from "@tiptap/core";
 import { type ReactElement, useCallback, useRef } from "react";
 
 const ImageComponent = (props: NodeViewProps): ReactElement => {
-	const { editor, node, getPos, selected, updateAttributes } = props;
-	const isSelected = editor.isEditable && selected && editor.state.selection.from + 1 === editor.state.selection.to;
+	const { editor, node, getPos, updateAttributes } = props;
+	const isNodeSelected = useIsNodeSelected(editor, getPos);
+	const isSelected = editor.isEditable && isNodeSelected;
+	const isLocked = !editor.isEditable && isEmbeddedEditor(editor);
 	const hoverElement = useRef<HTMLDivElement>(null);
 	const resourceService = ResourceService.value;
 	const float = resolveFloat(node.attrs.float);
@@ -19,6 +24,7 @@ const ImageComponent = (props: NodeViewProps): ReactElement => {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
 	const updateAttributesCallback = useCallback(
 		async (attributes: Record<string, any>) => {
+			if (editor.isDestroyed || isLocked) return;
 			const pos = getPos();
 
 			if (!node.attrs?.width) {
@@ -37,9 +43,9 @@ const ImageComponent = (props: NodeViewProps): ReactElement => {
 				}
 			}
 
-			updateAttributes(attributes);
+			if (!editor.isDestroyed) updateAttributes(attributes);
 		},
-		[getPos, updateAttributes, node.attrs?.width],
+		[editor, isLocked, getPos, updateAttributes, node.attrs?.width],
 	);
 
 	return (
@@ -47,7 +53,7 @@ const ImageComponent = (props: NodeViewProps): ReactElement => {
 			data-drag-handle
 			data-float={float}
 			data-resize-container
-			draggable={true}
+			draggable={!isLocked}
 			props={props}
 			ref={hoverElement}
 		>

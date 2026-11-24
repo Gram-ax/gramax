@@ -9,6 +9,7 @@
 - **MR write/review/board-URL resolve**: skill `merge-request`.
 - **UI**: build new UI from `@core/ui-kit`; a missing primitive goes under `core/ui-kit/components/<Name>/`, not into an ad-hoc styled wrapper in `core/components/`.
 - **Overflow text**: whenever text can be truncated, render it with `TextOverflowTooltip` from `@ui-kit/Tooltip`; do not apply Tailwind `truncate` directly to text elements.
+- **Dates**: every date shown to the user goes through `Date` from `@components/Atoms/Date` (relative time + full date in a tooltip) or, where a component does not fit (plain string, export, `title`), through `DateUtils` from `@core-ui/utils/dateUtils`. No `toLocaleDateString`/`Intl.DateTimeFormat`/hand-built date strings, and never glue a formatted date into a text label — pass the raw date and render `Date` next to the text.
 - **UI decomposition**: keep container components focused on visibility and composition; move independent controls into dedicated subcomponents that own their hooks, state, and behavior.
 - **Editor guards**: before using an editor, check both that it exists and that it has not been destroyed: `if (!editor || editor.isDestroyed) return;`. Do not check only `!editor`.
 - **Article CSS units**: in `core/styles/article.css`, use `em` for spatial dimensions and spacing. Use `px` only for visual effects such as borders, outlines, and shadows.
@@ -20,6 +21,7 @@
 - **Shared layout measurements**: measure a shared container once, at the nearest common layout owner, and hand the size down through a stable store/context — one `ResizeObserver` per shared container, so children never observe or remeasure the same ancestor. Keep local measurement only for genuinely independent/nested containers.
 - **Hot DOM events**: coalesce `resize`, `scroll`, and pointer-move work with `requestAnimationFrame`; skip unchanged React state and DOM style writes. Prefer scrolling the known article container directly; use `scrollIntoView` only as a fallback because it may traverse scroll ancestors and force layout.
 - **E2E**: everything lives in `e2e-pw/` (Playwright). Write/run/debug → skill `e2e`. GitLab fixtures come from `gitlab.ics-it.ru` — read-only catalogs in `gx/test`, throwaway repos in `gx/test/temp` (`GX_E2E_GIT_*`).
+- **Storybook**: `cd storybook && bun run dev` (port 6006). It is its own workspace — there is no `storybook` script at the repo root, and running one from there starts nothing. Shared fixtures and helpers live in `storybook/support/`, imported as `@sb/<file>`; what the build stubs, which contexts a story must bring and the list of helpers are in `storybook/CLAUDE.md` — read it before writing a story, and add a helper there when you move one to `support/`.
 - **Lint gate**: in a session started from the workspace root, the PostToolUse hook formats each edited TS/JS/JSON/CSS file (`biome check --write --skip=correctness/noUnusedImports` — the skip keeps an import whose first use arrives with your next edit). Once a file's edits are done, run `bunx biome check --write <file>` and fix what it reports; not between edits of the same file. Project gate is what CI runs: `bun run tsc --incremental false` plus `bun run lint:ref` (fails on warnings, judges every touched file whole) — `bun run lint` is weaker. Before any push: skill `merge-request` → *Green locally before pushing*.
 - **Tests**: `bun run test <path/to/file.test.ts>` single suite (`scripts/run-tests.ts` routes path → jest), `bun run test:unit` for `*.unit.test.ts`, `bun run test:int` integration. `--no-server` / `-n` skips git-http-mock-server boot. Worktree dirs cause `jest-haste-map` collision warnings — harmless.
 - **Logging**: no `console.*`. Emit via OpenTelemetry from `@ext/loggers/opentelemetry` — wrap work units in `traced(name, () => …)` (or `@trace()` decorator) to open span, then `span()?.addEvent(name, attrs)` for diagnostics. Outside active span `addEvent` no-ops → caller must be traced. Thrown errors: let `traced` record (`span.recordException`); `addEvent` for non-throwing signals. **Naming**: span + event names use `kebab-case` with `-` separator (`lfs-batch-pull`, not `lfs.batch.pull`). Events render under span → keep event names short, unprefixed (`add`, `flush`, `done`); span name carries namespace.
@@ -29,6 +31,7 @@
 - **Honest types over optional guards**: `?` and `?.` are for values that really can be absent, not for callers you did not want to touch. Never `?.` a field the type declares required, and never let a shared component invent a fallback for input its caller should have passed. Check a DTO at its edges — where it enters and where it leaves — instead of guarding every use of it downstream.
 - **Component = markup + hooks**: more orchestration above `return` than markup below it → move the orchestration into a hook named after what it maintains. Cut out the whole lifecycle, not one concern of it: a hook that needs four refs passed in hides the coupling instead of removing it.
 - **Branches**: `release/*` → production env, `develop` → nightly dev channel, MRs → MR pipeline, `us/*` → user story branch, `epic/*` → epic branch.
+- **MR target**: a fix (bug, regression, Bugsnag error) branches from and targets the newest `release/<year>.<month>`, and reaches `develop` with the release merge; a feature, US or tech change targets `develop`. Details: skill `merge-request` → REFERENCE.md *Create / update MR*.
 
 ### Floating panels
 - Build floating panels with `@ui-kit/FloatingPanel`; define a stable panel ID constant and mount the panel once inside the shared `FloatingPanelLayout` tree (for catalog pages, next to the other panels in `CatalogComponent`).
@@ -43,7 +46,7 @@
 |------|------|
 | `apps/tauri/` | Desktop editor (Tauri + Rust). Dev: `bun run tauri`. |
 | `apps/web/` | Web editor (WASM backend). Dev: `bun run web`. |
-| `apps/next/` | Docportal (Next.js SSR). |
+| `apps/docportal/` | Docportal (Bun SSR). |
 | `core/` | Shared FE. `ui-kit/` (design system), `components/` (product UI), `ui-logic/`, `logic/`, `extensions/`, `plugins/`. |
 | `app/commands/` | Namespaced command tree — canonical FE↔BE call surface. |
 | `app/resolveModule/` | Platform-aware module wiring (FE/BE injection + `rustcall/` dispatcher). |

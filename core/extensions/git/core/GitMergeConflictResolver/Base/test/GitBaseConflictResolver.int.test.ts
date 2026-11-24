@@ -104,6 +104,30 @@ describe("GitBaseConflictResolver", () => {
 		expect(await dfp.read(repPath("1.txt"))).toBe("conflict content ours and theirs :)");
 	});
 
+	test("preserves frozen conflict metadata while adding file content", async () => {
+		const conflict = {
+			path: "1.txt",
+			status: GitMergeStatus.BothModified,
+			base: { path: "1.txt", oid: "base-blob" },
+			mineFallback: { path: "1.txt", oid: "mine-blob" },
+			incoming: { path: "1.txt", oid: "incoming-blob" },
+			incomingCommit: {
+				oid: "incoming-commit",
+				authorName: "Incoming Author",
+				authorEmail: "incoming@example.com",
+				timestamp: 1_789_675_200,
+			},
+		};
+
+		await expect(resolver.convertToMergeResultContent([conflict])).resolves.toEqual([
+			{
+				...conflict,
+				content: "init",
+				title: "",
+			},
+		]);
+	});
+
 	describe("Валидирует мерж стейт", () => {
 		describe("конфликт без удалений", () => {
 			test("конфликт eсть во всех файлах", async () => {
@@ -113,7 +137,7 @@ describe("GitBaseConflictResolver", () => {
 				expect(
 					await resolver.isMergeStateValidate([
 						{ path: "1.txt", status: GitMergeStatus.BothModified },
-						{ path: "1.txt", status: GitMergeStatus.BothModified },
+						{ path: "2.txt", status: GitMergeStatus.BothModified },
 					]),
 				).toBeTruthy();
 			});

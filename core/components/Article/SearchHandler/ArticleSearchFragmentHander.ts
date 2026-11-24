@@ -1,13 +1,5 @@
-import { tabsSearchHighlighter } from "@ext/markdown/elements/tabs/render/logic/tabsSearchHighlighter";
+import { revealHiddenElement } from "@components/Article/revealHiddenElement";
 import { textSelector } from "@ext/serach/utils/svgTextExtract";
-import { noteFoundElementBeforeHighlightHandler } from "../../../extensions/markdown/elements/note/render/component/Note";
-
-type BeforeHighlightHandler = (el: HTMLElement) => { additionalElementsToHighlight?: HTMLElement[] } | undefined;
-
-const beforeHighlightHandlers: BeforeHighlightHandler[] = [
-	tabsSearchHighlighter as BeforeHighlightHandler,
-	noteFoundElementBeforeHighlightHandler as BeforeHighlightHandler,
-];
 
 function getHighlightFragmentFromUrl() {
 	const currentUrl = new URL(document.URL);
@@ -72,7 +64,19 @@ export async function highlightFragmentInEditor(highlightFragment: string, highl
 				return { overrode: true, overrideEl: foundEl.querySelector(".child-wrapper > div") };
 			return { overrode: false };
 		},
-		(contentEl) => {
+		(contentEl, count) => {
+			// Step titles are inputs too, and only one step is shown: the index has every title, the DOM text none.
+			if (contentEl.classList.contains("react-renderer") && contentEl.classList.contains("node-scenario")) {
+				let substringCount = 0;
+				let elWithContentFound: HTMLElement | undefined;
+				for (const title of contentEl.querySelectorAll<HTMLInputElement>("input.scenario-step-title")) {
+					const titleCount = findSubstringCountForSearchFragment(title.value, highlightFragment);
+					if (!elWithContentFound && count + substringCount + titleCount > highlightFragmentIndex)
+						elWithContentFound = title;
+					substringCount += titleCount;
+				}
+				return { substringCount, elWithContentFound };
+			}
 			// Solution for highlighting the note title.
 			// Note title is a `<note-title>` contentEditable node. Search in findElementToHighlight does not cover these cases (because it searches by `textContent`).
 			// This solution is not perfect because it does not consider cases when the note is child of another block. For example, in a list or table.
@@ -86,7 +90,7 @@ export async function highlightFragmentInEditor(highlightFragment: string, highl
 				contentEl.classList.contains("react-renderer") &&
 				(contentEl.classList.contains("node-diagrams") || contentEl.classList.contains("node-drawio"))
 			) {
-				const diagramTitle = contentEl.querySelector<HTMLInputElement>("input.resource-caption");
+				const diagramTitle = contentEl.querySelector<HTMLTextAreaElement>("textarea.resource-caption");
 				const titleText = diagramTitle?.value ?? "";
 				const substringCount = findSubstringCountForSearchFragment(titleText, highlightFragment);
 				return { substringCount, elWithContentFound: diagramTitle };
@@ -380,13 +384,7 @@ function highlightSearchFragment(
 		);
 
 		if (foundEl) {
-			const additionalElementsToHighlight: HTMLElement[] = [];
-			beforeHighlightHandlers.forEach((handler) => {
-				const handleResult = handler(foundEl);
-				// biome-ignore lint/complexity/useOptionalChain: void return type cannot be optional-chained in TypeScript
-				if (handleResult && handleResult.additionalElementsToHighlight)
-					additionalElementsToHighlight.push(...handleResult.additionalElementsToHighlight);
-			});
+			const additionalElementsToHighlight = revealHiddenElement(foundEl);
 
 			highlightElements([foundEl, ...additionalElementsToHighlight], setAnimation);
 
@@ -402,6 +400,8 @@ type OverrideHighlightElement = (
 
 type ElementPreHandle = (
 	contentEl: HTMLElement,
+	/** Occurrences before `contentEl`. */
+	count: number,
 ) => { substringCount: number; elWithContentFound?: HTMLElement } | undefined;
 
 function findElementToHighlight(
@@ -421,7 +421,7 @@ function findElementToHighlight(
 
 		for (const contentEl of contentEls) {
 			const tagName = contentEl.tagName.toLowerCase();
-			const elementPreHandleResult = elementPreHandle?.(contentEl);
+			const elementPreHandleResult = elementPreHandle?.(contentEl, count);
 			if (elementPreHandleResult) {
 				const { substringCount, elWithContentFound: foundEl } = elementPreHandleResult;
 				if (count + substringCount - 1 >= highlightFragmentIndex) {
@@ -505,6 +505,8 @@ export function buildElementTextIndex(root: Element) {
 	const elementText = new WeakMap<Element, string>();
 	const visit = (element: Element): string => {
 		if (skippedTextElements.has(element.tagName.toUpperCase())) return "";
+		// Interface around the content, such as a scenario's path and answers: the index does not have its text.
+		if (element.hasAttribute("data-search-ignore")) return "";
 
 		let text = "";
 		for (const child of element.childNodes) {

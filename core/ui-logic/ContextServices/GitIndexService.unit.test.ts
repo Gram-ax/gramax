@@ -12,7 +12,7 @@ type Internals = {
 	_lastRun: number;
 	_timeout: NodeJS.Timeout;
 	_updateNow: () => void;
-	_onDidCommand: (ev: { command: string }) => void;
+	_onSettledCommand: (ev: { command: string }) => void;
 };
 
 const service = GitIndexService as unknown as Internals;
@@ -62,13 +62,13 @@ describe("GitIndexService", () => {
 		const fetch = jest.spyOn(FetchService, "fetch").mockResolvedValue({ json: async () => [] } as never);
 
 		service._lastRun = Date.now();
-		service._onDidCommand({ command: "article/updateContent" });
+		service._onSettledCommand({ command: "article/updateContent" });
 		expect(fetch).not.toHaveBeenCalled();
 		jest.advanceTimersByTime(600);
 		expect(fetch).toHaveBeenCalledTimes(1);
 
 		service._lastRun = 0;
-		service._onDidCommand({ command: "article/updateContent" });
+		service._onSettledCommand({ command: "article/updateContent" });
 		expect(fetch).toHaveBeenCalledTimes(2);
 		jest.useRealTimers();
 	});

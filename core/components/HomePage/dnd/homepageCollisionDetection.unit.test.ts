@@ -2,11 +2,10 @@
  * @jest-environment node
  */
 
-import type { HomeSections } from "../utils/homeLayoutTypes";
-import { createHomepageCollisionDetection } from "./homepageCollisionDetection";
-import { cardId, dropZoneId, GROUP_ID_PREFIX } from "./ids";
+import { homepageCollisionDetection } from "./homepageCollisionDetection";
+import { cardId, folderId, GROUP_ID_PREFIX, widgetId } from "./ids";
 
-type HomepageCollisionArgs = Parameters<ReturnType<typeof createHomepageCollisionDetection>>[0];
+type CollisionArgs = Parameters<typeof homepageCollisionDetection>[0];
 
 const rect = (left: number, top: number, width: number, height: number) => ({
 	bottom: top + height,
@@ -17,49 +16,36 @@ const rect = (left: number, top: number, width: number, height: number) => ({
 	width,
 });
 
-const droppable = (id: string) => ({ id }) as HomepageCollisionArgs["droppableContainers"][number];
+const droppable = (id: string) => ({ id }) as CollisionArgs["droppableContainers"][number];
 
-describe("createHomepageCollisionDetection", () => {
-	test("chooses an item only from the container under the pointer", () => {
-		const items: HomeSections = [
-			{ id: "first", items: [{ type: "catalog", name: "a" }] },
-			{ id: "second", items: [{ type: "catalog", name: "b" }] },
-		];
-		const collisionDetection = createHomepageCollisionDetection(() => items);
-		const result = collisionDetection({
-			active: { id: cardId("a") },
-			collisionRect: rect(0, 140, 10, 10),
-			droppableContainers: [
-				droppable(dropZoneId("first")),
-				droppable(dropZoneId("second")),
-				droppable(cardId("a")),
-				droppable(cardId("b")),
-			],
-			droppableRects: new Map([
-				[dropZoneId("first"), rect(0, 0, 100, 100)],
-				[dropZoneId("second"), rect(0, 120, 100, 100)],
-				[cardId("a"), rect(0, 0, 100, 100)],
-				[cardId("b"), rect(0, 120, 100, 100)],
-			]),
-			pointerCoordinates: { x: 10, y: 145 },
-		} as HomepageCollisionArgs);
+const detect = (activeId: string, box: ReturnType<typeof rect>) => {
+	const rects: [string, ReturnType<typeof rect>][] = [
+		[`${GROUP_ID_PREFIX}first`, rect(0, 0, 400, 400)],
+		[cardId("a"), rect(0, 0, 100, 100)],
+		[widgetId("w"), rect(110, 0, 210, 100)],
+		[folderId("f"), rect(0, 110, 100, 100)],
+	];
+	return homepageCollisionDetection({
+		active: { id: activeId },
+		collisionRect: box,
+		droppableContainers: rects.map(([id]) => droppable(id)),
+		droppableRects: new Map(rects),
+		pointerCoordinates: { x: box.left, y: box.top },
+	} as CollisionArgs);
+};
 
-		expect(result[0]?.id).toBe(cardId("b"));
+describe("homepageCollisionDetection", () => {
+	test("a section is dropped among sections", () => {
+		expect(detect(`${GROUP_ID_PREFIX}first`, rect(0, 0, 10, 10))[0]?.id).toBe(`${GROUP_ID_PREFIX}first`);
 	});
 
-	test("uses group droppables for group dragging", () => {
-		const collisionDetection = createHomepageCollisionDetection(() => []);
-		const result = collisionDetection({
-			active: { id: `${GROUP_ID_PREFIX}first` },
-			collisionRect: rect(0, 0, 10, 10),
-			droppableContainers: [droppable(`${GROUP_ID_PREFIX}first`), droppable(dropZoneId("first"))],
-			droppableRects: new Map([
-				[`${GROUP_ID_PREFIX}first`, rect(0, 0, 100, 100)],
-				[dropZoneId("first"), rect(0, 0, 100, 100)],
-			]),
-			pointerCoordinates: { x: 10, y: 10 },
-		} as HomepageCollisionArgs);
+	test("a catalog looks for the nearest catalog or folder to merge into, never a widget", () => {
+		expect(detect(cardId("x"), rect(160, 0, 100, 100))[0]?.id).toBe(cardId("a"));
+		expect(detect(cardId("x"), rect(0, 120, 100, 100))[0]?.id).toBe(folderId("f"));
+	});
 
-		expect(String(result[0]?.id)).toBe(`${GROUP_ID_PREFIX}first`);
+	test("a dragged folder or widget has no target: planDrop places it", () => {
+		expect(detect(folderId("f"), rect(0, 0, 100, 100))).toEqual([]);
+		expect(detect(widgetId("w"), rect(0, 0, 100, 100))).toEqual([]);
 	});
 });

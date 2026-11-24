@@ -1,12 +1,16 @@
 import { expect, type Locator } from "@playwright/test";
 import { GIT_CALL } from "@utils/budgets";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import type CatalogPage from "@web/pom/catalog.page";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { ARTICLE_TITLE, prepareLinkedCatalog, remoteCatalogUrl } from "../catalog-setup";
 
 test.use({ isolated: false });
 test.describe.configure({ mode: "serial" });
+
+const KEPT_TEXT = "Kept until the discard is confirmed";
 
 let catalogName: string;
 
@@ -37,7 +41,9 @@ const expectAnchoredBelow = async (popover: Locator, anchor: Locator) => {
 };
 
 test.describe("publish panel discard confirmation", () => {
-	test("links a fresh catalog to its repository", async ({ catalogPage, sharedPage, tempRepoName }) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareLinkedCatalog(catalogPage, sharedPage, { name: catalogName });
 
@@ -46,69 +52,86 @@ test.describe("publish panel discard confirmation", () => {
 		await git.closePublish();
 	});
 
-	test("Escape keeps the change", async ({ catalogPage, sharedPage }) => {
-		const { git, row } = await editAndOpenPublish(catalogPage, "Kept after Escape");
-
-		await row.hover();
-		const discard = git.publishTab.getByRole("button", { name: "Discard changes", exact: true });
-		await discard.click();
-
-		const popover = sharedPage.getByRole("alertdialog", { name: "Discard selected changes?" });
-		await expect(popover).toBeVisible();
-		await popover.hover();
-		await expectAnchoredBelow(popover, discard);
-
-		await sharedPage.keyboard.press("Escape");
-		await expect(popover).toBeHidden();
-		await expect(row).toBeVisible();
-	});
-
-	test("clicking outside keeps the change", async ({ catalogPage, sharedPage }) => {
-		const { git, row } = await editAndOpenPublish(catalogPage, "Kept after outside click");
-
-		await row.hover();
-		await git.publishTab.getByRole("button", { name: "Discard changes", exact: true }).click();
-		const popover = sharedPage.getByRole("alertdialog", { name: "Discard selected changes?" });
-		await expect(popover).toBeVisible();
-
-		await sharedPage.getByText("Kept after outside click", { exact: true }).click();
-		await expect(popover).toBeHidden();
-		await expect(row).toBeVisible();
-	});
-
-	test("confirming discards the file", async ({ catalogPage, sharedPage }) => {
-		const { git, row } = await editAndOpenPublish(catalogPage, "Discarded after confirm");
-
-		await row.hover();
-		await git.publishTab.getByRole("button", { name: "Discard changes", exact: true }).click();
-		const popover = sharedPage.getByRole("alertdialog", { name: "Discard selected changes?" });
-		await popover.getByRole("button", { name: "Discard" }).click();
-
-		await expect(popover).toBeHidden();
-		await git.assertNothingToPublish();
-	});
-
-	test("Shift+click discards without asking", async ({ catalogPage, sharedPage }) => {
-		const { git, row } = await editAndOpenPublish(catalogPage, "Discarded by Shift+click");
+	test("a discarded change comes back with Undo right after", async ({ catalogPage, sharedPage }) => {
+		const { git, row } = await editAndOpenPublish(catalogPage, "Brought back by undo");
 
 		await row.hover();
 		await git.publishTab
 			.getByRole("button", { name: "Discard changes", exact: true })
 			.click({ modifiers: ["Shift"] });
-
 		await git.assertNothingToPublish();
-		await expect(sharedPage.getByRole("alertdialog")).toHaveCount(0);
+
+		const toast = sharedPage.getByText("Changes discarded", { exact: true });
+		await expect(toast).toBeVisible();
+		await sharedPage.getByRole("button", { name: "Undo", exact: true }).click();
+
+		await new ArticleEditorPom(catalogPage).assertMarkdownContains("Brought back by undo");
+		await git.openPublish();
+		await expect(git.publishTab.getByText(ARTICLE_TITLE, { exact: true })).toBeVisible({ timeout: GIT_CALL });
 	});
 
-	test("select-all discard asks and discards everything", async ({ catalogPage, sharedPage }) => {
-		const { git } = await editAndOpenPublish(catalogPage, "Discarded from select all");
+	test("the discard confirmation keeps the change until it is confirmed, and Shift+click skips it", async ({
+		catalogPage,
+		sharedPage,
+	}) => {
+		test.setTimeout(210_000); // 3 × 63 s, the medians of the five tests merged here, rounded up to 30 s
 
-		await git.publishTab.getByText("(select all)", { exact: true }).hover();
-		await git.publishTab.getByRole("button", { name: "Discard selected changes", exact: true }).click();
+		// Escape and the outside click leave the change in place, so the confirmation takes the same one.
+		const { git, row } = await editAndOpenPublish(catalogPage, KEPT_TEXT);
+		const discard = git.publishTab.getByRole("button", { name: "Discard changes", exact: true });
 		const popover = sharedPage.getByRole("alertdialog", { name: "Discard selected changes?" });
-		await popover.getByRole("button", { name: "Discard" }).click();
 
-		await expect(git.publishTab).toBeHidden({ timeout: GIT_CALL });
-		await git.assertNothingToPublish();
+		await test.step("Escape keeps the change", async () => {
+			await row.hover();
+			await discard.click();
+
+			await expect(popover).toBeVisible();
+			await popover.hover();
+			await expectAnchoredBelow(popover, discard);
+
+			await sharedPage.keyboard.press("Escape");
+			await expect(popover).toBeHidden();
+			await expect(row).toBeVisible();
+		});
+
+		await test.step("clicking outside keeps the change", async () => {
+			await row.hover();
+			await discard.click();
+			await expect(popover).toBeVisible();
+
+			await sharedPage.getByText(KEPT_TEXT, { exact: true }).click();
+			await expect(popover).toBeHidden();
+			await expect(row).toBeVisible();
+		});
+
+		await test.step("confirming discards the file", async () => {
+			await row.hover();
+			await discard.click();
+			await popover.getByRole("button", { name: "Discard" }).click();
+
+			await expect(popover).toBeHidden();
+			await git.assertNothingToPublish();
+		});
+
+		await test.step("Shift+click discards without asking", async () => {
+			const { row: shiftRow } = await editAndOpenPublish(catalogPage, "Discarded by Shift+click");
+
+			await shiftRow.hover();
+			await discard.click({ modifiers: ["Shift"] });
+
+			await git.assertNothingToPublish();
+			await expect.soft(sharedPage.getByRole("alertdialog")).toHaveCount(0);
+		});
+
+		await test.step("select-all discard asks and discards everything", async () => {
+			await editAndOpenPublish(catalogPage, "Discarded from select all");
+
+			await git.publishTab.getByText("(select all)", { exact: true }).hover();
+			await git.publishTab.getByRole("button", { name: "Discard selected changes", exact: true }).click();
+			await popover.getByRole("button", { name: "Discard" }).click();
+
+			await expect(git.publishTab).toBeHidden({ timeout: GIT_CALL });
+			await git.assertNothingToPublish();
+		});
 	});
 });

@@ -1,0 +1,111 @@
+{
+	"base": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "heading",
+				"attrs": {
+					"level": 1,
+					"id": null,
+					"isCustomId": false
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "Release notes"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "First paragraph."
+					}
+				]
+			},
+			{
+				"type": "bulletList",
+				"attrs": {
+					"tight": true,
+					"containTaskList": false
+				},
+				"content": [
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Top item"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"attrs": {
+									"tight": true,
+									"containTaskList": false
+								},
+								"content": [
+									{
+										"type": "listItem",
+										"attrs": {
+											"isTaskItem": null,
+											"checked": null
+										},
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Nested item"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "listItem",
+						"attrs": {
+							"isTaskItem": null,
+							"checked": null
+						},
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Last item"
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Third paragraph."
+					}
+				]
+			}
+		]
+	}
+}

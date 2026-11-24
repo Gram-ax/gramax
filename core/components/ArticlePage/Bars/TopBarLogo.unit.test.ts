@@ -5,7 +5,12 @@ import { TopBarLogo } from "./TopBarLogo";
 const mockPageData = {
 	conf: { logo: { imageUrl: undefined as string, linkUrl: "https://site.example", linkTitle: undefined as string } },
 };
-const mockCatalogProps = { name: "catalog", title: "Gramax Docs" as string, link: { pathname: "/catalog" } };
+const mockCatalogProps = {
+	name: "catalog" as string,
+	title: "Gramax Docs" as string,
+	link: { pathname: "/catalog" },
+	notFound: false,
+};
 
 jest.mock("@components/Atoms/Link", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
@@ -46,6 +51,18 @@ describe("TopBarLogo", () => {
 		mockPageData.conf.logo = { imageUrl: undefined, linkUrl: "https://site.example", linkTitle: undefined };
 		mockCatalogProps.name = "catalog";
 		mockCatalogProps.title = "Gramax Docs";
+		mockCatalogProps.notFound = false;
+	});
+
+	it("names a missing catalog by the address it was asked under, with nothing to click", () => {
+		mockCatalogProps.name = null;
+		mockCatalogProps.title = "no-such-catalog";
+		mockCatalogProps.notFound = true;
+		render(createElement(TopBarLogo));
+
+		expect(screen.getByText("no-such-catalog")).toBeTruthy();
+		expect(screen.queryByRole("link")).toBeNull();
+		expect(screen.queryByTestId("catalog-logo-image")).toBeNull();
 	});
 
 	it("shows the no-name placeholder, not the folder name, for a catalog without a title", () => {

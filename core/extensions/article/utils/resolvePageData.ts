@@ -45,7 +45,7 @@ const resolvePageData = async (
 	const splittedPath = path.split("/").filter((x) => x);
 
 	const env = getExecutingEnvironment();
-	const isReadOnlyPlatform = env === "next" || env === "static" || env === "cli";
+	const isReadOnlyPlatform = env === "docportal" || env === "static" || env === "cli";
 	if (isReadOnlyPlatform) {
 		if (!workspace) {
 			const { data, context } = await getHomePageData(commands, props);

@@ -56,7 +56,7 @@ const FragmentLinkMenuButton = ({ editor }: FragmentLinkMenuButtonProps) => {
 				return;
 			}
 
-			if (status !== RequestStatus.Loading) getFragments();
+			if (status !== RequestStatus.Loading) void getFragments();
 			setIsOpen(true);
 		},
 		[isActive, editor, status, getFragments, setSearch],
@@ -79,6 +79,7 @@ const FragmentLinkMenuButton = ({ editor }: FragmentLinkMenuButtonProps) => {
 					data-qa="fragment-link-button"
 					disabled={disabled}
 					disabledReason={t("disabled-reason.editor-not-applicable")}
+					tooltipHidden={isOpen}
 					tooltipText={t("fragment-link")}
 				>
 					<GlassToolbarIcon icon="square-dashed-bottom" />

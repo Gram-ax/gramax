@@ -31,7 +31,7 @@ const source: GitSourceData = {
 // Through the real GitStorage: its fetch counts the changes right after fetching.
 const syncCount = async () => {
 	const storage = new GitStorage(repoPath, dfp);
-	const workspace = { getAllCatalogs: () => new Map([["catalog", { repo: { storage } }]]) };
+	const workspace = { getAllCatalogs: () => new Map([["catalog", { repo: { storage }, behavior: {} }]]) };
 	Reflect.set(getAllSyncCount, "_app", { wm: { current: () => workspace }, rp: { getSourceData: () => source } });
 
 	const counts = await getAllSyncCount.do({ ctx: {} as never, shouldFetch: true });
@@ -65,7 +65,7 @@ describe("storage/getAllSyncCount through the real storage", () => {
 
 		const { errorMessage } = await syncCount();
 
-		expect(errorMessage).toContain(REPO_NAME);
+		expect(errorMessage).toContain("localhost:8174/missingRep.git");
 		expect(errorMessage).not.toMatch(/<|Args/);
 		expect(errorMessage).not.toBe(t("unable-to-get-sync-count"));
 	});

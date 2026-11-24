@@ -1,6 +1,7 @@
 import GoToArticle from "@components/Actions/GoToArticle";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+// biome-ignore lint/style/noRestrictedImports: Existing styles, unchanged by the API store migration.
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import type { FragmentUsagesItemProps } from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentUsages";
@@ -33,7 +34,7 @@ const ScrollShadowContainerStyled = styled(ScrollShadowContainer)`
 const FragmentAlreadyUseWarn = ({ fragmentId, onSubmit, onClose }: FragmentAlreadyUseWarnProps) => {
 	const [list, setList] = useState<FragmentUsagesItemProps[]>([]);
 	const [isOpen, setIsOpen] = useState(true);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const fetchFragmentUsages = async () => {
 		const url = apiUrlCreator.getArticlesWithFragment(fragmentId);

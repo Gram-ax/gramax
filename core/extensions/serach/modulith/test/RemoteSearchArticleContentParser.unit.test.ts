@@ -209,6 +209,49 @@ describe("RemoteSearchArticleContentParser", () => {
 		});
 	});
 
+	describe("scope end", () => {
+		it("text after a note is outside the note", async () => {
+			const content: JSONContent[] = [
+				{
+					type: "note",
+					attrs: { title: "Warning" },
+					content: [{ type: "paragraph", content: [{ type: "text", text: "Inside" }] }],
+				},
+				{ type: "paragraph", content: [{ type: "text", text: "After" }] },
+			];
+			expect(await parse(content)).toEqual([
+				{ type: "block", title: "Warning", items: [{ type: "text", text: "Inside" }] },
+				{ type: "text", text: "After" },
+			]);
+		});
+	});
+
+	describe("scenario", () => {
+		it("wraps each step in a block titled by the step", async () => {
+			const content: JSONContent[] = [
+				{
+					type: "scenario",
+					content: [
+						{
+							type: "step",
+							attrs: { id: "card", title: "Card type", choices: [{ to: "theft", text: "Stolen" }] },
+							content: [{ type: "paragraph", content: [{ type: "text", text: "Ask which card" }] }],
+						},
+						{
+							type: "step",
+							attrs: { id: "theft", title: "Theft", choices: [] },
+							content: [{ type: "paragraph", content: [{ type: "text", text: "Call the police" }] }],
+						},
+					],
+				},
+			];
+			expect(await parse(content)).toEqual([
+				{ type: "block", title: "Card type", items: [{ type: "text", text: "Ask which card" }] },
+				{ type: "block", title: "Theft", items: [{ type: "text", text: "Call the police" }] },
+			]);
+		});
+	});
+
 	describe("table", () => {
 		it("looks a fragment in a table cell of a scope fragment up in that fragment's owner", async () => {
 			const owner = {} as ReadonlyCatalog;

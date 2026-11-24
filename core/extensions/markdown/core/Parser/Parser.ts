@@ -32,7 +32,6 @@ import sourceCommentTokenTransformer from "@ext/markdown/elements/sourceComment/
 import tableNodeTransform from "@ext/markdown/elements/table/logic/tableNodeTransform";
 import tableTokenTransformer from "@ext/markdown/elements/table/logic/tableTokenTransformer";
 import unsupportedNodeTransformer from "@ext/markdown/elements/unsupported/logic/unsupportedNodeTransformer";
-import getTocItems, { getLevelTocItemsByRenderableTree } from "@ext/navigation/article/logic/createTocItems";
 import { getPluginParseSignature } from "@plugins/store";
 import type { JSONContent } from "@tiptap/core";
 import type { Node, Schema as ProsemirrorSchema } from "prosemirror-model";
@@ -49,11 +48,11 @@ import {
 	type RenderableTreeNodes,
 	renderers,
 	type Schema,
-	type Tag,
 	type Token,
 	Tokenizer,
 	transform,
 } from "../render/logic/Markdoc";
+import { tokenizerEnv } from "../render/logic/Markdoc/src/tokenizer/sourceBeforeRewrite";
 import MdParser from "./MdParser/MdParser";
 import type ParserContext from "./ParserContext/ParserContext";
 import { createParseScheduler, type ParseSchedule } from "./ParseScheduler";
@@ -105,13 +104,12 @@ export default class MarkdownParser {
 			const renderTree = editTreeToRenderTree(editTree, schema);
 			const renderTreeYield = scheduler();
 			if (renderTreeYield) await renderTreeYield;
-			const tocItems = getTocItems(getLevelTocItemsByRenderableTree((renderTree as Tag)?.children ?? []));
 
-			const newContent = {
+			const newContent: Content = {
 				editTree,
 				renderTree,
-				tocItems,
 				parsedContext: privateContext,
+				dependencies: privateContext ? privateContext.dependencies() : { list: [], complete: true },
 			};
 
 			await this._events.emit("after-parse", {
@@ -232,7 +230,10 @@ export default class MarkdownParser {
 		const linesPreserved = mdParser.linesPreserved;
 		const preParseYield = scheduler();
 		if (preParseYield) await preParseYield;
-		const tokens = this._getTokenizer(schemes.tags).tokenize(parseDoc);
+		const tokens = this._getTokenizer(schemes.tags).tokenize(
+			parseDoc,
+			tokenizerEnv(linesPreserved ? { original: content, rewritten: parseDoc } : undefined),
+		);
 		const tokenizeYield = scheduler();
 		if (tokenizeYield) await tokenizeYield;
 		return { tokens: await preTransformTokens({ tokens, context, parser: this, scheduler }), linesPreserved };

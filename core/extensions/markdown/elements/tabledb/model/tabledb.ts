@@ -23,13 +23,7 @@ export function tabledb(context: PrivateParserContext): Schema {
 			let attributes = {};
 
 			try {
-				const object = await context.getTablesManager().getTableWithRefs(
-					{
-						storageId,
-						path,
-					},
-					name,
-				);
+				const object = await context.getTablesManager().getTableWithRefs({ storageId, path }, name, context);
 				attributes = { object };
 			} catch (e) {
 				attributes = {

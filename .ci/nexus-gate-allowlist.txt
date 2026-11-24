@@ -1,0 +1,19 @@
+# Intentional public npm publish (not CI dependency fetch)
+.ci/build.yml|registry\.npmjs\.org
+apps/cli/Dockerfile|registry\.npmjs\.org
+apps/docportal/crates/gramax-core-native/package.json|registry\.npmjs\.org
+
+# Fallback upstream URLs when NEXUS_* build-args are empty (local builds)
+.ci/images/base-image.dockerfile|nodejs\.org/dist
+.ci/images/linux-tauri.dockerfile|static\.rust-lang\.org
+.ci/images/linux-tauri.dockerfile|nodejs\.org/dist
+.ci/images/playwright.dockerfile|static\.rust-lang\.org
+.ci/images/playwright.dockerfile|nodejs\.org/dist
+.ci/images/playwright.dockerfile|download\.docker\.com
+
+# Trivy may still authenticate to ghcr for optional paths; DB itself uses mirror-ghcr
+.ci/trivy/trivy-image-scan.sh|ghcr\.io
+
+# Fixture text in search tests (not a real pull)
+core/extensions/serach/modulith/test/testModel2.json
+core/extensions/serach/modulith/test/testModel2Expected.json

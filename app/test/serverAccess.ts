@@ -127,7 +127,7 @@ export const resetServerApp = () => {
 };
 
 /**
- * The DocPortal application (`apps/next`) served from `root`; the test env runs it read-only like next.
+ * The DocPortal application served from `root`; the test env runs it read-only, as the portal does.
  * Without `gesUrl` it boots as a portal without GES, where a visitor who is not signed in reads public catalogs.
  */
 export const startServerApp = async (
@@ -174,7 +174,7 @@ class RecordingResponse implements ApiResponse {
 	}
 }
 
-/** Runs a command the way `apps/next/pages/api/[...route].tsx` does: its middlewares, then `params` and `do`. */
+/** Runs a command the way `apps/docportal/server/handlers/api.ts` does: its middlewares, then `params` and `do`. */
 export const callAsPortal = async <O>(
 	app: Application,
 	commands: CommandTree,

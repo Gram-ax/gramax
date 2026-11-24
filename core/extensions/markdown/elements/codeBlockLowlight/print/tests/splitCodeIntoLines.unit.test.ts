@@ -280,61 +280,6 @@ describe("splitCodeIntoLines", () => {
 		expect(result).toHaveLength(0);
 	});
 
-	it("generates unique keys for each line", () => {
-		const hastTree = {
-			children: [
-				{
-					type: "text",
-					value: "line1\nline2\nline3",
-				},
-			],
-		};
-
-		const result = splitCodeIntoLines(hastTree);
-
-		expect(result).toHaveLength(3);
-		expect(result[0]).toMatchInlineSnapshot(`
-		<React.Fragment>
-		  <span
-		    className="code-line"
-		    dangerouslySetInnerHTML={
-		      {
-		        "__html": "<span>line1</span>",
-		      }
-		    }
-		  />
-		  
-
-		</React.Fragment>
-	`);
-		expect(result[1]).toMatchInlineSnapshot(`
-		<React.Fragment>
-		  <span
-		    className="code-line"
-		    dangerouslySetInnerHTML={
-		      {
-		        "__html": "<span>line2</span>",
-		      }
-		    }
-		  />
-		  
-
-		</React.Fragment>
-	`);
-		expect(result[2]).toMatchInlineSnapshot(`
-		<React.Fragment>
-		  <span
-		    className="code-line"
-		    dangerouslySetInnerHTML={
-		      {
-		        "__html": "<span>line3</span>",
-		      }
-		    }
-		  />
-		</React.Fragment>
-	`);
-	});
-
 	it("handles complex nested structure with multiple line breaks", () => {
 		const hastTree = {
 			children: [

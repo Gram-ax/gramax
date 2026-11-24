@@ -41,7 +41,7 @@ export type Feature = {
 let cachedFeatures: Record<string, Feature> = null;
 
 export const getRawEnabledFeatures = (): string | null => {
-	if (getExecutingEnvironment() === "next" || getExecutingEnvironment() === "cli")
+	if (getExecutingEnvironment() === "docportal" || getExecutingEnvironment() === "cli")
 		return env("DOCPORTAL_FEATURES") || env("FEATURES") || null;
 	if (getExecutingEnvironment() === "static") return getStaticFeatures();
 	return typeof window !== "undefined" ? window.localStorage?.getItem(FEATURES_KEY) : null;
@@ -90,7 +90,10 @@ export const getEnabledFeatures = () => {
 };
 
 export const setFeature = (name: keyof typeof features, value: boolean) => {
-	assert(getExecutingEnvironment() !== "next", "Setting feature in runtime are not supported in this environment");
+	assert(
+		getExecutingEnvironment() !== "docportal",
+		"Setting feature in runtime are not supported in this environment",
+	);
 	assert(cachedFeatures[name], `Feature ${name} not found`);
 
 	cachedFeatures[name].isEnabled = value;
@@ -112,7 +115,6 @@ export const setFeatureList = (enabled?: (keyof typeof features)[]) => {
 const target: Record<ReturnType<typeof getExecutingEnvironment>, FeatureTarget> = {
 	web: FeatureTarget.web,
 	tauri: FeatureTarget.desktop,
-	next: FeatureTarget.docportal,
 	static: FeatureTarget.static,
 	test: FeatureTarget.none,
 	cli: FeatureTarget.static,
@@ -141,6 +143,47 @@ export const features = {
 		},
 		icon: "cloud",
 		targets: FeatureTarget.web | FeatureTarget.desktop,
+		default: false,
+	},
+	"session-diagnostics": {
+		status: "in-dev",
+		title: {
+			ru: "Трассировка из окна ошибки",
+			en: "Tracing from the error dialog",
+		},
+		desc: {
+			ru: "Кнопка в окне ошибки включает подробную запись логов и сохраняет ее в файл",
+			en: "A button in the error dialog turns detailed logging on and saves the recording to a file",
+		},
+		icon: "activity",
+		targets: FeatureTarget.web | FeatureTarget.desktop,
+		default: false,
+	},
+	"native-diagrams": {
+		title: {
+			ru: "Диаграммы Mermaid в стиле Gramax",
+			en: "Mermaid diagrams in the Gramax style",
+		},
+		desc: {
+			ru: "Гант и другие поддержанные диаграммы Mermaid рисует Gramax. Выключите, чтобы вернуть картинки Mermaid",
+			en: "Gramax draws Gantt and other supported Mermaid diagrams. Turn it off to bring back the Mermaid pictures",
+		},
+		icon: "chart-gantt",
+		targets: FeatureTarget.all,
+		default: true,
+	},
+	notifications: {
+		status: "in-dev",
+		title: {
+			ru: "Центр уведомлений",
+			en: "Notification center",
+		},
+		desc: {
+			ru: "Уведомления в меню аватара в приложении и на портале вместо ленты на главной",
+			en: "Notifications in the avatar menu of the app and the docportal instead of the home page feed",
+		},
+		icon: "bell",
+		targets: FeatureTarget.web | FeatureTarget.desktop | FeatureTarget.docportal,
 		default: false,
 	},
 } as const satisfies FeatureList;

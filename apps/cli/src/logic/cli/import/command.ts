@@ -10,7 +10,7 @@ export interface ImportYandexOptions {
 
 const importYandexOptions: { [K in keyof ImportYandexOptions]: OptionProps } = {
 	raw: {
-		description: "Disable markdown transformation",
+		description: "Disable Markdown transformation",
 		short: "r",
 	},
 	config: {
@@ -38,7 +38,7 @@ export const generateImportYandexCommand = (program: Command) => {
 
 	const yandexCommand = importCommand
 		.command("yandex-wiki")
-		.description("Import data from Yandex wiki")
+		.description("Import data from Yandex Wiki")
 		.helpOption("-h, --help", "Display help for the yandex import command")
 		.action(async (options) => {
 			await importYandexCommandFunction(options);

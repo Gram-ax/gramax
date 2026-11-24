@@ -1,11 +1,11 @@
 import Icon from "@components/Atoms/Icon";
 import parseStorageUrl from "@core/utils/parseStorageUrl";
 import PageDataContext from "@core-ui/ContextServices/PageDataContext";
+import { useBusyCheck } from "@core-ui/hooks/useBusyCheck";
 import { useSetFooterButton } from "@core-ui/hooks/useFooterPortal";
 import GitVerseSourceAPI from "@ext/git/actions/Source/GitVerse/logic/GitVerseSourceAPI";
 import type GitVerseSourceData from "@ext/git/actions/Source/GitVerse/logic/GitVerseSourceData";
 import handleFormApiError from "@ext/git/actions/Source/logic/handleApiError";
-import { useSourceAuthCheck } from "@ext/git/actions/Source/logic/useSourceAuthCheck";
 import validateToken from "@ext/git/actions/Source/logic/validateToken";
 import t from "@ext/localization/locale/translate";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
@@ -56,7 +56,8 @@ const EditGitVerse = ({ onSubmit, data }: EditGitVerseProps) => {
 		mode: "onChange",
 	});
 
-	const { start: startCheck, cancel: cancelCheck } = useSourceAuthCheck({
+	const { start: startCheck, cancel: cancelCheck } = useBusyCheck({
+		busyKind: "source-auth",
 		check: async (isCurrent, data: GitVerseSourceData, domain: string) => {
 			if (!data.token || !domain) return;
 

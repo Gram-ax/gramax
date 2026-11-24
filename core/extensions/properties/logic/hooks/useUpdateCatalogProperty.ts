@@ -1,7 +1,7 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import getCatalogEditProps from "@ext/catalog/actions/propsEditor/logic/getCatalogEditProps";
@@ -14,7 +14,7 @@ export const useUpdateCatalogProperty = ({ canAdd }: { canAdd: boolean }) => {
 	const articleProps = ArticlePropsService.value;
 	const catalogProps = useCatalogPropsStore((state) => state);
 	const setArticleProps = useArticlePropsStore((state) => state.update);
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const {
 		setArticleProperties,
 		properties: catalogProperties,
@@ -66,7 +66,7 @@ export const useUpdateCatalogProperty = ({ canAdd }: { canAdd: boolean }) => {
 				}
 			}
 
-			FetchService.fetch(apiUrlCreator.updateCatalogProps(), JSON.stringify(newProps), MimeTypes.json);
+			void FetchService.fetch(apiUrlCreator.updateCatalogProps(), JSON.stringify(newProps), MimeTypes.json);
 			catalogProps.update({ properties: newProps.properties });
 			if (saveValue) return;
 			setArticleProps({ ...articleProps, properties: combineProperties(properties, catalogProperties) });

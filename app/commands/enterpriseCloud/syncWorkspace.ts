@@ -1,10 +1,35 @@
+import type Application from "@app/types/Application";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
 import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
+import type GitLabSourceData from "@ext/git/core/model/GitLabSourceData.schema";
+import { traced } from "@ext/loggers/opentelemetry";
+import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { Command } from "../../types/Command";
+import { applyCloudWorkspace } from "./applyCloudWorkspace";
+import { returnDefaultWorkspaceCatalogs } from "./returnDefaultWorkspaceCatalogs";
 
-export type SyncWorkspaceResult = "removed" | "tokenUpdated" | "unchanged";
+export type SyncWorkspaceResult = "removed" | "tokenUpdated" | "workspaceUpdated" | "unchanged";
+
+const syncCloudSettings = async (
+	app: Application,
+	ctx: Context,
+	workspace: ClientWorkspaceConfig,
+	source: GitLabSourceData,
+): Promise<SyncWorkspaceResult> => {
+	// The stored token dies with its server session (logout on another organization, expiry), while the cookie is renewed on sign-in.
+	const { data: userSettings } = await new GesCloudApi(workspace.enterpriseCloud.url).getUserSettings();
+	if (!userSettings?.source) return "unchanged";
+	const tokenUpdated = userSettings.source.token !== source.token;
+	if (tokenUpdated) app.rp.setSourceData(ctx, userSettings.source, workspace.path);
+	const remote = userSettings.workspace;
+	if (!remote) return tokenUpdated ? "tokenUpdated" : "unchanged";
+	const apply = () => traced("cloud-workspace-apply", () => applyCloudWorkspace(app, workspace.path, remote));
+	if (!tokenUpdated) return (await apply()) ? "workspaceUpdated" : "unchanged";
+	// The token is already stored: the client must reload it even if the layout fails to apply.
+	return (await apply().catch(() => false)) ? "workspaceUpdated" : "tokenUpdated";
+};
 
 const syncWorkspace: Command<{ ctx: Context }, SyncWorkspaceResult> = Command.create({
 	path: "enterpriseCloud/syncWorkspace",
@@ -24,12 +49,9 @@ const syncWorkspace: Command<{ ctx: Context }, SyncWorkspaceResult> = Command.cr
 			return "removed";
 		}
 
-		// The stored token dies with its server session (logout on another organization, expiry), while the cookie is renewed on sign-in.
-		const userSettings = await new GesCloudApi(workspace.enterpriseCloud.url).getUserSettings();
-		if (!userSettings?.source || userSettings.source.token === source.token) return "unchanged";
-
-		this._app.rp.setSourceData(ctx, userSettings.source, workspace.path);
-		return "tokenUpdated";
+		const catalogsReturned = await returnDefaultWorkspaceCatalogs(this._app, workspace);
+		const result = await syncCloudSettings(this._app, ctx, workspace, source);
+		return catalogsReturned ? "workspaceUpdated" : result;
 	},
 
 	params(ctx) {

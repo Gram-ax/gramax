@@ -31,6 +31,11 @@ describe("normalizeGalleries", () => {
 		expect(doc.child(3).type.name).toBe("paragraph");
 	});
 
+	test("keeps a UI mockup inside the gallery", () => {
+		const mockup = schema.nodes.diagrams.create({ diagramName: "Salt", content: "[OK]" });
+		expect(normalizeGalleries(stateWith([image(0), mockup, image(1)]))).toBeNull();
+	});
+
 	test("drops the placeholder item the schema fills in", () => {
 		const { doc } = normalizeGalleries(stateWith([image(0), schema.nodes.video.create()]));
 

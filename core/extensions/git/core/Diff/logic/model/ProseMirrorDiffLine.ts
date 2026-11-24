@@ -2,6 +2,7 @@ import type {
 	AddedDiffLine,
 	BreadcrumbDiffLine,
 	CommentDiffLine,
+	ConflictDiffLine,
 	DeletedDiffLine,
 	ModifiedDiffLine,
 } from "@ext/git/core/Diff/logic/model/DiffLine";
@@ -25,4 +26,5 @@ export type ProseMirrorDiffLine =
 	| ProseMirrorModifiedDiffLine
 	| ProseMirrorDeletedDiffLine
 	| CommentDiffLine
+	| ConflictDiffLine
 	| ProseMirrorBreadcrumbDiffLine;

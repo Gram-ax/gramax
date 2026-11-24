@@ -1,18 +1,36 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: expected */
 import { findCommand } from "@app/commands";
+import getVideoFile from "@app/commands/article/video/getFile";
+import getVideoUrl from "@app/commands/article/video/getUrl";
+import prepareVideoFile from "@app/commands/article/video/prepareFile";
 import { ResponseKind } from "@app/types/ResponseKind";
 import ApiMiddleware from "@core/Api/middleware/ApiMiddleware";
 import buildMiddleware from "@core/Api/middleware/buildMiddleware";
+import trustedClientAddress from "@core/Api/trustedClientAddress";
 import type HashItem from "@core/Hash/HashItems/HashItem";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import { isPortalCommandAllowed, isPortalRequestWithinLimit, resolveClientAddress } from "@ext/agent/core/portalAccess";
+import { isPortalCommandAllowed, isPortalRequestWithinLimit } from "@ext/agent/core/portalAccess";
 import type ServerContext from "../types/ServerContext";
 import withContext from "../utils/withContext";
+import respondByteRange from "./respondByteRange";
+
+const API_PREFIX = "/api/";
+
+const commandPathOf = (path: URL): string | null =>
+	path.pathname.startsWith(API_PREFIX) ? path.pathname.slice(API_PREFIX.length) : null;
+
+const VIDEO_TICKET_COMMANDS = new Set([getVideoUrl.path, prepareVideoFile.path]);
+
+/** Issuing a video ticket waits on the LFS host for a batch and a probe, as long as a media request may. */
+export const isVideoTicketRequest = (path: URL) => VIDEO_TICKET_COMMANDS.has(commandPathOf(path));
+
+export const isVideoDownloadRequest = (path: URL) =>
+	commandPathOf(path) === getVideoFile.path && path.searchParams.get("download") === "true";
 
 const api = async ({ path, req, res, app, commands }: ServerContext) => {
-	if (!path.pathname.startsWith("/api/")) return;
+	const commandPath = commandPathOf(path);
+	if (commandPath === null) return;
 
-	const commandPath = path.pathname.slice(`/api/`.length);
 	const command = isPortalCommandAllowed(commandPath) ? findCommand(commands, commandPath) : null;
 	if (!command) {
 		console.error(`Command ${path} not found`);
@@ -25,7 +43,7 @@ const api = async ({ path, req, res, app, commands }: ServerContext) => {
 		const body = await parseBody(req.bunReq);
 		let response: Response | undefined;
 		const ctx = await app.contextFactory.fromNode({ req, res });
-		const clientAddress = resolveClientAddress(req.bunReq.headers.get("x-forwarded-for"), req.remoteAddress);
+		const clientAddress = trustedClientAddress(req.bunReq.headers.get("x-forwarded-for"), req.remoteAddress);
 		if (!isPortalRequestWithinLimit(commandPath, ctx.user, clientAddress)) {
 			return new Response("Too Many Requests", { status: 429 });
 		}
@@ -108,7 +126,7 @@ const respond = async (req: Request, kind: ResponseKind, commandResult: any) => 
 		});
 
 	if (kind === ResponseKind.blob) {
-		if (!commandResult) return new Response("No Content", { status: 204 });
+		if (!commandResult) return new Response(null, { status: 204 });
 
 		const { mime, hashItem } = commandResult as {
 			mime: MimeTypes;
@@ -149,6 +167,8 @@ const respond = async (req: Request, kind: ResponseKind, commandResult: any) => 
 			headers: { "Content-Type": "text/html; charset=utf-8" },
 		});
 	}
+
+	if (kind === ResponseKind.byteRange) return commandResult ? respondByteRange(req, commandResult) : null;
 
 	if (kind === ResponseKind.stream) {
 		const { mime, iterator } = commandResult;

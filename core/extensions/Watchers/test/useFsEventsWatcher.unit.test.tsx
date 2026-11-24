@@ -20,10 +20,11 @@ jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	__esModule: true,
 	default: { value: { workspace: { current: "workspace" } } },
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	__esModule: true,
-	default: { value: { handleFsEvents: () => "/api/fs/handleEvents" } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { handleFsEvents: () => "/api/fs/handleEvents" };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	__esModule: true,
 	default: { fetch: (...args: unknown[]) => mockFetchFsEvents(...args) },

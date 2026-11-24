@@ -15,6 +15,8 @@ pub struct ScanOpts {
 	pub follow_symlinks: bool,
 	#[serde(default)]
 	pub known_workspace_paths: Vec<String>,
+	#[serde(default)]
+	pub ignore_workdir: bool,
 }
 
 impl ScanOpts {
@@ -43,6 +45,7 @@ impl Default for ScanOpts {
 			max_concurrency: 8,
 			follow_symlinks: false,
 			known_workspace_paths: Vec::new(),
+			ignore_workdir: false,
 		}
 	}
 }

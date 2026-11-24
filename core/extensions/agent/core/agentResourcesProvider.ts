@@ -18,6 +18,10 @@ import { getAgentMode } from "./agentMode";
 const SYSTEM_PROMPT_PATH = new Path(["agent", "system-prompt.md"]);
 const AGENT_SKILLS_DIR = new Path(agentConfig.skillsDirectory);
 
+const READ_ONLY_SYSTEM = "System catalog is read-only";
+const READ_ONLY_WORKSPACE =
+	"Workspace skills are read-only. Create a catalog skill instead, or ask the user to edit the skill in the shared materials catalog.";
+
 export type { AgentSkill, UserAgentSkill } from "../prompts/skills/skill";
 
 declare module "@ext/articleProvider/logic/ArticleProvider" {
@@ -87,6 +91,16 @@ export default class AgentResourcesProvider extends ArticleProvider {
 		return catalogName === agentConfig.systemPrefix;
 	}
 
+	public static isWorkspaceCatalog(catalogName: string): boolean {
+		return catalogName === agentConfig.workspacePrefix;
+	}
+
+	public static readOnlyError(catalogName: string): string | null {
+		if (AgentResourcesProvider.isSystemCatalog(catalogName)) return READ_ONLY_SYSTEM;
+		if (AgentResourcesProvider.isWorkspaceCatalog(catalogName)) return READ_ONLY_WORKSPACE;
+		return null;
+	}
+
 	public static isSkillItemPath(itemPath: string): boolean {
 		return itemPath.includes(agentConfig.skillPrefix);
 	}
@@ -109,32 +123,6 @@ export default class AgentResourcesProvider extends ArticleProvider {
 		return itemPath.split(`${agentConfig.skillPrefix}/`)[1];
 	}
 
-	public static async getSkill(
-		app: Application,
-		ctx: Context,
-		commands: CommandTree,
-		catalogName: string,
-		itemPath: string,
-		sessionId?: string,
-	): Promise<AgentSkill | null> {
-		if (getAgentMode() === "readOnly" || !AgentResourcesProvider.isSkillItemPath(itemPath)) return null;
-
-		if (AgentResourcesProvider.isSystemCatalog(catalogName)) {
-			return systemSkills.find((skill) => skill.itemPath === itemPath) ?? null;
-		}
-
-		const catalog = await app.wm.current().getCatalog(catalogName, ctx);
-		if (!catalog) return null;
-
-		return catalog.customProviders.agentResourcesProvider.getSkillByItemPath(
-			app,
-			ctx,
-			commands,
-			itemPath,
-			sessionId,
-		);
-	}
-
 	private async _mapArticleToAgentSkill(
 		app: Application,
 		ctx: Context,
@@ -142,19 +130,40 @@ export default class AgentResourcesProvider extends ArticleProvider {
 		article: Article<ArticleProps>,
 		sessionId?: string,
 	): Promise<UserAgentSkill> {
-		const body = (await article.getContent()).trim();
-		const { firstParagraph } = MarkdownDocumentParser.splitFirstParagraph(body);
-		const catalog = this._catalog.ctx(ctx);
-		const parser = await AgentArticleParser.open(app, ctx, commands, catalog, article, sessionId);
 		const name = article.props.title;
-
-		return {
-			id: article.ref.path.name,
+		const skill = await toAgentSkill(
+			app,
+			ctx,
+			commands,
+			this._catalog,
+			article,
 			name,
-			itemPath: AgentResourcesProvider.skillNametoItemPath(name),
-			catalogName: this._catalog.name,
-			description: firstParagraph,
-			content: await parser.getMarkdownForAgent(),
-		};
+			this._catalog.name,
+			sessionId,
+		);
+		return { ...skill, id: article.ref.path.name };
 	}
+}
+
+export async function toAgentSkill(
+	app: Application,
+	ctx: Context,
+	commands: CommandTree,
+	owner: Catalog,
+	article: Article,
+	name: string,
+	catalogName: string,
+	sessionId?: string,
+): Promise<AgentSkill> {
+	const body = (await article.getContent()).trim();
+	const { firstParagraph } = MarkdownDocumentParser.splitFirstParagraph(body);
+	const parser = await AgentArticleParser.open(app, ctx, commands, owner.ctx(ctx), article, sessionId);
+
+	return {
+		name,
+		itemPath: AgentResourcesProvider.skillNametoItemPath(name),
+		catalogName,
+		description: firstParagraph,
+		content: await parser.getMarkdownForAgent(),
+	};
 }

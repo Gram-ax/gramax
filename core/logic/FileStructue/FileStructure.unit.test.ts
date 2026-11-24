@@ -6,6 +6,7 @@ import { BACKENDS, type BackendKind, makeBackend } from "@core/FileStructue/back
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import FileStructure, { type CollisionMovement } from "@core/FileStructue/FileStructure";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+import * as yaml from "js-yaml";
 import { resolve } from "path";
 
 const path = (p: string) => new Path(p);
@@ -383,24 +384,22 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			expect(frontmatterKeys(raw)).toEqual(["order", "tags", "title", "description"]);
 		});
 
+		// An empty list says nothing that the missing key does not, and it reaches props from the
+		// editor's own model — writing it turns every save into a frontmatter diff.
+		test("serialize() leaves out a property whose list is empty", () => {
+			const raw = fsOrder.serialize({
+				props: { properties: [], tags: [], title: "T" } as never,
+				content: "body",
+			});
+			expect(frontmatterKeys(raw)).toEqual(["title"]);
+		});
+
 		test("saving an untouched article moves nothing", async () => {
 			const catalog = await fsOrder.getCatalogByPath(path("c"));
 			const article = catalog.findArticle("c/authored", []);
 			await article.save();
 			const raw = (await fpOrder.read(article.ref.path)).toString();
 			expect(frontmatterKeys(raw)).toEqual(["tags", "title", "slug"]);
-		});
-
-		test("serialize() keeps a falsy order and a falsy orderAsc", () => {
-			// `order: 0` is the first position in the list and `orderAsc: false` is a reversed one.
-			// Dropping them as empty moved the article to the end and turned the section around.
-			const raw = fsOrder.serialize({
-				props: { title: "T", order: 0, orderAsc: false } as never,
-				content: "body",
-			});
-			expect(frontmatterKeys(raw)).toEqual(["title", "order", "orderAsc"]);
-			expect(raw).toContain("order: 0");
-			expect(raw).toContain("orderAsc: false");
 		});
 
 		test("rewriting an article leaves order above title where the file put it", async () => {
@@ -430,39 +429,69 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			expect(frontmatterKeys(raw)).toEqual(["tags", "title", "order", "slug"]);
 		});
 
-		test("serialize() preserves an explicit order: 0 (top position)", () => {
-			// `order: 0` is a legitimate value — an item placed at the very top. It comes from
-			// authored or imported frontmatter, not from the UI: `rawOrderAfter` halves and
-			// rounds to one digit (Item/ItemOrderUtils.ts:40,48), so moving to the top goes
-			// 1 -> 0.5 -> 0.3 -> 0.2 -> 0.1 and stops there, while a Notion import writes
-			// `order: pageTree.indexOf(page)` (extensions/notion/logic/NotionStorage.ts:112) — zero for the first page.
-			// A falsy-value filter strips the key on every save, silently losing the position.
-			const raw = fsOrder.serialize({
-				props: { title: "T", order: 0 } as never,
-				content: "body",
-			});
-			expect(frontmatterKeys(raw)).toContain("order");
-			expect(fsOrder.parseMarkdown(raw).props.order).toBe(0);
-		});
-
-		test("serialize() preserves an explicit orderAsc: false", () => {
-			// `orderAsc` is read as `this._props.orderAsc ?? true`, so `false` is the only way
-			// to ask for a descending category — a falsy filter would flip it back on save.
-			const raw = fsOrder.serialize({
-				props: { title: "T", orderAsc: false } as never,
-				content: "body",
-			});
-			expect(frontmatterKeys(raw)).toContain("orderAsc");
-			// orderAsc lives on CategoryProps; parseMarkdown types its props as an article.
-			expect((fsOrder.parseMarkdown(raw).props as { orderAsc?: boolean }).orderAsc).toBe(false);
-		});
-
 		test("serialize() still drops props that carry nothing", () => {
 			const raw = fsOrder.serialize({
 				props: { title: "T", description: "", order: undefined, tags: null } as never,
 				content: "body",
 			});
 			expect(frontmatterKeys(raw)).toEqual(["title"]);
+		});
+	});
+
+	describe("writes each alias on one line", () => {
+		const fpAliases = mount(kind, "catalogs-aliases");
+		const fsAliases = structure(kind, fpAliases);
+
+		beforeAll(async () => {
+			await fpAliases.write(path("c/doc-root.yaml"), "");
+			// The block form Gramax wrote before aliases went on one line.
+			await fpAliases.write(
+				path("c/a.md"),
+				`---\ntitle: A\naliases:\n  - old/a\n  - path: older/a\n    moved: "2026-07-13T14:25:03Z"\norder: 1\n---\nbody`,
+			);
+		});
+
+		afterAll(async () => {
+			await fpAliases.delete(Path.empty);
+		});
+
+		test("serialize() writes a move alias as a one-line mapping and a manual alias as a string", () => {
+			const raw = fsAliases.serialize({
+				props: {
+					title: "T",
+					aliases: ["guide/start", { path: "space/module-training", moved: "2026-10-29T04:39:59Z" }],
+					order: 2,
+				} as never,
+				content: "body",
+			});
+			expect(raw).toBe(
+				'---\ntitle: T\naliases:\n  - guide/start\n  - { path: space/module-training, moved: "2026-10-29T04:39:59Z" }\norder: 2\n---\n\nbody\n',
+			);
+		});
+
+		test("an alias YAML would misread is quoted and reads back as written", () => {
+			const aliases = ["yes", { path: "a: b, {c}", moved: "2026-10-29T04:39:59Z" }];
+			const raw = fsAliases.serialize({ props: { title: "T", aliases } as never, content: "" });
+			expect(fsAliases.parseMarkdown(raw).props.aliases).toEqual(aliases);
+		});
+
+		test("saving an article rewrites a two-line alias on one line", async () => {
+			const catalog = await fsAliases.getCatalogByPath(path("c"));
+			const article = catalog.findArticle("c/a", []);
+			await article.save();
+			const raw = (await fpAliases.read(article.ref.path)).toString();
+			expect(raw).toBe(
+				'---\ntitle: A\naliases:\n  - old/a\n  - { path: older/a, moved: "2026-07-13T14:25:03Z" }\norder: 1\n---\n\nbody\n',
+			);
+		});
+
+		// Empty props dump as `{}` — a line the body's position in the file is counted after.
+		test.each([
+			["with keys", { title: "T", tags: ["x"], order: 1.5, private: false, "my key": "v: w" }],
+			["empty", {}],
+		])("frontmatter without aliases is written exactly as js-yaml dumps it whole (%s)", (_, props) => {
+			const raw = fsAliases.serialize({ props: props as never, content: "" });
+			expect(raw).toBe(`---\n${yaml.dump(props, { quotingType: '"' })}---\n`);
 		});
 	});
 
@@ -517,18 +546,13 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			await fpFalsy.delete(Path.empty);
 		});
 
-		test("serialize keeps false and zero", () => {
-			const raw = fsFalsy.serialize({ props: { title: "T", expanded: false, order: 0 } as never, content: "b" });
-			expect(raw).toContain("expanded: false");
-			expect(raw).toContain("order: 0");
-		});
-
-		test("serialize drops undefined, null and the empty string", () => {
-			const props = { title: "T", description: "", order: undefined, tags: null } as never;
-			const raw = fsFalsy.serialize({ props, content: "b" });
-			expect(raw).not.toContain("description");
-			expect(raw).not.toContain("order");
-			expect(raw).not.toContain("tags");
+		test.each([
+			["order", 0],
+			["orderAsc", false],
+			["expanded", false],
+		])("serialize keeps %s: %p through a round trip", (key, value) => {
+			const raw = fsFalsy.serialize({ props: { title: "T", [key]: value } as never, content: "b" });
+			expect(fsFalsy.parseMarkdown(raw).props).toMatchObject({ [key]: value });
 		});
 
 		test("saveArticle writes expanded: false into the frontmatter", async () => {
@@ -816,6 +840,25 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			await expect(refusal).rejects.toBeInstanceOf(FrontmatterError);
 			await expect(refusal).rejects.toMatchObject({ props: { position: { line: 2 } } });
 			expect(await fpBad.read(path("c/broken.md"))).toBe(raw);
+		});
+
+		// A catalog re-read in the middle of a merge finds git's markers in the properties; the merge
+		// has decided every property by then, and refusing its write left the markers in the file.
+		test("properties a merge decided make an unreadable article writable again", async () => {
+			const marked = "---\n<<<<<<< ours\ntitle: Mine\n=======\ntitle: Theirs\n>>>>>>> theirs\n---\n\nbody\n";
+			await fpBad.write(path("c/merged.md"), marked);
+			const catalog = await fsBad.getCatalogByPath(path("c"));
+			const article = catalog.findArticle("c/merged", []);
+			await article.getContent();
+			expect(article.error?.type).toBe("frontmatter");
+
+			article.setMergedProps({ title: "Mine" });
+			await article.updateContent("body");
+
+			const saved = (await fpBad.read(path("c/merged.md"))).toString();
+			expect(saved).not.toContain("<<<<<<<");
+			expect(saved).toContain("title: Mine");
+			expect(article.error).toBeUndefined();
 		});
 
 		test("a section whose own properties are unreadable is marked like an article", async () => {

@@ -1,4 +1,6 @@
 import type { PluginMetadata } from "@plugins/types";
+import { existsSync, readdirSync, readFileSync } from "fs";
+import path from "path";
 import { pluginValidator } from "./PluginValidator";
 
 const metadata = (gramaxSdk?: string): PluginMetadata => ({
@@ -66,5 +68,26 @@ describe("PluginValidator SDK compatibility", () => {
 		expect(pluginValidator.validateSdkCompatibility(metadata("<=0.1.0-alpha.12"), "0.1.0-alpha.12")).toMatchObject({
 			compatible: true,
 		});
+	});
+});
+
+const PLUGINS_DIR = path.resolve(__dirname, "../../../plugins");
+
+const repoPluginManifests = (): [string, string][] =>
+	[PLUGINS_DIR, path.join(PLUGINS_DIR, "examples")].flatMap((dir) =>
+		readdirSync(dir)
+			.map((name): [string, string] => [
+				path.relative(PLUGINS_DIR, path.join(dir, name)),
+				path.join(dir, name, "manifest.json"),
+			])
+			.filter(([, manifest]) => existsSync(manifest)),
+	);
+
+// A plugin out of the SDK's range is turned off at load. Bumping the SDK version has to widen the range of every
+// plugin kept here in the same change, and their builds handed to whoever runs them.
+describe("plugins kept in the repository", () => {
+	test.each(repoPluginManifests())("%s accepts the current SDK", (_, manifest) => {
+		const metadata = JSON.parse(readFileSync(manifest, "utf8")) as PluginMetadata;
+		expect(pluginValidator.validateSdkCompatibility(metadata)).toMatchObject({ compatible: true });
 	});
 });

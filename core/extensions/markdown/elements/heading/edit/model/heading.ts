@@ -4,6 +4,7 @@ import { getActiveNodesFromSelection } from "@core-ui/ContextServices/ButtonStat
 import listItemToHeading from "@ext/markdown/elements/heading/edit/logic/listItemToHeading";
 import getChildTextId from "@ext/markdown/elements/heading/logic/getChildTextId";
 import { stopExecution } from "@ext/markdown/elementsUtils/cursorFunctions";
+import { TOC_HEADING_ATTRIBUTE } from "@ext/navigation/article/logic/scanTocItems";
 import { callOrReturn, InputRule, mergeAttributes, Node } from "@tiptap/core";
 import { handleAltNumbers } from "../logic/keymaps/handleAltNumbers";
 import { handleBackspace } from "../logic/keymaps/handleBackspace";
@@ -59,7 +60,7 @@ const Heading = Node.create<HeadingOptions>({
 		const id = node.attrs.id ?? getChildTextId(node.textContent);
 		const hasLevel = this.options.levels.includes(node.attrs.level);
 		const level = hasLevel ? node.attrs.level : this.options.levels[0];
-		return [`h${level}`, mergeAttributes({ id }), 0];
+		return [`h${level}`, mergeAttributes({ id, [TOC_HEADING_ATTRIBUTE]: "" }), 0];
 	},
 
 	addProseMirrorPlugins() {

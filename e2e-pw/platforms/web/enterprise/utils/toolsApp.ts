@@ -1,4 +1,4 @@
-import type { WorkspaceToolsState } from "@gramax/core/extensions/workspaceTools";
+import type { ToolsType, WorkspaceToolsState } from "@gramax/core/extensions/workspaceTools";
 import { expect, type Page } from "@playwright/test";
 import { evaluateOnApp } from "@utils/app";
 import { CATALOG_OPEN, GIT_CALL, GIT_PUBLISH } from "@utils/budgets";
@@ -27,7 +27,7 @@ export const toolsState = async (page: Page): Promise<WorkspaceToolsState> =>
 		undefined,
 	);
 
-const readLink = async (page: Page, type: "fragment" | "template", id: string) =>
+const readLink = async (page: Page, type: ToolsType, id: string) =>
 	evaluateOnApp(
 		page,
 		async ({ type, id }) => {
@@ -40,7 +40,7 @@ const readLink = async (page: Page, type: "fragment" | "template", id: string) =
 	);
 
 /** Where a tool opens in the tools catalog — the page the panel's "Edit" leads to. */
-export const toolLink = async (page: Page, type: "fragment" | "template", id: string): Promise<string> => {
+export const toolLink = async (page: Page, type: ToolsType, id: string): Promise<string> => {
 	let link: { pathname: string } | null = null;
 	await expect
 		.poll(

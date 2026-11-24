@@ -7,11 +7,19 @@ import { renderToString } from "react-dom/server";
 
 jest.mock("@ext/bugsnag/logic/sendBug", () => jest.fn());
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { value: {} },
-}));
+let now = Date.now();
+let dateNow: jest.SpyInstance;
+beforeEach(() => {
+	now += 60_001;
+	dateNow = jest.spyOn(Date, "now").mockReturnValue(now);
+});
+afterEach(() => dateNow.mockRestore());
+
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ContextServices/ResourceService/ResourceService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
@@ -167,7 +175,7 @@ describe("OpenAPI D-path: a renderer bug is contained and reported", () => {
 		expect(getByTestId("sibling")).toBeTruthy();
 		expect(queryByTestId("openapi-viewer")).toBeNull();
 		expect(container.textContent).toContain("Something went wrong");
-		expect(container.textContent).toContain("The developers have already received an error report");
+		expect(container.textContent).toContain("Reload the page; if the error keeps coming back, file an issue");
 	});
 
 	test("the report carries the reproduction context and neither the spec text nor its secrets", async () => {
@@ -305,5 +313,27 @@ describe("OpenAPI block on a page the server rendered", () => {
 		expect(errors).toEqual([]);
 		expect(await findByTestId("openapi-viewer")).toBeTruthy();
 		expect(viewer.props?.spec).toMatchObject({ info: { title: "Petstore" } });
+	});
+});
+
+describe("OpenAPI table of contents items", () => {
+	beforeEach(() => {
+		viewer.throwOnRender = false;
+	});
+
+	test("the block root carries the spec navigation once the spec loads, and drops it on a failed reload", async () => {
+		const { getByTestId } = renderArticle();
+		await act(async () => {
+			await resource.deliver(SPEC);
+		});
+
+		const navigation = JSON.parse(getByTestId("open-api").getAttribute("data-toc-items"));
+		expect(navigation[0].items[0].url).toBe("#operation-get-pets");
+
+		await act(async () => {
+			await resource.deliver("paths: [unclosed");
+		});
+
+		expect(getByTestId("open-api").hasAttribute("data-toc-items")).toBe(false);
 	});
 });

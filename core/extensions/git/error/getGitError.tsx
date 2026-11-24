@@ -1,4 +1,4 @@
-import CloneErrorComponent from "@ext/git/actions/Clone/error/components/CloneError";
+import { ErrorDialog } from "@ext/errorHandlers/client/components/ErrorDialog";
 import PushDeclinedByRemoteErrorComponent from "@ext/git/actions/Publish/error/components/PushDeclinedByRemoteError";
 import { RepositoryHealthcheckError } from "@ext/git/actions/RepositoryBroken/RepositoryHealthcheckFailed";
 import type { ComponentProps, ReactNode } from "react";
@@ -12,9 +12,14 @@ const getGitErrors = (): {
 } => ({
 	[GitErrorCode.NotFoundError]: NotFoundErrorHandler,
 	[GitErrorCode.CheckoutConflictError]: CheckoutConflictErrorComponent,
-	[GitErrorCode.CloneError]: CloneErrorComponent,
-	[GitErrorCode.RemoteRepositoryNotFoundError]: CloneErrorComponent,
 	[GitErrorCode.HealthcheckFailed]: RepositoryHealthcheckError,
+	// A branch that is only busy for a moment needs no recovery, just the error.
+	[GitErrorCode.CurrentBranchNotFoundError]: (args) =>
+		args.error.props?.repositoryBroken ? (
+			<RepositoryHealthcheckError {...args} />
+		) : (
+			<ErrorDialog error={args.error} onCancelClick={args.onCancelClick} />
+		),
 	[GitErrorCode.PushDeclinedByRemoteError]: PushDeclinedByRemoteErrorComponent,
 });
 

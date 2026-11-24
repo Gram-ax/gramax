@@ -6,8 +6,10 @@ import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog
 import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+import { isChildListOnly } from "@ext/export/isChildListOnly";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
+import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import type { PrintablePage } from "@ext/print/types";
 
 async function collectPrintablePages(
@@ -21,6 +23,7 @@ async function collectPrintablePages(
 	isCategory: boolean,
 	isCatalog: boolean,
 	setTitleNumber?: boolean,
+	hideChildLinks?: boolean,
 	isFirstLevel = true,
 	titleNumber = "1",
 	itemLevel = 1,
@@ -34,11 +37,13 @@ async function collectPrintablePages(
 		if (!isRootCategory) {
 			const title = item.getTitle() || item.getFileName();
 			const parsed = await parseContent(item as Article, catalog, ctx, parser, parserContextFactory);
+			const hideContent = hideChildLinks && (await isChildListOnly(item));
+			const renderTree = parsed?.renderTree as Tag;
 
 			pages.push({
 				level: itemLevel,
 				title: setTitleNumber ? `${titleNumber}. ${title}` : title,
-				content: parsed?.renderTree,
+				content: hideContent && renderTree ? new Tag(renderTree.name, renderTree.attributes, []) : renderTree,
 				resources: parsed?.parsedContext?.getResourceManager(),
 				itemRefPath: item.ref.path.value,
 				logicPath: item.logicPath,
@@ -66,6 +71,7 @@ async function collectPrintablePages(
 				withChildren,
 				isCatalog,
 				setTitleNumber,
+				hideChildLinks,
 				false,
 				childNumber,
 				childLevel,

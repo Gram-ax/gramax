@@ -23,6 +23,7 @@ chrono = { workspace = true, default-features = false, features = [
 ] }
 
 async-trait = "0.1.89"
+unicode-normalization = "0.1"
 
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows", target_family = "android"))'.dependencies]
 tokio = { version = "1.46.1", features = ["rt-multi-thread", "macros"] }
@@ -35,19 +36,19 @@ ssh2-config = { git = "https://github.com/pashokitsme/ssh2-config" }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 futures = { version = "0.3.31" }
-git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "42ec1a8f11a9c1ea85dfc422cc0ca045b8c9832f", default-features = false, features = [
+git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "ffe7320e0f5757b0faaebb7059f656ee53a6223e", default-features = false, features = [
   "vendored-libgit2",
 ] }
-git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "175013fbdab92215736426c077e1d93c153b1414", default-features = false }
+git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "e91ac997d2c8d0b788ad88ae2d3ae6145f7a3186", default-features = false }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))'.dependencies]
-git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "42ec1a8f11a9c1ea85dfc422cc0ca045b8c9832f", default-features = false, features = [
+git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "ffe7320e0f5757b0faaebb7059f656ee53a6223e", default-features = false, features = [
   "https",
   "ssh",
   "use-openssl",
   "vendored-libgit2",
 ] }
-git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "175013fbdab92215736426c077e1d93c153b1414", features = [
+git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "e91ac997d2c8d0b788ad88ae2d3ae6145f7a3186", features = [
   "git2-vendored-openssl",
   "git2-use-openssl",
 ] }
@@ -56,14 +57,15 @@ git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "175013fbdab
 openssl-sys = "0.9"
 
 [target.'cfg(any(target_os = "windows"))'.dependencies]
-git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "42ec1a8f11a9c1ea85dfc422cc0ca045b8c9832f", default-features = false, features = [
+git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "ffe7320e0f5757b0faaebb7059f656ee53a6223e", default-features = false, features = [
   "https",
   "ssh",
   "vendored-libgit2",
 ] }
-git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "175013fbdab92215736426c077e1d93c153b1414" }
+git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "e91ac997d2c8d0b788ad88ae2d3ae6145f7a3186" }
 
 [dev-dependencies]
 test-utils = { path = "../test-utils", features = ["git"] }
 rstest = { workspace = true }
 tempfile = { workspace = true }
+tracing-subscriber = { workspace = true }

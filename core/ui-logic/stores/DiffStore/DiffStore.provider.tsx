@@ -40,3 +40,6 @@ export const useDiffStore = <T,>(
 };
 
 export const useDiff = (): ArticleDiffData | undefined => useDiffStore((s) => s.diff);
+
+/** The store itself, for an effect that must read the state as it is now rather than as it was rendered. */
+export const useDiffStoreApi = (): DiffStoreApi | undefined => useContext(DiffStoreContext);

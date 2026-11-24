@@ -1,16 +1,16 @@
 import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
 import type { DiffTree2TreeInfo } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
-import type { GitVersion } from "../model/GitVersion";
+import type { GitVersion, GitVersionRange } from "../model/GitVersion";
 
-export type GitWatcherEvents = Event<"update", DiffTree2TreeInfo>;
+export type GitWatcherEvents = Event<"update", { diff: DiffTree2TreeInfo; versions: GitVersionRange }>;
 
 export default class GitWatcher {
 	private _events = createEventEmitter<GitWatcherEvents>();
 
 	constructor(private _gitVersionControl: GitVersionControl) {}
 
-	watch(onChange: (changes: DiffTree2TreeInfo) => Promise<void>) {
+	watch(onChange: (changes: { diff: DiffTree2TreeInfo; versions: GitVersionRange }) => Promise<void>) {
 		this._events.on("update", onChange);
 	}
 
@@ -28,6 +28,6 @@ export default class GitWatcher {
 			useMergeBase: false,
 		});
 
-		await this._events.emit("update", diff);
+		await this._events.emit("update", { diff, versions: { before: oldVersion, after: newVersion } });
 	}
 }

@@ -13,6 +13,7 @@ gramax-fs = { path = "../../../../crates/fs" }
 gramax-git = { path = "../../../../crates/git" }
 gramax-core = { path = "../../../../crates/core" }
 tauri-otel-context = { path = "../tauri-otel-context" }
+tracing = { workspace = true }
 
 urlencoding = "^2.1"
 

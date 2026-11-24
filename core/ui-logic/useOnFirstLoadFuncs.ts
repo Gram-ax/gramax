@@ -2,6 +2,7 @@ import { getExecutingEnvironment } from "@app/resolveModule/env";
 import IsFirstLoadService from "@core-ui/ContextServices/IsFirstLoadService";
 import useRemoveQueryT from "@core-ui/useRemoveQueryT";
 import { useSyncViewQueryParam } from "@ext/catalog/views/logic/hooks/useSyncViewQueryParam";
+import useAdminLinkHandler from "@ext/enterprise/utils/useAdminLinkHandler";
 import useEnterpriseTokenHandler from "@ext/enterprise/utils/useEnterpriseTokenHandler";
 import useSwitchToEnterpriseWorkspace from "@ext/enterprise/utils/useSwitchToEnterpriseWorkspace";
 import useGesCloudQueryModalsHandler from "@ext/enterprise-cloud/utils/useGesCloudQueryModalsHandler";
@@ -33,6 +34,7 @@ const useOnFirstLoadFuncs = () => {
 	useRemoveQueryT(isFirstLoad);
 	useGesCloudQueryModalsHandler(isFirstLoad);
 	useEnterpriseTokenHandler(isFirstLoad);
+	useAdminLinkHandler(isFirstLoad);
 	usePathnameCloneHandler();
 	usePathnameHandler(isFirstLoad);
 	useSwitchToEnterpriseWorkspace(isFirstLoad);

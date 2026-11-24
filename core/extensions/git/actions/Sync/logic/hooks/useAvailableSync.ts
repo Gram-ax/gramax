@@ -3,5 +3,5 @@ import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevis
 export const useAvailableSync = () => {
 	const isRevision = useIsRevision();
 
-	return !isRevision;
+	return { available: !isRevision, isRevision };
 };

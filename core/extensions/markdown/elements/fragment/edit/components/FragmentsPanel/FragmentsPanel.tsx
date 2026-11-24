@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: apiUrlCreator changes on workspace switch */
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import {
 	ProviderPanelBody,
 	providerPanelStatus,
@@ -13,21 +13,24 @@ import { mergeFragmentItems } from "@ext/markdown/elements/fragment/edit/logic/u
 import type { FragmentItemProps, FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
 import { usePanelScope } from "@ext/workspaceTools/components"; // workspace-tools seam
 import {
-	FloatingIconButton,
 	FloatingPanel,
+	PanelHeaderButton,
 	PanelList,
 	PanelListItem,
 	useFloatingPanelStore,
 } from "@ui-kit/FloatingPanel";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { VirtualList } from "@ui-kit/VirtualList";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FragmentsActions } from "./FragmentsActions";
 import { FRAGMENTS_PANEL_ID } from "./types/constants";
 import { filterFragments, getFragmentDescription } from "./utils/fragmentsListUtils";
 
+const getFragmentKey = (fragment: FragmentItemProps) => fragment.id;
+const estimateFragmentHeight = () => 64;
+
 export const FragmentsPanel = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { fragments, selectedID } = FragmentService.value;
 	const fragmentsRef = useRef(fragments);
 	const selectedIDRef = useRef(selectedID);
@@ -35,6 +38,8 @@ export const FragmentsPanel = () => {
 	selectedIDRef.current = selectedID;
 	const [query, setQuery] = useState("");
 	const [isLoading, setIsLoading] = useState(true);
+	const listRef = useRef<HTMLDivElement>(null);
+	const getScrollElement = useCallback(() => listRef.current, []);
 	const isOpen = useFloatingPanelStore((state) => state.panels[FRAGMENTS_PANEL_ID]?.isOpen ?? false);
 	const scope = usePanelScope("fragment", () => setQuery("")); // workspace-tools seam
 
@@ -95,17 +100,13 @@ export const FragmentsPanel = () => {
 		<FloatingPanel
 			headerActions={
 				scope.value === "catalog" && (
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<FloatingIconButton
-								data-testid="create-fragment"
-								icon="plus"
-								onClick={() => void createFragment()}
-								size="md"
-							/>
-						</TooltipTrigger>
-						<TooltipContent>{t("fragments-panel-create")}</TooltipContent>
-					</Tooltip>
+					<PanelHeaderButton
+						data-testid="create-fragment"
+						icon="plus"
+						label={t("fragments-panel-create")}
+						onClick={() => void createFragment()}
+						size="md"
+					/>
 				)
 			}
 			icon="square-dashed-bottom"
@@ -133,23 +134,31 @@ export const FragmentsPanel = () => {
 								notFound={t("fragments-panel-empty")}
 								status={providerPanelStatus(isLoading, fragments.size, filteredFragments.length)}
 							>
-								<PanelList>
-									{filteredFragments.map((fragment) => (
-										<PanelListItem
-											actions={<FragmentsActions fragment={fragment} onRefresh={refresh} />}
-											data-testid="fragment-row"
-											description={fragment.description || t("fragments-panel-no-content")}
-											key={fragment.id}
-											onOpen={() =>
-												FragmentService.openItem({
-													id: fragment.id,
-													title: fragment.title ?? "",
-												})
-											}
-											selected={fragment.id === selectedID}
-											title={fragment.title || t("fragments-panel-untitled")}
-										/>
-									))}
+								<PanelList ref={listRef}>
+									<VirtualList
+										estimateSize={estimateFragmentHeight}
+										getItemKey={getFragmentKey}
+										getScrollElement={getScrollElement}
+										items={filteredFragments}
+										measureItems
+										scrollToKey={selectedID}
+									>
+										{(fragment) => (
+											<PanelListItem
+												actions={<FragmentsActions fragment={fragment} onRefresh={refresh} />}
+												data-testid="fragment-row"
+												description={fragment.description || t("fragments-panel-no-content")}
+												onOpen={() =>
+													FragmentService.openItem({
+														id: fragment.id,
+														title: fragment.title ?? "",
+													})
+												}
+												selected={fragment.id === selectedID}
+												title={fragment.title || t("fragments-panel-untitled")}
+											/>
+										)}
+									</VirtualList>
 								</PanelList>
 							</ProviderPanelBody>
 						</>

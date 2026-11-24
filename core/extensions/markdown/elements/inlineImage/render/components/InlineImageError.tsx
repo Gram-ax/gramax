@@ -15,19 +15,21 @@ const getErrorData = (resourceError: ResourceError) => {
 		return {
 			icon: "cloud-alert",
 			tooltip: t("git.lfs.file-is-pointer"),
-			containerClassName: "border-primary-border bg-primary-bg",
+			accentClassName: "text-status-info",
+			containerClassName: "border-status-info-secondary-border bg-status-info-bg",
 		};
 	}
 
 	return {
 		icon: "image-off",
 		tooltip: t("alert.image.unavailable"),
+		accentClassName: "text-secondary-fg",
 		containerClassName: "border-status-error-secondary-border bg-status-error-bg",
 	};
 };
 
 const InlineImageError = ({ width, height, resourceError }: InlineImageErrorProps) => {
-	const { icon, tooltip, containerClassName } = getErrorData(resourceError);
+	const { icon, tooltip, accentClassName, containerClassName } = getErrorData(resourceError);
 
 	return (
 		<Tooltip>
@@ -40,7 +42,7 @@ const InlineImageError = ({ width, height, resourceError }: InlineImageErrorProp
 					data-focusable="true"
 					style={{ width, height }}
 				>
-					<Icon className="text-secondary-fg [stroke-width:1.25]" icon={icon} size="lg" />
+					<Icon className={cn("[stroke-width:1.25]", accentClassName)} icon={icon} size="lg" />
 				</div>
 			</TooltipTrigger>
 			<TooltipContent>{tooltip}</TooltipContent>

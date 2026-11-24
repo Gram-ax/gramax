@@ -5,6 +5,7 @@ import type FileStructure from "@core/FileStructue/FileStructure";
 import type SitePresenter from "@core/SitePresenter/SitePresenter";
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
+import { loadItemAtItemPath } from "@ext/articleProvider/logic/itemAtItemPath";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import convertScopeToCommitScope from "@ext/git/core/ScopedCatalogs/convertScopeToCommitScope";
 import getScopedItemPath from "@ext/git/core/ScopedCatalogs/getScopedItemPath";
@@ -23,7 +24,8 @@ export default class ScopedPageData {
 			commitScope,
 		);
 
-		const scopedArticle = scopedCatalog.findItemByItemPath<Article>(
+		const scopedArticle = await loadItemAtItemPath<Article>(
+			scopedCatalog,
 			getScopedItemPath(catalog, scopedCatalog, new Path(articlePath)),
 		);
 		// should be assert, by in DiffModeView rerenders. Fix DiffModeView to not rerender when scope changes.

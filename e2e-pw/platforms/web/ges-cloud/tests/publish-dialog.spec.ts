@@ -14,6 +14,7 @@ gesCloudTest.describe("GES Cloud publish dialog of a local catalog", () => {
 
 		await expect(publish.titleInput).toHaveValue("");
 		await expect(publish.repositoryNameInput).toHaveValue(name);
+		// biome-ignore lint/plugin: the catalog card has no accessible name to select by yet
 		await expect(publish.dialog.locator("code")).toHaveText(name);
 		await expect(publish.publishButton).toBeEnabled();
 	});
@@ -71,7 +72,9 @@ gesCloudTest.describe("GES Cloud publish dialog of a local catalog", () => {
 		await publish.repositoryNameInput.fill(other.name);
 		await publish.publishButton.click();
 
-		await expect(publish.dialog.getByText("Repository with this name already exists")).toBeVisible();
+		await expect(
+			publish.dialog.getByText("This repository is already tied to another catalog in the space"),
+		).toBeVisible();
 		await expect(publish.dialog).toBeVisible();
 		await expect(publish.trigger).toHaveText("Publish catalog");
 	});

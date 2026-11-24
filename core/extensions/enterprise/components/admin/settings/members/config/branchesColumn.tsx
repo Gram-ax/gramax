@@ -1,4 +1,7 @@
+import { isAbortError } from "@core/utils/isAbortError";
 import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
+import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
+import { getGesErrorTitle } from "@ext/enterprise/errors/getGesErrorText";
 import t from "@ext/localization/locale/translate";
 import type { LoadOptionsParams } from "@ui-kit/AsyncSearchSelect";
 import type { ColumnDef } from "@ui-kit/DataTable";
@@ -66,7 +69,14 @@ const BranchMultiSelect = ({ value, onChange, loadBranches, error }: BranchMulti
 
 	const handleLoadOptions = useCallback(
 		async (params: LoadOptionsParams) => {
-			const list = await loadBranches(params);
+			let list: string[];
+			try {
+				list = await loadBranches(params);
+			} catch (error) {
+				if (isAbortError(error)) throw error;
+				// ics-ui-kit shows the thrown error's message in the dropdown
+				throw new Error(getGesErrorTitle(toGesErrorCode(error)));
+			}
 			return { options: list.map((b) => ({ value: b, label: b })) };
 		},
 		[loadBranches],

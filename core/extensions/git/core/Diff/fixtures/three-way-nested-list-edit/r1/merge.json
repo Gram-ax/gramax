@@ -1,0 +1,5 @@
+{
+	"note": "An edit inside a nested list item is attributed to the list block that holds it; the incoming edit is in a paragraph, so the two do not meet.",
+	"merged": ["Release notes", "First paragraph, incoming.", "Top itemNested item, mineLast item", "Third paragraph."],
+	"conflicts": []
+}

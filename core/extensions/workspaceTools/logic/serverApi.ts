@@ -8,6 +8,7 @@ import type { Workspace } from "@ext/workspace/Workspace";
 import type { ReloadResult, ToolsTreeNode, ToolsType, WorkspaceToolsState } from "../model/types";
 import { cloneTools, ensureTools, probeTools } from "./ensureTools";
 import { reloadTools } from "./reloadTools";
+import type { ListedTool } from "./ToolsReader";
 import ToolsRuntime from "./ToolsRuntime";
 
 const DISABLED: WorkspaceToolsState = { enabled: false };
@@ -39,6 +40,11 @@ export const ensure = async (
 export const getTree = async (workspace: Workspace, user: User, type: ToolsType): Promise<ToolsTreeNode[]> => {
 	if (!canReadTools(workspace, user)) return [];
 	return (await ToolsRuntime.find(workspace)?.reader.tree(type)) ?? [];
+};
+
+export const listTools = async (workspace: Workspace, user: User, type: ToolsType): Promise<ListedTool[]> => {
+	if (!canReadTools(workspace, user)) return [];
+	return (await ToolsRuntime.find(workspace)?.reader.list(type)) ?? [];
 };
 
 export const getLink = async (

@@ -1,9 +1,11 @@
-import changeStops, { nextStopIndex } from "@ext/git/core/Diff/logic/changeStops";
+import changeStops, { conflictStops, nextStopIndex } from "@ext/git/core/Diff/logic/changeStops";
 import compareDocuments from "@ext/git/core/Diff/logic/compareDocuments";
+import type { ProseMirrorDiffLine } from "@ext/git/core/Diff/logic/model/ProseMirrorDiffLine";
 import DocCreator from "@ext/git/core/Diff/logic/test/utils/DocCreator";
 import loadDiffFixtures from "@ext/git/core/Diff/logic/test/utils/loadDiffFixtures";
 import toDiffLines from "@ext/git/core/Diff/logic/toDiffLines";
 import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror/schema";
+import type { GitConflictRegion } from "@ext/markdown/elements/gitConflict/edit/logic/gitConflictDocument";
 import { AppSettings } from "@ext/settings/levels/app-settings";
 import type { JSONContent } from "@tiptap/core";
 import { Node } from "prosemirror-model";
@@ -24,6 +26,25 @@ const stopsOf = (beforeContent: JSONContent[], afterContent: JSONContent[]) => {
 };
 
 describe("changeStops", () => {
+	it("counts a conflict region once", () => {
+		const conflict: GitConflictRegion = {
+			base: null,
+			pos: { from: 8, to: 24 },
+			resolution: null,
+			mine: { kind: "mine", label: "HEAD", raw: "mine", author: null, date: null, content: [] },
+			incoming: {
+				kind: "incoming",
+				label: "topic",
+				raw: "incoming",
+				author: null,
+				date: null,
+				content: [],
+			},
+		};
+
+		expect(changeStops([], [conflict])).toEqual([{ pos: 8, isDeleted: false, order: 8 }]);
+	});
+
 	it("counts a complete paragraph replacement as a deletion and an insertion", () => {
 		const stops = stopsOf(
 			[DocCreator.p("Test"), DocCreator.p("A")],
@@ -100,5 +121,18 @@ describe("changeStops", () => {
 		it("has nowhere to go without changes", () => {
 			expect(nextStopIndex(0, null, 1)).toBeNull();
 		});
+	});
+
+	it("stops at a conflict drawn over the title or the whole article, not only at a marker block", () => {
+		const lines: ProseMirrorDiffLine[] = [
+			{ conflict: null as never, pos: { from: 0, to: 12 }, property: "title", type: "conflict" },
+			{ conflict: null as never, pos: { from: 40, to: 80 }, type: "conflict" },
+			{ pos: { from: 100, to: 120 }, type: "added" },
+		];
+
+		expect(conflictStops(lines)).toEqual([
+			{ isDeleted: false, order: 0, pos: 0 },
+			{ isDeleted: false, order: 40, pos: 40 },
+		]);
 	});
 });

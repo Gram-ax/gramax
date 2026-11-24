@@ -1,6 +1,8 @@
 import { normalizePosix, normalizeWin } from "@core/FileProvider/Path/normalize";
 import type { ToSpan } from "@ext/loggers/opentelemetry";
 
+const UNC_ROOT = /^\/\/(?![.?]\/|\.\.\/)[^/]+\/(?!\.{1,2}(?:\/|$))[^/]+/;
+
 class Path implements ToSpan {
 	private _path: string;
 
@@ -205,6 +207,10 @@ class Path implements ToSpan {
 			}
 		}
 		if (joined === undefined) return ".";
+
+		// The webview's process shim may hide the host OS. Joining can also create a synthetic double slash.
+		const isWindowsWebview = typeof window !== "undefined" && window.process?.env?.OS === "windows";
+		if (isWindowsWebview && UNC_ROOT.test(paths.find(Boolean) ?? "")) return normalizeWin(joined);
 
 		const isPosix = (typeof process != "undefined" && process.env?.OS != "windows") ?? true;
 

@@ -1,9 +1,10 @@
 import preventFileDropNavigation from "@core-ui/utils/preventFileDropNavigation";
+import AppError from "@ext/errorHandlers/client/components/AppError";
+import DiagnosticsRecordingToast from "@ext/loggers/diagnostics/components/DiagnosticsRecordingToast";
 import { usePluginEvent } from "@plugins/api/events";
 import { Toaster } from "@ui-kit/Toast";
 import { useEffect } from "react";
 import { Router } from "wouter";
-import AppError from "./components/Atoms/AppError";
 import AppLoader from "./components/Atoms/AppLoader";
 import Gramax from "./Gramax";
 import usePageData from "./hooks/usePageData";
@@ -36,6 +37,7 @@ const App = () => {
 	return (
 		<>
 			<Toaster />
+			<DiagnosticsRecordingToast />
 			<AppContext />
 		</>
 	);

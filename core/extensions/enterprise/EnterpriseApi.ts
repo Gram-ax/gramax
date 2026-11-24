@@ -4,13 +4,16 @@ import type {
 	QuizAnswerCreate,
 	QuizTestCreate,
 } from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
-import { GesError, gesErrorCodeByStatus } from "@ext/enterprise/errors/GesError";
+import { GesError, gesErrorCodeByStatus, requestGes } from "@ext/enterprise/errors/GesError";
 import { EnterpriseErrorCode } from "@ext/enterprise/errors/getEnterpriseErrors";
 import type { AvailableCatalog } from "@ext/enterprise/types/AvailableCatalog";
 import type UserSettings from "@ext/enterprise/types/UserSettings";
 import type { EnterpriseWorkspaceConfig } from "@ext/enterprise/types/UserSettings";
+import type { CatalogRepositoryNameResponse } from "@ext/enterpriseCommon/logic/Catalog/InitNewCatalogResult";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import httpCause from "@ext/errorHandlers/logic/httpCause";
 import t from "@ext/localization/locale/translate";
+import type { QuizUser } from "@ext/markdown/elements/answer/types";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
 import type Theme from "@ext/Theme/Theme";
 import type { WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
@@ -18,11 +21,16 @@ import type { CheckChunk, CheckSuggestion } from "@ics/gx-vector-search";
 import type { AccessTokenItem } from "../enterpriseCommon/components/accessTokens/types/AccessTokensComponentTypes";
 import { EnterpriseAuthResult } from "./types/EnterpriseAuthResult";
 
+export type CatalogRepositoryNameQuery = { group?: string } & ({ catalogTitle: string } | { repositoryName: string });
+
+export type CatalogRepositoryNameRequest = CatalogRepositoryNameQuery & { localCatalogRepositoryNames: string[] };
+
 export type ResponseError = {
 	code: number;
 	message: string;
 };
 
+type GesResult<T> = { data?: T; cause?: Error };
 export type AiAgentHealthcheckVerdict = "available" | "unavailable" | "failed";
 
 const AI_AGENT_REFUSED_STATUSES = [401, 402, 403];
@@ -119,7 +127,7 @@ class EnterpriseApi {
 		}
 
 		if (!res.ok || res.status !== 200) {
-			throw new GesError(gesErrorCodeByStatus(res.status));
+			throw new GesError(gesErrorCodeByStatus(res.status), { cause: httpCause("GET", res) });
 		}
 
 		let data: EnterpriseUserData;
@@ -157,15 +165,19 @@ class EnterpriseApi {
 		}
 	}
 
-	async saveWorkspaceLayout(token: string, items: WorkspaceLayoutItem[]): Promise<void> {
-		const res = await fetch(`${this._gesUrl}/enterprise/config/workspace/layout/set`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-			body: JSON.stringify(items),
-			credentials: "include",
-		});
-
-		if (!res.ok) throw new Error(`Failed to save workspace layout: ${res.status}`);
+	async saveWorkspaceLayout(
+		token: string,
+		items: WorkspaceLayoutItem[],
+		widgets?: import("@ext/workspace/layout/widgetDocuments").WidgetDocument[],
+	): Promise<void> {
+		await requestGes("POST", () =>
+			fetch(`${this._gesUrl}/enterprise/config/workspace/layout/set`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+				body: JSON.stringify(widgets?.length ? { items, widgets } : items),
+				credentials: "include",
+			}),
+		);
 	}
 
 	async getUsers(search: string, token: string): Promise<{ name: string; email: string }[]> {
@@ -180,6 +192,18 @@ class EnterpriseApi {
 			console.error(await res.json());
 			return [];
 		}
+		return res.json();
+	}
+
+	async searchQuizUsers(token: string, query: string): Promise<QuizUser[]> {
+		const res = await requestGes("POST", () =>
+			fetch(`${this._gesUrl}/sso/connectors/quiz/getUsers`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+				body: JSON.stringify({ query }),
+				credentials: "include",
+			}),
+		);
 		return res.json();
 	}
 
@@ -207,6 +231,26 @@ class EnterpriseApi {
 		return res.ok && res.status === 200;
 	}
 
+	/**
+	 * Mirrors `resolve_enterprise_version` in the tauri updater: a HEAD on
+	 * `<gesUrl>/enterprise` answers with the `X-Ges-Version` header.
+	 *
+	 * Deliberately uncredentialed: GES replies with `Access-Control-Expose-Headers: *`,
+	 * and a browser only treats that as a wildcard for requests without credentials —
+	 * with `credentials: "include"` the header would be unreadable from the webview.
+	 */
+	async getVersion(): Promise<string | undefined> {
+		if (!this._gesUrl) return;
+
+		try {
+			const baseUrl = this._gesUrl.replace(/\/+$/, "");
+			const res = await fetch(`${baseUrl}/enterprise`, { method: "HEAD" });
+			return res.headers.get("x-ges-version") ?? undefined;
+		} catch {
+			return;
+		}
+	}
+
 	async logout(token: string) {
 		const url = `${this._gesUrl}/enterprise/sso/logout`;
 
@@ -216,8 +260,8 @@ class EnterpriseApi {
 				headers: { Authorization: `Bearer ${token}` },
 				credentials: "include",
 			});
-		} catch {
-			throw this._logoutError();
+		} catch (e) {
+			throw this._logoutError(e);
 		}
 
 		if (res.ok) return;
@@ -227,14 +271,22 @@ class EnterpriseApi {
 			return;
 		}
 
-		throw this._logoutError();
+		throw this._logoutError(httpCause("GET", res));
 	}
 
-	private _logoutError() {
+	// `showCause: false` only hides the cause in the dialog; `sendBug` and the logs still get it.
+	private _logoutError(cause?: Error) {
 		return new DefaultError(
-			stripMarkup(t("enterprise.logout.error-message").replace("{url}", this._gesUrl)),
-			null,
-			{ errorCode: EnterpriseErrorCode.LogoutFailed, showCause: false, url: this._gesUrl },
+			stripMarkup(t("enterprise.logout.error-message", { url: this._gesUrl })),
+			cause,
+			{
+				errorCode: EnterpriseErrorCode.LogoutFailed,
+				showCause: false,
+				messageTemplate: {
+					key: "enterprise.logout.error-message",
+					values: { url: { href: this._gesUrl, text: this._gesUrl } },
+				},
+			},
 			false,
 			t("enterprise.logout.error"),
 		);
@@ -268,7 +320,7 @@ class EnterpriseApi {
 		}
 	}
 
-	async initStorage(token: string, resourceId: string) {
+	async initStorage(token: string, resourceId: string): Promise<GesResult<boolean>> {
 		try {
 			const res = await fetch(`${this._gesUrl}/enterprise/config/init-repo`, {
 				method: "POST",
@@ -276,13 +328,22 @@ class EnterpriseApi {
 				body: JSON.stringify({ resourceId }),
 				credentials: "include",
 			});
-			if (res.status === 403) throw new DefaultError(t("enterprise.init-repo.forbidden"));
-			if (res.status === 409) throw new DefaultError(t("enterprise.init-repo.already-exists"));
+			if (res.status === 403)
+				throw new DefaultError(t("enterprise.init-repo.forbidden"), httpCause("POST", res), {
+					titleTemplate: { key: "enterprise.init-repo.forbidden-title", values: {} },
+				});
+			if (res.status === 409)
+				throw new DefaultError(t("enterprise.init-repo.already-exists"), httpCause("POST", res), {
+					titleTemplate: { key: "enterprise.init-repo.already-exists-title", values: {} },
+				});
 
-			return res.ok;
+			return res.ok ? { data: true } : { cause: httpCause("POST", res) };
 		} catch (e) {
 			if (e instanceof DefaultError) throw e;
-			throw new DefaultError(t("enterprise.init-repo.error"), e, { showCause: true });
+			throw new DefaultError(t("enterprise.init-repo.error"), e, {
+				showCause: true,
+				titleTemplate: { key: "enterprise.init-repo.error-title", values: {} },
+			});
 		}
 	}
 
@@ -303,8 +364,8 @@ class EnterpriseApi {
 		}
 	}
 
-	async getToken(oneTimeCode: string) {
-		if (!this._gesUrl || !oneTimeCode) return;
+	async getToken(oneTimeCode: string): Promise<GesResult<string>> {
+		if (!this._gesUrl || !oneTimeCode) return {};
 
 		const res = await fetch(`${this._gesUrl}/enterprise/sso/token`, {
 			method: "POST",
@@ -314,39 +375,56 @@ class EnterpriseApi {
 			body: JSON.stringify({ oneTimeCode }),
 			credentials: "include",
 		});
-		if (!res.ok || res.status !== 200) {
-			console.error("Failed to get token:", res.status);
-			return;
-		}
+		if (!res.ok || res.status !== 200) return { cause: httpCause("POST", res) };
 
-		return await res.text();
+		return { data: await res.text() };
 	}
 
-	async getUserSettings(token: string): Promise<UserSettings> {
-		if (!this._gesUrl || !token) return;
+	async getUserSettings(token: string): Promise<GesResult<UserSettings>> {
+		if (!this._gesUrl || !token) return {};
 
 		const res = await fetch(`${this._gesUrl}/enterprise/sso/get-user-settings`, {
 			headers: { Authorization: `Bearer ${token}` },
 			credentials: "include",
 		});
-		if (!res.ok || res.status !== 200) return;
+		if (!res.ok || res.status !== 200) return { cause: httpCause("GET", res) };
 
-		return await res.json();
+		return { data: await res.json() };
 	}
 
 	/** Throws on any failure: an empty list must mean "nothing to clone", not "request failed". */
 	async getAvailableCatalogs(token: string): Promise<AvailableCatalog[]> {
 		if (!this._gesUrl || !token) return [];
 
-		const res = await fetch(`${this._gesUrl}/enterprise/catalogs/available`, {
-			headers: { Authorization: `Bearer ${token}` },
-			credentials: "include",
-			signal: AbortSignal.timeout(AVAILABLE_CATALOGS_TIMEOUT_MS),
-		});
-		if (!res.ok) throw new Error(`Failed to get available catalogs: ${res.status}`);
+		const res = await requestGes("GET", () =>
+			fetch(`${this._gesUrl}/enterprise/catalogs/available`, {
+				headers: { Authorization: `Bearer ${token}` },
+				credentials: "include",
+				signal: AbortSignal.timeout(AVAILABLE_CATALOGS_TIMEOUT_MS),
+			}),
+		);
 
 		const data: { updatedAt: string; catalogs: AvailableCatalog[] } = await res.json();
 		return data.catalogs ?? [];
+	}
+
+	async getCatalogRepositoryName(
+		token: string,
+		body: CatalogRepositoryNameRequest,
+	): Promise<CatalogRepositoryNameResponse | { supported: false }> {
+		const res = await requestGes(
+			"POST",
+			() =>
+				fetch(`${this._gesUrl}/enterprise/catalogs/repository-name`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+					body: JSON.stringify(body),
+					credentials: "include",
+				}),
+			[404],
+		);
+		if (res.status === 404) return { supported: false };
+		return res.json();
 	}
 
 	async getCatalogLogo(token: string, repo: string, theme: Theme): Promise<Blob | null> {
@@ -373,8 +451,13 @@ class EnterpriseApi {
 		}
 	}
 
-	async addReviews(token: string, resourceId: string, reviewers: string[], branch: string) {
-		if (!this._gesUrl || !token) return;
+	async addReviews(
+		token: string,
+		resourceId: string,
+		reviewers: string[],
+		branch: string,
+	): Promise<GesResult<boolean>> {
+		if (!this._gesUrl || !token) return {};
 
 		const res = await fetch(`${this._gesUrl}/enterprise/config/add-reviews`, {
 			method: "POST",
@@ -383,19 +466,27 @@ class EnterpriseApi {
 			credentials: "include",
 		});
 
-		if (res.status === 403) throw new DefaultError(t("enterprise.add-reviews.forbidden"));
-		if (res.status === 400) throw new DefaultError(t("enterprise.add-reviews.not-found"));
+		if (res.status === 403)
+			throw new DefaultError(t("enterprise.add-reviews.forbidden"), httpCause("POST", res), {
+				titleTemplate: { key: "enterprise.add-reviews.forbidden-title", values: {} },
+			});
+		if (res.status === 400)
+			throw new DefaultError(t("enterprise.add-reviews.not-found"), httpCause("POST", res), {
+				titleTemplate: { key: "enterprise.add-reviews.not-found-title", values: {} },
+			});
 
-		return res.ok && res.status === 200;
+		return res.ok && res.status === 200 ? { data: true } : { cause: httpCause("POST", res) };
 	}
 
-	async getClientWorkspace(configHash?: string): Promise<EnterpriseWorkspaceConfig> {
+	async getClientWorkspace(configHash?: string, withSynonyms = false): Promise<EnterpriseWorkspaceConfig> {
 		if (!this._gesUrl) return;
 
 		try {
 			const url = new URL(`${this._gesUrl}/enterprise/config/get-workspace-config`);
 			if (configHash) {
 				url.searchParams.append("hash", configHash);
+				// Tells GES the hash counts the dictionary of search synonyms, which older clients do not know.
+				if (withSynonyms) url.searchParams.append("synonyms", "1");
 			}
 
 			const res = await fetch(url.toString(), { credentials: "include" });
@@ -488,40 +579,40 @@ class EnterpriseApi {
 	}
 
 	async getAccessTokens(token: string): Promise<AccessTokenItem[]> {
-		const res = await fetch(`${this._gesUrl}/enterprise/config/access-tokens/get`, {
-			headers: { Authorization: `Bearer ${token}` },
-			credentials: "include",
-		});
-
-		if (!res.ok) throw new Error(`Failed to get access tokens: ${res.status}`);
+		const res = await requestGes("GET", () =>
+			fetch(`${this._gesUrl}/enterprise/config/access-tokens/get`, {
+				headers: { Authorization: `Bearer ${token}` },
+				credentials: "include",
+			}),
+		);
 
 		const data: { tokens: AccessTokenItem[] } = await res.json();
 		return data.tokens;
 	}
 
 	async createAccessToken(token: string, payload: { name: string; expiresAt: string }): Promise<string> {
-		const res = await fetch(`${this._gesUrl}/enterprise/config/access-tokens/create`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-			body: JSON.stringify(payload),
-			credentials: "include",
-		});
-
-		if (!res.ok) throw new Error(`Failed to create access token: ${res.status}`);
+		const res = await requestGes("POST", () =>
+			fetch(`${this._gesUrl}/enterprise/config/access-tokens/create`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+				body: JSON.stringify(payload),
+				credentials: "include",
+			}),
+		);
 
 		const data: { token: string } = await res.json();
 		return data.token;
 	}
 
 	async revokeAccessToken(token: string, id: string): Promise<void> {
-		const res = await fetch(`${this._gesUrl}/enterprise/config/access-tokens/revoke`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-			body: JSON.stringify({ id: String(id) }),
-			credentials: "include",
-		});
-
-		if (!res.ok) throw new Error(`Failed to revoke access token: ${res.status}`);
+		await requestGes("POST", () =>
+			fetch(`${this._gesUrl}/enterprise/config/access-tokens/revoke`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+				body: JSON.stringify({ id: String(id) }),
+				credentials: "include",
+			}),
+		);
 	}
 
 	async getQuizTestByUser(token: string, testId: number, userMail: string): Promise<QuizAnswerCreate["answers"]> {

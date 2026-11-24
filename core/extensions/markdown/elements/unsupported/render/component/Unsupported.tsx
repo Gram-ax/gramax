@@ -16,7 +16,7 @@ const Unsupported = ({ url, code, source }: UnsupportedProps): ReactElement => {
 	return (
 		<Alert
 			className={"focus-pointer-events"}
-			title={t("import.error.cannot-import.title") + source}
+			title={t("import.error.cannot-import.title", { source })}
 			type={AlertType.warning}
 		>
 			<span>

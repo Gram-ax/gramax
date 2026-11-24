@@ -1,7 +1,7 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useEffect, useState } from "react";
@@ -18,7 +18,7 @@ const useEditUrlInWebFromDocPortal = ({ articlePath }: { articlePath: string }) 
 
 	const catalogName = useCatalogPropsStore((state) => state.data.name);
 	const logicPath = useArticlePropsStore((s) => s.data.logicPath);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const isRelease = PageDataContextService.value?.conf.isRelease;
 
 	const getEditInGramaxLink = async () => {

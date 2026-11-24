@@ -3,13 +3,24 @@ import type { EditArticlePageData } from "@core/SitePresenter/types/ArticlePage"
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 
+export interface ArticleUpdateOptions {
+	keepLocalEdits?: boolean;
+}
+
+export interface ArticleUpdate {
+	isStale: (data: EditArticlePageData) => boolean;
+	apply: (data: EditArticlePageData) => void;
+}
+
+export type BeginArticleUpdate = (options: ArticleUpdateOptions) => ArticleUpdate;
+
 class ArticleUpdater {
-	private _onUpdate: (data: EditArticlePageData) => void;
+	private _beginUpdate: BeginArticleUpdate;
 	private _isShown: (ref: ClientItemRef) => boolean;
 	private _listeners = new Set<(data: EditArticlePageData) => void>();
 
-	bindOnUpdate(onUpdate: (data: EditArticlePageData) => void, isShown: (ref: ClientItemRef) => boolean) {
-		this._onUpdate = onUpdate;
+	bindUpdate(beginUpdate: BeginArticleUpdate, isShown: (ref: ClientItemRef) => boolean) {
+		this._beginUpdate = beginUpdate;
 		this._isShown = isShown;
 	}
 
@@ -18,16 +29,19 @@ class ArticleUpdater {
 		return () => this._listeners.delete(listener);
 	}
 
-	async update(apiUrlCreator: ApiUrlCreator) {
-		if (!this._onUpdate) return;
+	async update(apiUrlCreator: ApiUrlCreator, options: ArticleUpdateOptions = {}) {
+		if (!this._beginUpdate) return;
 		// No article is open (workspace home page, catalog home) — there is nothing to refresh.
 		// Asking `page/getArticlePageData` without a path crashed the app instead (#910).
 		if (!apiUrlCreator?.articlePath) return;
+		const pending = this._beginUpdate(options);
 		const data = await this._getUpdateDate(apiUrlCreator);
 		// The reader may have moved to another article while this was read — a sync finishing late.
 		if (!data || !this._isShown(data.articleProps.ref)) return;
 
-		this._onUpdate?.(data);
+		if (pending.isStale(data)) return;
+
+		pending.apply(data);
 		this._listeners.forEach((listener) => listener(data));
 	}
 

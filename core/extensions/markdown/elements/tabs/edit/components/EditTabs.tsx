@@ -1,7 +1,9 @@
 import t from "@ext/localization/locale/translate";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
+import getSelectionInActiveTab from "@ext/markdown/elements/tabs/edit/logic/getSelectionInActiveTab";
 import type TabAttrs from "@ext/markdown/elements/tabs/model/TabAttrs";
 import Tabs from "@ext/markdown/elements/tabs/render/component/Tabs";
+import { isEmbeddedEditor } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import { useUpdateNodeProperty } from "@ext/properties/logic/hooks/useUpdateNodeProperty";
 import type { PropertyID } from "@ext/properties/models";
 import { TextSelection } from "@tiptap/pm/state";
@@ -160,6 +162,15 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 		[editor, getChildPos],
 	);
 
+	const onActiveTabChange = useCallback(
+		(activeIdx: number) => {
+			if (!editor || editor.isDestroyed) return;
+			const selection = getSelectionInActiveTab(editor.state, getPos(), activeIdx);
+			if (selection) editor.view.dispatch(editor.state.tr.setSelection(selection));
+		},
+		[editor, getPos],
+	);
+
 	const liveChildAttrs = useMemo(
 		() =>
 			(node.attrs.childAttrs as TabAttrs[]).map((attrs, index) => ({
@@ -175,8 +186,9 @@ const EditTabs = (props: NodeViewProps): ReactElement => {
 				<Tabs
 					childAttrs={liveChildAttrs}
 					getTabProperties={getTabProperties}
-					isEdit
+					isEdit={editor.isEditable || !isEmbeddedEditor(editor)}
 					onActiveChange={onActiveChange}
+					onActiveTabChange={onActiveTabChange}
 					onAddClick={onAddClick}
 					onDeleteClick={onDeleteClick}
 					onNameUpdate={onNameUpdate}

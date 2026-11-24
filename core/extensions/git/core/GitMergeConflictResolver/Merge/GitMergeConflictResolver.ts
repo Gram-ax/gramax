@@ -1,3 +1,4 @@
+import type GitMergeResult from "@ext/git/actions/MergeConflictHandler/model/GitMergeResult";
 import type Repository from "@ext/git/core/Repository/Repository";
 import type { RepositoryMergeConflictState } from "@ext/git/core/Repository/state/RepositoryState";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
@@ -14,20 +15,23 @@ export default class GitMergeConflictResolver extends GitBaseConflictResolver {
 		super(_repo, fp, pathToRep);
 	}
 
-	async abortMerge(state: RepositoryMergeConflictState, data: SourceData): Promise<void> {
+	async abortMerge(state: RepositoryMergeConflictState, data: SourceData): Promise<GitMergeResult[]> {
 		await super.abortMerge(state);
 		const branchNameBefore = state.data.branchNameBefore;
 		if (branchNameBefore) {
-			await this._repo.checkout({ data, branch: branchNameBefore });
+			await this._repo.checkout({ data, branch: branchNameBefore, restoring: true });
 		}
+		return [];
 	}
 
 	async resolveConflictedFiles(
 		files: { path: string; content: string }[],
 		state: RepositoryMergeConflictState,
 		data: SourceData,
+		deferred = false,
 	): Promise<void> {
 		await super.resolveConflictedFiles(files, state);
+		if (deferred) return;
 		const gvc = this._repo.gvc;
 
 		const currentBranch = (await gvc.getCurrentBranch()).toString();

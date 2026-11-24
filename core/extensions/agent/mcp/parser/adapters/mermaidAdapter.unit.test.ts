@@ -50,33 +50,40 @@ describe("mermaidAdapter", () => {
 	});
 
 	test("normalizeBody trims leading blank lines and keeps indentation", () => {
-		const formatAgentBlock = (body: string) => `<mermaid path="./x.mermaid">\n${body}\n</mermaid>`;
-		const captureBody = (block: string) => {
-			const m = /<mermaid(\s[^>]*)?>([\s\S]*?)<\/mermaid>/i.exec(block);
-			return MermaidAdapter.normalizeBody(m?.[2] ?? "");
-		};
-		const blankLinesBeforeScript = (block: string) => {
-			const openEnd = block.indexOf(">");
-			if (openEnd === -1) return -1;
-			const inner = block.slice(openEnd + 1);
-			const closeIdx = inner.indexOf("</mermaid>");
-			const body = closeIdx === -1 ? inner : inner.slice(0, closeIdx);
-			let blanks = 0;
-			for (const line of body.split("\n")) {
-				if (line.trim() === "") blanks += 1;
-				else break;
-			}
-			return blanks;
+		expect(MermaidAdapter.normalizeBody("\n\nsequenceDiagram\n    A->>B\n")).toBe("sequenceDiagram\n    A->>B");
+	});
+
+	test("a diagram read into the agent view is written back unchanged", async () => {
+		const script = "sequenceDiagram\n    A->>B";
+		const written: string[] = [];
+		const context = {
+			...createContext(),
+			commands: {
+				article: {
+					resource: {
+						get: {
+							params: (_ctx: unknown, query: unknown) => query,
+							do: async () => ({ hashItem: { getContent: async () => script } }),
+						},
+						set: {
+							params: (_ctx: unknown, query: { src: string }, body: { data: Buffer }) => ({
+								...query,
+								...body,
+							}),
+							do: async ({ src, data }: { src: string; data: Buffer }) => {
+								written.push(data.toString("utf-8"));
+								return { path: src };
+							},
+						},
+					},
+				},
+			} as never,
 		};
 
-		let body = "sequenceDiagram\n    A->>B";
-		let block = formatAgentBlock(body);
-		expect(blankLinesBeforeScript(block)).toBe(1);
-		body = captureBody(block);
-		block = formatAgentBlock(body);
-		expect(blankLinesBeforeScript(block)).toBe(1);
-		body = captureBody(block);
-		block = formatAgentBlock(body);
-		expect(blankLinesBeforeScript(block)).toBe(1);
+		const agentView = await mermaidAdapter.expandToAgentView('<mermaid path="./x.mermaid" />', context);
+		const storage = await mermaidAdapter.applyAgentViewToStorage(agentView, context);
+
+		expect(written).toEqual([script]);
+		expect(storage).toBe('<mermaid path="./x.mermaid" />');
 	});
 });

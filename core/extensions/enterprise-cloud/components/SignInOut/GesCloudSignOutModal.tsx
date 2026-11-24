@@ -1,10 +1,10 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { type UseApiOptions, useApi } from "@core-ui/hooks/useApi";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import GesCloudSignOutWebDescription from "@ext/enterprise-cloud/components/SignInOut/GesCloudSignOutWebDescription";
 import type { UnpublishedCatalog } from "@ext/enterprise-cloud/types/UnpublishedCatalog";
 import t from "@ext/localization/locale/translate";
@@ -32,7 +32,7 @@ interface SignOutEnterpriseProps {
 
 const SignOutGesCloud = ({ workspaceConfig, onClose }: SignOutEnterpriseProps) => {
 	const [isOpen, setIsOpen] = useState(true);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const onOpenChange = (open: boolean) => {
 		setIsOpen(open);

@@ -16,13 +16,17 @@ const lines = (...rows: string[]) => rows.join("\n");
 
 let editor: Editor;
 
-const open = async (markdown: string) => {
+const createEditor = async (markdown: string) => {
 	const tree = await parser.editParse(markdown);
 	editor = new Editor({
 		element: document.createElement("div"),
 		extensions: [...getExtensions(), Comment, Document.extend({ content: `paragraph ${ElementGroups.block}+` })],
 		content: { type: "doc", content: [title, ...tree.content] },
 	});
+};
+
+const open = async (markdown: string) => {
+	await createEditor(markdown);
 
 	let caret = -1;
 	editor.state.doc.descendants((node, pos) => {
@@ -124,6 +128,25 @@ describe("Backspace at the start of a list item", () => {
 		pressBackspace();
 		expect(await markdownWithCaret()).toBe(lines("Para", "", "‸a", "", "- a1", "- b"));
 	});
+
+	test("turns a nested item that is not the first into a paragraph of the nested item above", async () => {
+		await open(lines("- a", "  - a1", "  - ‸a2", "  - a3"));
+		pressBackspace();
+		expect(await markdownWithCaret()).toBe(lines("- a", "  - a1", "", "    ‸a2", "  - a3"));
+	});
+
+	test("on a nested item that is not the first, a second Backspace joins it to the nested line above", async () => {
+		await open(lines("- a", "  - a1", "  - ‸a2", "  - a3"));
+		pressBackspace();
+		pressBackspace();
+		expect(await markdownWithCaret()).toBe(lines("- a", "  - a1‸a2", "  - a3"));
+	});
+
+	test("turns the first item of a list at the top of the article into a paragraph, its nested items into the list", async () => {
+		await open(lines("- ‸a", "  - a1", "  - a2"));
+		pressBackspace();
+		expect(await markdownWithCaret()).toBe(lines("‸a", "", "- a1", "- a2"));
+	});
 });
 
 describe("Backspace at the start of a block after a list", () => {
@@ -137,5 +160,60 @@ describe("Backspace at the start of a block after a list", () => {
 		await open(lines("- a", "  - a1", "", "  ‸more"));
 		pressBackspace();
 		expect(await markdownWithCaret()).toBe(lines("- a", "  - a1‸more"));
+	});
+
+	test("takes the caret from an empty paragraph after a nested list to the end of its last line", async () => {
+		await open(lines("- a", "  - a1", "  - a2", "", "‸"));
+		pressBackspace();
+		expect(await markdownWithCaret()).toBe(lines("- a", "  - a1", "  - a2‸"));
+	});
+});
+
+const openWithSelection = async (markdown: string) => {
+	await createEditor(markdown);
+
+	const markerPos = (marker: string) => {
+		let found = -1;
+		editor.state.doc.descendants((node, pos) => {
+			if (found < 0 && node.isText && node.text.includes(marker)) found = pos + node.text.indexOf(marker);
+		});
+		return found;
+	};
+	const to = markerPos("»");
+	const tr = editor.state.tr.delete(to, to + 1);
+	const from = markerPos("«");
+	tr.delete(from, from + 1);
+	editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from, to - 1)));
+};
+
+describe("Backspace over a selection from a list item to the start of the block after the list", () => {
+	test("keeps the heading after the list", async () => {
+		await openWithSelection(lines("- a", "- b«b", "- c", "", "## »Heading"));
+		pressBackspace();
+		expect(await markdownWithCaret()).toBe(lines("- a", "- b‸", "", "## Heading"));
+	});
+
+	test("keeps the paragraph after the list", async () => {
+		await openWithSelection(lines("- a", "- b«b", "- c", "", "»Para"));
+		pressBackspace();
+		expect(await markdownWithCaret()).toBe(lines("- a", "- b‸", "", "Para"));
+	});
+
+	test("deletes a selected block between the list and the heading", async () => {
+		await openWithSelection(lines("- a", "- b«b", "- c", "", "---", "", "## »Heading"));
+		pressBackspace();
+		expect(await markdownWithCaret()).toBe(lines("- a", "- b‸", "", "## Heading"));
+	});
+
+	test("still removes whole items when the selection starts at the start of an item", async () => {
+		await openWithSelection(lines("- a", "- «b", "- c", "", "## »Heading"));
+		pressBackspace();
+		expect(await markdownWithCaret()).toBe(lines("- a", "", "## ‸Heading"));
+	});
+
+	test("still joins the next item of the same list", async () => {
+		await openWithSelection(lines("- a", "- b«b", "- »c", "", "## Heading"));
+		pressBackspace();
+		expect(await markdownWithCaret()).toBe(lines("- a", "- b‸c", "", "## Heading"));
 	});
 });

@@ -12,7 +12,11 @@ const resetDiffBaseline = (
 ) => {
 	if (!newEditor || newEditor.isDestroyed) return;
 	if (oldEditor && !oldEditor.isDestroyed) {
-		oldEditor.commands.setContent(newEditor.getJSON(), { emitUpdate: false });
+		oldEditor
+			.chain()
+			.setMeta("ignoreDeleteNode", true)
+			.setContent(newEditor.getJSON(), { emitUpdate: false })
+			.run();
 	}
 	setBaseline(newEditor.state.doc.content.toJSON());
 };

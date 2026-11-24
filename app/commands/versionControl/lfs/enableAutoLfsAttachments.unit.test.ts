@@ -3,13 +3,13 @@ import type Query from "@core/Api/Query";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import { DEFAULT_LFS_EXCLUDE } from "@core/GitLfs/logic/autoLfsAttachments";
+import { collectCatalogAutoLfsPatterns } from "@core/GitLfs/logic/collectCatalogAutoLfsPatterns";
 import { applyLfsMigration } from "@core/GitLfs/logic/lfsMigration";
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
 import enableAutoLfsAttachments, { LFS_ATTACHMENTS_COMMIT_MESSAGE } from "./enableAutoLfsAttachments";
-import { collectCatalogAutoLfsPatterns } from "./getAttachmentsMigrationStats";
 
 jest.mock("@core/GitLfs/logic/lfsMigration", () => ({ applyLfsMigration: jest.fn() }));
-jest.mock("./getAttachmentsMigrationStats", () => ({ collectCatalogAutoLfsPatterns: jest.fn() }));
+jest.mock("@core/GitLfs/logic/collectCatalogAutoLfsPatterns", () => ({ collectCatalogAutoLfsPatterns: jest.fn() }));
 
 const applyLfsMigrationMock = applyLfsMigration as jest.Mock;
 const collectPatternsMock = collectCatalogAutoLfsPatterns as jest.Mock;

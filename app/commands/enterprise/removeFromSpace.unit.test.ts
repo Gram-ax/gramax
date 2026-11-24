@@ -30,6 +30,7 @@ const run = (token: string | undefined, repo: string | undefined) => {
 			}),
 		},
 		rp: { getSourceDatas: () => (token ? [{ sourceType: "gitLab", domain: "ges.example.com", token }] : []) },
+		enterpriseCloudManager: { getConfig: async () => ({ url: "", enabled: false }) },
 	};
 	Reflect.set(removeFromSpace, "_app", app);
 	return { removeCatalog, result: removeFromSpace.do({ ctx, catalogName: "docs", repo }) };

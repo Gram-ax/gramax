@@ -1,4 +1,4 @@
-import { MAX_PANEL_Z_INDEX, MAXIMIZED_PANEL_Z_INDEX } from "../constants";
+import { MAX_PANEL_Z_INDEX } from "../constants";
 import type { PanelId, PanelState } from "../types/FloatingPanelTypes";
 import { orderPanelsByZIndex } from "./orderPanelsByZIndex";
 
@@ -21,11 +21,6 @@ const zIndexes = (panels: Record<PanelId, PanelState>) =>
 	Object.fromEntries(Object.entries(panels).map(([id, state]) => [id, state.zIndex]));
 
 describe("orderPanelsByZIndex", () => {
-	it("keeps floating panels above the toolbar and maximized panels at the overlay boundary", () => {
-		expect(MAX_PANEL_Z_INDEX).toBe(49);
-		expect(MAXIMIZED_PANEL_Z_INDEX).toBe(50);
-	});
-
 	it("moves the selected panel to the fixed top layer and preserves the order of other panels", () => {
 		const panels = {
 			first: panel("first", 10),

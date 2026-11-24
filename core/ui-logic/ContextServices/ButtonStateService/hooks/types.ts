@@ -28,6 +28,8 @@ export type NodeType =
 	| "cut"
 	| "note"
 	| "tabs"
+	| "scenario"
+	| "step"
 	| "gallery"
 	| "fragment"
 	| "diagramsMenuGroup"

@@ -11,11 +11,13 @@ import type { Article } from "@core/FileStructue/Article/Article";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import GitCommands from "@ext/git/core/GitCommands/GitCommands";
 import LibGit2Commands from "@ext/git/core/GitCommands/LibGit2Commands";
+import GitStorage from "@ext/git/core/GitStorage/GitStorage";
+import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import ScopedCatalogs from "@ext/git/core/ScopedCatalogs/ScopedCatalogs";
-import SharedCloneProgressManager from "@ext/storage/logic/SharedCloneProgress";
+import t from "@ext/localization/locale/translate";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { Workspace } from "@ext/workspace/Workspace";
-import { tw } from "../locale/tw";
 import * as ensureTools from "../logic/ensureTools";
 import ToolsRuntime from "../logic/ToolsRuntime";
 import { TOOLS_FOLDER } from "../model/constants";
@@ -111,10 +113,8 @@ describe("While the workspace tools are cloned or loaded again", () => {
 		stopServing = serveRepository(SERVED_NAME, TOOLS);
 		fixture = new ToolsFixture({}, DOCS, "none");
 		const onInit = jest.spyOn(ensureTools, "ensureOnServer").mockResolvedValue(undefined);
-		const app = await fixture.start(SERVED, { enterpriseCloud: { url: `http://${MOCK_SERVER}` } });
+		const app = await fixture.start(SERVED, { enterpriseCloud: { url: `http://${MOCK_SERVER}` } }, "editor");
 		onInit.mockRestore();
-		// Tests run as the server, which is read-only; the reloads here are the editor's.
-		app.conf.isReadOnly = false;
 		for (const command of [ensure, reload, getState, getTree, getLink]) Reflect.set(command, "_app", app);
 	});
 
@@ -396,7 +396,9 @@ describe("While the workspace tools are cloned or loaded again", () => {
 		await tab.release();
 		expect(await reloaded).toMatchObject({ kind: "done", state: { status: "ready", onDisk: true } });
 		expect(remove).toHaveBeenCalledTimes(1);
-		expect(tab.request).toHaveBeenCalledTimes(2);
+		expect(
+			tab.request.mock.calls.filter(([name]) => name === `gramax-workspace-tools:${fixture.current.path()}`),
+		).toHaveLength(2);
 	});
 
 	test("a clone takes up no repository another tab cloned for another path, and says so", async () => {
@@ -413,7 +415,7 @@ describe("While the workspace tools are cloned or loaded again", () => {
 
 			expect(await ensured).toMatchObject({
 				status: "error",
-				error: { kind: "mismatch", message: tw("error-mismatch") },
+				error: { kind: "mismatch", message: t("workspace-tools.error-mismatch") },
 			});
 			expect(cloned).not.toHaveBeenCalled();
 			expect(await runtime().reader.resolve("fragment", "req")).toBeNull();
@@ -426,8 +428,13 @@ describe("While the workspace tools are cloned or loaded again", () => {
 
 	test("an ensure answers once a clone core runs in the folder is over, as one revived from the previous run", async () => {
 		await readAgainWithoutTools();
-		const folder = fixture.current.getFileProvider().default().rootPath.join(new Path(TOOLS_FOLDER));
-		const progress = SharedCloneProgressManager.instance.createProgress(folder.toString(), false).setStarted();
+		let finish: () => void;
+		jest.spyOn(GitStorage, "clone").mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+		const revived = cloneSubject(fixture.current.path(), SERVED_NAME);
+		const author = { userName: "autopull", userEmail: "autopull" };
+		const source: GitSourceData = { sourceType: SourceType.gitLab, domain: MOCK_SERVER, token: "", ...author };
+		const data = { source, group: SERVED_GROUP, name: SERVED_NAME };
+		void fixture.app.rp.clone(fixture.current.getFileStructure(), new Path(TOOLS_FOLDER), revived, data);
 		const cloned = jest.spyOn(Workspace.prototype, "cloneCatalog");
 		let answered = false;
 
@@ -439,7 +446,7 @@ describe("While the workspace tools are cloned or loaded again", () => {
 		expect(enabled(await getState.do({ ctx })).status).toBe("cloning");
 
 		git(fixture.workspace, `clone -q http://${MOCK_SERVER}/${SERVED}.git ${TOOLS_FOLDER}`);
-		progress.setFinish(false);
+		finish();
 
 		expect(await ensured).toMatchObject({ status: "ready", onDisk: true });
 		expect(cloned).not.toHaveBeenCalled();

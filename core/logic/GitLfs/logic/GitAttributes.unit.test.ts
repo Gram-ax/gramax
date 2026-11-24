@@ -22,8 +22,7 @@ describe("GitAttributes", () => {
 
 			const result = await GitAttributes.parse(mockFp, rootPath);
 
-			expect(result).toBeInstanceOf(GitAttributes);
-			expect(result["_attrs"].size).toBe(0);
+			expect(result.serialize()).toBe("");
 		});
 
 		it("should read .gitattributes from the given root dir, not the repo root", async () => {
@@ -55,18 +54,10 @@ describe("GitAttributes", () => {
 
 			const result = await GitAttributes.parse(mockFp, rootPath);
 
-			expect(result["_attrs"].get("*.pdf")).toEqual({
-				attributes: ["filter=lfs", "diff=lfs", "merge=lfs", "-text"],
-				disabled: false,
-			});
-			expect(result["_attrs"].get("*.jpg")).toEqual({
-				attributes: ["filter=lfs"],
-				disabled: false,
-			});
-			expect(result["_attrs"].get("*.png")).toEqual({
-				attributes: ["filter=lfs"],
-				disabled: true,
-			});
+			expect(result.serialize()).toBe(
+				"*.pdf filter=lfs diff=lfs merge=lfs -text\n*.jpg filter=lfs\n# *.png filter=lfs\n",
+			);
+			expect(result.findPatternsByAttr("filter=lfs")).toEqual(["*.pdf", "*.jpg"]);
 		});
 	});
 
@@ -76,11 +67,7 @@ describe("GitAttributes", () => {
 
 			attrs.setAttr("*.pdf", "filter=lfs");
 
-			const entry = attrs["_attrs"].get("*.pdf");
-			expect(entry).toEqual({
-				attributes: ["filter=lfs"],
-				disabled: false,
-			});
+			expect(attrs.serialize()).toBe("*.pdf filter=lfs\n");
 		});
 
 		it("should add attribute to existing pattern", () => {
@@ -92,8 +79,7 @@ describe("GitAttributes", () => {
 
 			attrs.setAttr("*.pdf", "diff=lfs");
 
-			const entry = attrs["_attrs"].get("*.pdf");
-			expect(entry?.attributes).toEqual(["filter=lfs", "diff=lfs"]);
+			expect(attrs.serialize()).toBe("*.pdf filter=lfs diff=lfs\n");
 		});
 
 		it("should not duplicate existing attribute", () => {
@@ -105,8 +91,7 @@ describe("GitAttributes", () => {
 
 			attrs.setAttr("*.pdf", "filter=lfs");
 
-			const entry = attrs["_attrs"].get("*.pdf");
-			expect(entry?.attributes).toEqual(["filter=lfs"]);
+			expect(attrs.serialize()).toBe("*.pdf filter=lfs\n");
 		});
 	});
 
@@ -120,8 +105,7 @@ describe("GitAttributes", () => {
 
 			attrs.removeAttr("*.pdf", "filter=lfs");
 
-			const entry = attrs["_attrs"].get("*.pdf");
-			expect(entry?.attributes).toEqual(["diff=lfs"]);
+			expect(attrs.serialize()).toBe("*.pdf diff=lfs\n");
 		});
 
 		it("should not fail if attribute does not exist", () => {
@@ -133,8 +117,7 @@ describe("GitAttributes", () => {
 
 			expect(() => attrs.removeAttr("*.pdf", "nonexistent")).not.toThrow();
 
-			const entry = attrs["_attrs"].get("*.pdf");
-			expect(entry?.attributes).toEqual(["filter=lfs"]);
+			expect(attrs.serialize()).toBe("*.pdf filter=lfs\n");
 		});
 
 		it("should not fail if pattern does not exist", () => {
@@ -158,9 +141,7 @@ describe("GitAttributes", () => {
 
 			attrs.setAttrMany(["*.pdf", "*.png"], "text");
 
-			expect(attrs["_attrs"].get("*.pdf")?.attributes).toContain("text");
-			expect(attrs["_attrs"].get("*.jpg")?.attributes).not.toContain("text");
-			expect(attrs["_attrs"].get("*.png")?.attributes).toContain("text");
+			expect(attrs.serialize()).toBe("*.pdf filter=lfs text\n*.jpg diff=lfs\n*.png merge=lfs text\n");
 		});
 
 		it("should remove attributes from patterns not in the list", () => {
@@ -175,8 +156,7 @@ describe("GitAttributes", () => {
 
 			attrs.setAttrMany(["*.pdf"], "filter=lfs");
 
-			expect(attrs["_attrs"].get("*.pdf")?.attributes).toContain("filter=lfs");
-			expect(attrs["_attrs"].get("*.jpg")?.attributes).not.toContain("filter=lfs");
+			expect(attrs.findPatternsByAttr("filter=lfs")).toEqual(["*.pdf"]);
 		});
 	});
 
@@ -250,6 +230,34 @@ describe("GitAttributes", () => {
 			const patterns = attrs.findPatternsByAttr("filter=lfs");
 
 			expect(patterns).toEqual(["*.pdf"]);
+		});
+	});
+
+	describe("filterFor", () => {
+		const parse = async (raw: string) => {
+			mockFp.exists.mockResolvedValue(true);
+			mockFp.read.mockResolvedValue(raw);
+			return GitAttributes.parse(mockFp, rootPath);
+		};
+
+		it("gives the filter of the last matching line", async () => {
+			const attributes = await parse("*.mp4 filter=lfs diff=lfs\nmedia/*.mp4 filter=other\n");
+
+			expect(attributes.filterFor("clip.mp4")).toBe("lfs");
+			expect(attributes.filterFor("media/clip.mp4")).toBe("other");
+		});
+
+		it("reads -filter and !filter as an unset filter", async () => {
+			const attributes = await parse("*.mp4 filter=lfs\nbig/*.mp4 -filter\nraw/*.mp4 !filter\n");
+
+			expect(attributes.filterFor("big/clip.mp4")).toBe("");
+			expect(attributes.filterFor("raw/clip.mp4")).toBe("");
+		});
+
+		it("is null when no line names a filter for the path", async () => {
+			const attributes = await parse("*.png filter=lfs\n*.mp4 -text\n# *.mp4 filter=lfs\n");
+
+			expect(attributes.filterFor("clip.mp4")).toBeNull();
 		});
 	});
 });

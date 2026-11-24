@@ -2,59 +2,61 @@ import { md } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
 editorTest.describe("Code", () => {
-	editorTest("create inline code from selection", async ({ editor }) => {
-		await editor.setMarkdown("Orange(*)");
-		await editor.press("ControlOrMeta+Shift+ArrowLeft");
-		await editor.clickToolbar("code");
-		await editor.assertMarkdown("`Orange`");
-	});
+	editorTest("inline code and code blocks are made from text", async ({ editor }) => {
+		await editorTest.step("create inline code from selection", async () => {
+			await editor.setMarkdown("Orange(*)");
+			await editor.press("ControlOrMeta+Shift+ArrowLeft");
+			await editor.clickToolbar("code");
+			await editor.assertMarkdown("`Orange`");
+		});
 
-	editorTest("create code block from paragraph", async ({ editor }) => {
-		await editor.setMarkdown("Tangerine(*)");
-		await editor.clickToolbar("code");
-		await editor.assertMarkdown(md`
-			\`\`\`
-			Tangerine
-			\`\`\`
-		`);
-	});
+		await editorTest.step("create code block from paragraph", async () => {
+			await editor.setMarkdown("Tangerine(*)");
+			await editor.clickToolbar("code");
+			await editor.assertMarkdown(md`
+				\`\`\`
+				Tangerine
+				\`\`\`
+			`);
+		});
 
-	editorTest("create code block from multiple paragraphs", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			Orange
+		await editorTest.step("create code block from multiple paragraphs", async () => {
+			await editor.setMarkdown(md`
+				Orange
 
-			Tangerine
+				Tangerine
 
-			Lemon(*)
-		`);
-		await editor.press("ControlOrMeta+A");
-		await editor.clickToolbar("code");
-		await editor.assertMarkdown(md`
-			\`\`\`
-			Orange
-			Tangerine
-			Lemon
-			\`\`\`
-		`);
-	});
+				Lemon(*)
+			`);
+			await editor.press("ControlOrMeta+A");
+			await editor.clickToolbar("code");
+			await editor.assertMarkdown(md`
+				\`\`\`
+				Orange
+				Tangerine
+				Lemon
+				\`\`\`
+			`);
+		});
 
-	editorTest("create code block via backtick snippet", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			Orange
+		await editorTest.step("create code block via backtick snippet", async () => {
+			await editor.setMarkdown(md`
+				Orange
 
-			Tangerine
+				Tangerine
 
-			(*)
-		`);
-		await editor.type("```typescript");
-		await editor.press("Space");
-		await editor.assertMarkdown(md`
-			Orange
+				(*)
+			`);
+			await editor.type("```typescript");
+			await editor.press("Space");
+			await editor.assertMarkdown(md`
+				Orange
 
-			Tangerine
+				Tangerine
 
-			\`\`\`typescript
-			\`\`\`
-		`);
+				\`\`\`typescript
+				\`\`\`
+			`);
+		});
 	});
 });

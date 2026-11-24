@@ -18,26 +18,6 @@ const navRowChevron = (row: Locator): Locator => row.getByRole("button", { name:
 catalogTest.describe("Saving Left Nav Tree State (read-only mode)", () => {
 	catalogTest.describe.configure({ mode: "serial" });
 
-	catalogTest("expanded state persists across page reload", async ({ catalogPage, sharedPage }) => {
-		const leafArticle = navRow(sharedPage, "Leaf Article");
-		const childCategoryItem = navRow(sharedPage, "Child Category");
-		const childCategoryChevron = navRowChevron(childCategoryItem);
-
-		await expect(childCategoryItem).toBeVisible();
-		await expect(leafArticle).not.toBeVisible();
-
-		// Expand child category
-		await childCategoryChevron.click();
-		await expect(leafArticle).toBeVisible();
-
-		// Wait for OPFS state to be saved
-		await expect.poll(() => catalogPage.getNavTreeState("test-catalog")).not.toHaveLength(0);
-
-		// Reload — expanded state should be restored from OPFS
-		await sharedPage.reload();
-		await expect(leafArticle).toBeVisible();
-	});
-
 	catalogTest("collapsed state persists after expand-then-collapse", async ({ catalogPage, sharedPage }) => {
 		const leafArticle = navRow(sharedPage, "Leaf Article");
 		const childCategoryItem = navRow(sharedPage, "Child Category");
@@ -71,6 +51,9 @@ catalogTest.describe("Saving Left Nav Tree State (read-only mode)", () => {
 
 		const childCategoryChevron = navRowChevron(childCategoryItem);
 		const siblingCategoryChevron = navRowChevron(siblingCategoryItem);
+
+		await expect(childCategoryItem).toBeVisible();
+		await expect(leafArticle).not.toBeVisible();
 
 		// Expand only child category
 		await childCategoryChevron.click();
@@ -110,11 +93,13 @@ catalogTest.describe("Saving Left Nav Tree State (read-only mode)", () => {
 
 		await expect.poll(() => catalogPage.getNavTreeState("test-catalog")).not.toHaveLength(0);
 
-		// Navigate to a different article by clicking it
-		await leafArticle.click();
-		await sharedPage.waitForURL(/leaf-article/);
+		// Navigate to an article outside the expanded branch: the branch of the open article opens anyway
+		await navRow(sharedPage, "Sibling Category").getByText("Sibling Category", { exact: true }).click();
+		await sharedPage.waitForURL(/sibling-category$/);
 
 		// The child category should still be expanded after navigation
+		await expect(leafArticle).toBeVisible();
+		await sharedPage.reload();
 		await expect(leafArticle).toBeVisible();
 	});
 });

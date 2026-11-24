@@ -1,9 +1,9 @@
 import resolveModule from "@app/resolveModule/frontend";
 import Path from "@core/FileProvider/Path/Path";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import { LfsPointerError, type ResourceError } from "@core-ui/ContextServices/ResourceService/errors";
 import Workspace from "@core-ui/ContextServices/Workspace";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
@@ -35,7 +35,7 @@ const onError = (err: ResourceError | null) => {
 
 export const OpenUnknownFile = ({ resourcePath }: OpenUnknownFileProps) => {
 	const workspace = Workspace.current();
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
 	const path = new Path(resourcePath);
 

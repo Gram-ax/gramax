@@ -1,6 +1,6 @@
 import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useDiffStore } from "@core-ui/stores/DiffStore/DiffStore.provider";
@@ -16,12 +16,13 @@ export const useDiffSwitch = () => {
 	const attached = useLiveDiffAttached();
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
 	const articlePath = useArticlePropsStore((state) => state.data?.ref?.path);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 
 	const view = router.query?.mode === "markdown" ? "markdown" : "wysiwyg";
 	const live = attached && !!catalogName && !!articlePath;
 
 	const enable = useCallback(() => {
+		const apiUrlCreator = getApiUrlCreator();
 		if (live) {
 			void enableLiveDiff({ catalogName, articlePath, oldScope: "HEAD", view, apiUrlCreator, router });
 			return;
@@ -32,7 +33,7 @@ export const useDiffSwitch = () => {
 			diff: "1",
 			oldScope: !isRevision ? "HEAD" : undefined,
 		});
-	}, [live, view, catalogName, articlePath, router, isRevision]);
+	}, [live, view, catalogName, articlePath, router, isRevision, getApiUrlCreator]);
 
 	/** Returns `true` when disabling goes the URL path and reloads the page itself. */
 	const disable = useCallback(() => {

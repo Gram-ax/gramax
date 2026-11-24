@@ -5,6 +5,8 @@ import { Extension } from "@tiptap/core";
 import { AddMarkStep } from "@tiptap/pm/transform";
 import { Plugin, PluginKey } from "prosemirror-state";
 
+export const articleTitlePluginKey = new PluginKey("ArticleTitleHelpers");
+
 const ArticleTitleHelpers = Extension.create<{
 	onTitleLoseFocus: ({
 		newTitle,
@@ -23,7 +25,7 @@ const ArticleTitleHelpers = Extension.create<{
 	addProseMirrorPlugins() {
 		return [
 			new Plugin({
-				key: new PluginKey("ArticleTitleHelpers"),
+				key: articleTitlePluginKey,
 				appendTransaction: (transactions, oldState, newState) => {
 					const { selection: newSelection } = newState;
 					const { selection: oldSelection } = oldState;

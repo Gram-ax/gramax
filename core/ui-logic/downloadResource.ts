@@ -5,6 +5,7 @@ import type Path from "../logic/FileProvider/Path/Path";
 import type ApiUrlCreator from "./ApiServices/ApiUrlCreator";
 import FetchService from "./ApiServices/FetchService";
 import MimeTypes from "./ApiServices/Types/MimeTypes";
+import type { ResourceServiceType } from "./ContextServices/ResourceService/ResourceService";
 
 const sendError = () => {
 	toast(t("file-download-error-title"), {
@@ -13,6 +14,16 @@ const sendError = () => {
 		icon: "triangle-alert",
 		size: "md",
 	});
+};
+
+export const downloadServiceResource = async (resources: ResourceServiceType, path: Path) => {
+	try {
+		const { buffer, error } = await resources.getResource(path.value);
+		if (error || !buffer) return sendError();
+		downloadFile(buffer, MimeTypes[path.extension] ?? path.extension, decodeURIComponent(path.nameWithExtension));
+	} catch {
+		sendError();
+	}
 };
 
 const downloadResource = async (

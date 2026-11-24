@@ -2,6 +2,7 @@ import type { Article } from "@core/FileStructue/Article/Article";
 import type { Category } from "@core/FileStructue/Category/Category";
 import { getAgentMode } from "../../core/agentMode";
 import AgentResourcesProvider from "../../core/agentResourcesProvider";
+import { getSkill } from "../../core/agentSkills";
 import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
 import { AgentArticleParser } from "../parser";
 import { MarkdownDocumentParser, type MarkdownHeading } from "../parser/markdownParser";
@@ -49,7 +50,7 @@ export async function runGetCatalogItemHeadings({
 	const { catalogName, itemPath, depth } = input as GetCatalogItemHeadingsInput;
 	const maxDepth = normalizeDepth(depth);
 	try {
-		const skill = await AgentResourcesProvider.getSkill(app, ctx, commands, catalogName, itemPath);
+		const skill = await getSkill(app, ctx, commands, catalogName, itemPath);
 		if (skill) {
 			const lookup = new CatalogItemLookup(catalogName, itemPath, skill.name);
 			return toResult(lookup, MarkdownDocumentParser.getHeadingHierarchy(skill.content), maxDepth);

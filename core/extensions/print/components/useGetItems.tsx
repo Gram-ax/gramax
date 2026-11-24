@@ -12,6 +12,7 @@ export const useGetItems = (
 	isCategory?: boolean,
 	itemPath?: string,
 	titleNumber?: boolean,
+	hideChildLinks?: boolean,
 	templateName?: string,
 	onError?: (error: Error) => void,
 ) => {
@@ -36,7 +37,7 @@ export const useGetItems = (
 			if (response.ok) template = await response.text();
 		}
 		const response = await FetchService.fetch<PrintableContent<PrintablePage>>(
-			apiUrlCreator.getPrintableContentUrl(catalogName, isCategory, itemPath, titleNumber),
+			apiUrlCreator.getPrintableContentUrl(catalogName, isCategory, itemPath, titleNumber, hideChildLinks),
 		);
 		if (!response.ok) {
 			onProgress({
@@ -65,7 +66,17 @@ export const useGetItems = (
 			stage: "exporting",
 			ratio: 0.02,
 		});
-	}, [apiUrlCreator, catalogName, isCategory, itemPath, onProgress, router.basePath, templateName, titleNumber]);
+	}, [
+		apiUrlCreator,
+		catalogName,
+		isCategory,
+		itemPath,
+		onProgress,
+		router.basePath,
+		templateName,
+		titleNumber,
+		hideChildLinks,
+	]);
 
 	useEffect(() => {
 		loadItems().catch((error: unknown) => {

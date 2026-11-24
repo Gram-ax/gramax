@@ -1,5 +1,6 @@
 import type { ServicesConfig } from "@app/config/AppConfig";
 import type { ModuleOptions } from "@ext/enterprise/types/UserSettings";
+import type { ErrorCheckConfig } from "@ext/healthcheck/logic/errorCheckLevels";
 import type { AppSettings } from "@ext/settings/levels/app-settings";
 import type { WorkspaceSettings } from "@ext/settings/levels/workspace-settings";
 import type { StoredSettings } from "@ext/settings/logic/types";
@@ -18,17 +19,77 @@ export type WorkspaceSection = {
 	sections?: Record<string, WorkspaceSection>;
 };
 
-export type WorkspaceLayoutItem =
-	| { type: "catalog"; name: string }
-	| {
-			type: "section";
-			id: string;
-			title: string;
-			view?: WorkspaceView;
-			icon?: string;
-			description?: string;
-			items: WorkspaceLayoutItem[];
-	  };
+export type CatalogLayoutItem = { type: "catalog"; name: string };
+
+export type SectionLayoutItem = {
+	type: "section";
+	id: string;
+	title: string;
+	view?: WorkspaceView;
+	icon?: string;
+	description?: string;
+	items: WorkspaceLayoutItem[];
+};
+
+/** A widget has no title until one is added from its toolbar. */
+export type TitledWidgetProps = { title?: string };
+
+/** Portable article content, independent of a catalog. */
+export type ContentNode = {
+	type: string;
+	attrs?: Record<string, unknown>;
+	text?: string;
+	marks?: { type: string; attrs?: Record<string, unknown> }[];
+	content?: ContentNode[];
+};
+export type ContentWidgetProps = TitledWidgetProps & {
+	/**
+	 * The content of `widgets/<id>.md` in the workspace assets, attached for the page and sent back on save.
+	 * The layout never stores it; it is absent when that file can't be parsed.
+	 */
+	document?: ContentNode;
+	/** Legacy attachment bytes provided for read-only display until the block is saved as Markdown. */
+	resources?: Record<string, string>;
+};
+export type HtmlWidgetProps = {
+	/** Absent when GES Cloud could not read the stored object. */
+	html?: string;
+};
+
+/** Place of a shared-view widget in the personal view; its content and size come from the shared view. */
+export type SharedWidgetLayoutItem = { type: "shared-widget"; id: string };
+
+type WidgetBase = {
+	hash?: string;
+	type: "widget";
+	id: string;
+	w: number;
+	h: number;
+	/** Set by `resolvePersonalLayout` on a shared-view widget; `parseSections` writes such a widget back as a reference. */
+	shared?: true;
+};
+
+export type HtmlWidgetLayoutItem = WidgetBase & { widget: "html"; props: HtmlWidgetProps };
+
+export type ContentWidgetLayoutItem = WidgetBase & { widget: "content"; props: ContentWidgetProps };
+
+export type WidgetLayoutItem = ContentWidgetLayoutItem | HtmlWidgetLayoutItem;
+
+export type WorkspaceLayoutItem = CatalogLayoutItem | SectionLayoutItem | WidgetLayoutItem | SharedWidgetLayoutItem;
+
+const KNOWN_WIDGETS: Record<WidgetLayoutItem["widget"], true> = {
+	content: true,
+	html: true,
+};
+
+export const isCatalogItem = (item: WorkspaceLayoutItem): item is CatalogLayoutItem => item.type === "catalog";
+export const isSectionItem = (item: WorkspaceLayoutItem): item is SectionLayoutItem => item.type === "section";
+// A kind written by another client version is not a widget here: it is skipped like any unknown layout item.
+export const isWidgetItem = (item: WorkspaceLayoutItem): item is WidgetLayoutItem =>
+	item.type === "widget" && Object.hasOwn(KNOWN_WIDGETS, item.widget);
+
+export const isSharedWidgetItem = (item: WorkspaceLayoutItem): item is SharedWidgetLayoutItem =>
+	item.type === "shared-widget";
 
 export interface WorkspaceLayout {
 	items: WorkspaceLayoutItem[];
@@ -68,12 +129,17 @@ export interface WorkspaceConfig {
 		refreshInterval?: number;
 		modules?: ModuleOptions;
 		lfs?: WorkspaceLfsConfig;
+		/** Hash of the shared text blocks last received from GES; files written by an unsaved edit don't change it. */
+		widgetsHash?: number;
 	};
 	enterpriseCloud?: {
+		widgetStorageConfigured?: boolean;
 		url?: string;
 	};
 	/** GitLab path `<group>/<subgroup>/<repo>` of the repository GES assigns to the workspace's tools. */
 	toolsRepository?: string;
+	/** Level of each «Проверка на ошибки» rule; GES writes it from `error-check.yaml`, without GES it is set by hand. */
+	errorCheck?: ErrorCheckConfig;
 	git?: {
 		lfs?: WorkspaceLfsConfig;
 	};

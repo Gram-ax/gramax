@@ -13,14 +13,11 @@ const clearArticlesContentWithFragment: Command<{ catalogName: string; fragmentI
 		middlewares: [new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
 		async do({ catalogName, fragmentId, ctx }) {
-			const { wm, sitePresenterFactory } = this._app;
+			const { wm } = this._app;
 			const workspace = wm.current();
 
 			const catalog = await workspace.getCatalog(catalogName, ctx);
 			if (!catalog) return;
-			const sp = sitePresenterFactory.fromContext(ctx);
-
-			await sp.parseAllItems(catalog);
 			await catalog.customProviders.fragmentProvider.clearArticlesContentWithFragment(fragmentId);
 		},
 

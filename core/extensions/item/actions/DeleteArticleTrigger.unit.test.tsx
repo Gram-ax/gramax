@@ -1,49 +1,101 @@
-import type { ItemLink } from "@ext/navigation/NavigationLinks";
-import { render } from "@testing-library/react";
-import { useDeleteItem } from "./DeleteArticleTrigger";
+import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
+import { act, renderHook } from "@testing-library/react";
+import { useRemoveItems } from "./DeleteArticleTrigger";
 
-const mockCatalog = { supportedLanguages: [] as string[] };
+const mockFetch = jest.fn();
+const mockPushPath = jest.fn();
+const mockEmit = jest.fn();
+const mockRefreshPage = jest.fn();
 
-jest.mock("@ext/localization/locale/translate", () => ({
+// WebRouter.pushPath reads `this`, so the mock does too: a pushPath taken off the router fails here as it does in the app.
+class MockRouter {
+	private readonly _push = mockPushPath;
+
+	async pushPath(path: string) {
+		this._push(path);
+	}
+}
+
+jest.mock("@core/Api/useRouter", () => ({ useRouter: () => new MockRouter() }));
+jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: (key: string) => key,
+	default: { fetch: (...args: unknown[]) => mockFetch(...args) },
 }));
-jest.mock("@app/resolveModule/env", () => ({
-	...jest.requireActual("@app/resolveModule/env"),
-	getExecutingEnvironment: () => "web",
-}));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { removeItems: () => "item/remove" };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
+jest.mock("@core-ui/utils/initGlobalFuncs", () => ({ refreshPage: () => mockRefreshPage() }));
+jest.mock("@ext/errorHandlers/client/ErrorConfirmService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: { value: {} },
+	default: { start: jest.fn(), stop: jest.fn() },
 }));
-jest.mock("../../../logic/Api/useRouter", () => ({ useRouter: () => ({}) }));
-jest.mock("../../../ui-logic/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
-	useCatalogPropsStore: (selector: (state: { data: typeof mockCatalog }) => unknown) =>
-		selector({ data: mockCatalog }),
+jest.mock("@ext/navigation/NavigationEvents", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+	__esModule: true,
+	default: { emit: (...args: unknown[]) => mockEmit(...args) },
 }));
 
-const intro = { ref: { path: "intro" }, title: "intro", pathname: "/intro" } as ItemLink;
+const item = (path: string) =>
+	({ ref: { path }, pathname: `/catalog/-/${path}`, title: path }) as Parameters<
+		ReturnType<typeof useRemoveItems>
+	>[0][number];
 
-const confirmationText = () => {
-	let description: ReturnType<ReturnType<typeof useDeleteItem>["confirmation"]>["description"];
-	const Probe = () => {
-		description = useDeleteItem(intro).confirmation().description;
-		return null;
-	};
-	render(<Probe />);
-	return render(<>{description}</>).container.textContent;
-};
+beforeEach(() => {
+	jest.clearAllMocks();
+	mockFetch.mockResolvedValue({
+		ok: true,
+		json: async () => ({ redirectPath: "/catalog/-/target", movedFiles: [] }),
+	});
+});
 
-describe("useDeleteItem", () => {
-	test("в многоязычном каталоге спрашивает подтверждение и предупреждает про другие языки", () => {
-		mockCatalog.supportedLanguages = ["ru", "en"];
-		expect(confirmationText()).toContain("article.actions.delete.other-languages");
+describe("useRemoveItems", () => {
+	it("sends all selected paths in one request and goes straight to the redirect, without re-reading the page", async () => {
+		const { result } = renderHook(() => useRemoveItems());
+		let removed: boolean;
+
+		await act(async () => {
+			removed = await result.current([item("one.md"), item("section/_index.md")]);
+		});
+
+		expect(removed).toBe(true);
+		expect(mockFetch).toHaveBeenCalledWith(
+			"item/remove",
+			JSON.stringify({ articlePaths: ["one.md", "section/_index.md"] }),
+			MimeTypes.json,
+		);
+		expect(mockEmit).toHaveBeenCalledTimes(1);
+		// A refresh before the redirect re-reads the removed article and draws "article not found" on the way.
+		expect(mockRefreshPage).not.toHaveBeenCalled();
+		expect(mockPushPath).toHaveBeenCalledWith("/catalog/-/target");
 	});
 
-	test("в одноязычном каталоге не упоминает другие языки", () => {
-		mockCatalog.supportedLanguages = ["ru"];
-		expect(confirmationText()).not.toContain("article.actions.delete.other-languages");
+	it("refreshes the page when the open article survives the removal", async () => {
+		mockFetch.mockResolvedValue({ ok: true, json: async () => ({ redirectPath: null, movedFiles: [] }) });
+		const { result } = renderHook(() => useRemoveItems());
+
+		await act(async () => {
+			await result.current([item("one.md")]);
+		});
+
+		expect(mockRefreshPage).toHaveBeenCalledTimes(1);
+		expect(mockPushPath).not.toHaveBeenCalled();
+	});
+
+	it("leaves the navigation to a handler that asked to prevent it", async () => {
+		mockEmit.mockImplementation(async (_event: string, { mutable }: { mutable: { preventGoto: boolean } }) => {
+			mutable.preventGoto = true;
+		});
+		const { result } = renderHook(() => useRemoveItems());
+
+		await act(async () => {
+			await result.current([item("one.md")]);
+		});
+
+		expect(mockRefreshPage).not.toHaveBeenCalled();
+		expect(mockPushPath).not.toHaveBeenCalled();
 	});
 });

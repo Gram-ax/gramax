@@ -23,6 +23,7 @@ interface CatalogContext {
 	catalog: ContextualCatalog<CatalogProps>;
 	workspace: Workspace;
 	isReadOnly: boolean;
+	isCatalogReadOnly: boolean;
 	dataProvider: SitePresenter;
 	lastVisited: LastVisited;
 }
@@ -47,16 +48,15 @@ const prepareCatalogContext = async (app: Application, props: ArticlePageDataPar
 	const catalog = (await wm.getCatalogOrFindAtAnyWorkspace(catalogName))?.ctx(ctx);
 	const workspace = wm.current(); // `wm.getCatalogAtAnyWorkspace` can change workspace
 
-	const isReadOnly = Boolean(
-		(options?.diff && !!options?.scope) || (await isCatalogReadOnly(app, workspace, ctx, catalog)),
-	);
+	const catalogReadOnly = await isCatalogReadOnly(app, workspace, ctx, catalog);
+	const isReadOnly = catalogReadOnly || Boolean(options?.diff && options.scope);
 
 	const dataProvider = sitePresenterFactory.fromContext(ctx, isReadOnly);
 
 	const config = await workspace.config();
 	const lastVisited = new LastVisited(ctx, config.name);
 
-	return { catalog, workspace, isReadOnly, dataProvider, lastVisited };
+	return { catalog, workspace, isReadOnly, isCatalogReadOnly: catalogReadOnly, dataProvider, lastVisited };
 };
 
 const handleArticlePageData = async (
@@ -201,6 +201,7 @@ const resolveArticlePageData = async (
 			isArticle: true,
 			userInfo: result.data?.catalogProps?.userInfo,
 			isReadOnly: catalogContext.isReadOnly,
+			isCatalogReadOnly: catalogContext.isCatalogReadOnly,
 		}),
 	};
 };

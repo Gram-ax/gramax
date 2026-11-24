@@ -21,9 +21,8 @@ type ReplaceCatalogItemInput = {
 export async function runReplaceCatalogItem(context: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const input = context.input as ReplaceCatalogItemInput;
 	const { catalogName, itemPath, oldContent, newContent, replaceAll } = input;
-	if (AgentResourcesProvider.isSystemCatalog(catalogName)) {
-		return fail("System catalog is read-only");
-	}
+	const readOnlyError = AgentResourcesProvider.readOnlyError(catalogName);
+	if (readOnlyError) return fail(readOnlyError);
 	if (!oldContent) {
 		return fail("oldContent must be non-empty.");
 	}

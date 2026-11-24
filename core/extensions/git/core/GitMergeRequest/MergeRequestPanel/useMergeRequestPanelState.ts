@@ -1,8 +1,8 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { extractCatalogName } from "@core-ui/utils/extractCatalogName";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
@@ -16,9 +16,9 @@ import { useFloatingPanelStore } from "@ui-kit/FloatingPanel";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
 export const useMergeRequestPanelState = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef<ApiUrlCreator>(apiUrlCreator);
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const catalogName = useCatalogPropsStore((state) => extractCatalogName(state.data?.name));
 	const setPanelOpen = useFloatingPanelStore((state) => state.setIsOpen);
 	const { mergeRequest, isDraft, setMergeRequest, setIsDraft } = useMergeRequestStore((state) => ({
@@ -34,7 +34,7 @@ export const useMergeRequestPanelState = () => {
 
 	const updateMergeRequest = useCallback(
 		async (branch: GitBranchData) => {
-			if (isNext) return;
+			if (isDocportal) return;
 
 			const response = await FetchService.fetch<MergeRequest | undefined>(
 				apiUrlCreatorRef.current.getDraftMergeRequest(),
@@ -50,12 +50,12 @@ export const useMergeRequestPanelState = () => {
 			setMergeRequest(nextMergeRequest);
 			if (!nextMergeRequest) setPanelOpen(MERGE_REQUEST_PANEL_ID, false);
 		},
-		[isNext, setIsDraft, setMergeRequest, setPanelOpen],
+		[isDocportal, setIsDraft, setMergeRequest, setPanelOpen],
 	);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: refreshes state for the active catalog and API context
 	useEffect(() => {
-		if (isNext) return;
+		if (isDocportal) return;
 
 		const onUpdateBranch = (branch: GitBranchData) => void updateMergeRequest(branch);
 		const syncFinishToken = SyncService.events.on("finish", () => {
@@ -67,7 +67,7 @@ export const useMergeRequestPanelState = () => {
 			SyncService.events.off(syncFinishToken);
 			BranchUpdaterService.removeListener(onUpdateBranch);
 		};
-	}, [catalogName, isNext, updateMergeRequest]);
+	}, [catalogName, isDocportal, updateMergeRequest]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: catalog changes must reset panel state
 	useLayoutEffect(() => {

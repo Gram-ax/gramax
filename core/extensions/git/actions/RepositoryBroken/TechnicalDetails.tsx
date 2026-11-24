@@ -1,6 +1,7 @@
+// biome-ignore lint/style/noRestrictedImports: legacy styled component, migrate to Tailwind later
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
-import CodeBlock from "@ext/markdown/elements/codeBlockLowlight/render/component/CodeBlock";
+import { Alert, AlertDescription } from "@ui-kit/Alert";
 import { Button } from "@ui-kit/Button";
 import {
 	Dialog,
@@ -14,19 +15,6 @@ import {
 	DialogTrigger,
 } from "@ui-kit/Dialog";
 import type { ComponentProps, ReactNode } from "react";
-
-export const ErrorMessage = styled.div`
-	margin-top: 1rem;
-	overflow-x: auto;
-
-	pre {
-		font-size: 0.8em;
-		white-space: pre-wrap;
-		word-wrap: break-word;
-		overflow-x: auto;
-		max-width: 100%;
-	}
-`;
 
 export type ErrorDetailsDialogProps = {
 	error: Error;
@@ -42,8 +30,12 @@ export const ErrorDetailsDialog = ({ error, trigger }: ErrorDetailsDialogProps) 
 					<DialogTitle>{t("technical-details")}</DialogTitle>
 					<DialogDescription />
 				</DialogHeader>
-				<DialogBody className="text-primary-fg" style={{ padding: "0 0 1rem 0" }}>
-					<CodeBlock>{error?.message || "no message"}</CodeBlock>
+				<DialogBody>
+					<Alert className="p-0" focus="high">
+						<AlertDescription className="max-h-96 overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-xs leading-relaxed">
+							{error?.message || "no message"}
+						</AlertDescription>
+					</Alert>
 				</DialogBody>
 				<DialogFooter className="flex justify-end">
 					<DialogClose asChild>
@@ -89,7 +81,8 @@ const SingleLineErrorButton = styled.button`
 	padding: 0;
 	border: none;
 	background: none;
-	font-size: 0.85em;
+	/* 14px against the dialog's 16px message. */
+	font-size: 0.875em;
 	text-align: left;
 	white-space: nowrap;
 	overflow: hidden;

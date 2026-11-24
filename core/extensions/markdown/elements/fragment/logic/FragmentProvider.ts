@@ -38,22 +38,12 @@ export default class FragmentProvider extends ArticleProvider {
 		return result;
 	}
 
-	public async getEditData(fragmentId: string, parser: MarkdownParser) {
-		const fragment = this.getArticle(fragmentId);
-		if (!fragment) return;
-		if (await fragment.parsedContent.isNull())
-			await fragment.parsedContent.write(async () => parser.parse(await fragment.getContent()));
-
-		return await fragment.parsedContent.read((p) => {
-			return p.editTree;
-		});
-	}
-
 	override async remove(
 		id: ItemID,
 		parser: MarkdownParser,
 		parserContextFactory: ParserContextFactory,
 		ctx: Context,
+		keepResources = false,
 	) {
 		const article = this.getArticle(id);
 
@@ -68,7 +58,7 @@ export default class FragmentProvider extends ArticleProvider {
 			return;
 		}
 
-		await super.remove(id, parser, parserContextFactory, ctx);
+		await super.remove(id, parser, parserContextFactory, ctx, keepResources);
 	}
 
 	public async clearArticlesContentWithFragment(fragmentId: string) {

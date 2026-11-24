@@ -1,5 +1,6 @@
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import "@ext/inbox/logic/inboxPublishOpener";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import InboxService from "@ext/inbox/components/InboxService";
 import { INBOX_PANEL_ID } from "@ext/inbox/models/consts";
@@ -15,7 +16,7 @@ import { useInboxData } from "./useInboxData";
 import { useInboxEditing } from "./useInboxEditing";
 
 export const InboxPanel = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const pageData = PageDataContextService.value;
 	const currentUser = pageData.user.info?.mail;
 	const deletingIds = useRef(new Set<string>());
@@ -37,6 +38,7 @@ export const InboxPanel = () => {
 
 	const handleDelete = useCallback(
 		async (id: string) => {
+			const apiUrlCreator = getApiUrlCreator();
 			if (deletingIds.current.has(id)) return;
 			deletingIds.current.add(id);
 			let deletedNote: (typeof notes)[number] | undefined;
@@ -58,7 +60,7 @@ export const InboxPanel = () => {
 				deletingIds.current.delete(id);
 			}
 		},
-		[discardDeleted, notes],
+		[discardDeleted, notes, getApiUrlCreator],
 	);
 
 	return (

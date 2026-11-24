@@ -22,13 +22,22 @@ export abstract class SearchArticleContentParserJSONBase<
 	TOptions extends SearchArticleContentParserJSONBaseOptions = SearchArticleContentParserJSONBaseOptions,
 > {
 	protected _expandedFragments: SearchFragment[] = [];
+	protected _complete = true;
 
 	constructor(protected readonly _options: TOptions) {}
 
+	/** False once a node failed to parse: the result lacks its text. */
+	get complete(): boolean {
+		return this._complete;
+	}
+
+	protected abstract _parseInlineFragment(items: JSONContent[]): Promise<void>;
 	protected abstract _handleHeading(title: string, level?: number): void;
 	protected abstract _addText(text: string): void;
 	protected abstract _handleNote(note: JSONContent): Promise<void>;
 	protected abstract _handleTab(tab: JSONContent): Promise<void>;
+	/** A scenario shows one step at a time, so each step is a block of its own under the step title. */
+	protected abstract _handleStep(step: JSONContent): Promise<void>;
 	protected abstract _handleTable(item: JSONContent): Promise<void>;
 	protected abstract _handleDiagrams(item: JSONContent): Promise<void>;
 	protected abstract _handleDrawio(item: JSONContent): Promise<void>;
@@ -41,7 +50,18 @@ export abstract class SearchArticleContentParserJSONBase<
 		}
 	}
 
-	protected async _handleFragment(fragment: JSONContent): Promise<void> {
+	private async _handleFragmentLinks(paragraph: JSONContent): Promise<void> {
+		let previousLink: JSONContent["attrs"];
+		for (const item of paragraph.content ?? []) {
+			const link = item.marks?.find((mark) => mark.type === "fragment-link")?.attrs;
+			if (link && (!previousLink || link.id !== previousLink.id || link.type !== previousLink.type)) {
+				await this._handleFragment({ attrs: link }, true);
+			}
+			previousLink = link;
+		}
+	}
+
+	protected async _handleFragment(fragment: JSONContent, inline = false): Promise<void> {
 		if (!fragment.attrs?.id) return;
 
 		const { id, type } = fragment.attrs;
@@ -50,7 +70,8 @@ export abstract class SearchArticleContentParserJSONBase<
 
 		this._expandedFragments.push(resolved);
 		try {
-			await this._parseItems(resolved.items);
+			if (inline) await this._parseInlineFragment(resolved.items);
+			else await this._parseItems(resolved.items);
 		} finally {
 			this._expandedFragments.pop();
 		}
@@ -91,6 +112,7 @@ export abstract class SearchArticleContentParserJSONBase<
 			try {
 				await this._parseItem(item);
 			} catch (error) {
+				this._complete = false;
 				if (isDebugLoggingEnabled()) {
 					const message = error instanceof Error ? error.message : String(error);
 					console.debug(`Error in SearchArticleContentParserJSONBase._parseItem: ${message}`, item);
@@ -105,10 +127,12 @@ export abstract class SearchArticleContentParserJSONBase<
 		switch (item.type) {
 			case "paragraph": {
 				await this._handleParagraph(item);
+				await this._handleFragmentLinks(item);
 				break;
 			}
 			case "heading":
 				this._handleHeading(this._jsonToString(item), item.attrs.level);
+				await this._handleFragmentLinks(item);
 				break;
 			case "code_block":
 				this._addText(this._jsonToString(item));
@@ -126,6 +150,9 @@ export abstract class SearchArticleContentParserJSONBase<
 			case "tab":
 				await this._handleTab(item);
 				break;
+			case "step":
+				await this._handleStep(item);
+				break;
 			case "fragment":
 				await this._handleFragment(item);
 				break;
@@ -137,6 +164,13 @@ export abstract class SearchArticleContentParserJSONBase<
 				break;
 			case "blockMd":
 				await this._handleBlockMd(item);
+				break;
+			// Only the side that is in the article. Walking all three indexes the base — which the reader
+			// never sees anywhere — and the incoming text, which nobody has accepted yet.
+			case "gitConflict":
+				await this._parseItems(
+					item.content?.find((side) => side.attrs?.kind === "mine")?.content ?? item.content?.[0]?.content,
+				);
 				break;
 			case "horizontal_rule":
 			case "openapi":

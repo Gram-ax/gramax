@@ -57,7 +57,7 @@ jest.mock("../MobileNavigationBottom", () => () => null);
 jest.mock("./CollapsedNavigationToolbar", () => ({
 	CollapsedNavigationToolbar: () => "collapsed navigation toolbar",
 }));
-jest.mock("./LeftNavigationBottom", () => () => null);
+jest.mock("./LeftNavigationBottom", () => () => "bottom navigation");
 jest.mock("./LeftNavigationTop", () => () => null);
 jest.mock("./MobileNavigationHeader", () => ({ MobileNavigationHeader: () => null }));
 
@@ -102,16 +102,13 @@ describe("LeftNavigationComponent", () => {
 		jest.restoreAllMocks();
 	});
 
-	it("keeps only a small gap when the bottom navigation is unavailable", () => {
+	it.each([true, false])("shows the bottom navigation only when it can be seen: %p", (canSeeNavigationBottom) => {
+		mockCanSeeNavigationBottom = canSeeNavigationBottom;
 		const { container } = renderWithTooltips(
 			createElement(SidebarProvider, null, createElement(LeftNavigationComponent)),
 		);
-		const bottomScrollSpace = container.querySelector<HTMLElement>(
-			'[data-testid="left-navigation-bottom-scroll-space"]',
-		);
 
-		expect(bottomScrollSpace?.classList.contains("h-2")).toBe(true);
-		expect(bottomScrollSpace?.classList.contains("h-[4.375rem]")).toBe(false);
+		expect(container.textContent.includes("bottom navigation")).toBe(canSeeNavigationBottom);
 	});
 
 	it("ignores hover collected while the sidebar is leaving", () => {

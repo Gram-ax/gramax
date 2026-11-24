@@ -1,7 +1,6 @@
 import { expect } from "@playwright/test";
 import { navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
-import type CatalogPage from "@web/pom/catalog.page";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
 
 // An article whose file already has its name keeps it when the title changes: the save only rewrites
@@ -19,12 +18,6 @@ catalogTest.use({
 	},
 });
 
-const readFile = (catalogPage: CatalogPage, path: string) =>
-	catalogPage.evaluateOnApp(async (path) => {
-		const { wm } = await window.app!;
-		return await wm.current().getFileProvider().read(window.debug.intoPath(path));
-	}, path);
-
 catalogTest("an edited title of a named article reaches the tree", async ({ basePage, catalogPage, sharedPage }) => {
 	const editor = new ArticleEditorPom(catalogPage);
 	await basePage.waitForLoad();
@@ -37,7 +30,7 @@ catalogTest("an edited title of a named article reaches the tree", async ({ base
 	await editor.body.getByRole("paragraph").last().click();
 	await editor.forceSave();
 
-	await expect.poll(() => readFile(catalogPage, "title-nav/old.md")).toContain("title: Old title edited");
+	await expect.poll(() => catalogPage.readFile("title-nav/old.md")).toContain("title: Old title edited");
 	await expect(navItem(sharedPage, "Old title edited"), "the tree shows the saved title").toBeVisible();
 	await expect(navItem(sharedPage, "Old title")).toBeHidden();
 });

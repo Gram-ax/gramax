@@ -243,6 +243,38 @@ describe("useBulkRepoCard", () => {
 			]);
 		});
 
+		it("leaves an archived group where it is", async () => {
+			const archived = makeGroup("old", { isArchived: true });
+			const { result, onApply } = render([repo1, repo2], {
+				repos: [repo1, repo2],
+				groups: [group, archived],
+				repoAccesses: [
+					[
+						"repo-1",
+						makeRepoAccesses({
+							groups: [makeRepoGroupAccess(group, "editor"), makeRepoGroupAccess(archived, "reader")],
+						}),
+					],
+					["repo-2", makeRepoAccesses()],
+				],
+			});
+
+			act(() => {
+				result.current.group.setSelection({ [group.id]: true, [archived.id]: true });
+			});
+			act(() => {
+				result.current.group.addSelectedToAll();
+			});
+
+			await act(async () => {
+				await result.current.form.persist();
+			});
+
+			expect(onApply).toHaveBeenCalledWith([
+				expect.objectContaining({ kind: "setGroupAccess", groupId: "group-1", resourceId: "repo-2" }),
+			]);
+		});
+
 		it("applies user access to all repos", async () => {
 			const { result, onApply } = render([repo1, repo2], {
 				repos: [repo1, repo2],

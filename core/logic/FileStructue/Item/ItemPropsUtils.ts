@@ -1,3 +1,5 @@
+import type { Item } from "./Item";
+
 /** Keys that are placed rather than appended: `order` arrives late and JS would put it under the tail. */
 const LEAD_KEYS = ["title", "description", "order"];
 
@@ -33,6 +35,24 @@ const setItemProp = <T extends object>(props: T, key: string, rawValue: unknown)
 
 	for (const k of Object.keys(target)) delete target[k];
 	for (const [k, v] of entries) target[k] = v;
+};
+
+/** A prop as the parse sees it: the article's own, filled in from its parents for objects such as `variables`. */
+export const resolveProp = (article: Item, propName: string): unknown => {
+	const variables: Record<string, unknown> = {};
+	let currentArticle = article;
+	while (currentArticle) {
+		if (currentArticle.props[propName]) {
+			const match = currentArticle.props[propName];
+			if (typeof match !== "object") return match;
+			for (const [key, value] of Object.entries(match))
+				if (!(key in variables))
+					if (typeof value === "number") variables[key] = value.toString();
+					else variables[key] = value;
+		}
+		currentArticle = currentArticle.parent;
+	}
+	return variables;
 };
 
 export default setItemProp;

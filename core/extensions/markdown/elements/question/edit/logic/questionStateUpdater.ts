@@ -1,4 +1,5 @@
 import { editName as questionEditName } from "@ext/markdown/elements/question/consts";
+import { isSingleChoice } from "@ext/markdown/elements/question/logic/questionTypeTraits";
 import { type Editor, findParentNodeClosestToPos } from "@tiptap/core";
 import type { MarkType } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
@@ -38,7 +39,7 @@ export default function QuestionStateUpdater(this: { name: string; editor: Edito
 				if (!questionData || questionData.node.attrs.id !== node.attrs.questionId) return;
 
 				const questionNode = questionData.node;
-				const isOneQuestionType = questionNode.attrs.type === "one";
+				const isOneQuestionType = isSingleChoice(questionNode.attrs.type, questionNode.attrs.multiple);
 
 				let hasNullAnswers = false;
 				let isAllFalse = true;

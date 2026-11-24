@@ -14,8 +14,8 @@ import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 import { useState } from "react";
 
-const useAvailableCatalogClone = (link: CatalogLink) => {
-	const { isNext } = usePlatform();
+const useAvailableCatalogClone = (link: Pick<CatalogLink, "name" | "repo" | "branch">) => {
+	const { isWeb, isTauri, isDocportal } = usePlatform();
 	const [showFallbackForm, setShowFallbackForm] = useState(false);
 
 	const { conf } = PageDataContextService.value;
@@ -25,7 +25,7 @@ const useAvailableCatalogClone = (link: CatalogLink) => {
 	const group = link.repo?.split("/").slice(0, -1).join("/") ?? "";
 	const storageData = source ? { source, group, name: link.name } : undefined;
 	const { isReadOnly } = conf;
-	const redirectOnClone = isReadOnly
+	const existingCatalogPath = isReadOnly
 		? RouterPathProvider.getReadOnlyPathname(link.name)
 		: storageData &&
 			// A GES or GES Cloud catalog opens by the short pathname its home page card leads to, as the server builds it.
@@ -39,8 +39,9 @@ const useAvailableCatalogClone = (link: CatalogLink) => {
 		storageData,
 		branch: link.branch,
 		skipCheck: true,
-		isBare: isNext,
-		redirectOnClone,
+		isBare: isDocportal,
+		skipLfsPull: isWeb || isTauri,
+		existingCatalogPath,
 		onStart: refreshPage,
 		onError: refreshPage,
 	});

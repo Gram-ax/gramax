@@ -23,6 +23,7 @@ export interface PropertiesProps {
 	isSubMenu?: boolean;
 	onSubmit: (id: string, value: string) => void;
 	onDelete?: (id: string) => void;
+	onEdit?: (id: string) => void;
 	collapseValues?: boolean;
 }
 
@@ -33,7 +34,7 @@ type PropertyMenuProps = Pick<
 
 type PropertyListProps = Pick<
 	PropertiesProps,
-	"collapseValues" | "isReadOnly" | "onDelete" | "onSubmit" | "properties"
+	"collapseValues" | "isReadOnly" | "onDelete" | "onEdit" | "onSubmit" | "properties"
 >;
 
 export const PropertyMenu = ({
@@ -67,7 +68,14 @@ export const PropertyMenu = ({
 	);
 };
 
-export const PropertyList = ({ properties, isReadOnly, onSubmit, onDelete, collapseValues }: PropertyListProps) => {
+export const PropertyList = ({
+	properties,
+	isReadOnly,
+	onSubmit,
+	onDelete,
+	onEdit,
+	collapseValues,
+}: PropertyListProps) => {
 	const articleRenderedProperties = useMemo(() => {
 		return properties?.map((property) => {
 			const button = (
@@ -94,13 +102,14 @@ export const PropertyList = ({ properties, isReadOnly, onSubmit, onDelete, colla
 				<PropertyArticle
 					key={property.id}
 					onDelete={onDelete}
+					onEdit={onEdit}
 					onSubmit={onSubmit}
 					property={property}
 					trigger={<div className="min-w-0 max-w-full">{button}</div>}
 				/>
 			);
 		});
-	}, [properties, onSubmit, onDelete, isReadOnly, collapseValues]);
+	}, [properties, onSubmit, onDelete, onEdit, isReadOnly, collapseValues]);
 
 	return <ArticlePropertyWrapper className="mt-1">{articleRenderedProperties}</ArticlePropertyWrapper>;
 };

@@ -2,8 +2,8 @@ import Icon from "@components/Atoms/Icon";
 import Skeleton from "@components/Atoms/ImageSkeleton";
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { CatalogStoreProvider } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import t from "@ext/localization/locale/translate";
 import Alert from "@ext/markdown/elements/alert/render/component/Alert";
@@ -60,9 +60,9 @@ const DeletedNode = ({
 	if (!oldContext?.apiUrlCreator) return node;
 
 	return (
-		<ApiUrlCreatorService.Provider value={oldContext.apiUrlCreator}>
+		<ApiUrlCreatorStoreProvider value={oldContext.apiUrlCreator}>
 			<CatalogStoreProvider data={oldContext.catalogProps}>{node}</CatalogStoreProvider>
-		</ApiUrlCreatorService.Provider>
+		</ApiUrlCreatorStoreProvider>
 	);
 };
 
@@ -133,7 +133,20 @@ export const getReactNodeRenderers = ({
 				/>
 			</DeletedNode>
 		),
-		video: (attrs: Attrs) => <Video inEditor path={text(attrs.path)} title={text(attrs.title)} />,
+		video: (attrs: Attrs) => (
+			<DeletedNode attrs={attrs} isLoading={isLoading} oldContext={oldContext}>
+				<Video
+					cover={attrs.cover}
+					coverSrc={attrs.coverSrc}
+					height={attrs.height}
+					inEditor
+					path={text(attrs.path)}
+					staticSrc={attrs.staticSrc}
+					title={text(attrs.title)}
+					width={attrs.width}
+				/>
+			</DeletedNode>
+		),
 		note: (attrs: Attrs, content?: ReactNode) => {
 			const type = (text(attrs.type) as NoteType) || NoteType.note;
 			return (

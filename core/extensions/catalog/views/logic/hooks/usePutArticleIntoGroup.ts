@@ -1,4 +1,4 @@
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import applyGroupLevels from "@ext/catalog/views/logic/utils/applyGroupLevels";
 import putArticleIntoGroup, { type GroupLevel } from "@ext/catalog/views/logic/utils/putArticleIntoGroup";
@@ -37,7 +37,7 @@ const notifyMoveFailed = (error: unknown) => {
 };
 
 export const usePutArticleIntoGroup = () => {
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { properties: catalogProperties } = PropertyServiceProvider.value;
 	const { currentPath, currentProperties, updateArticleProps } = useArticlePropsStore(
 		(state) => ({
@@ -48,7 +48,6 @@ export const usePutArticleIntoGroup = () => {
 		"shallow",
 	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	return useCallback(
 		async (articlePath: string, group: CategoryLink, treeId?: string) => {
 			const levels = toLevels(group, treeId);

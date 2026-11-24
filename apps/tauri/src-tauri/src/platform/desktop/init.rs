@@ -38,9 +38,6 @@ pub fn init_app<R: Runtime>(app: &mut App<R>) -> InitResult {
 	crate::logging::init_mem_watching(app.handle())?;
 
 	#[cfg(target_os = "macos")]
-	macos_init_spellcheck(&app.config().identifier);
-
-	#[cfg(target_os = "macos")]
 	super::trackpad_scroll::watch_trackpad_scroll(app.handle().clone());
 
 	#[cfg(target_os = "windows")]
@@ -64,7 +61,7 @@ pub fn init_app<R: Runtime>(app: &mut App<R>) -> InitResult {
 		.try_state::<OpenUrl>()
 		.as_deref()
 		.and_then(|m| m.0.lock().unwrap().take())
-		.or(std::env::args().nth(1));
+		.or(std::env::args().skip(1).find(|arg| !arg.starts_with("--")));
 
 	if opened_path.is_none() {
 		app.manage(OpenUrl(Mutex::new(None)));
@@ -117,41 +114,6 @@ pub fn init_app<R: Runtime>(app: &mut App<R>) -> InitResult {
 
 pub fn user_data_path<R: Runtime, M: Manager<R>>(app: &M) -> std::path::PathBuf {
 	app.path().app_config_dir().expect("Config directory doesn't exists")
-}
-
-#[cfg(target_os = "macos")]
-pub fn macos_init_spellcheck(app_id: &str) {
-	let mut cmd = std::process::Command::new("defaults");
-	cmd.args(["read", app_id, "WebContinuousSpellCheckingEnabled"]);
-
-	let output = match cmd.output() {
-		Ok(output) => output,
-		Err(e) => {
-			error!("failed to gather output (stdout/stderr) from {cmd:?}; error: {e}");
-			return;
-		}
-	};
-
-	let stderr = String::from_utf8_lossy(&output.stderr);
-
-	/*
-	Example output if the key does not exist:
-	2025-04-23 20:13:56.113 defaults[42911:5909169]
-	The domain/default pair of (gramax.dev, WebContinuousSpellCheckingEnabled) does not exist
-	 */
-	if !stderr.contains("does not exist") {
-		return;
-	}
-
-	info!("auto-enabling spellcheck since it wasn't enabled or disabled by user");
-	let mut cmd = std::process::Command::new("defaults");
-	cmd.args(["write", app_id, "WebContinuousSpellCheckingEnabled", "-bool", "YES"]);
-
-	info!("running: {cmd:?}");
-	match cmd.spawn().and_then(|mut p| p.wait()) {
-		Ok(_) => {}
-		Err(e) => error!("failed to run {cmd:?} command; error: {e}"),
-	};
 }
 
 #[cfg(target_os = "windows")]

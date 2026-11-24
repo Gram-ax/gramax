@@ -1,21 +1,28 @@
 import { CATEGORY_ROOT_FILENAME } from "@app/config/const";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
+import { DependencyCheck } from "@core/ContentCache/ContentCache";
+import { snapshotOf, workspaceFingerprints } from "@core/ContentCache/WorkspaceFingerprints";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
+import type { CatalogFilesUpdated } from "@core/FileStructue/Catalog/CatalogEvents";
 import isCatalogListed from "@core/FileStructue/Catalog/isCatalogListed";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { Item } from "@core/FileStructue/Item/Item";
+import { AsyncNotifier } from "@core/utils/AsyncNotifier";
 import { resolveRootCategory } from "@ext/localization/core/catalogExt";
-import { traced } from "@ext/loggers/opentelemetry";
+import { resolveLanguage } from "@ext/localization/core/model/Language";
+import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
 import type { PropertyValue } from "@ext/properties/models";
 import {
 	normalizeArticleProperties,
 	normalizeCatalogProperties,
 } from "@ext/serach/components/utils/normalizeProperties";
-import type { KeyPhraseArticleSearcherItem } from "@ext/serach/modulith/keyPhrase/KeyPhraseArticleSearcher";
+import type { BuiltCatalogs } from "@ext/serach/modulith/BuiltCatalogs";
+import type { ParseCache, SearchCaches } from "@ext/serach/modulith/cache/SearchCaches";
 import { getArticleId, getCatalogId } from "@ext/serach/modulith/parsing/getArticleId";
+import { PdfIndexPass } from "@ext/serach/modulith/parsing/PdfIndexPass";
 import type { ResourcesInfo, SearchArticleParser } from "@ext/serach/modulith/parsing/SearchArticleParser";
 import type {
 	ArticleLanguage,
@@ -34,12 +41,11 @@ import type {
 	ModulithSearchClient,
 } from "@ext/serach/modulith/search/ModulithSearchClient";
 import type { RemoteModulithSearchClient } from "@ext/serach/modulith/search/RemoteModulithSearchClient";
-import { AsyncNotifier } from "@ext/serach/modulith/utils/AsyncNotifier";
 import { collectText } from "@ext/serach/modulith/utils/collectText";
 import { getLang } from "@ext/serach/modulith/utils/getLang";
 import { getValidCatalogItems } from "@ext/serach/modulith/utils/getValidCatalogItems";
 import { trimAroundHighlights } from "@ext/serach/modulith/utils/trimAroundHighlights";
-import { CATALOG_PARALLEL_LIMIT, WorkspaceState } from "@ext/serach/modulith/WorkspaceState";
+import { CATALOG_PARALLEL_LIMIT, type IndexingProgress, WorkspaceState } from "@ext/serach/modulith/WorkspaceState";
 import type {
 	InProgressItem,
 	ProgressArgs,
@@ -50,6 +56,7 @@ import type {
 	SearchResultMarkItem,
 	SearchResultParagraphItem,
 } from "@ext/serach/Searcher";
+import type { FsEventDto } from "@ext/Watchers/FsEvent";
 import type { Workspace } from "@ext/workspace/Workspace";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
@@ -73,6 +80,10 @@ export interface ModulithServiceOptions {
 	remoteClient?: RemoteModulithSearchClient;
 	wm: WorkspaceManager;
 	sap: SearchArticleParser;
+	builtCatalogs: BuiltCatalogs;
+	caches: SearchCaches;
+	/** The share of cache hits each pass parses again to check them: see `cacheVerifyShare` in `createModulithService.ts`. */
+	cacheVerifyShare?: number;
 	immediateIndexing?: boolean;
 	resourceSearchEnabled?: boolean;
 	failOnRemoteError?: boolean;
@@ -104,17 +115,21 @@ export class ModulithService {
 	constructor(private readonly _options: ModulithServiceOptions) {
 		// Because of events handling cli and test process unnecessarily hangs
 		//   until all events are processed
-		// getExecutingEnvironment() returns "next" for test environment
+		// getExecutingEnvironment() returns "docportal" for test environment
 		//   so we need to check global.VITE_ENVIRONMENT instead
 		// TODO: refactor event handling
 		if (getExecutingEnvironment() === "cli" || global?.VITE_ENVIRONMENT === "test") return;
 
-		_options.wm.onCatalogChange(({ catalog }) => {
-			void traced("search-catalog-change", () => this._onCatalogChange(catalog)).catch(() => {});
+		_options.wm.onCatalogChange((change) => {
+			void traced("search-catalog-change", () => this._onCatalogFilesUpdated(change)).catch(() => {});
+		});
+
+		_options.wm.onCatalogFsChange(({ catalogName, events }) => {
+			void traced("search-catalog-fs-change", () => this._onFsChange(catalogName, events)).catch(() => {});
 		});
 
 		_options.wm.onCatalogAdd(({ catalog }) => {
-			void traced("search-catalog-add", () => this._onCatalogChange(catalog)).catch(() => {});
+			void traced("search-catalog-add", () => this._onCatalogAdd(catalog)).catch(() => {});
 		});
 
 		_options.wm.onCatalogRemove(({ name }) => {
@@ -124,6 +139,10 @@ export class ModulithService {
 		if (_options.immediateIndexing) {
 			void traced("search-catalogs-read", () => this._readAllCatalogs()).catch(() => {});
 		}
+	}
+
+	async indexVersion(): Promise<number> {
+		return (await this._getOrCreateState(this._options.wm.current())).indexVersion;
 	}
 
 	getSearchHealth(): SearchRuntimeHealth {
@@ -385,8 +404,8 @@ export class ModulithService {
 			if (signal?.aborted) break;
 
 			const searchBatch = searchRes[si];
-			const recsByLogicPath = new Map<string, KeyPhraseArticleSearcherItem>(
-				keyPhraseRes[si].map((x) => [x.article.logicPath, x]),
+			const recommendations = new Map<string, SearchArticleResult | undefined>(
+				keyPhraseRes[si].map((x) => [x.article.ref.path.value, undefined]),
 			);
 			const catalogs: SearchResult[] = [];
 			const batch: SearchResult[] = [];
@@ -413,11 +432,12 @@ export class ModulithService {
 					const article = await getArticle(catalog, item.article.metadata.logicPath);
 					if (article == null) continue;
 
-					const isRecommended = recsByLogicPath.delete(item.article.metadata.logicPath);
+					const refPath = item.article.metadata.refPath;
+					const isRecommended = recommendations.has(refPath);
 
 					const resItem: SearchArticleResult = {
 						type: "article",
-						refPath: item.article.metadata.refPath,
+						refPath,
 						isRecommended,
 						catalog: {
 							name: item.article.metadata.catalogId,
@@ -431,14 +451,16 @@ export class ModulithService {
 					};
 
 					if (isRecommended) {
-						batch.unshift(resItem);
+						recommendations.set(refPath, resItem);
 					} else {
 						batch.push(resItem);
 					}
 				}
 			}
 
-			const restRecArticles = await [...recsByLogicPath.values()].mapAsync<SearchResult>(async (x) => {
+			const rankedRecommendations = await keyPhraseRes[si].mapAsync<SearchArticleResult>(async (x) => {
+				const fullTextMatch = recommendations.get(x.article.ref.path.value);
+				if (fullTextMatch) return fullTextMatch;
 				const catalogTitle = x.catalog.props.title ?? x.catalog.name;
 				const catalogPathname = await x.catalog.getPathname();
 				return {
@@ -466,7 +488,7 @@ export class ModulithService {
 				};
 			});
 
-			res.push([...restRecArticles, ...catalogs, ...batch]);
+			res.push([...rankedRecommendations, ...catalogs, ...batch]);
 		}
 
 		return res;
@@ -478,12 +500,56 @@ export class ModulithService {
 		await this._options.sap.terminate();
 	}
 
-	private async _onCatalogChange(catalog: ReadonlyCatalog): Promise<void> {
+	/** Git reports paths inside the repository, everything else inside the workspace, as dependencies are. */
+	private _onCatalogFilesUpdated({ catalog, items, versions }: CatalogFilesUpdated): Promise<void> {
+		const paths = items.map(({ ref }) => (versions ? catalog.getItemRefPath(ref.path) : ref.path).value);
+		return this._onCatalogChange(catalog, paths);
+	}
+
+	/** Catalogs whose entries read the changed files are checked again after it; any of its files, if none are named. */
+	private async _onCatalogChange(catalog: ReadonlyCatalog, paths: string[]): Promise<void> {
 		const ws = this._options.wm.current();
 		const state = await this._getOrCreateState(ws);
+		await this._refreshCatalog(ws, state, catalog);
+		await this._refreshReaders(ws, state, catalog.basePath.value, paths, catalog.name);
+	}
+
+	/** A catalog loaded or reloaded. Reloads that change files tell of them on their own. */
+	private async _onCatalogAdd(catalog: ReadonlyCatalog): Promise<void> {
+		const ws = this._options.wm.current();
+		await this._refreshCatalog(ws, await this._getOrCreateState(ws), catalog);
+	}
+
+	/** Files changed outside the app, diagrams among them: the catalogs whose entries read them are checked again. */
+	private async _onFsChange(catalogName: string, events: FsEventDto[]): Promise<void> {
+		const ws = this._options.wm.current();
+		const folder = ws.getAllCatalogs().get(catalogName)?.basePath.value;
+		if (folder === undefined) return;
+		const unnamed = events.some(({ kind }) => kind.type === "rescan");
+		const paths = events.flatMap(({ relPath, kind }) =>
+			kind.type === "renamed" ? [relPath, kind.from] : [relPath],
+		);
+		await this._refreshReaders(ws, await this._getOrCreateState(ws), folder, unnamed ? [] : paths);
+	}
+
+	/** Catalogs whose entries read one of `paths`, or anything in `folder` when no paths are known. */
+	private async _refreshReaders(
+		ws: Workspace,
+		state: WorkspaceState,
+		folder: string,
+		paths: string[],
+		except?: string,
+	): Promise<void> {
+		for (const name of await this._options.caches.catalogsReading(state.path, paths, folder)) {
+			const reader = name === except ? undefined : await ws.getContextlessCatalog(name);
+			if (reader) await this._refreshCatalog(ws, state, reader);
+		}
+	}
+
+	private async _refreshCatalog(ws: Workspace, state: WorkspaceState, catalog: ReadonlyCatalog): Promise<void> {
 		if (this._options.immediateIndexing) {
-			const pm = state.indexingProgressManager;
-			const rpm = state.resourceIndexingProgressManager;
+			const firstBuild = !(await this._options.builtCatalogs.has(ws.path(), catalog.name));
+			const { progress: pm, resourceProgress: rpm } = state.progressManagers(firstBuild);
 			const prid = pm.addProgress();
 			const rprid = rpm.addProgress();
 			try {
@@ -523,6 +589,11 @@ export class ModulithService {
 		state.keyPhraseSearcher.removeCatalog(catalogName);
 		state.resetIndexedCatalog(catalogName);
 		state.removeCatalogHealthcheck(catalogName);
+		await this._options.builtCatalogs.unmark(state.path, catalogName);
+		await this._options.caches
+			.drop(state.path, catalogName)
+			.catch((error) => addEvent("cache-drop-failed", Level.Important, { error: String(error) }));
+		state.bumpIndexVersion();
 	}
 
 	private async _purgeUnlistedOnce(state: WorkspaceState, workspace: Workspace): Promise<void> {
@@ -547,12 +618,28 @@ export class ModulithService {
 		const indexingCatalogNames =
 			checkIndexed === true ? catalogNames.filter((x) => !state.hasIndexedCatalog(x)) : catalogNames;
 
-		if (indexingCatalogNames.length === 0) {
+		const firstBuild: string[] = [];
+		const refresh: string[] = [];
+		for (const name of indexingCatalogNames) {
+			((await this._options.builtCatalogs.has(state.path, name)) ? refresh : firstBuild).push(name);
+		}
+
+		await Promise.all([
+			this._actualizeCatalogs(state, ws, firstBuild, state.progressManagers(true)),
+			this._actualizeCatalogs(state, ws, refresh, state.progressManagers(false)),
+		]);
+	}
+
+	private async _actualizeCatalogs(
+		state: WorkspaceState,
+		ws: Workspace,
+		catalogNames: string[],
+		{ progress: pm, resourceProgress: rpm }: IndexingProgress,
+	): Promise<void> {
+		if (catalogNames.length === 0) {
 			return;
 		}
 
-		const pm = state.indexingProgressManager;
-		const rpm = state.resourceIndexingProgressManager;
 		const prid = pm.addProgress();
 		const rprid = rpm.addProgress();
 
@@ -562,7 +649,7 @@ export class ModulithService {
 
 			const aggProgress = new AggregateProgress({
 				progress: {
-					count: indexingCatalogNames.length,
+					count: catalogNames.length,
 				},
 				onChange: (p) => {
 					pc(p);
@@ -571,14 +658,14 @@ export class ModulithService {
 
 			const resourceAggProgress = new AggregateProgress({
 				progress: {
-					count: indexingCatalogNames.length,
+					count: catalogNames.length,
 				},
 				onChange: (p) => {
 					rpc(p);
 				},
 			});
 
-			await indexingCatalogNames.forEachAsync(
+			await catalogNames.forEachAsync(
 				async (catalogName, i) => {
 					const catalog = await ws.getContextlessCatalog(catalogName);
 					await this._actualizeCatalog(
@@ -627,11 +714,16 @@ export class ModulithService {
 		}
 		this._purgedUnlisted.delete(`${wsPath}\n${catalog.name}`);
 		state.startCatalogHealthcheck(catalog.name);
+		const changesAtStart = state.catalogChanges(catalog.name);
 
 		try {
 			await traced("search-catalog-actualize", () =>
 				this._actualizeCatalogImpl(state, wsPath, fp, catalog, progressCallback, resourceProgressCallback),
 			);
+			// A change that landed during the pass may have come after the pass read it: the next pass takes it.
+			state.markIndexedCatalog(catalog.name, changesAtStart);
+			this._options.builtCatalogs.mark(wsPath, catalog.name);
+			state.bumpIndexVersion();
 		} catch (error) {
 			state.markCatalogIndexingFailed(catalog.name);
 			throw error;
@@ -649,6 +741,18 @@ export class ModulithService {
 		resourceProgressCallback?: ProgressCallback,
 	): Promise<void> {
 		const catalogArticles = getValidCatalogItems(catalog);
+
+		const currentArticleIds = new Set(catalogArticles.map((x) => getArticleId(wsPath, x.logicPath)));
+		state.keyPhraseSearcher.removeArticlesNotIn(catalog.name, currentArticleIds);
+		catalogArticles.forEach((x) =>
+			state.keyPhraseSearcher.updateArticle({
+				id: getArticleId(wsPath, x.logicPath),
+				wsPath,
+				article: x,
+				catalog,
+			}),
+		);
+		state.bumpIndexVersion();
 
 		const aggProgress = new AggregateProgress({
 			progress: {
@@ -675,19 +779,6 @@ export class ModulithService {
 		} finally {
 			this._endUpdate();
 		}
-
-		const currentArticleIds = new Set(catalogArticles.map((x) => getArticleId(wsPath, x.logicPath)));
-		state.keyPhraseSearcher.removeArticlesNotIn(catalog.name, currentArticleIds);
-		catalogArticles.forEach((x) =>
-			state.keyPhraseSearcher.updateArticle({
-				id: getArticleId(wsPath, x.logicPath),
-				wsPath,
-				article: x,
-				catalog,
-			}),
-		);
-
-		state.markIndexedCatalog(catalog.name);
 	}
 
 	private async _updateCatalogSearchArticles(
@@ -775,16 +866,46 @@ export class ModulithService {
 			onChange: (p) => progressCallback?.(p),
 		});
 
-		const { searchArticles, resourcesInfo, remoteSearchArticles } = await this._options.sap.getSearchArticles(
-			wsPath,
-			fp,
-			catalog,
-			catalogArticles,
-			state.resourceSearchEnabled,
-			Boolean(this._options.remoteClient),
-			aggProgress.getProgressCallback(0),
-		);
+		const withRemote = Boolean(this._options.remoteClient);
+		const language = resolveLanguage();
+		const recipe = await this._options.sap.recipe(state.resourceSearchEnabled, withRemote, language);
+		const check = new DependencyCheck(workspaceFingerprints(snapshotOf(this._options.wm.current())));
+		const verifies = () => this._verifiesHit();
+		const parse = async (fromScratch: boolean, progress?: ProgressCallback) => {
+			const cache = await this._options.caches.cacheOf(wsPath, catalog.name, recipe);
+			const parseCache: ParseCache = { entries: cache, check, language, verifies, stale: [], fromScratch };
+			const parsed = await this._options.sap.getSearchArticles(
+				wsPath,
+				fp,
+				catalog,
+				catalogArticles,
+				state.resourceSearchEnabled,
+				withRemote,
+				progress,
+				parseCache,
+			);
+			if (parseCache.stale.length)
+				addEvent("cache-stale", Level.Important, {
+					catalog: catalog.name,
+					articles: parseCache.stale.join("\n"),
+				});
+			return { ...parsed, cache, stale: parseCache.stale.length > 0 };
+		};
+		let parsed = await parse(false, aggProgress.getProgressCallback(0));
+		// A sample that caught a stale entry speaks for the hits nobody checked: the catalog is parsed anew, from
+		// scratch, the memory the stale entry may have come from left out. The bar waits where it is meanwhile.
+		if (parsed.stale && (this._options.cacheVerifyShare ?? 0) < 1) {
+			await this._options.caches
+				.drop(wsPath, catalog.name)
+				.catch((error) => addEvent("cache-drop-failed", Level.Important, { error: String(error) }));
+			parsed = await parse(true);
+		}
+		const { searchArticles, resourcesInfo, remoteSearchArticles, cache } = parsed;
 		aggProgress.setProgress(0, 1);
+		cache.retain(new Set(catalogArticles.map((article) => getArticleId(wsPath, article.logicPath))));
+		await this._options.caches
+			.save(wsPath, catalog.name)
+			.catch((error) => addEvent("cache-save-failed", Level.Important, { error: String(error) }));
 
 		const updateResourceArticlesPromise = state.resourceSearchEnabled
 			? this._updateResourceSearchArticles(state, wsPath, catalog, resourcesInfo, resourceProgressCallback)
@@ -878,6 +999,7 @@ export class ModulithService {
 		let articleIdBuffer = new Set<string>();
 		const articleBuffer: ModulithArticle<SearchArticleFileMetadata, SearchArticleItemMetadata>[] = [];
 		let unchangedResourcesBuffer = new Set<string>();
+		const pdfs = new PdfIndexPass();
 
 		const flushBuffer = async (progressCallback?: ProgressCallback) => {
 			const copyArticleBuffer = [...articleBuffer];
@@ -929,6 +1051,7 @@ export class ModulithService {
 					payloads,
 					state.resourceParsingLock,
 					resAggProgress.getProgressCallback(0),
+					pdfs,
 				);
 				resAggProgress.setProgress(0, 1);
 
@@ -998,6 +1121,12 @@ export class ModulithService {
 		}
 	}
 
+	/** Whether a cache hit is checked against a parse from scratch: a random share of hits, every one at 1. */
+	private _verifiesHit(): boolean {
+		const share = this._options.cacheVerifyShare ?? 0;
+		return share >= 1 || Math.random() < share;
+	}
+
 	private _debounceCommitClient() {
 		// Armed once the commit in progress ends: it may not hold this change
 		if (this._isCommitting) {
@@ -1043,7 +1172,11 @@ export class ModulithService {
 		this._isCommitting = true;
 		this._needCommitAfterCurrent = false;
 		try {
-			const commit = () => this._commitClient();
+			const commit = async () => {
+				const saveBuiltCatalogs = this._options.builtCatalogs.prepareSave();
+				await this._commitClient();
+				await saveBuiltCatalogs();
+			};
 			await (this._options.pauseResourceParsingOnCommit
 				? this._options.sap.withResourceParsingPaused(commit)
 				: commit());

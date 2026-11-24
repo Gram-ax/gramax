@@ -140,68 +140,21 @@ describe("AgentChatButton", () => {
 		);
 	});
 
-	test("marks the cloud agent unavailable when the backend is down", async () => {
-		mockConf.enterpriseCloud = { url: "https://cloud", enabled: true };
-		mockCloudHealthcheck.mockResolvedValue({ available: false, reason: "unavailable" });
+	test.each(["unavailable", "balance_empty", "access_denied", "access_restricted"])(
+		"marks the cloud agent unavailable with the reason the backend gives: %s",
+		async (reason) => {
+			mockConf.enterpriseCloud = { url: "https://cloud", enabled: true };
+			mockCloudHealthcheck.mockResolvedValue({ available: false, reason });
 
-		clickToggle();
+			clickToggle();
 
-		await waitFor(() =>
-			expect(healthcheck()).toEqual({ status: "unavailable", target: "enterprise-cloud", reason: "unavailable" }),
-		);
-		expect(isOpen()).toBe(true);
-		expect(mockCloudModels).not.toHaveBeenCalled();
-	});
-
-	test("marks the cloud agent unavailable with a balance reason when the plan is out of balance", async () => {
-		mockConf.enterpriseCloud = { url: "https://cloud", enabled: true };
-		mockCloudHealthcheck.mockResolvedValue({ available: false, reason: "balance_empty" });
-
-		clickToggle();
-
-		await waitFor(() =>
-			expect(healthcheck()).toEqual({
-				status: "unavailable",
-				target: "enterprise-cloud",
-				reason: "balance_empty",
-			}),
-		);
-		expect(mockCloudModels).not.toHaveBeenCalled();
-	});
-
-	test("marks the cloud agent unavailable with an access reason when the user has no AI agent access", async () => {
-		mockConf.enterpriseCloud = { url: "https://cloud", enabled: true };
-		mockCloudHealthcheck.mockResolvedValue({ available: false, reason: "access_denied" });
-
-		clickToggle();
-
-		await waitFor(() =>
-			expect(healthcheck()).toEqual({
-				status: "unavailable",
-				target: "enterprise-cloud",
-				reason: "access_denied",
-			}),
-		);
-		expect(isOpen()).toBe(true);
-		expect(mockCloudModels).not.toHaveBeenCalled();
-	});
-
-	test("marks the cloud agent unavailable with a restriction reason when the member access is restricted", async () => {
-		mockConf.enterpriseCloud = { url: "https://cloud", enabled: true };
-		mockCloudHealthcheck.mockResolvedValue({ available: false, reason: "access_restricted" });
-
-		clickToggle();
-
-		await waitFor(() =>
-			expect(healthcheck()).toEqual({
-				status: "unavailable",
-				target: "enterprise-cloud",
-				reason: "access_restricted",
-			}),
-		);
-		expect(isOpen()).toBe(true);
-		expect(mockCloudModels).not.toHaveBeenCalled();
-	});
+			await waitFor(() =>
+				expect(healthcheck()).toEqual({ status: "unavailable", target: "enterprise-cloud", reason }),
+			);
+			expect(isOpen()).toBe(true);
+			expect(mockCloudModels).not.toHaveBeenCalled();
+		},
+	);
 
 	test("marks the cloud agent unavailable when the model list is empty", async () => {
 		mockConf.enterpriseCloud = { url: "https://cloud", enabled: true };

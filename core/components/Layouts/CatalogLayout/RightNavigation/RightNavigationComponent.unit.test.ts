@@ -34,23 +34,11 @@ describe("RightNavigationComponent", () => {
 
 		expect(screen.getByText("right-navigation")).toBeTruthy();
 		expect(screen.getByTestId("right-navigation-bottom")).toBeTruthy();
-		expect(
-			screen
-				.getByTestId("right-navigation-middle")
-				.firstElementChild?.classList.contains("pt-[calc(3.25rem+var(--catalog-titlebar-offset))]"),
-		).toBe(false);
 		expect(screen.getByText("responsive-navigation-toolbar")).toBeTruthy();
 		expect(
 			screen.getByTestId("right-navigation-middle").contains(screen.getByText("responsive-navigation-toolbar")),
 		).toBe(false);
 		const expandedNavigation = screen.getByTestId("right-navigation-middle").parentElement;
 		expect(expandedNavigation?.contains(screen.getByTestId("right-navigation-bottom"))).toBe(false);
-		expect(expandedNavigation?.classList).toContain("hidden");
-		expect(expandedNavigation?.classList).toContain(
-			"[@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:contents",
-		);
-		expect(expandedNavigation?.classList).toContain(
-			"[@container_catalog-viewport_(min-width:_1284px)]:[html[data-left-sidebar-pinned=false]_&]:contents",
-		);
 	});
 });

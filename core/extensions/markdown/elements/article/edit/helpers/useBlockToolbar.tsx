@@ -1,9 +1,10 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import { useCallbackRef } from "@core-ui/hooks/useCallbackRef";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import DiscussNodeInChat from "@ext/agent/components/panel/DiscussNodeInChat";
 import t from "@ext/localization/locale/translate";
 import FloatActions from "@ext/markdown/elements/float/edit/components/FloatActions";
+import { isEmbeddedEditor } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type { NodeViewProps } from "@tiptap/react";
 import { GlassToolbarButton, GlassToolbarIcon, GlassToolbarSeparator } from "@ui-kit/GlassToolbar";
 import { type ReactNode, useLayoutEffect, useState } from "react";
@@ -21,8 +22,10 @@ export const useBlockToolbar = (props: NodeViewProps, actions: ReactNode, option
 	const getPos = useCallbackRef(props.getPos);
 	const [id] = useState(() => Symbol("block-toolbar"));
 	const isEditable = editor?.isEditable;
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const hasComment = Boolean(node?.attrs.comment?.id);
+	const isEmbedded = isEmbeddedEditor(editor);
+	const hasCommentButton = Boolean(options.comment) && !isEmbedded;
 
 	const handleComment = useCallbackRef(async () => {
 		if (!editor || editor.isDestroyed) return;
@@ -62,9 +65,12 @@ export const useBlockToolbar = (props: NodeViewProps, actions: ReactNode, option
 				<>
 					{actions}
 					{options.float && <FloatActions editor={editor} getPos={getPos} node={node} />}
-					{(actions || options.float) && <GlassToolbarSeparator variant="inline" />}
+					{(actions || options.float) &&
+						(options.discuss || hasCommentButton || options.delete !== false) && (
+							<GlassToolbarSeparator variant="inline" />
+						)}
 					{options.discuss && <DiscussNodeInChat node={node} />}
-					{options.comment && (
+					{hasCommentButton && (
 						<GlassToolbarButton
 							aria-label={hasComment ? t("show-comment") : t("leave-comment")}
 							onClick={handleComment}
@@ -90,7 +96,7 @@ export const useBlockToolbar = (props: NodeViewProps, actions: ReactNode, option
 		node,
 		options.float,
 		options.discuss,
-		options.comment,
+		hasCommentButton,
 		options.delete,
 		hasComment,
 		handleComment,

@@ -1,16 +1,18 @@
 import { XxHash } from "@core/Hash/Hasher";
-import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
+import isCancelledOperation from "@ext/git/core/GitCommands/errors/logic/isCancelledOperation";
 import GitCommands from "@ext/git/core/GitCommands/GitCommands";
 import { resetFileLock } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
+import type { RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import BareRepository from "@ext/git/core/Repository/BareRepository";
 import { Level, trace } from "@ext/loggers/opentelemetry";
-import type { SharedCloneProgress } from "@ext/storage/logic/SharedCloneProgress";
 import type { GitStorageCloneResult } from "@ext/storage/logic/StorageProvider";
 
 export type RecoverOptions = {
 	data: GitSourceData;
-	progress: SharedCloneProgress;
+	onProgress: (progress: RemoteProgress) => void;
+	/** Called once the recovery can be stopped, with the way to stop it. */
+	onCancellable: (cancel: () => Promise<boolean>) => void;
 };
 
 export default class BrokenRepository extends BareRepository {
@@ -26,29 +28,15 @@ export default class BrokenRepository extends BareRepository {
 	}
 
 	@trace({ level: Level.Internal })
-	async recover(opts: RecoverOptions): Promise<GitStorageCloneResult> {
-		const { data, progress } = opts;
-
-		const absoluteOut = this.absolutePath.value;
-		const cancelToken = XxHash.hasher().hash(absoluteOut).finalize();
-		let isCancelledByUser = false;
-
-		progress.withCancelToken(cancelToken);
-		progress.disableTimer();
+	async recover({ data, onProgress, onCancellable }: RecoverOptions): Promise<GitStorageCloneResult> {
+		const cancelToken = XxHash.hasher().hash(this.absolutePath.value).finalize();
+		const git = new GitCommands(this._fp, this._repoPath);
+		onCancellable(() => git.cancel(cancelToken));
 
 		try {
-			const git = new GitCommands(this._fp, this._repoPath);
-			await git.recover(data, cancelToken, progress.setProgress.bind(progress));
+			await git.recover(data, cancelToken, onProgress);
 		} catch (e) {
-			const isCancelled =
-				e.props?.errorCode === GitErrorCode.CancelledOperation ||
-				e.cause?.props?.errorCode === GitErrorCode.CancelledOperation;
-
-			if (isCancelled) {
-				isCancelledByUser = true;
-				return { isCancelledByUser };
-			}
-
+			if (isCancelledOperation(e)) return { isCancelledByUser: true };
 			throw e;
 		}
 	}

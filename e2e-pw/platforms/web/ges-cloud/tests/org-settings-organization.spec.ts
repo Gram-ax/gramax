@@ -174,7 +174,9 @@ gesCloudTest.describe("GES Cloud organization settings, Organization tab", () =>
 			await settings.nameInput.fill(uniqueName());
 			await settings.saveButton.click();
 
-			await expect(settings.dialog.getByText("Failed to update organization: 500")).toBeVisible();
+			await expect(
+				settings.dialog.getByRole("heading", { name: "The server returned an error", exact: true }),
+			).toBeVisible();
 			await expect(settings.organizationSwitch).toHaveText(name);
 		});
 	});

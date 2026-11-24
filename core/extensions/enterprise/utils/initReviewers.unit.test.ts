@@ -30,7 +30,7 @@ const approvers = [{ email: "reviewer@example.com" }] as ApprovalSignature[];
 
 describe("initReviewers", () => {
 	beforeEach(() => {
-		mockAddReviews.mockReset().mockResolvedValue(true);
+		mockAddReviews.mockReset().mockResolvedValue({ data: true });
 	});
 
 	test("asks GES add-reviews to give the approvers the reviewer role on the branch", async () => {
@@ -52,7 +52,7 @@ describe("initReviewers", () => {
 	});
 
 	test("a refused request is an error", async () => {
-		mockAddReviews.mockResolvedValue(false);
+		mockAddReviews.mockResolvedValue({ data: false });
 
 		await expect(initReviewers(GES_URL, source, storage, approvers, BRANCH)).rejects.toThrow(
 			"enterprise.add-reviews.failed-to-add-message",

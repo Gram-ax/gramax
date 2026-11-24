@@ -2,7 +2,6 @@ import t from "@ext/localization/locale/translate";
 import { IconButton } from "@ui-kit/Button";
 import { PanelListItem } from "@ui-kit/FloatingPanel";
 import type { ToolsTreeNode } from "../../model/types";
-import { tui } from "../locale";
 import { ToolExpander } from "../tree/ToolExpander";
 
 type WorkspaceToolsTreeRowProps = {
@@ -25,7 +24,7 @@ export const WorkspaceToolsTreeRow = ({
 	<PanelListItem
 		data-testid={`workspace-tools-row-${item.id}`}
 		depth={depth}
-		description={item.children.length ? undefined : item.description || tui("no-content")}
+		description={item.children.length ? undefined : item.description || t("workspace-tools.no-content")}
 		leading={
 			expanded === null ? (
 				gutter && <ToolExpander expanded={null} />
@@ -35,7 +34,7 @@ export const WorkspaceToolsTreeRow = ({
 		}
 		onOpen={onOpen}
 		openTestId={`workspace-tools-node-${item.id}`}
-		title={item.title || tui("untitled")}
+		title={item.title || t("workspace-tools.untitled")}
 	/>
 );
 

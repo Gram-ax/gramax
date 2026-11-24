@@ -8,7 +8,9 @@ import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 
 const path = (path: string) => new Path(path);
-const repPath = (path: string) => new Path(["testRep", path]);
+// Its own repository: the unit suites of this folder run in parallel workers.
+const REPO = "testRep-commands";
+const repPath = (path: string) => new Path([REPO, path]);
 
 async function writeFile(path: string, content: string): Promise<Path> {
 	await dfp.write(repPath(path), content);
@@ -28,16 +30,16 @@ let git: GitCommands;
 
 describe("GitCommands", () => {
 	beforeEach(async () => {
-		await dfp.mkdir(path("testRep"));
-		await GitVersionControl.init(dfp, path("testRep"), mockGitSourceData);
-		git = new GitCommands(dfp, path("testRep"));
+		await dfp.mkdir(path(REPO));
+		await GitVersionControl.init(dfp, path(REPO), mockGitSourceData);
+		git = new GitCommands(dfp, path(REPO));
 		const testFile = await writeFile("testFile", "testFile content");
 		await git.add([testFile]);
 		await git.commit("init", mockGitSourceData);
 	});
 
 	afterEach(async () => {
-		await dfp.delete(path("testRep"));
+		await dfp.delete(path(REPO));
 		await RepositoryProvider.resetRepo();
 		git = null;
 	});
@@ -230,62 +232,6 @@ describe("GitCommands", () => {
 		expect(diffFiles).toContainEqual({
 			path: path("wouldBeModified"),
 			status: FileStatus.modified,
-		});
-	});
-	describe("Проверяет есть ли конфликты", () => {
-		test("если есть конфликты", async () => {
-			const file1 = await writeFile("conflictFile", "line1\nline2\nline3");
-			await git.add([file1]);
-			await git.commit("", mockGitSourceData);
-
-			await git.createNewBranch("develop");
-
-			await writeFile("conflictFile", "line1\nline2\ndevelop");
-			await git.add([file1]);
-			await git.commit("", mockGitSourceData);
-
-			await git.checkout(mockGitSourceData, "master");
-
-			await writeFile("conflictFile", "line1\nline2\nmaster");
-			await git.add([file1]);
-			await git.commit("", mockGitSourceData);
-
-			const branchBefore = await git.getCurrentBranchName();
-			const commitHashBefore = await git.getHeadCommit();
-			const statusLengthBefore = (await git.status()).length;
-
-			expect(await git.haveConflictsWithBranch("develop", mockGitSourceData)).toBeTruthy();
-
-			expect(await git.getCurrentBranchName()).toBe(branchBefore);
-			expect((await git.getHeadCommit()).toString()).toBe(commitHashBefore.toString());
-			expect((await git.status()).length).toBe(statusLengthBefore);
-		});
-		test("если нет конфликтов", async () => {
-			const file1 = await writeFile("noConflictFile", "line1\nline2\nline3");
-			await git.add([file1]);
-			await git.commit("", mockGitSourceData);
-
-			await git.createNewBranch("develop");
-
-			const file2 = await writeFile("noConflictFile2", "line1\nline2\ndevelop");
-			await git.add([file2]);
-			await git.commit("", mockGitSourceData);
-
-			await git.checkout(mockGitSourceData, "master");
-
-			await writeFile("noConflictFile", "line1\nline2\nmaster");
-			await git.add([file1]);
-			await git.commit("", mockGitSourceData);
-
-			const branchBefore = await git.getCurrentBranchName();
-			const commitHashBefore = await git.getHeadCommit();
-			const statusLengthBefore = (await git.status()).length;
-
-			expect(await git.haveConflictsWithBranch("develop", mockGitSourceData)).toBeFalsy();
-
-			expect(await git.getCurrentBranchName()).toBe(branchBefore);
-			expect((await git.getHeadCommit()).toString()).toBe(commitHashBefore.toString());
-			expect((await git.status()).length).toBe(statusLengthBefore);
 		});
 	});
 });

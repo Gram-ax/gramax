@@ -6,6 +6,7 @@ import Path from "@core/FileProvider/Path/Path";
 import { downloadZipArchive } from "@core/FileProvider/utils/createZipArchive";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import { events as apiEvents } from "@core-ui/hooks/useApi";
+import { setAgentChatHealthcheck } from "@ext/agent/components/store/AgentChatHealthcheckStore";
 import { setAgentChatIsOpen } from "@ext/agent/components/store/AgentChatIsOpenStore";
 import { AGENT_SKILLS_PANEL_ID } from "@ext/agent/components/types/constants";
 import * as git from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
@@ -18,6 +19,8 @@ import type { Editor } from "@tiptap/core";
 import { useFloatingPanelStore } from "@ui-kit/FloatingPanel";
 
 export const agentChat = (isOpen = true) => setAgentChatIsOpen(isOpen);
+
+export { setAgentChatHealthcheck };
 
 export const agentSkills = (isOpen = true) => useFloatingPanelStore.getState().setIsOpen(AGENT_SKILLS_PANEL_ID, isOpen);
 

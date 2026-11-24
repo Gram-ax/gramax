@@ -10,16 +10,19 @@ import { type ReactElement, useEffect } from "react";
 export enum ClientCacheZone {
 	ViewRenderData = "view-render-data",
 	CatalogLogo = "catalog-logo",
+	QuizUsers = "quiz-users",
 }
 
 export interface ClientCacheLimits {
 	viewRenderData: number;
 	catalogLogo: number;
+	quizUsers: number;
 }
 
 export interface ClientCacheTtls {
 	viewRenderData: number;
 	catalogLogo: number;
+	quizUsers: number;
 }
 
 type CacheEntry = { state: "pending"; value: Promise<unknown> } | { state: "resolved"; value: unknown };
@@ -29,12 +32,14 @@ type ReleaseValue = (value: unknown) => void;
 const DEFAULT_LIMITS: ClientCacheLimits = {
 	viewRenderData: 100,
 	catalogLogo: 1_000,
+	quizUsers: 50,
 };
 
 // A logo that expired would be loaded again by the next card to mount, and the home page remounts its cards on purpose.
 const DEFAULT_TTLS: ClientCacheTtls = {
 	viewRenderData: 5 * 60 * 1_000,
 	catalogLogo: 0,
+	quizUsers: 5 * 60 * 1_000,
 };
 
 // A file logo is held as a blob URL, which the browser keeps alive until it is revoked.
@@ -74,6 +79,7 @@ const INVALIDATING_COMMANDS = new Set([
 	"item/updateProps",
 	"storage/startRecover",
 	"versionControl/discard",
+	"versionControl/undoDiscard",
 	"versionControl/branch/mergeInto",
 	"versionControl/mergeConflict/abort",
 	"versionControl/mergeConflict/resolve",
@@ -101,6 +107,7 @@ export default class ClientCache {
 				ttl.viewRenderData,
 			),
 			[ClientCacheZone.CatalogLogo]: createZone(ClientCacheZone.CatalogLogo, max.catalogLogo, ttl.catalogLogo),
+			[ClientCacheZone.QuizUsers]: createZone(ClientCacheZone.QuizUsers, max.quizUsers, ttl.quizUsers),
 		};
 	}
 

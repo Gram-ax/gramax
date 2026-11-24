@@ -1,7 +1,7 @@
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import t from "@ext/localization/locale/translate";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
-import { tui } from "../locale";
 import { useLeadsIntoTools } from "../store/useLeadsIntoTools";
 import { useWorkspaceToolsActions } from "../store/useWorkspaceToolsActions";
 import { useEnabledToolsState } from "../store/useWorkspaceToolsStore";
@@ -19,7 +19,7 @@ export const WorkspaceToolsAccountItem = () => {
 			<DropdownMenuItem className="rounded-lg" onSelect={() => void openLink("catalog")}>
 				<div className="flex items-center gap-2" data-testid="workspace-tools-account-item">
 					<Icon icon="blocks" />
-					{tui("open")}
+					{t("workspace-tools.catalog-title")}
 				</div>
 			</DropdownMenuItem>
 		</OpenToolsHint>

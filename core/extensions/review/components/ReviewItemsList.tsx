@@ -7,7 +7,6 @@ import { useScrollToItem } from "@ext/review/logic/hooks/useScrollToItem";
 import { useReviewNotificationsStore } from "@ext/review/logic/store/ReviewNotificationsStore";
 import type { ReviewListItem as ReviewListItemModel } from "@ext/review/models/ReviewList";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { EmptyState } from "@ui-kit/EmptyState";
 import { PanelLoader } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
@@ -134,8 +133,6 @@ export const ReviewItemsList = ({ data, isLoading }: { data: ScopedItemList; isL
 	});
 
 	if (isLoading) return <PanelLoader size="md">{t("loading")}</PanelLoader>;
-
-	if (!data?.count) return <EmptyState>{t("list.no-results-found")}</EmptyState>;
 
 	const virtualItems = virtualizer.getVirtualItems();
 

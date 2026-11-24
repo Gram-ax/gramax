@@ -13,7 +13,7 @@ interface HistoryButtonProps {
 }
 
 export const HistoryButton = ({ onToggle }: HistoryButtonProps) => {
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const isStorageConnected = useIsStorageConnected();
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const { isOpen, toggle } = usePanelToggle(HISTORY_PANEL_ID, triggerRef);
@@ -24,7 +24,7 @@ export const HistoryButton = ({ onToggle }: HistoryButtonProps) => {
 		onToggle?.();
 	}, [toggle, onToggle]);
 
-	if (isNext || !isStorageConnected) return null;
+	if (isDocportal || !isStorageConnected) return null;
 
 	return (
 		<GlassToolbarToggleButton

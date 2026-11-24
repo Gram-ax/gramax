@@ -1,0 +1,36 @@
+inTab:
+  comment:
+    dateTime: '2026-10-23T08:10:00.000Z'
+    content: Комментарий на неактивной вкладке
+    user:
+      mail: test@ics-it.ru
+      name: Test User
+      id: test@ics-it.ru
+  answers: []
+inNote:
+  comment:
+    dateTime: '2026-10-23T08:17:52.578Z'
+    content: Комментарий в свёрнутой заметке
+    user:
+      mail: test@ics-it.ru
+      name: Test User
+      id: test@ics-it.ru
+  answers: []
+onNote:
+  comment:
+    dateTime: '2026-10-23T08:22:59.789Z'
+    content: Комментарий на заметке
+    user:
+      mail: test@ics-it.ru
+      name: Test User
+      id: test@ics-it.ru
+  answers: []
+inHeading:
+  comment:
+    dateTime: '2026-10-23T08:25:00.000Z'
+    content: Комментарий в заголовке
+    user:
+      mail: test@ics-it.ru
+      name: Test User
+      id: test@ics-it.ru
+  answers: []

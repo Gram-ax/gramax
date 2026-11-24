@@ -17,7 +17,9 @@ export const initEnterpriseDocportalSource = async (
 	const canConfigureWorkspace = enterpriseUser.workspacePermission.someEnough(configureWorkspacePermission);
 	if (!canConfigureWorkspace && !canEditCatalog) return;
 
-	const userSettings = await new EnterpriseApi(enterpriseConfig.gesUrl).getUserSettings(enterpriseUser.token);
+	const { data: userSettings } = await new EnterpriseApi(enterpriseConfig.gesUrl).getUserSettings(
+		enterpriseUser.token,
+	);
 	if (!userSettings) return;
 
 	const source = userSettings.source;

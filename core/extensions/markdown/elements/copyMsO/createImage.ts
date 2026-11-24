@@ -2,7 +2,7 @@ import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvid
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
-import fileNameUtils from "@core-ui/fileNameUtils";
+import freeResourcePath from "@core/Resource/freeResourcePath";
 import getImageFromBlob from "@ext/markdown/elements/copyMsO/getImageFromBlob";
 
 const createImage = async (
@@ -20,13 +20,9 @@ const createImage = async (
 		: await fs.readAsBinary(new Path(resourceName));
 
 	if (!data) return;
-	const items = await fp.getItems(articlePath.parentDirectoryPath);
-
-	const baseFileName = fullResourcePath.name;
-	const extension = fullResourcePath.extension || "png";
-
-	const names = items.map((i) => "./" + i.name);
-	const newName = new Path(fileNameUtils.getNewName(names, isBlob ? article.getFileName() : baseFileName, extension));
+	const baseFileName = isBlob ? article.getFileName() : fullResourcePath.name;
+	const wanted = new Path(`./${baseFileName}.${fullResourcePath.extension || "png"}`);
+	const newName = await freeResourcePath(fp, articlePath.parentDirectoryPath, wanted, baseFileName);
 
 	return { newName, data };
 };

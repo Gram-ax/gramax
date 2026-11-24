@@ -8,6 +8,7 @@ import { IconPickerVirtualList } from "@ext/markdown/elements/icon/edit/componen
 import { IconPickerSearchBar } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPickerSearchBar";
 import type { IconPickerTab } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPickerToggleGroup";
 import { IconPickerToggleGroup } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPickerToggleGroup";
+import { matchesLucideIconQuery } from "@ext/markdown/elements/icon/edit/logic/matchesLucideIconQuery";
 import { useIconPicker } from "@ext/markdown/elements/icon/logic/hooks/useIconPicker";
 import type { IconPickerSize } from "@ext/markdown/elements/icon/logic/hooks/useIconPickerVirtualizer";
 import { getIconPickerWidth } from "@ext/markdown/elements/icon/logic/hooks/useIconPickerVirtualizer";
@@ -72,7 +73,7 @@ export const IconPicker = (props: IconPickerProps) => {
 		const q = query.toLowerCase();
 
 		if (Array.isArray(icons)) {
-			return q ? icons.filter((e) => e.code.includes(q)) : icons;
+			return q ? icons.filter((e) => matchesLucideIconQuery(e.code, q)) : icons;
 		}
 
 		const grouped = Object.fromEntries(Object.entries(icons).map(([cat, items]) => [cat, items]));
@@ -81,7 +82,7 @@ export const IconPicker = (props: IconPickerProps) => {
 
 		return Object.values(grouped)
 			.flat()
-			.filter((e) => e.code.includes(q));
+			.filter((e) => matchesLucideIconQuery(e.code, q));
 	}, [icons, query]);
 
 	const isSearching = Array.isArray(virtualIcons);

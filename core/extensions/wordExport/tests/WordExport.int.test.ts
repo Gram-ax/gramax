@@ -3,11 +3,10 @@ import t from "@ext/localization/locale/translate";
 import ViewLocalizationFilter from "@ext/properties/logic/viewLocalizationFilter";
 import RuleProvider from "@ext/rules/RuleProvider";
 import buildDocumentTree from "@ext/wordExport/DocumentTree/buildDocumentTree";
-import { ExportType } from "@ext/wordExport/ExportType";
 import { getExportedKeys } from "@ext/wordExport/layouts";
 import type { TitleInfo } from "@ext/wordExport/options/WordTypes";
 import ctx from "@ext/wordExport/tests/ContextMock";
-import { MainWordExport } from "@ext/wordExport/WordExport";
+import { MainWordExport, plainWordExport } from "@ext/wordExport/WordExport";
 import getItemRef from "@ext/workspace/test/getItemRef";
 import * as docx from "docx";
 import * as fs from "fs";
@@ -44,9 +43,7 @@ const getExportData = async (path: string, isCategory: boolean): Promise<Buffer>
 	];
 
 	return docx.Packer.toBuffer(
-		await new MainWordExport(ExportType.withoutTableOfContents, titlesMap, catalog, itemFilters).getDocument(
-			documentTree,
-		),
+		await new MainWordExport(plainWordExport, titlesMap, catalog, itemFilters, ctx).getDocument(documentTree),
 	);
 };
 

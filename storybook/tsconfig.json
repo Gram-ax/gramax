@@ -1,0 +1,17 @@
+{
+	// Editors resolve a file against the nearest tsconfig. Without this one, everything
+	// under `storybook/` — including `.storybook/`, which a bare `**/*` glob skips
+	// because TypeScript ignores dot-directories — falls back to a default project with
+	// no `paths`, and every `@ext/…` import lights up as TS2307 in the IDE even though
+	// `tsc` at the root is clean.
+	//
+	// `baseUrl` and `paths` keep resolving against the root config's directory, so they
+	// are inherited as-is.
+	//
+	// `app/index.d.ts` carries the repo's ambient declarations (the `refreshPage` global,
+	// `*.svg` and `*.png` modules). Story files pull in app components that rely on them,
+	// so it has to be part of this project too.
+	"extends": "../tsconfig.json",
+	"include": ["**/*", ".storybook/**/*", "../app/index.d.ts"],
+	"exclude": ["storybook-static", "node_modules"]
+}

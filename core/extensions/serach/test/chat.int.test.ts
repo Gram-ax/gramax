@@ -123,6 +123,8 @@ describe("search/chat", () => {
 		await dfp.write(p("docsA/hiddenSection/_index.md"), article({ title: "Inner 3 Article", hidden: true }));
 		await dfp.write(p("docsA/hiddenSection/inner.md"), article({ title: "Inner 3 Article" }));
 		await dfp.write(p("docsA/hiddenSection/inner2.md"), article({ title: "Inner 3 Article" }));
+		await dfp.write(p("docsA/hiddenSection/child/_index.md"), article({ title: "Child" }));
+		await dfp.write(p("docsA/hiddenSection/child/deep.md"), article({ title: "Deep" }));
 		await dfp.write(p("docsA/outside.md"), article({ title: "Outside Article" }));
 
 		await dfp.write(p("docsB/.doc-root.yaml"), catalogRoot("docsB"));
@@ -188,6 +190,8 @@ describe("search/chat", () => {
 								"docsA/hiddenSection/_index.md",
 								"docsA/hiddenSection/inner.md",
 								"docsA/hiddenSection/inner2.md",
+								"docsA/hiddenSection/child/_index.md",
+								"docsA/hiddenSection/child/deep.md",
 							]),
 							op: "in",
 						},
@@ -198,7 +202,7 @@ describe("search/chat", () => {
 			},
 		});
 		expect(actualArgs.filter.metadata.filters[0].list).toHaveLength(3);
-		expect(actualArgs.filter.metadata.filters[1].filter.list).toHaveLength(5);
+		expect(actualArgs.filter.metadata.filters[1].filter.list).toHaveLength(7);
 		expect(actualArgs.language).toBe(undefined);
 	});
 
@@ -225,6 +229,17 @@ describe("search/chat", () => {
 			},
 		});
 		expect(actualArgs.language).toBe(undefined);
+	});
+
+	test("catalog chat excludes deeply nested descendants of a hidden section", async () => {
+		await setupApp();
+
+		await chat.do({ ...commandArgs(), catalogName: "docsA" });
+
+		expect(mockChat).toHaveBeenCalledTimes(1);
+		const { filter } = mockChat.mock.calls[0][0];
+		expect(filter.metadata.filters[1].filter.list).toContain("docsA/hiddenSection/child/deep.md");
+		expect(filter.metadata.filters[1].filter.list).not.toContain("docsA/outside.md");
 	});
 
 	test("restricted article in catalog", async () => {
@@ -370,31 +385,34 @@ describe("search/chat", () => {
 		expect(actualArgs.language).toBe(undefined);
 	});
 
-	test("filtered by descendant articles of articleRefFilter: section restricted", async () => {
-		await setupApp();
+	test.each(["docsA/hiddenSection/_index.md", "docsA/hiddenSection/child/_index.md"])(
+		"section chat has an empty retrieval scope for %s",
+		async (articleRefFilter) => {
+			await setupApp();
 
-		await chat.do({
-			...commandArgs(),
-			catalogName: "docsA",
-			articleRefFilter: "docsA/hiddenSection/_index.md",
-		});
+			await chat.do({
+				...commandArgs(),
+				catalogName: "docsA",
+				articleRefFilter,
+			});
 
-		expect(mockChat).toHaveBeenCalledTimes(1);
-		const actualArgs = mockChat.mock.calls[0][0];
-		expect(actualArgs.filter).toEqual({
-			metadata: {
-				filters: [
-					{
-						key: "refPath",
-						list: [],
-						op: "in",
-					},
-				],
-				op: "and",
-			},
-		});
-		expect(actualArgs.language).toBe(undefined);
-	});
+			expect(mockChat).toHaveBeenCalledTimes(1);
+			const actualArgs = mockChat.mock.calls[0][0];
+			expect(actualArgs.filter).toEqual({
+				metadata: {
+					filters: [
+						{
+							key: "refPath",
+							list: [],
+							op: "in",
+						},
+					],
+					op: "and",
+				},
+			});
+			expect(actualArgs.language).toBe(undefined);
+		},
+	);
 
 	test("filtered by descendant articles of articleRefFilter: invalid article", async () => {
 		await setupApp();

@@ -10,14 +10,14 @@ const AgentChatPanelController = (): null => {
 };
 
 const usePortalAgentAvailable = (): boolean => {
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const { status } = useAgentChatHealthcheck();
 	const [wasAvailable, setWasAvailable] = useState(false);
 
 	if (status === "available" && !wasAvailable) setWasAvailable(true);
 	if (status === "unavailable" && wasAvailable) setWasAvailable(false);
 
-	return isNext && (status === "available" || (status === "checking" && wasAvailable));
+	return isDocportal && (status === "available" || (status === "checking" && wasAvailable));
 };
 
 const AgentChatSessions = (): ReactElement => {

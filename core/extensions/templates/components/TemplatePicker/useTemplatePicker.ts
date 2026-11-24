@@ -1,10 +1,10 @@
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { useApi } from "@core-ui/hooks/useApi";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import t from "@ext/localization/locale/translate";
 import type { TemplateContentWarningProps } from "@ext/templates/components/TemplateContentWarning";
@@ -13,7 +13,7 @@ import { useSearchableMenu } from "@ui-kit/Dropdown";
 import { useCallback, useMemo, useState } from "react";
 
 const useApplyTemplate = (itemRefPath: string) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 
 	const { call: getArticleContent } = useApi<string>({
 		url: (api) => api.getArticleContent(itemRefPath),
@@ -25,6 +25,7 @@ const useApplyTemplate = (itemRefPath: string) => {
 
 	const setAsTemplate = useCallback(
 		async (item: ProviderItemProps) => {
+			const apiUrlCreator = getApiUrlCreator();
 			ModalToOpenService.setValue(ModalToOpen.Loading);
 			const itemProps = await getItemProps();
 			if (!itemProps) return ModalToOpenService.resetValue();
@@ -38,7 +39,7 @@ const useApplyTemplate = (itemRefPath: string) => {
 			ModalToOpenService.resetValue();
 			await refreshPage();
 		},
-		[itemRefPath, getItemProps],
+		[itemRefPath, getItemProps, getApiUrlCreator],
 	);
 
 	return useCallback(
@@ -62,18 +63,19 @@ const useApplyTemplate = (itemRefPath: string) => {
 };
 
 export const useTemplatePicker = (itemRefPath: string) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const { templates: templatesById } = TemplateService.value;
 	const templates = useMemo(() => Array.from(templatesById.values()), [templatesById]);
 	const [isReady, setIsReady] = useState(() => templatesById.size > 0);
 
 	const fetchTemplates = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		try {
 			await TemplateService.fetchItems(apiUrlCreator);
 		} finally {
 			setIsReady(true);
 		}
-	}, []);
+	}, [getApiUrlCreator]);
 
 	const applyTemplate = useApplyTemplate(itemRefPath);
 	const searchableMenu = useSearchableMenu();

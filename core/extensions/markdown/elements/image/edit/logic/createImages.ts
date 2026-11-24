@@ -36,6 +36,7 @@ const createImages = async (
 	fileName: string,
 	resourceService: ResourceServiceType,
 	caption?: string,
+	shouldSkipInlineImage?: (view: EditorView) => boolean,
 ) => {
 	const filteredFiles = files.filter((f) => f);
 	if (!filteredFiles.length) return;
@@ -51,7 +52,7 @@ const createImages = async (
 	for (const file of filteredFiles) {
 		if (!file.type.startsWith("image")) continue;
 
-		const { $from, $to } = view.state.selection;
+		const { $from } = view.state.selection;
 		let attributes: Attrs = { src: "" };
 
 		const newSize = await withObjectUrl(file, getNaturalSize);
@@ -69,8 +70,7 @@ const createImages = async (
 			if (!isInline && !caption) isInline = newSize.height <= MAX_INLINE_IMAGE_HEIGHT;
 		}
 
-		if (isInline && ($from.parent === view.state.doc.firstChild || $to.parent === view.state.doc.firstChild))
-			continue;
+		if (isInline && shouldSkipInlineImage?.(view)) continue;
 
 		attributes = { ...attributes, src: await storeImageFile(file, fileName, resourceService) };
 

@@ -1,6 +1,8 @@
+import type { TooltipDelayTier } from "@core-ui/timings";
 import { cn } from "@core-ui/utils/cn";
 import { useOverflowTooltip } from "ics-ui-kit/components/overflow-tooltip";
-import { Tooltip, TooltipContent, TooltipTrigger } from "ics-ui-kit/components/tooltip";
+import { TooltipContent } from "./TooltipContent";
+import { Tooltip, TooltipTrigger } from "./TooltipWithContextCheck";
 import { useBoundaryDistance } from "./useBoundaryDistance";
 
 type Side = NonNullable<React.ComponentPropsWithoutRef<typeof TooltipContent>["side"]>;
@@ -20,6 +22,8 @@ export type OverflowTooltipProps = {
 	focus?: "high";
 	sideOffset?: number;
 	offsetBoundarySelector?: string;
+	delay?: TooltipDelayTier;
+	disableHoverableContent?: boolean;
 };
 
 export const OverflowTooltip = ({
@@ -32,13 +36,20 @@ export const OverflowTooltip = ({
 	align,
 	sideOffset,
 	offsetBoundarySelector,
+	delay,
+	disableHoverableContent,
 }: OverflowTooltipProps) => {
 	const { open, onOpenChange, ref } = useOverflowTooltip<HTMLDivElement>();
 	const boundaryDistance = useBoundaryDistance(ref, offsetBoundarySelector, open && side === "right");
 	const TriggerTag = triggerTag || "span";
 
 	return (
-		<Tooltip onOpenChange={onOpenChange} open={open}>
+		<Tooltip
+			delay={delay}
+			disableHoverableContent={disableHoverableContent}
+			onOpenChange={onOpenChange}
+			open={open}
+		>
 			<TooltipTrigger asChild>
 				<TriggerTag className={cn(className)} ref={ref}>
 					{children}
@@ -47,7 +58,7 @@ export const OverflowTooltip = ({
 			<TooltipContent
 				align={align}
 				className={cn("max-w-xs", tooltipClassName)}
-				focus={focus}
+				focus={focus ?? "default"}
 				side={side}
 				sideOffset={boundaryDistance ? (sideOffset ?? DEFAULT_SIDE_OFFSET) + boundaryDistance : sideOffset}
 			>

@@ -1,8 +1,12 @@
 import type { RendererProps } from "@ext/markdown/elements/file/edit/components/Preview/FilePreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import createExcelWorker from "./createExcelWorker";
-import type { ExcelParseResponse } from "./excelParse.worker";
-import { type AOAColumn, type Row, VirtualTable } from "./VirtualTable";
+import type { ExcelParseOkResponse, ExcelParseResponse } from "./excelParse.worker";
+import { type AOAColumn, VirtualTable } from "./VirtualTable";
+
+type ParsedSheet = Pick<ExcelParseOkResponse, "data" | "firstCol" | "colCount" | "colWidths" | "merges">;
+
+const EMPTY_SHEET: ParsedSheet = { data: [], firstCol: 0, colCount: 0, merges: [] };
 
 const encodeCol = (n: number): string => {
 	let name = "";
@@ -15,8 +19,7 @@ const encodeCol = (n: number): string => {
 };
 
 const ExcelRenderer = ({ file, onLoad, onError, onMetaChange, selectedSheetName }: RendererProps) => {
-	const [rows, setRows] = useState<Row[]>([]);
-	const [maxCols, setMaxCols] = useState(0);
+	const [sheet, setSheet] = useState<ParsedSheet>(EMPTY_SHEET);
 	const workerRef = useRef<Worker>(null);
 
 	useEffect(() => {
@@ -31,9 +34,7 @@ const ExcelRenderer = ({ file, onLoad, onError, onMetaChange, selectedSheetName 
 				return;
 			}
 
-			const colCount = response.data.reduce<number>((max, row) => Math.max(max, Object.keys(row).length), 0);
-			setRows(response.data);
-			setMaxCols(colCount);
+			setSheet(response);
 			onMetaChange?.({
 				sheetCount: response.sheetCount,
 				sheetName: response.sheetName,
@@ -48,8 +49,7 @@ const ExcelRenderer = ({ file, onLoad, onError, onMetaChange, selectedSheetName 
 
 		const loadData = async () => {
 			try {
-				setRows([]);
-				setMaxCols(0);
+				setSheet(EMPTY_SHEET);
 				const buffer = await file.arrayBuffer();
 				worker.postMessage({ buffer, sheetName: selectedSheetName }, [buffer]);
 			} catch (err) {
@@ -67,18 +67,18 @@ const ExcelRenderer = ({ file, onLoad, onError, onMetaChange, selectedSheetName 
 
 	const columns: AOAColumn[] = useMemo(
 		() =>
-			Array.from({ length: maxCols }, (_, i) => ({
+			Array.from({ length: sheet.colCount }, (_, i) => ({
 				key: String(i),
-				name: encodeCol(i),
-				flex: 1,
+				name: encodeCol(sheet.firstCol + i),
+				width: sheet.colWidths?.[i],
 			})),
-		[maxCols],
+		[sheet],
 	);
 
 	return (
 		<div className="box-border flex h-full min-h-[420px] w-full flex-col items-center justify-center pb-6">
 			<div className="min-h-0 w-full flex-1 overflow-hidden rounded-lg border border-primary-border bg-secondary-bg [&>div:first-of-type]:h-full">
-				<VirtualTable columns={columns} rows={rows} />
+				<VirtualTable columns={columns} merges={sheet.merges} rows={sheet.data} />
 			</div>
 		</div>
 	);

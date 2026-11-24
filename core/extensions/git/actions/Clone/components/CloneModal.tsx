@@ -18,11 +18,11 @@ interface CloneModalProps {
 
 const CloneModal = ({ trigger, onClose, selectedStorage, onSubmit, ...props }: CloneModalProps) => {
 	const [isOpen, setIsOpen] = useState(!trigger);
-	const { isNext } = usePlatform();
+	const { isDocportal, isTauri, isWeb } = usePlatform();
 
 	const { startClone } = useCloneRepo({
 		skipCheck: true,
-		isBare: isNext,
+		isBare: isDocportal,
 		onError: () => {
 			refreshPage();
 		},
@@ -37,7 +37,10 @@ const CloneModal = ({ trigger, onClose, selectedStorage, onSubmit, ...props }: C
 	};
 
 	const handleSubmit = async (storageData: GitStorageData) => {
-		await startClone({ storageData });
+		await startClone({
+			storageData,
+			skipLfsPull: isWeb || isTauri,
+		});
 		onSubmit?.(storageData);
 		closeForm();
 	};

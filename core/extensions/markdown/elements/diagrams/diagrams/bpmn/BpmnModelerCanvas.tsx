@@ -5,6 +5,8 @@ import "bpmn-js/dist/assets/diagram-js.css";
 // После стилей пакета — иначе переопределения проиграют.
 import "@ext/markdown/elements/diagrams/diagrams/bpmn/bpmn-modeler-theme.css";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
+import { classifyBpmnError } from "@ext/markdown/elements/diagrams/diagrams/bpmn/bpmnRenderError";
+import { reportDiagramError, toAuthorFacingError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
 import BpmnModeler from "bpmn-js/lib/Modeler";
 import { useEffect, useRef, useState } from "react";
 
@@ -36,7 +38,11 @@ const BpmnModelerCanvas = ({ xml, onReady, onChange }: BpmnModelerCanvasProps) =
 		const mount = async () => {
 			if (!containerRef.current) return;
 			modeler = new BpmnModeler({ container: containerRef.current }) as unknown as BpmnModelerInstance;
-			await modeler.importXML(xml);
+			try {
+				await modeler.importXML(xml);
+			} catch (error) {
+				throw classifyBpmnError(error);
+			}
 			if (cancelled) return;
 			modeler.get("canvas").zoom("fit-viewport", "auto");
 			modeler.on("commandStack.changed", onChange);
@@ -44,7 +50,8 @@ const BpmnModelerCanvas = ({ xml, onReady, onChange }: BpmnModelerCanvasProps) =
 		};
 
 		mount().catch((mountError: Error) => {
-			if (!cancelled) setError(mountError);
+			reportDiagramError(mountError, { type: "Bpmn", phase: "editor-mount" });
+			if (!cancelled) setError(toAuthorFacingError(mountError));
 		});
 
 		return () => {

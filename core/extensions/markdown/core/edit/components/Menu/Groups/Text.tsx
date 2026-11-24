@@ -2,6 +2,8 @@ import EmMenuButton from "@ext/markdown/elements/em/edit/components/EmMenuButton
 import HighlightMenuButton from "@ext/markdown/elements/highlight/edit/components/HighlightMenuButton";
 import StrikeMenuButton from "@ext/markdown/elements/strikethrough/edit/components/StrikeMenuButton";
 import StrongMenuButton from "@ext/markdown/elements/strong/edit/components/StrongMenuButton";
+import PluginComponentErrorHandler from "@plugins/components/PluginComponentErrorHandler";
+import { pluginComponentKey } from "@plugins/components/pluginComponentKey";
 import { getPluginComponents } from "@plugins/store";
 import type { Editor } from "@tiptap/core";
 import { GlassToolbarGroup, GlassToolbarSeparator } from "@ui-kit/GlassToolbar";
@@ -41,9 +43,10 @@ const TextMenuGroup = ({ editor, isSelectionMenu = false, buttons }: TextMenuGro
 			)}
 			{plugins.length > 0 && (
 				<GlassToolbarGroup>
-					{plugins.map((Component, index) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: index used as key because the order of plugins is static
-						<Component editor={editor} key={index} />
+					{plugins.map((Component) => (
+						<PluginComponentErrorHandler key={pluginComponentKey(Component)}>
+							<Component editor={editor} />
+						</PluginComponentErrorHandler>
 					))}
 				</GlassToolbarGroup>
 			)}

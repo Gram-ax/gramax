@@ -15,6 +15,7 @@ import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type GitSourceType from "@ext/git/core/model/GitSourceType";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import { TEST_GIT_FIXTURES_PATH } from "@ext/git/test/testGitFixturesPath";
+import t from "@ext/localization/locale/translate";
 import * as otel from "@ext/loggers/opentelemetry";
 import type IPermission from "@ext/security/logic/Permission/IPermission";
 import Permission from "@ext/security/logic/Permission/Permission";
@@ -27,7 +28,6 @@ import StrictPermissionMap from "@ext/security/logic/PermissionMap/StrictPermiss
 import User from "@ext/security/logic/User/User";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { Workspace } from "@ext/workspace/Workspace";
-import { tw } from "../locale/tw";
 import * as ensureTools from "../logic/ensureTools";
 import ToolsRuntime, { RETRY_AFTER_FAILURE_MS } from "../logic/ToolsRuntime";
 import type { ToolsError, WorkspaceToolsState } from "../model/types";
@@ -68,14 +68,12 @@ const serverEnsure = async () => {
 };
 
 /** The workspace is ready and the tools are not on disk yet: the clone on init is kept from running. */
-const startWithoutClone = async (toolsRepository = SERVED) => {
+const startWithoutClone = async (toolsRepository = SERVED, mode: "editor" | "portal" = "editor") => {
 	fixture = new ToolsFixture({}, DOCS, "none");
 	const onInit = jest.spyOn(ensureTools, "ensureOnServer").mockResolvedValue(undefined);
-	const app = await fixture.start(toolsRepository, GES);
+	const app = await fixture.start(toolsRepository, GES, mode);
 	expect(onInit).toHaveBeenCalled();
 	onInit.mockRestore();
-	// Tests run as the server, which is read-only; the reloads here are the editor's, which asks before it drops work.
-	app.conf.isReadOnly = false;
 	for (const command of [ensure, reload]) Reflect.set(command, "_app", app);
 	return app;
 };
@@ -234,15 +232,13 @@ describe("Loading the workspace tools again in a read-only app, as on a portal",
 	const marker = () => join(fixture.tools, ".git", "e2e-reload-marker");
 
 	beforeEach(async () => {
-		app = await startWithoutClone();
+		app = await startWithoutClone(SERVED, "portal");
 		jest.spyOn(AutoPull, "getWebhookSourceData").mockReturnValue(source(SourceType.gitLab, "autopull"));
 		await serverEnsure();
-		app.conf.isReadOnly = true;
 		writeFileSync(marker(), "only the first clone has it");
 	});
 
 	afterEach(async () => {
-		app.conf.isReadOnly = false;
 		jest.restoreAllMocks();
 		await fixture.dispose();
 	});
@@ -456,7 +452,7 @@ describe("Loading the workspace tools again asks first", () => {
 		expect(result).toMatchObject({
 			kind: "done",
 			state: { onDisk: true },
-			refusal: { kind: "reload", message: tw("error-no-access"), code: "no-access" },
+			refusal: { kind: "reload", message: t("workspace-tools.error-no-access"), code: "no-access" },
 		});
 		expect(remove).not.toHaveBeenCalled();
 		expect(existsSync(join(fixture.tools, unpublishedFile))).toBe(true);

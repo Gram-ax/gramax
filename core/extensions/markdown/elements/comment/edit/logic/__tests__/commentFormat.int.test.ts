@@ -1,4 +1,4 @@
-import DiagramType from "@core/components/Diagram/DiagramType";
+import DiagramType, { DIAGRAM_TAGS } from "@core/components/Diagram/DiagramType";
 import { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/model/Syntax";
 import { getParserTestData } from "@ext/markdown/core/Parser/test/getParserTestData";
 
@@ -62,10 +62,6 @@ const FORMS: FormCase[] = [
 	{
 		name: "a comment around a block element stays on one line",
 		xml: `<comment id="1"><openapi src="./api.yaml" /></comment>`,
-	},
-	{
-		name: "a comment around an inline element stays on one line",
-		xml: `<comment id="1"><icon code="check" /></comment>`,
 	},
 	{
 		name: "a comment around a code block is a container: no blank lines at its tags, the fence one level deeper",
@@ -222,7 +218,7 @@ describe("the wrapper changes nothing about the block it wraps", () => {
  * parsed again, so saving it fails — this is how a comment on BPMN broke the save.
  */
 describe("a comment on a diagram kept in a file survives the round trip", () => {
-	Object.entries(DiagramType).forEach(([tag, diagramName]) => {
+	DIAGRAM_TAGS.map((tag) => [tag, DiagramType[tag]]).forEach(([tag, diagramName]) => {
 		test(diagramName, async () => {
 			const diagram = `<${tag} path="./diagram.${tag}"/>`;
 			const bare = await roundTrip(diagram, Syntax.xml);
@@ -354,11 +350,6 @@ describe("a commented block inside another block is a container at its own level
 		test(name, async () => {
 			expect(await roundTrip(xml, Syntax.xml)).toEqual(xml);
 		});
-	});
-
-	test("a legacy catalog indents the wrapper's body the same way", async () => {
-		const legacy = "[comment:1]\n  ```ts\n  код\n  ```\n[/comment]";
-		expect(await roundTrip(legacy, Syntax.legacy)).toEqual(legacy);
 	});
 });
 

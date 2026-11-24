@@ -69,6 +69,7 @@ const PrintPages = memo(
 			isCategory,
 			itemPath,
 			params.titleNumber,
+			params.hideChildLinks,
 			params.template,
 			onError,
 		);

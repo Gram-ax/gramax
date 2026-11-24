@@ -3,6 +3,7 @@ import getPageLanguage from "@core-ui/getPageLanguage";
 import getPageTitle from "@core-ui/getPageTitle";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import Localizer from "@ext/localization/core/Localizer";
+import { getCurrentLanguage } from "@ext/localization/locale/translate";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBasePath } from "./basePath";
 
@@ -13,7 +14,10 @@ export const fetchPageData = async (path: string): Promise<PageProps> => {
 
 	const language = Localizer.extract(path);
 	const res = await fetch(`${getBasePath()}/api/page/getPageData?${URLParams.toString()}`, {
-		headers: language ? { "x-gramax-language": language } : undefined,
+		headers: {
+			"x-gramax-ui-language": getCurrentLanguage(),
+			...(language ? { "x-gramax-language": language } : {}),
+		},
 	});
 	if (!res.ok) throw new Error(`Failed to fetch page data: ${res.status}`);
 	return res.json();

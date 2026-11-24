@@ -14,6 +14,7 @@ import type { Token } from "../types";
 import annotations from "./plugins/annotations";
 import disableencodeuri from "./plugins/disableencodeuri";
 import { gitConflictPlugin } from "./plugins/gitConflictPlugin";
+import type { TokenizerEnv } from "./sourceBeforeRewrite";
 
 export default class Tokenizer {
 	private _parser: MarkdownIt;
@@ -40,8 +41,8 @@ export default class Tokenizer {
 		return this._parser.use(plugin, ...params);
 	}
 
-	tokenize(content: string): Token[] {
-		return this._parser.parse(content.toString(), {});
+	tokenize(content: string, env: TokenizerEnv = {}): Token[] {
+		return this._parser.parse(content.toString(), env);
 	}
 
 	renderToHtml(content: string): string {

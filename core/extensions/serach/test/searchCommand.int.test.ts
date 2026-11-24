@@ -33,6 +33,7 @@ interface ArticleArgs {
 	private?: boolean;
 	hidden?: boolean;
 	properties?: string;
+	searchPhrases?: string[];
 }
 
 const article = (args: ArticleArgs) => {
@@ -40,6 +41,7 @@ const article = (args: ArticleArgs) => {
 title: ${args.title}
 ${args.private ? "private: true" : ""}
 ${args.hidden ? "hidden: true" : ""}
+${args.searchPhrases ? `searchPhrases: ${JSON.stringify(args.searchPhrases)}` : ""}
 ${
 	args.properties
 		? `properties:
@@ -105,6 +107,19 @@ describe("searchCommand", () => {
 		await dfp.write(
 			p("docsA/outside.md"),
 			article({ title: "Outside Article", body: "shared marker outside section" }),
+		);
+		await dfp.write(
+			p("docsA/hidden-section/_index.md"),
+			article({ title: "Visibilitymarker Hidden", hidden: true }),
+		);
+		await dfp.write(p("docsA/hidden-section/child/_index.md"), article({ title: "Visibilitymarker Child" }));
+		await dfp.write(
+			p("docsA/hidden-section/child/deep.md"),
+			article({ title: "Visibilitymarker Deep", searchPhrases: ["recommendationmarker"] }),
+		);
+		await dfp.write(
+			p("docsA/section/visible.md"),
+			article({ title: "Visibilitymarker Visible", searchPhrases: ["recommendationmarker"] }),
 		);
 
 		await dfp.write(p("docsB/.doc-root.yaml"), catalogRoot("docsB"));
@@ -295,6 +310,41 @@ describe("searchCommand", () => {
 
 		expect(refPaths).toEqual(expect.arrayContaining(["docsA/section/_index.md", "docsA/section/inner.md"]));
 		expect(refPaths).not.toContain("docsA/outside.md");
+	});
+
+	test.each([
+		{ scope: "global", catalogName: undefined },
+		{ scope: "catalog", catalogName: "docsA" },
+	])("$scope search excludes all descendants of a hidden section", async ({ catalogName }) => {
+		await setupApp();
+
+		const results = await searchCommand.do({ ctx: new TestContext(), query: "visibilitymarker", catalogName });
+		const refPaths = results.filter((result) => result.type === "article").map((result) => result.refPath);
+
+		expect(refPaths).toEqual(["docsA/section/visible.md"]);
+	});
+
+	test("search within a hidden section returns no articles without a query", async () => {
+		await setupApp();
+
+		const results = await searchCommand.do({
+			ctx: new TestContext(),
+			catalogName: "docsA",
+			articleRefFilter: "docsA/hidden-section/_index.md",
+			query: undefined,
+		});
+
+		expect(results).toEqual([]);
+	});
+
+	test("search phrases only recommend articles outside hidden sections", async () => {
+		await setupApp();
+
+		const results = await searchCommand.do({ ctx: new TestContext(), query: "recommendationmarker" });
+
+		expect(results).toEqual([
+			expect.objectContaining({ type: "article", refPath: "docsA/section/visible.md", isRecommended: true }),
+		]);
 	});
 
 	test("restricted article is excluded from search results", async () => {

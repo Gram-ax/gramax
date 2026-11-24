@@ -1,6 +1,10 @@
 import Icon from "@components/Atoms/Icon";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { cn } from "@core-ui/utils/cn";
+import {
+	NotificationsAvatarBadge,
+	NotificationsMenuItem,
+} from "@ext/enterprise/notifications/center/components/NotificationsMenu";
 import t from "@ext/localization/locale/translate";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
 import {
@@ -23,7 +27,7 @@ import {
 } from "@ui-kit/Dropdown";
 import { GlassToolbarToggleButton, type GlassToolbarToggleButtonProps } from "@ui-kit/GlassToolbar";
 import { DisabledReason } from "@ui-kit/Tooltip";
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, type ReactNode, useRef } from "react";
 
 export const LogoutButton = ({ authUrl }: { authUrl: string }) => {
 	return (
@@ -112,6 +116,7 @@ export const UserAvatar = ({
 }: UserAvatarProps) => {
 	const userInfo = PageDataContextService.value?.user?.info;
 	const code = getCode(userInfo);
+	const avatarRef = useRef<HTMLSpanElement>(null);
 	const avatar = (
 		<Avatar size={triggerVariant === "glass" ? "lg" : "sm"}>
 			<AvatarFallback uniqueId={userInfo?.mail ?? ""}>{code}</AvatarFallback>
@@ -120,19 +125,21 @@ export const UserAvatar = ({
 
 	return (
 		<DropdownMenu>
-			{triggerVariant === "glass" ? (
-				<DropdownMenuTrigger asChild>
-					<GlassAvatarToggleButton aria-label={t("account")}>{avatar}</GlassAvatarToggleButton>
-				</DropdownMenuTrigger>
-			) : (
-				<DropdownMenuTriggerButton
-					aria-label={t("account")}
-					className="aspect-square rounded-full p-0"
-					variant="ghost"
-				>
-					{avatar}
-				</DropdownMenuTriggerButton>
-			)}
+			<NotificationsAvatarBadge ref={avatarRef}>
+				{triggerVariant === "glass" ? (
+					<DropdownMenuTrigger asChild>
+						<GlassAvatarToggleButton aria-label={t("account")}>{avatar}</GlassAvatarToggleButton>
+					</DropdownMenuTrigger>
+				) : (
+					<DropdownMenuTriggerButton
+						aria-label={t("account")}
+						className="aspect-square rounded-full p-0"
+						variant="ghost"
+					>
+						{avatar}
+					</DropdownMenuTriggerButton>
+				)}
+			</NotificationsAvatarBadge>
 			<DropdownMenuContent align="end">
 				<DropdownMenuGroup>
 					<DropdownMenuItem className="pointer-events-none">
@@ -145,6 +152,7 @@ export const UserAvatar = ({
 						</AvatarLabel>
 					</DropdownMenuItem>
 					<DropdownMenuSeparator />
+					<NotificationsMenuItem anchor={avatarRef} />
 					{homeLayoutControlsComponent}
 					{themeToggleComponent}
 					{organizationSettingsComponent &&

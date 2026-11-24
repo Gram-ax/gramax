@@ -9,6 +9,7 @@ const styles = tv({
 		status: {
 			[FileStatus.new]: "bg-[var(--color-status-new)]",
 			[FileStatus.modified]: "bg-[var(--color-status-modified)]",
+			[FileStatus.conflict]: "bg-status-warning-fg",
 		},
 	},
 });
@@ -19,7 +20,7 @@ export const NavigationIndicator = ({ level, path }: { level: number; path: stri
 
 	return (
 		<span
-			className={styles({ status: status as FileStatus.modified | FileStatus.new })}
+			className={styles({ status: status as FileStatus.conflict | FileStatus.modified | FileStatus.new })}
 			style={{ left: getIndicatorOffset(level) }}
 		/>
 	);

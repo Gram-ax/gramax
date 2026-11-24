@@ -29,8 +29,8 @@ export const useAgentChat = (sessionId: string | null) => {
 		setDraft,
 		attachments,
 		setAttachments,
-		selectedSkillName,
-		setSelectedSkillName,
+		selectedSkill,
+		setSelectedSkill,
 		browserAllowed,
 		setBrowserAllowed,
 		send,
@@ -77,7 +77,7 @@ export const useAgentChat = (sessionId: string | null) => {
 		setChatState({
 			onDraftChange: setDraft,
 			onAttachmentsChange: setAttachments,
-			onSkillChange: setSelectedSkillName,
+			onSkillChange: setSelectedSkill,
 			onBrowserAllowedChange: (allowed) => setBrowserAllowedRef.current(allowed),
 			onSubmit: () => void sendRef.current(),
 			onCancel: () => void cancelRef.current(),
@@ -102,13 +102,13 @@ export const useAgentChat = (sessionId: string | null) => {
 		setChatState({
 			draft,
 			attachments,
-			selectedSkillName,
+			selectedSkill,
 			browserAllowed,
 			isSending: sending,
 			hydrating,
 			catalogName: openCatalogName,
 		});
-	}, [draft, attachments, selectedSkillName, browserAllowed, sending, openCatalogName, hydrating]);
+	}, [draft, attachments, selectedSkill, browserAllowed, sending, openCatalogName, hydrating]);
 
 	return {
 		timeline,
@@ -116,8 +116,8 @@ export const useAgentChat = (sessionId: string | null) => {
 		setDraft,
 		attachments,
 		setAttachments,
-		selectedSkillName,
-		setSelectedSkillName,
+		selectedSkill,
+		setSelectedSkill,
 		send,
 		cancel,
 		sending,

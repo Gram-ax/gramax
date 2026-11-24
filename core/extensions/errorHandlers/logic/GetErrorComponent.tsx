@@ -5,17 +5,17 @@ import getMergeRequestErrors from "@ext/git/core/GitMergeRequest/errors/getMerge
 import PdfSaveFailedError, { PDF_SAVE_FAILED } from "@ext/print/errors/PdfSaveFailed";
 import getStorageErrors from "@ext/storage/components/getStorageErrors";
 import getWorkspaceErrors from "@ext/workspace/error/getWorkspaceErrors";
-import { DialogContent } from "@ui-kit/Dialog";
 import type { ReactNode } from "react";
 import getFileStructueErrors from "../../../logic/FileStructue/error/logic/getFileStructueErrors";
 import getGitErrors from "../../git/error/getGitError";
-import DefaultErrorComponent from "../client/components/DefaultError";
+import CommandFailedError from "../client/components/CommandFailedError";
+import { ErrorDialog } from "../client/components/ErrorDialog";
+import ErrorCode from "../model/ErrorCode";
 import type DefaultError from "./DefaultError";
 
 export interface GetErrorComponentProps {
 	error: DefaultError;
 	onCancelClick: () => void;
-	appVersionLabel?: string;
 }
 
 const getComponents = (): {
@@ -28,13 +28,16 @@ const getComponents = (): {
 	...getEnterpriseErrors(),
 	...getWorkspaceErrors(),
 	[NetworkApiErrorCode]: NetworkApiErrorComponent,
+	[ErrorCode.CommandFailed]: CommandFailedError,
 	[PDF_SAVE_FAILED]: PdfSaveFailedError,
 });
 
+/** `DialogContent` comes from `ErrorDialog`: only it knows whether an action in flight should block closing. */
 const GetErrorComponent = (args: GetErrorComponentProps): ReactNode => {
 	if (!args.error) return;
-	const Component = getComponents()[args.error.props?.errorCode] ?? DefaultErrorComponent;
-	return <DialogContent>{Component(args)}</DialogContent>;
+	const Component = getComponents()[args.error.props?.errorCode];
+	if (Component) return Component(args);
+	return <ErrorDialog error={args.error} onCancelClick={args.onCancelClick} />;
 };
 
 export default GetErrorComponent;

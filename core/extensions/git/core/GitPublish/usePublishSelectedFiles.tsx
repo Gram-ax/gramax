@@ -1,4 +1,5 @@
 import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import { isSelectableEntry } from "@ext/git/core/GitPublish/logic/isSelectableEntry";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import { useCallback, useMemo, useState } from "react";
 
@@ -18,70 +19,53 @@ export type UsePublishSelectedFiles = {
 	resetSelection: () => void;
 };
 
-const collectFilesFromTree = (diffTree: DiffTree, includeOldPathWhenAvailable = true): Map<string, string[]> => {
-	if (!diffTree) return new Map();
-
+const collectFilesFromTree = (diffTree: DiffTree): Map<string, string[]> => {
 	const paths = new Map<string, string[]>();
-	const flatTree = diffTree.data;
+	for (const item of diffTree?.data ?? []) {
+		if (item.type === "node" || !isSelectableEntry(item)) continue;
+		const resources =
+			item.type === "item"
+				? item.resources.flatMap(({ filePath, status }) =>
+						status === FileStatus.rename ? [filePath.path, filePath.oldPath] : [filePath.path],
+					)
+				: [];
 
-	for (let i = 0; i < flatTree.length; i++) {
-		const item = flatTree[i];
-
-		if (item.type === "item") {
-			paths.set(item.filepath.new, []);
-			if (includeOldPathWhenAvailable && item.overview.status === FileStatus.rename) {
-				paths.set(item.filepath.old, []);
-			}
-
-			for (let j = i + 1; j < flatTree.length; j++) {
-				const next = flatTree[j];
-				if (next.indent <= item.indent) break;
-
-				if (next.type === "resource") {
-					const resources = paths.get(item.filepath.new) || [];
-					resources.push(next.filepath.new);
-					paths.set(item.filepath.new, resources);
-
-					if (includeOldPathWhenAvailable && next.overview.status === FileStatus.rename) {
-						resources.push(next.filepath.old);
-						paths.set(item.filepath.new, resources);
-					}
-				}
-			}
-		}
-
-		if (item.type === "resource") {
-			let hasParent = false;
-			for (let k = i - 1; k >= 0; k--) {
-				const prev = flatTree[k];
-				if (prev.indent < item.indent) {
-					if (prev.type === "item") hasParent = true;
-					break;
-				}
-			}
-			if (!hasParent) {
-				paths.set(item.filepath.new, []);
-				if (includeOldPathWhenAvailable && item.overview.status === FileStatus.rename) {
-					paths.set(item.filepath.old, []);
-				}
-			}
+		paths.set(item.filepath.new, resources);
+		if (item.overview.status === FileStatus.rename) {
+			paths.set(item.filepath.old, []);
 		}
 	}
 
 	return paths;
 };
 
+/** A conflicted file blocks publishing while selected, so "all" leaves it out until the reader picks it. */
+const conflictedFiles = (diffTree: DiffTree): Set<string> =>
+	new Set(
+		(diffTree?.data ?? []).flatMap((item) =>
+			item.type !== "node" && item.overview.status === FileStatus.conflict ? [item.filepath.new] : [],
+		),
+	);
+
 const usePublishSelectedFiles = ({ diffTree }: UsePublishSelectedFilesProps): UsePublishSelectedFiles => {
 	const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
 
 	const [isSelectedAll, setIsSelectedAll] = useState(true);
 
+	const conflicted = useMemo(() => conflictedFiles(diffTree), [diffTree]);
+
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const files = useMemo(() => {
 		const files = collectFilesFromTree(diffTree);
-		if (isSelectedAll || !selectedFiles?.length) setSelectedFiles(Array.from(files.keys()));
+		if (isSelectedAll || !selectedFiles?.length)
+			setSelectedFiles(Array.from(files.keys()).filter((path) => !conflicted.has(path)));
 		return files;
 	}, [diffTree]);
+
+	const selectable = useMemo(
+		() => Array.from(files.keys()).filter((path) => !conflicted.has(path)),
+		[files, conflicted],
+	);
 
 	const selectFile = useCallback(
 		(path: string, select: boolean, oldPath?: string) => {
@@ -95,10 +79,13 @@ const usePublishSelectedFiles = ({ diffTree }: UsePublishSelectedFilesProps): Us
 				if (oldPath && path !== oldPath) selectedFiles.splice(selectedFiles.indexOf(oldPath), 1);
 			}
 
-			setIsSelectedAll(selectedFiles.length === files.size);
+			setIsSelectedAll(
+				selectable.every((file) => selectedFiles.includes(file)) &&
+					!selectedFiles.some((file) => conflicted.has(file)),
+			);
 			setSelectedFiles([...selectedFiles]);
 		},
-		[selectedFiles, files],
+		[selectedFiles, files, selectable, conflicted],
 	);
 
 	const resetSelection = useCallback(() => {
@@ -109,38 +96,22 @@ const usePublishSelectedFiles = ({ diffTree }: UsePublishSelectedFilesProps): Us
 	const selectAll = useCallback(
 		(select: boolean) => {
 			setIsSelectedAll(select);
-			setSelectedFiles(select ? Array.from(files.keys()) : []);
+			setSelectedFiles(select ? selectable : []);
 		},
-		[files],
-	);
-
-	const isSelected = useCallback(
-		(pathNew: string, pathOld?: string) => {
-			if (isSelectedAll) return true;
-			if (files.has(pathNew)) return selectedFiles.includes(pathNew);
-			if (pathOld && pathNew !== pathOld && files.has(pathOld)) return selectedFiles.includes(pathOld);
-
-			for (const [key, value] of files.entries()) {
-				if (value.includes(pathNew)) return selectedFiles.includes(key);
-				if (pathOld && pathNew !== pathOld && value.includes(pathOld)) return selectedFiles.includes(key);
-			}
-
-			return false;
-		},
-		[selectedFiles, files, isSelectedAll],
+		[selectable],
 	);
 
 	const selectedFilesWithResources = useMemo(
-		() =>
-			new Set([
-				...selectedFiles,
-				...[].concat(
-					...Array.from(files.entries())
-						.filter(([key]) => selectedFiles.includes(key))
-						.map(([, value]) => value),
-				),
-			]),
+		() => new Set([...selectedFiles, ...selectedFiles.flatMap((path) => files.get(path) ?? [])]),
 		[selectedFiles, files],
+	);
+
+	const isSelected = useCallback(
+		(pathNew: string, pathOld?: string) =>
+			isSelectedAll
+				? !conflicted.has(pathNew)
+				: selectedFilesWithResources.has(pathNew) || (!!pathOld && selectedFilesWithResources.has(pathOld)),
+		[selectedFilesWithResources, isSelectedAll, conflicted],
 	);
 
 	return {

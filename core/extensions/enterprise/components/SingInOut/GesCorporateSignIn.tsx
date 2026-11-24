@@ -1,7 +1,7 @@
 import resolveFrontendModule from "@app/resolveModule/frontend";
 import { useRouter } from "@core/Api/useRouter";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -19,7 +19,7 @@ const formSchema = z.object({
 });
 
 export const GesCorporateSignIn = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const router = useRouter();
 
 	const form = useForm<z.infer<typeof formSchema>>({
@@ -59,7 +59,6 @@ export const GesCorporateSignIn = () => {
 		[form.setError, form.clearErrors],
 	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
 	const handleSignIn = useCallback(async () => {
 		const rawGesUrl = form.getValues("gesUrl")?.trim();
 		if (!rawGesUrl) return;

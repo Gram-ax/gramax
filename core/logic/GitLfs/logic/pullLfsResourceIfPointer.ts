@@ -3,7 +3,7 @@ import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type Path from "@core/FileProvider/Path/Path";
 import type BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
-import { isLikelyLfsPointer, LFS_POINTER_MAX_SIZE } from "@core/GitLfs/logic/isLikelyLfsPointer";
+import { parseLfsPointer, readLfsPointer } from "@core/GitLfs/logic/isLikelyLfsPointer";
 import { pullGitLfsObjects, toRepoRelativeLfsPath } from "@core/GitLfs/logic/pullGitLfsObjects";
 import { resolveLfsPullTarget } from "@core/GitLfs/logic/resolveLfsPullTarget";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
@@ -33,18 +33,12 @@ export async function pullLfsResourceIfPointer({
 
 	const target = resolveLfsPullTarget(fp, absolutePath);
 
-	// Off-tree (disk/workdir) an unfetched pointer stats at its on-disk size, so a real binary — larger
-	// than any pointer — is skipped without a read and its single read is left to the caller. A
-	// GitTreeFileProvider instead reports the pointer's declared object size (which is large), so the
-	// size gate would wrongly skip it; there an unfetched pointer reads back cheaply as the pointer
-	// bytes anyway, so read directly.
-	if (!target) {
-		const stat = await fp.getStat(absolutePath).catch(() => null);
-		if (!stat || stat.size > LFS_POINTER_MAX_SIZE) return;
-	}
-
-	const content = await fp.readAsBinary(absolutePath).catch(() => null);
-	if (!content || !isLikelyLfsPointer(content)) return;
+	// A GitTreeFileProvider stats a pointer at its object's size, so the size cannot gate its read; an unfetched
+	// pointer reads back from a tree as the pointer bytes anyway.
+	const pointer = target
+		? parseLfsPointer(await fp.readAsBinary(absolutePath).catch(() => null))
+		: await readLfsPointer(fp, absolutePath).catch(() => null);
+	if (!pointer) return;
 
 	const pullTarget = target ?? { path: toRepoRelativeLfsPath(catalog, absolutePath) };
 	await pullGitLfsObjects({ catalog, ctx, paths: [pullTarget.path], rp, scope: pullTarget.scope });

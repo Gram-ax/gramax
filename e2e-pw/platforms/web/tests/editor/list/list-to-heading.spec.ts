@@ -8,100 +8,104 @@ editorTest.describe("List item to heading", () => {
 		{ name: "bullet list via toolbar", markdown: "-  text(*)", action: "toolbar" as const },
 	];
 
-	for (const { name, markdown, action } of singleItemCases) {
-		editorTest(`convert single ${name} to H2`, async ({ editor, sharedPage }) => {
-			await editor.setMarkdown(markdown);
-			if (action === "hotkey") await editor.press("ControlOrMeta+Alt+2");
-			else {
-				await editor.clickToolbar("headers");
-				await sharedPage.locator('[data-heading-level="2"]').click();
-			}
-			await editor.assertMarkdown("## text");
-		});
-	}
+	editorTest(
+		"list items become headings, splitting or lifting the list around them",
+		async ({ editor, sharedPage }) => {
+			for (const { name, markdown, action } of singleItemCases)
+				await editorTest.step(`convert single ${name} to H2`, async () => {
+					await editor.setMarkdown(markdown);
+					if (action === "hotkey") await editor.press("ControlOrMeta+Alt+2");
+					else {
+						await editor.clickToolbar("headers");
+						await sharedPage.getByRole("menuitemradio", { name: /Heading 2/ }).click();
+					}
+					await editor.assertMarkdown("## text");
+				});
 
-	editorTest("convert middle item splits the list", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			-  first
+			await editorTest.step("convert middle item splits the list", async () => {
+				await editor.setMarkdown(md`
+				-  first
 
-			-  second(*)
+				-  second(*)
 
-			-  third
-		`);
-		await editor.press("ControlOrMeta+Alt+2");
-		await editor.assertMarkdown(md`
-			- first
+				-  third
+			`);
+				await editor.press("ControlOrMeta+Alt+2");
+				await editor.assertMarkdown(md`
+				- first
 
-			## second
+				## second
 
-			- third
-		`);
-	});
+				- third
+			`);
+			});
 
-	editorTest("convert first item leaves only trailing list", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			-  first(*)
+			await editorTest.step("convert first item leaves only trailing list", async () => {
+				await editor.setMarkdown(md`
+				-  first(*)
 
-			-  second
+				-  second
 
-			-  third
-		`);
-		await editor.press("ControlOrMeta+Alt+2");
-		await editor.assertMarkdown(md`
-			## first
+				-  third
+			`);
+				await editor.press("ControlOrMeta+Alt+2");
+				await editor.assertMarkdown(md`
+				## first
 
-			- second
-			- third
-		`);
-	});
+				- second
+				- third
+			`);
+			});
 
-	editorTest("convert last item leaves only preceding list", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			-  first
+			await editorTest.step("convert last item leaves only preceding list", async () => {
+				await editor.setMarkdown(md`
+				-  first
 
-			-  second
+				-  second
 
-			-  last(*)
-		`);
-		await editor.press("ControlOrMeta+Alt+2");
-		await editor.assertMarkdown(md`
-			- first
-			- second
+				-  last(*)
+			`);
+				await editor.press("ControlOrMeta+Alt+2");
+				await editor.assertMarkdown(md`
+				- first
+				- second
 
-			## last
-		`);
-	});
+				## last
+			`);
+			});
 
-	editorTest("convert item with nested sub-list lifts nested items", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			-  parent(*)
+			await editorTest.step("convert item with nested sub-list lifts nested items", async () => {
+				await editor.setMarkdown(md`
+				-  parent(*)
 
-			   -  child
-		`);
-		await editor.press("ControlOrMeta+Alt+2");
-		await editor.assertMarkdown(md`
-			## parent
+				   -  child
+			`);
+				await editor.press("ControlOrMeta+Alt+2");
+				await editor.assertMarkdown(md`
+				## parent
 
-			- child
-		`);
-	});
+				- child
+			`);
+			});
 
-	editorTest("convert multiple selected items to headings simultaneously", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			-  first(*)
+			await editorTest.step("convert multiple selected items to headings simultaneously", async () => {
+				await editor.setMarkdown(md`
+				-  first(*)
 
-			-  second
+				-  second
 
-			-  third
-		`);
-		await editor.press("Shift+ArrowDown");
-		await editor.press("ControlOrMeta+Alt+2");
-		await editor.assertMarkdown(md`
-			## first
+				-  third
+			`);
+				await editor.press("Shift+ArrowDown");
+				await editor.press("ControlOrMeta+Alt+2");
+				await editor.assertMarkdown(md`
+				## first
 
-			## second
+				## second
 
-			- third
-		`);
-	});
+				- third
+			`);
+			});
+		},
+	);
 });

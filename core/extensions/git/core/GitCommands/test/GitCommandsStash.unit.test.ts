@@ -1,13 +1,26 @@
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import GitCommands from "@ext/git/core/GitCommands/GitCommands";
+import type { MergeResult } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
 import GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 
 const path = (path: string) => new Path(path);
-const repPath = (path: string) => new Path(["testRep", path]);
+// Its own repository: the unit suites of this folder run in parallel workers.
+const REPO = "testRep-stash";
+const repPath = (path: string) => new Path([REPO, path]);
+
+const conflictPaths = (conflicts: MergeResult) =>
+	conflicts.map((conflict) => {
+		if (!("base" in conflict)) return conflict;
+		return {
+			ancestor: conflict.base?.path ?? null,
+			ours: conflict.incoming?.path ?? null,
+			theirs: conflict.mine?.path ?? null,
+		};
+	});
 
 async function writeFile(path: string, content: string): Promise<Path> {
 	await dfp.write(repPath(path), content);
@@ -25,9 +38,9 @@ let git: GitCommands;
 
 describe("GitCommands", () => {
 	beforeEach(async () => {
-		await dfp.mkdir(path("testRep"));
-		await GitVersionControl.init(dfp, path("testRep"), mockUserData);
-		git = new GitCommands(dfp, path("testRep"));
+		await dfp.mkdir(path(REPO));
+		await GitVersionControl.init(dfp, path(REPO), mockUserData);
+		git = new GitCommands(dfp, path(REPO));
 		const testFile = await writeFile("testFile", "testFile content");
 		await git.add([testFile]);
 		await git.commit("init", mockUserData);
@@ -37,7 +50,7 @@ describe("GitCommands", () => {
 	});
 
 	afterEach(async () => {
-		await dfp.delete(path("testRep"));
+		await dfp.delete(path(REPO));
 		await RepositoryProvider.resetRepo();
 		git = null;
 	});
@@ -58,7 +71,7 @@ describe("GitCommands", () => {
 				expect(await dfp.read(repPath("1.txt"))).toBe(
 					"<<<<<<< Updated upstream\ncontent A\n=======\ncontent B\n>>>>>>> Stashed changes\nline 2\nline 3",
 				);
-				expect(conflictFiles).toEqual([{ ancestor: "1.txt", ours: "1.txt", theirs: "1.txt" }]);
+				expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: "1.txt", ours: "1.txt", theirs: "1.txt" }]);
 			});
 			describe("удаление", () => {
 				test("файл удален в хэде и модифицирован в стеше ", async () => {
@@ -73,7 +86,7 @@ describe("GitCommands", () => {
 					const conflictFiles = await git.applyStash(stashHash);
 
 					expect(await dfp.read(repPath("1.txt"))).toBe("content B\nline 2\nline 3");
-					expect(conflictFiles).toEqual([{ ancestor: "1.txt", ours: null, theirs: "1.txt" }]);
+					expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: "1.txt", ours: null, theirs: "1.txt" }]);
 				});
 				test("файл удален в стеше и модифицирован в хэде ", async () => {
 					await dfp.delete(repPath("1.txt"));
@@ -87,7 +100,7 @@ describe("GitCommands", () => {
 					const conflictFiles = await git.applyStash(stashHash);
 
 					expect(await dfp.read(repPath("1.txt"))).toBe("content A\nline 2\nline 3");
-					expect(conflictFiles).toEqual([{ ancestor: "1.txt", ours: "1.txt", theirs: null }]);
+					expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: "1.txt", ours: "1.txt", theirs: null }]);
 				});
 			});
 			describe("переименование с модификацией", () => {
@@ -103,7 +116,7 @@ describe("GitCommands", () => {
 
 					const conflictFiles = await git.applyStash(stashHash);
 
-					expect(conflictFiles).toEqual([{ ancestor: "1.txt", ours: "1.txt", theirs: null }]);
+					expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: "1.txt", ours: "1.txt", theirs: null }]);
 					expect(await dfp.exists(repPath("1.txt"))).toBeTruthy();
 				});
 				test("файл модифицирован в стеше и переименован с модификацией в хэде", async () => {
@@ -118,7 +131,7 @@ describe("GitCommands", () => {
 
 					const conflictFiles = await git.applyStash(stashHash);
 
-					expect(conflictFiles).toEqual([{ ancestor: "1.txt", ours: null, theirs: "1.txt" }]);
+					expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: "1.txt", ours: null, theirs: "1.txt" }]);
 					expect(await dfp.exists(repPath("1.txt"))).toBeTruthy();
 				});
 			});
@@ -137,8 +150,8 @@ describe("GitCommands", () => {
 				const conflictFiles = await git.applyStash(stashHash);
 
 				expect(conflictFiles.length).toBe(2);
-				expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
-				expect(conflictFiles).toContainEqual({ ancestor: null, ours: null, theirs: "2.txt" });
+				expect(conflictPaths(conflictFiles)).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+				expect(conflictPaths(conflictFiles)).toContainEqual({ ancestor: null, ours: null, theirs: "2.txt" });
 				expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 			});
 			test("файл удален в стеше и переименован в хэде", async () => {
@@ -154,8 +167,8 @@ describe("GitCommands", () => {
 
 				expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 				expect(conflictFiles.length).toBe(2);
-				expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
-				expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: null });
+				expect(conflictPaths(conflictFiles)).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+				expect(conflictPaths(conflictFiles)).toContainEqual({ ancestor: null, ours: "2.txt", theirs: null });
 			});
 		});
 
@@ -172,7 +185,7 @@ describe("GitCommands", () => {
 
 					const conflictFiles = await git.applyStash(stashHash);
 
-					expect(conflictFiles).toEqual([{ ancestor: null, ours: "2.txt", theirs: "2.txt" }]);
+					expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: null, ours: "2.txt", theirs: "2.txt" }]);
 					expect(await dfp.read(repPath("2.txt"))).toBe(
 						"<<<<<<< Updated upstream\ncontent A\n=======\ncontent B\n>>>>>>> Stashed changes\nline 2\nline 3",
 					);
@@ -188,7 +201,7 @@ describe("GitCommands", () => {
 
 					const conflictFiles = await git.applyStash(stashHash);
 
-					expect(conflictFiles).toEqual([{ ancestor: null, ours: "2.txt", theirs: "2.txt" }]);
+					expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: null, ours: "2.txt", theirs: "2.txt" }]);
 					expect(await dfp.read(repPath("2.txt"))).toBe(
 						"<<<<<<< Updated upstream\ncontent A\nline 2 A\nline 3 A\n=======\ncontent B\nline 2 B\nline 3 B\n>>>>>>> Stashed changes\n",
 					);
@@ -207,8 +220,16 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).not.toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-						expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: "1.txt", theirs: null });
+						expect(conflictPaths(conflictFiles)).not.toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: "1.txt",
+							ours: "1.txt",
+							theirs: null,
+						});
 						expect(await dfp.read(repPath("2.txt"))).toBe("1.txt content\nline 2\nline 3");
 						expect(await dfp.exists(repPath("1.txt"))).toBeTruthy();
 					});
@@ -223,8 +244,16 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).not.toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-						expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: "1.txt" });
+						expect(conflictPaths(conflictFiles)).not.toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: "1.txt",
+							ours: null,
+							theirs: "1.txt",
+						});
 						expect(await dfp.read(repPath("2.txt"))).toBe("1.txt content\nline 2\nline 3");
 						expect(await dfp.exists(repPath("1.txt"))).toBeTruthy();
 					});
@@ -241,12 +270,20 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-						expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: "1.txt", theirs: null });
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: "1.txt",
+							ours: "1.txt",
+							theirs: null,
+						});
 						expect(await dfp.exists(repPath("1.txt"))).toBeTruthy();
 						expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 						expect(await dfp.read(repPath("2.txt"))).toEqual(
-							"<<<<<<< Updated upstream\ncontent A\nline 2\nline 3\n=======\n1.txt content\nline 2\nline 3\n>>>>>>> Stashed changes\n",
+							"<<<<<<< Updated upstream\ncontent A\n=======\n1.txt content\n>>>>>>> Stashed changes\nline 2\nline 3\n",
 						);
 					});
 					test("файл добавлен в стеше и переименован в хэде", async () => {
@@ -260,12 +297,20 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-						expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: "1.txt" });
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: "1.txt",
+							ours: null,
+							theirs: "1.txt",
+						});
 						expect(await dfp.exists(repPath("1.txt"))).toBeTruthy();
 						expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 						expect(await dfp.read(repPath("2.txt"))).toEqual(
-							"<<<<<<< Updated upstream\n1.txt content\nline 2\nline 3\n=======\ncontent B\nline 2\nline 3\n>>>>>>> Stashed changes\n",
+							"<<<<<<< Updated upstream\n1.txt content\n=======\ncontent B\n>>>>>>> Stashed changes\nline 2\nline 3\n",
 						);
 					});
 				});
@@ -281,8 +326,16 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-						expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: "1.txt", theirs: null });
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: "1.txt",
+							ours: "1.txt",
+							theirs: null,
+						});
 						expect(await dfp.exists(repPath("1.txt"))).toBeTruthy();
 						expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 						expect(await dfp.read(repPath("2.txt"))).toEqual(
@@ -300,8 +353,16 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-						expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: "1.txt" });
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: "1.txt",
+							ours: null,
+							theirs: "1.txt",
+						});
 						expect(await dfp.exists(repPath("1.txt"))).toBeTruthy();
 						expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 						expect(await dfp.read(repPath("2.txt"))).toEqual(
@@ -324,7 +385,11 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
 						expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 						expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 						expect(await dfp.read(repPath("2.txt"))).toEqual(
@@ -343,7 +408,11 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
 						expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 						expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 						expect(await dfp.read(repPath("2.txt"))).toEqual(
@@ -364,7 +433,11 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
 						expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 						expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 						expect(await dfp.read(repPath("2.txt"))).toEqual(
@@ -383,7 +456,11 @@ describe("GitCommands", () => {
 
 						const conflictFiles = await git.applyStash(stashHash);
 
-						expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
+						expect(conflictPaths(conflictFiles)).toContainEqual({
+							ancestor: null,
+							ours: "2.txt",
+							theirs: "2.txt",
+						});
 						expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 						expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 						expect(await dfp.read(repPath("2.txt"))).toEqual(
@@ -407,9 +484,9 @@ describe("GitCommands", () => {
 				const conflictFiles = await git.applyStash(stashHash);
 
 				expect(conflictFiles.length).toBe(3);
-				expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
-				expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2_A.txt", theirs: null });
-				expect(conflictFiles).toContainEqual({ ancestor: null, ours: null, theirs: "2_B.txt" });
+				expect(conflictPaths(conflictFiles)).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+				expect(conflictPaths(conflictFiles)).toContainEqual({ ancestor: null, ours: "2_A.txt", theirs: null });
+				expect(conflictPaths(conflictFiles)).toContainEqual({ ancestor: null, ours: null, theirs: "2_B.txt" });
 			});
 			describe("переименование с модификацией", () => {
 				describe("переименованы в один и тот же файл", () => {
@@ -427,12 +504,20 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.applyStash(stashHash);
 
 							expect(conflictFiles.length).toBe(2);
-							expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-							expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: "2.txt",
+								theirs: "2.txt",
+							});
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: null,
+								theirs: null,
+							});
 							expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 							expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 							expect(await dfp.read(repPath("2.txt"))).toEqual(
-								"<<<<<<< Updated upstream\n1.txt content\nline 2\nline 3\n=======\ncontent B\nline 2\nline 3\n>>>>>>> Stashed changes\n",
+								"<<<<<<< Updated upstream\n1.txt content\n=======\ncontent B\n>>>>>>> Stashed changes\nline 2\nline 3\n",
 							);
 						});
 						test("файл переименван в стеше и переименован с модификацией в хэде", async () => {
@@ -448,12 +533,20 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.applyStash(stashHash);
 
 							expect(conflictFiles.length).toBe(2);
-							expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-							expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: "2.txt",
+								theirs: "2.txt",
+							});
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: null,
+								theirs: null,
+							});
 							expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 							expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 							expect(await dfp.read(repPath("2.txt"))).toEqual(
-								"<<<<<<< Updated upstream\ncontent A\nline 2\nline 3\n=======\n1.txt content\nline 2\nline 3\n>>>>>>> Stashed changes\n",
+								"<<<<<<< Updated upstream\ncontent A\n=======\n1.txt content\n>>>>>>> Stashed changes\nline 2\nline 3\n",
 							);
 						});
 					});
@@ -471,8 +564,16 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.applyStash(stashHash);
 
 							expect(conflictFiles.length).toBe(2);
-							expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-							expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: "2.txt",
+								theirs: "2.txt",
+							});
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: null,
+								theirs: null,
+							});
 							expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 							expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 							expect(await dfp.read(repPath("2.txt"))).toEqual(
@@ -492,8 +593,16 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.applyStash(stashHash);
 
 							expect(conflictFiles.length).toBe(2);
-							expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2.txt", theirs: "2.txt" });
-							expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: "2.txt",
+								theirs: "2.txt",
+							});
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: null,
+								theirs: null,
+							});
 							expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 							expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 							expect(await dfp.read(repPath("2.txt"))).toEqual(
@@ -517,8 +626,16 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.applyStash(stashHash);
 
 							expect(conflictFiles.length).toBe(2);
-							expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2_A.txt", theirs: null });
-							expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: null,
+								ours: "2_A.txt",
+								theirs: null,
+							});
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: null,
+								theirs: null,
+							});
 							expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 							expect(await dfp.exists(repPath("2_A.txt"))).toBeTruthy();
 							expect(await dfp.exists(repPath("2_B.txt"))).toBeTruthy();
@@ -536,8 +653,16 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.applyStash(stashHash);
 
 							expect(conflictFiles.length).toBe(2);
-							expect(conflictFiles).toContainEqual({ ancestor: null, ours: null, theirs: "2_B.txt" });
-							expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: null,
+								ours: null,
+								theirs: "2_B.txt",
+							});
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: null,
+								theirs: null,
+							});
 							expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 							expect(await dfp.exists(repPath("2_A.txt"))).toBeTruthy();
 							expect(await dfp.exists(repPath("2_B.txt"))).toBeTruthy();
@@ -557,8 +682,16 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.applyStash(stashHash);
 
 							expect(conflictFiles.length).toBe(2);
-							expect(conflictFiles).toContainEqual({ ancestor: null, ours: "2_A.txt", theirs: null });
-							expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: null,
+								ours: "2_A.txt",
+								theirs: null,
+							});
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: null,
+								theirs: null,
+							});
 							expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 							expect(await dfp.exists(repPath("2_A.txt"))).toBeTruthy();
 							expect(await dfp.exists(repPath("2_B.txt"))).toBeTruthy();
@@ -576,8 +709,16 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.applyStash(stashHash);
 
 							expect(conflictFiles.length).toBe(2);
-							expect(conflictFiles).toContainEqual({ ancestor: null, ours: null, theirs: "2_B.txt" });
-							expect(conflictFiles).toContainEqual({ ancestor: "1.txt", ours: null, theirs: null });
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: null,
+								ours: null,
+								theirs: "2_B.txt",
+							});
+							expect(conflictPaths(conflictFiles)).toContainEqual({
+								ancestor: "1.txt",
+								ours: null,
+								theirs: null,
+							});
 							expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 							expect(await dfp.exists(repPath("2_A.txt"))).toBeTruthy();
 							expect(await dfp.exists(repPath("2_B.txt"))).toBeTruthy();
@@ -601,7 +742,7 @@ describe("GitCommands", () => {
 
 				const conflictFiles = await git.applyStash(stashHash);
 
-				expect(conflictFiles).toEqual([{ ancestor: null, ours: "2.txt", theirs: "2.txt" }]);
+				expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: "1.txt", ours: "2.txt", theirs: "2.txt" }]);
 				expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 				expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 				expect(await dfp.read(repPath("2.txt"))).toEqual(
@@ -621,7 +762,7 @@ describe("GitCommands", () => {
 
 				const conflictFiles = await git.applyStash(stashHash);
 
-				expect(conflictFiles).toEqual([{ ancestor: null, ours: "2.txt", theirs: "2.txt" }]);
+				expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: null, ours: "2.txt", theirs: "2.txt" }]);
 				expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 				expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 				expect(await dfp.read(repPath("2.txt"))).toEqual(

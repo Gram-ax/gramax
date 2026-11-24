@@ -7,13 +7,23 @@ import type { Space, SpaceData, UserLink } from "@ext/confluence/core/api/model/
 import type ConfluenceAttachment from "@ext/confluence/core/api/model/ConfluenceAttachment";
 import type { ConfluenceArticle } from "@ext/confluence/core/model/ConfluenceArticle";
 import type ConfluenceStorageData from "@ext/confluence/core/model/ConfluenceStorageData";
+import ConfluenceServerError, {
+	getConfluenceServerErrorReason,
+} from "@ext/confluence/core/server/logic/ConfluenceServerError";
+import {
+	normalizeConfluenceServerUrl,
+	resolveConfluenceServerUrl,
+} from "@ext/confluence/core/server/logic/confluenceServerUrl";
 import type ConfluenceServerSourceData from "@ext/confluence/core/server/model/ConfluenceServerSourceData.schema";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type { SourceUser } from "@ext/git/actions/Source/SourceAPI";
 import t from "@ext/localization/locale/translate";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 
 export default class ConfluenceServerAPI implements ConfluenceAPI {
-	constructor(protected _data: ConfluenceServerSourceData) {}
+	constructor(protected _data: ConfluenceServerSourceData) {
+		this._data = { ..._data, domain: normalizeConfluenceServerUrl(_data.domain) };
+	}
 
 	async healthcheck(): Promise<boolean> {
 		const res = await this.getUser();
@@ -92,14 +102,37 @@ export default class ConfluenceServerAPI implements ConfluenceAPI {
 
 	async getUser(): Promise<SourceUser> {
 		const res = await this._api(`/rest/api/user/current`);
-		if (res.status !== 200) return null;
+		return this._getUserFromResponse(res);
+	}
+
+	async checkConnection(): Promise<SourceUser> {
+		const res = await this._api("/rest/api/user/current");
+		if (res.status !== 200) {
+			throw new ConfluenceServerError(
+				getConfluenceServerErrorReason(res.status, res.cause),
+				res.status,
+				res.cause,
+			);
+		}
+		const user = this._getUserFromResponse(res);
+		if (!user) throw new ConfluenceServerError("invalid-response", res.status);
+		return user;
+	}
+
+	private _getUserFromResponse(res: { status: number; body?: any }): SourceUser {
 		const data = res.body;
-		if (!data) return null;
+		if (
+			res.status !== 200 ||
+			typeof data?.displayName !== "string" ||
+			typeof data?.username !== "string" ||
+			typeof data?.profilePicture?.path !== "string"
+		)
+			return null;
 		return {
 			name: data.displayName,
 			email: "",
 			username: data.username,
-			avatarUrl: this._data.domain + data.profilePicture.path,
+			avatarUrl: resolveConfluenceServerUrl(this._data.domain, data.profilePicture.path),
 		};
 	}
 
@@ -139,7 +172,10 @@ export default class ConfluenceServerAPI implements ConfluenceAPI {
 		if (res.body instanceof Uint8Array) {
 			return new Blob([res.body as unknown as ArrayBuffer], { type: "application/octet-stream" });
 		}
-		throw new Error(`${t("confluence.error.http-2")} ${res.status}`);
+		const values = { status: String(res.status) };
+		throw new DefaultError(t("confluence.error.http-2", values), null, {
+			messageTemplate: { key: "confluence.error.http-2", values },
+		});
 	}
 
 	async isCredentialsValid() {
@@ -182,9 +218,13 @@ export default class ConfluenceServerAPI implements ConfluenceAPI {
 		return result;
 	}
 
-	private async _api(url: string): Promise<{ status: number; body?: any }> {
+	private async _api(url: string): Promise<{ status: number; body?: any; cause?: Error }> {
+		const requestUrl = resolveConfluenceServerUrl(this._data.domain, url);
+		if (new URL(requestUrl).origin !== new URL(this._data.domain).origin) {
+			throw new ConfluenceServerError("invalid-response", 200);
+		}
 		try {
-			const res = await resolveModule("httpFetch")(`${this._data.domain}${url}`, {
+			const res = await resolveModule("httpFetch")(requestUrl, {
 				headers: {
 					Authorization: `Bearer ${this._data.token}`,
 				},
@@ -204,11 +244,21 @@ export default class ConfluenceServerAPI implements ConfluenceAPI {
 				status: res.status,
 				body: body,
 			};
-		} catch (e) {
-			console.error("API request failed:", url, e);
+		} catch (error) {
+			if (
+				typeof error !== "string" &&
+				!(
+					error instanceof Error &&
+					(["AbortError", "TimeoutError"].includes(error.name) ||
+						/fetch|network|connection|certificate|dns|timed?\s*out|timeout|error sending request|^Request cancell?ed$/i.test(
+							error.message,
+						))
+				)
+			)
+				throw error;
 			return {
-				status: e.status || 500,
-				body: e.message || "Internal Server Error",
+				status: 0,
+				cause: typeof error === "string" ? new Error(error) : error,
 			};
 		}
 	}
@@ -216,8 +266,8 @@ export default class ConfluenceServerAPI implements ConfluenceAPI {
 	private _safeJsonParse(data: string) {
 		try {
 			return JSON.parse(data);
-		} catch (e) {
-			console.error("Failed to parse JSON response:", e);
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) throw error;
 			return null;
 		}
 	}

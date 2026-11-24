@@ -16,11 +16,11 @@ export default abstract class Cookie {
 		this._secret = secret || NO_SECRET;
 	}
 
-	protected _encrypt(value: string): string {
+	protected _encrypt(value: string, _name?: string): string {
 		return this._baseEncrypt(value, this._secret);
 	}
 
-	protected _decrypt(value: string): string {
+	protected _decrypt(value: string, _name?: string): string {
 		let lastError: unknown;
 		for (const secret of this._decryptionSecrets()) {
 			try {

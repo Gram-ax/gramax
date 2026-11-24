@@ -1,6 +1,9 @@
+import DateUtils from "@core-ui/utils/dateUtils";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
+import { DateAnswerInput } from "@ext/markdown/elements/answer/render/components/DateAnswerInput";
 import type { StoredQuestion } from "@ext/markdown/elements/question/render/logic/QuestionsStore";
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { QuestionsProvider } from "./QuestionsProvider";
 
 const mockRequested: string[] = [];
@@ -19,7 +22,7 @@ jest.mock("@ext/errorHandlers/client/ErrorConfirmService", () => ({
 	default: { notify: jest.fn() },
 }));
 jest.mock("@ui-kit/Toast", () => ({ toast: jest.fn() }));
-jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isNext: true }) }));
+jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isDocportal: true }) }));
 jest.mock("@core-ui/ContextServices/Workspace", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
@@ -33,13 +36,22 @@ jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (selector: (state: unknown) => unknown) => selector({ data: { name: "secret" } }),
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => {
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
 	const { default: Url } = jest.requireActual("@core-ui/ApiServices/Types/Url");
 	const apiUrlCreator = {
 		isAnsweredTest: () => Url.fromBasePath("/api/quiz/getTestResult", "", { catalogName: "secret" }),
 	};
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	return { __esModule: true, default: { value: apiUrlCreator } };
+	const getCreator = () => apiUrlCreator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
+
+const question = (): StoredQuestion => ({
+	id: "q1",
+	title: "",
+	type: "one",
+	order: 0,
+	answers: {},
+	selectedAnswers: {},
 });
 
 const article = (path: string, questions: Record<string, StoredQuestion>) => (
@@ -68,15 +80,15 @@ describe("Quiz answers on a DocPortal article", () => {
 	});
 
 	test("are looked up for an article with questions, and a refusal shows no dialog", async () => {
-		await openArticle({ q1: {} as StoredQuestion });
+		await openArticle({ q1: question() });
 
 		expect(mockRequested).toEqual([expect.stringContaining("/api/quiz/getTestResult")]);
 		expect(ErrorConfirmService.notify).not.toHaveBeenCalled();
 	});
 
 	test.each([
-		["from an article without questions to one with them", {}, { q1: {} as StoredQuestion }, [0, 1]],
-		["from an article with questions to one without them", { q1: {} as StoredQuestion }, {}, [1, 1]],
+		["from an article without questions to one with them", {}, { q1: question() }, [0, 1]],
+		["from an article with questions to one without them", { q1: question() }, {}, [1, 1]],
 	])(
 		"keep working when the reader goes %s, and look answers up only for questions",
 		async (_, first, next, requests) => {
@@ -94,4 +106,33 @@ describe("Quiz answers on a DocPortal article", () => {
 			expect([afterFirst, mockRequested.length]).toEqual(requests);
 		},
 	);
+});
+
+const date: StoredQuestion = {
+	id: "q",
+	title: "",
+	type: "date",
+	order: 0,
+	answers: { d: { id: "d", value: "" } },
+	selectedAnswers: {},
+};
+
+const tree = () => (
+	<QuestionsProvider path="article" questions={{ q: date }}>
+		<DateAnswerInput answerId="d" questionId="q" />
+	</QuestionsProvider>
+);
+
+describe("Date default on a DocPortal article", () => {
+	test("the server render has no date default, so it matches whatever timezone the reader is in", () => {
+		expect(renderToString(tree())).not.toContain(DateUtils.formatDate(new Date()));
+	});
+
+	test("the reader gets today after mounting", async () => {
+		await act(async () => {
+			render(tree());
+		});
+
+		expect(screen.getByRole("button").textContent).toContain(DateUtils.formatDate(new Date()));
+	});
 });

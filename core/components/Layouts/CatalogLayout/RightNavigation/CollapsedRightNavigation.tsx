@@ -1,4 +1,5 @@
 import { LinksSectionContent } from "@components/Layouts/CatalogLayout/RightNavigation/sections/LinksSection";
+import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { CatalogView } from "@ext/catalog/views/components/CatalogView";
 import t from "@ext/localization/locale/translate";
 import TableOfContents from "@ext/navigation/article/render/TableOfContents";
@@ -46,7 +47,8 @@ const CollapsedPopover = ({ icon, tooltip, children, testId }: CollapsedPopoverP
 
 export const CollapsedRightNavigation = ({ content }: { content: CollapsedRightNavigationContent }) => {
 	const { showViews, showTableOfContents, showVersions, showProperties, properties, links, articleActions } = content;
-	const viewsTooltip = t("catalog.views.trigger");
+	const { isDocportal } = usePlatform();
+	const viewsTooltip = isDocportal ? t("catalog.views.select.tooltip") : t("catalog.views.trigger");
 
 	return (
 		<ComponentVariantProvider variant="glass">

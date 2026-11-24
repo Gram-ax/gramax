@@ -40,7 +40,10 @@ export const InboxNoteForm = ({ id, draft, editTree, isSaving, onChange, onDisca
 	);
 
 	return (
-		<div className="relative flex flex-col gap-2 border-y border-secondary-border bg-secondary-bg/50 px-4 py-3">
+		<section
+			aria-label={draft.title || t("article.no-name")}
+			className="relative flex flex-col gap-2 border-y border-secondary-border bg-secondary-bg/50 px-4 py-3"
+		>
 			{editTree ? (
 				<MinimizedArticleStyled>
 					<SmallEditor
@@ -79,6 +82,6 @@ export const InboxNoteForm = ({ id, draft, editTree, isSaving, onChange, onDisca
 					{t("save")}
 				</Button>
 			</div>
-		</div>
+		</section>
 	);
 };

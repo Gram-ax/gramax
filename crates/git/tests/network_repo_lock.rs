@@ -13,12 +13,14 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use gramaxgit::actions::remote::RemoteOptions;
+use gramaxgit::commands::TreeReadScope;
 use gramaxgit::creds::AccessTokenCreds;
 use gramaxgit::ext::merge_requests::CreateMergeRequest;
 
 const SERVER_TIMEOUT_MS: u64 = 6_000;
 const WITHIN: Duration = Duration::from_secs(3);
 const ADVERTISEMENT_DELAY: Duration = Duration::from_millis(1_500);
+const LFS_PULL: usize = 7;
 
 #[test]
 fn reads_stuck_on_the_network() {
@@ -48,10 +50,20 @@ fn write_does_not_wait_for_them(url: &str, accepted: &mpsc::Receiver<()>) {
 	let default_branch = |path: PathBuf| {
 		let _ = gramaxgit::commands::default_branch(&path, creds());
 	};
+	let lfs_object_file = |path: PathBuf| {
+		let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
+		let _ =
+			runtime.block_on(async { gramaxgit::commands::lfs_object_file(&path, creds(), TreeReadScope::Head, Path::new("clip.mp4"), LFS_PULL.into()) });
+	};
 
-	for (name, read) in [("default_branch", &default_branch as &(dyn Fn(PathBuf) + Sync)), ("fetch", &fetch)] {
+	for (name, read) in [
+		("default_branch", &default_branch as &(dyn Fn(PathBuf) + Sync)),
+		("fetch", &fetch),
+		("lfs_object_file", &lfs_object_file),
+	] {
 		let dir = tempfile::tempdir().expect("temp dir");
 		init_repo_with_origin(dir.path(), url);
+		commit_lfs_pointer(dir.path());
 		std::fs::write(dir.path().join("article.md"), "\n\n").expect("write article");
 
 		std::thread::scope(|scope| {
@@ -68,6 +80,8 @@ fn write_does_not_wait_for_them(url: &str, accepted: &mpsc::Receiver<()>) {
 			let added = wait_done.recv_timeout(WITHIN);
 			assert!(added.is_ok(), "{name}: add waited for a read stuck on the network");
 			added.unwrap().expect("add");
+			// The LFS client has no timeout of its own: without this the pull waits out the silent server.
+			let _ = gramaxgit::commands::cancel(LFS_PULL);
 		});
 	}
 }
@@ -109,7 +123,7 @@ fn push_waits_for_the_fetch_in_flight(url: &str, accepted: &mpsc::Receiver<()>) 
 			.expect("the fetch never reached the server");
 
 		let path = dir.path().to_path_buf();
-		scope.spawn(move || gramaxgit::commands::push(&path, creds()));
+		scope.spawn(move || gramaxgit::commands::push(&path, creds(), RemoteOptions::default(), std::rc::Rc::new(|_| {})));
 
 		let overlapped = accepted.recv_timeout(WITHIN).is_ok();
 		assert!(!overlapped, "a push reached the server while a fetch was in flight");
@@ -263,6 +277,19 @@ fn checkout_new_branch(path: &Path, name: &str) -> String {
 	repo.branch(name, &head.peel_to_commit().expect("head commit"), false).expect("branch");
 	repo.set_head(&format!("refs/heads/{name}")).expect("set head");
 	previous
+}
+
+/// Commits `clip.mp4` as the pointer of an LFS object the repository does not have.
+fn commit_lfs_pointer(path: &Path) {
+	let pointer = format!("version https://git-lfs.github.com/spec/v1\noid sha256:{}\nsize 9\n", "c".repeat(64));
+	std::fs::write(path.join("clip.mp4"), pointer).expect("write pointer");
+	let repo = git2::Repository::open(path).expect("open repo");
+	let mut index = repo.index().expect("index");
+	index.add_path(Path::new("clip.mp4")).expect("add");
+	index.write().expect("write index");
+	let tree = repo.find_tree(index.write_tree().expect("tree")).expect("find tree");
+	let sig = git2::Signature::now("test", "test@test.com").expect("signature");
+	repo.commit(Some("HEAD"), &sig, &sig, "clip", &tree, &[]).expect("commit");
 }
 
 fn commit_file(path: &Path) {

@@ -18,7 +18,16 @@ default:
       - api_failure
       - unknown_failure
 
+variables:
+  NEXUS_REPOSITORY: https://nexus.ics-it.ru/repository
+
 include:
+  - component: gitlab.ics-it.ru/devops/gitlab-components/nexus-gate/check@1.0.1
+    inputs:
+      stage: test
+      allowlist: .ci/nexus-gate-allowlist.txt
+      component_ref: "1.0.1"
+      fail_on_findings: "false"
   - template: Security/Secret-Detection.gitlab-ci.yml
   - template: Jobs/Container-Scanning.gitlab-ci.yml
   - local: .ci/.templates.yml
@@ -27,6 +36,7 @@ include:
   - local: .ci/build-apps.yml
   - local: .ci/sync.yml
   - local: .ci/ai.yml
+  - local: .ci/merge-gate.yml
   - local: .ci/stands.yml
 
 workflow:
@@ -88,6 +98,13 @@ workflow:
         BRANCH: 'master'
         IS_MERGE_REQUEST: 'true'
         USE_IMAGE_TAG: latest
+
+    # Tested on the images the release branch runs on after the merge, not on develop's.
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event' && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $PROD_BRANCH
+      variables:
+        BRANCH: 'develop'
+        IS_MERGE_REQUEST: 'true'
+        USE_IMAGE_TAG: $PROD_VERSION
 
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       variables:

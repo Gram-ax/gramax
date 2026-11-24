@@ -1,7 +1,9 @@
 import { expect } from "@playwright/test";
 import { GIT_CALL } from "@utils/budgets";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import type CatalogPage from "@web/pom/catalog.page";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { catalogFiles, prepareLinkedCatalog, remoteCatalogUrl } from "../git/catalog-setup";
 
 test.use({ isolated: false });
@@ -18,17 +20,23 @@ const discardRow = async (catalogPage: CatalogPage, title: string) => {
 	await expect(row).toBeVisible({ timeout: GIT_CALL });
 	await row.hover();
 	// The row is the nearest ancestor that owns its own discard button.
+	// biome-ignore lint/plugin: the publish tree row has no role to select by yet, only its discard button does
 	const rowBox = row.locator("xpath=ancestor::*[.//button[@aria-label='Discard changes']][1]");
 	await rowBox.getByRole("button", { name: "Discard changes", exact: true }).click();
 	await catalogPage.raw
 		.getByRole("alertdialog")
 		.getByRole("button", { name: /Discard/ })
 		.click();
+	// The discard has landed only once the panel drops the row. What the tests check next can be on screen
+	// before that (a restored article is shown from its old version anyway), and a test that ends earlier
+	// leaves the discard running into the next test's reload, which aborts it half-way through the repository.
+	await expect(row).toHaveCount(0, { timeout: GIT_CALL });
 };
 
 test.describe("publish panel keeps the reader on an existing article", () => {
-	test("links a catalog with three root articles", async ({ catalogPage, sharedPage, tempRepoName }) => {
-		catalogName = tempRepoName;
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		catalogName = nextTempRepoName(testInfo.workerIndex);
 		await prepareLinkedCatalog(catalogPage, sharedPage, {
 			name: catalogName,
 			files: catalogFiles(catalogName, { "alpha.md": article("Alpha"), "beta.md": article("Beta") }),

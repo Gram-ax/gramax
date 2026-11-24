@@ -29,20 +29,10 @@ describe("RightNavigationTopContent", () => {
 		render(createElement(RightNavigationTopContent, { isEnterprise: false, isGesCloudMode: false }));
 
 		const controls = screen.getByTestId("right-navigation-top-controls");
-		expect(controls.parentElement?.style.top).toBe(`${VIEWPORT_PADDING}px`);
-		expect(controls.parentElement?.classList.contains("z-[var(--z-index-header-navigation)]")).toBe(true);
+		// `top` is not asserted: it is a `calc()` over `--catalog-titlebar-offset-right`, which jsdom drops.
 		expect(controls.parentElement?.style.right).toBe(`${VIEWPORT_PADDING}px`);
-		expect(controls.parentElement?.classList.contains("inset-x-0")).toBe(false);
 		expect(controls.style.width).toBe("");
 		expect(controls.style.getPropertyValue("--right-navigation-width")).toBe(`${RIGHT_NAVIGATION_WIDTH}px`);
-		expect(controls.classList).toContain("w-auto");
-		expect(controls.classList).toContain(
-			"[@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:w-[var(--right-navigation-width)]",
-		);
-		expect(screen.getByText("mobile-actions").parentElement?.classList).toContain("contents");
-		expect(screen.getByText("mobile-actions").parentElement?.classList).toContain(
-			"[@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:hidden",
-		);
 		expect(screen.getByText("search")).toBeTruthy();
 		expect(screen.getByText("theme")).toBeTruthy();
 		expect(screen.queryByText("user")).toBeNull();
@@ -57,9 +47,20 @@ describe("RightNavigationTopContent", () => {
 		expect(screen.queryByText("theme")).toBeNull();
 		expect(screen.getByText("mobile-actions")).toBeTruthy();
 		expect(screen.getByTestId("right-navigation-top-controls").style.width).toBe("");
-		expect(screen.getByTestId("right-navigation-top-controls").parentElement?.style.top).toBe(
-			`${VIEWPORT_PADDING}px`,
+	});
+
+	it("keeps only the account control for a catalog that is not there", () => {
+		render(
+			createElement(RightNavigationTopContent, {
+				catalogNotFound: true,
+				isEnterprise: false,
+				isGesCloudMode: false,
+			}),
 		);
+
+		expect(screen.getByText("theme")).toBeTruthy();
+		expect(screen.queryByText("search")).toBeNull();
+		expect(screen.queryByText("mobile-actions")).toBeNull();
 	});
 
 	it("replaces theme with the GES Cloud user menu in GES Cloud mode", () => {

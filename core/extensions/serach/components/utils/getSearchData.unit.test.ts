@@ -15,10 +15,11 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 const respond = (ok: boolean, status: number, results: SearchResult[] = []) =>
 	mockFetch.mockResolvedValue({ ok, status, json: async () => results });
 
-const run = (signal = new AbortController().signal) =>
+const run = (signal = new AbortController().signal, background = false) =>
 	getSearchData({
 		url: "search" as unknown as Url,
 		signal,
+		background,
 		resourceFilter: "with",
 		onlyArticles: true,
 	});
@@ -36,6 +37,13 @@ describe("getSearchData", () => {
 		respond(false, 500);
 
 		await expect(run()).rejects.toBeInstanceOf(SearchRequestError);
+	});
+
+	it("does not ask FetchService to interrupt the user on a failed background refresh", async () => {
+		respond(false, 500);
+
+		await expect(run(undefined, true)).rejects.toBeInstanceOf(SearchRequestError);
+		expect(mockFetch.mock.calls[0][4]).toBe(false);
 	});
 
 	it("throws on a server-side abort the client did not ask for", async () => {

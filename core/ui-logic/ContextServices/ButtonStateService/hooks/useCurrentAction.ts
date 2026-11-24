@@ -7,7 +7,7 @@ import { ActionContext } from "../ButtonStateService";
 import type { Attrs, ButtonState, Mark, NodeType, NodeValues } from "./types";
 
 export const ListGroup = ["orderedList", "bulletList", "taskList"];
-export const BlockPlus = ["table", "cut", "tab", "tabs", "blockquote"];
+export const BlockPlus = ["table", "cut", "tab", "tabs", "scenario", "step", "blockquote"];
 
 const BlockOutContent = ["drawio", "diagrams", "image", "video", "gallery", "code_block", "fragment", OPEN_API_NAME];
 export const WrappableBlocks = ["note"];

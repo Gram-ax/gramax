@@ -35,7 +35,7 @@ const rename = async (catalog: Catalog, path: string, fileName: string): Promise
 };
 
 // Full props dialog submit. The JSON round trip is not decoration: SitePresenter serializes
-// the props into the response, usePropsEditorAcitions posts them back, and only then does
+// the props into the response, usePropsEditorSubmit posts them back, and only then does
 // Item.updateProps see them — so a `moved` that is not a string on disk arrives here as one.
 const submitProps = async (catalog: Catalog, path: string, patch: Record<string, unknown>): Promise<void> => {
 	const article = catalog.findItemByItemPath<Article>(p(path));

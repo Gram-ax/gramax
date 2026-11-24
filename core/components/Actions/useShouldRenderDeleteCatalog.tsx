@@ -14,7 +14,7 @@ const useShouldRenderDeleteCatalog = () => {
 
 	const shouldRenderDeleteCatalog = useMemo(() => {
 		switch (environment) {
-			case "next":
+			case "docportal":
 				return canConfigureWorkspace;
 			case "web":
 				return true;

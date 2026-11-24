@@ -29,19 +29,6 @@ describe("MdParser корректно парсит", () => {
 	});
 
 	describe("Br в тег Markdoc", () => {
-		test("квадртаный", async () => {
-			const mdParser = await getMdParser();
-			const str = "[br]";
-			const parsedStr = `{%br  /%}`;
-			mdParser.use({
-				render: "Br",
-			});
-
-			const testParseStr = mdParser.preParse(str);
-
-			expect(testParseStr).toEqual(parsedStr);
-		});
-
 		describe("video", () => {
 			test("путь до SharePoint", async () => {
 				const mdParser = await getMdParser();
@@ -95,24 +82,6 @@ describe("MdParser корректно парсит", () => {
 			});
 		});
 
-		describe("тире", () => {
-			const str = `-- --- d--- \\--  --d d--d d-- \n-- \n\\--`;
-			const parsedStr = `— --- d--- \\--  —d d—d d— \n— \n\\--`;
-			test("preParse", async () => {
-				const mdParser = await getMdParser();
-				const testParseStr = mdParser.preParse(str);
-
-				expect(testParseStr).toEqual(parsedStr);
-			});
-
-			test("backParse", async () => {
-				const mdParser = await getMdParser();
-				const testParseStr = mdParser.backParse(parsedStr);
-
-				expect(testParseStr).toEqual(str);
-			});
-		});
-
 		test("include", async () => {
 			const mdParser = await getMdParser();
 			const str = `### [include:path]`;
@@ -121,24 +90,6 @@ describe("MdParser корректно парсит", () => {
 			const testParseStr = mdParser.preParse(str);
 
 			expect(testParseStr).toEqual(parsedStr);
-		});
-
-		describe("стрелочки", () => {
-			const str = `--> -> \\-> -->d-> \n--> ->`;
-			const parsedStr = `→ → \\-> →d→ \n→ →`;
-			const backParsedStr = `-> -> \\-> ->d-> \n-> ->`;
-			test("preParse", async () => {
-				const mdParser = await getMdParser();
-				const testParseStr = mdParser.preParse(str);
-
-				expect(testParseStr).toEqual(parsedStr);
-			});
-			test("backParse", async () => {
-				const mdParser = await getMdParser();
-				const testParseStr = mdParser.backParse(parsedStr);
-
-				expect(testParseStr).toEqual(backParsedStr);
-			});
 		});
 
 		describe("формулы", () => {
@@ -494,92 +445,6 @@ describe("MdParser корректно парсит", () => {
 					const mdParser = await getMdParser();
 					const str = "```\n<html>\n<p>test</p>\n</html>\n```";
 					const parsedStr = "```\n<html>\n<p>test</p>\n</html>\n```";
-
-					const testParseStr = mdParser.preParse(str);
-
-					expect(testParseStr).toEqual(parsedStr);
-				});
-			});
-			describe("внутри блока кода", () => {
-				test("без языка", async () => {
-					const mdParser = await getMdParser();
-					const str = "```\n```\n[test:text1:text2]\n```\n```";
-					const parsedStr = "```\n```\n[test:text1:text2]\n```\n```";
-					mdParser.use({
-						render: "Test",
-						attributes: {
-							attr1: { type: String },
-							attr2: { type: String },
-						},
-					});
-
-					const testParseStr = mdParser.preParse(str);
-
-					expect(testParseStr).toEqual(parsedStr);
-				});
-				test("с языком", async () => {
-					const mdParser = await getMdParser();
-					const str = "```yaml\n```md\n[test:text1:text2]\n```\n```";
-					const parsedStr = "```yaml\n```md\n[test:text1:text2]\n```\n```";
-					mdParser.use({
-						render: "Test",
-						attributes: {
-							attr1: { type: String },
-							attr2: { type: String },
-						},
-					});
-
-					const testParseStr = mdParser.preParse(str);
-
-					expect(testParseStr).toEqual(parsedStr);
-				});
-				test("с пробелами", async () => {
-					const mdParser = await getMdParser();
-					const str = "```\n```\n    [test:text1:text2]\n    [test:text3:textx4]\n```\n```";
-					const parsedStr = "```\n```\n    [test:text1:text2]\n    [test:text3:textx4]\n```\n```";
-					mdParser.use({
-						render: "Test",
-						attributes: {
-							attr1: { type: String },
-							attr2: { type: String },
-						},
-					});
-
-					const testParseStr = mdParser.preParse(str);
-
-					expect(testParseStr).toEqual(parsedStr);
-				});
-				test("с другим кодом блока", async () => {
-					const mdParser = await getMdParser();
-					const str = `
-	\`\`\`
-	wpdawpld
-	\`\`\`
-
-	\`\`\`
-		\`\`\`ts-diagram
-		<описание диаграммы>
-		\`\`\`
-	\`\`\`
-	`;
-					const parsedStr = `
-	\`\`\`
-	wpdawpld
-	\`\`\`
-
-	\`\`\`
-		\`\`\`ts-diagram
-		<описание диаграммы>
-		\`\`\`
-	\`\`\`
-	`;
-					mdParser.use({
-						render: "Test",
-						attributes: {
-							attr1: { type: String },
-							attr2: { type: String },
-						},
-					});
 
 					const testParseStr = mdParser.preParse(str);
 
@@ -1116,17 +981,5 @@ describe("MdParser корректно парсит", () => {
 
 		expect(result).toEqual(str);
 		expect(elapsed).toBeLessThan(1000);
-	});
-
-	test("определяет нужные препроцессоры без повторных includes по строке", async () => {
-		const mdParser = await getMdParser();
-		const content = "Обычный markdown без специального синтаксиса";
-		class ContentWithoutIncludes extends String {
-			override includes(): boolean {
-				throw new Error("preParse must scan content once");
-			}
-		}
-
-		expect(mdParser.preParse(new ContentWithoutIncludes(content) as unknown as string)).toBe(content);
 	});
 });

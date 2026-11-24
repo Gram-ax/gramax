@@ -12,6 +12,8 @@ export enum Page {
 	RESOURCES = "resources",
 	MAIL = "mail",
 	GUESTS = "guests",
+	ERROR_CHECK = "errorCheck",
+	SEARCH = "search",
 	ACCESS_TOKENS = "accessTokens",
 	LICENSE = "license",
 }

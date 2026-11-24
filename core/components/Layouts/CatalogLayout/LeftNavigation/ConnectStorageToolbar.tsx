@@ -4,13 +4,19 @@ import t from "@ext/localization/locale/translate";
 import { GlassToolbar, GlassToolbarButton, GlassToolbarIcon, GlassToolbarText } from "@ui-kit/GlassToolbar";
 
 const ConnectStorageToolbar = () => {
-	const { url, enabled } = PageDataContextService.value.conf.enterpriseCloud;
+	const { enterpriseCloud, enterprise } = PageDataContextService.value.conf;
 
 	return (
 		<GlassToolbar className="w-fit" variant="single">
 			<ConnectStorage
-				trigger={(isLoading) => (
-					<GlassToolbarButton data-qa="qa-connect-storage" data-testid="connect-storage-trigger" focusable>
+				trigger={({ isLoading, disabled, onClick }) => (
+					<GlassToolbarButton
+						data-qa="qa-connect-storage"
+						data-testid="connect-storage-trigger"
+						disabled={disabled}
+						focusable
+						onClick={onClick}
+					>
 						{isLoading ? (
 							<GlassToolbarIcon
 								className="animate-spin motion-reduce:animate-none"
@@ -20,7 +26,9 @@ const ConnectStorageToolbar = () => {
 							<GlassToolbarIcon icon="cloud-off" />
 						)}
 						<GlassToolbarText className="text-xs font-medium">
-							{url && enabled ? t("publish-catalog") : t("connect-storage")}
+							{(enterpriseCloud.url && enterpriseCloud.enabled) || enterprise.gesUrl
+								? t("publish-catalog")
+								: t("connect-storage")}
 						</GlassToolbarText>
 					</GlassToolbarButton>
 				)}

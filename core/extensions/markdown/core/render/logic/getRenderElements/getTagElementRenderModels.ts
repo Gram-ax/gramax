@@ -40,6 +40,8 @@ import { module } from "@ext/markdown/elements/module/model/module";
 import { note } from "@ext/markdown/elements/note/render/model/note";
 import { OpenApi } from "@ext/markdown/elements/openApi/render/model/OpenApi";
 import { question } from "@ext/markdown/elements/question/render/models/question";
+import { questionColumn } from "@ext/markdown/elements/question/render/models/questionColumn";
+import { choice, scenario, step } from "@ext/markdown/elements/scenario/render/model/scenario";
 import { see } from "@ext/markdown/elements/see/model/see";
 import { sourceComment } from "@ext/markdown/elements/sourceComment/render/models/sourceComment";
 import { col, colgroup, table, td, tr } from "@ext/markdown/elements/table/render/model/table";
@@ -93,7 +95,7 @@ export default function getTagElementRenderModels(context?: PrivateParserContext
 		issue,
 		color,
 		highlight,
-		video,
+		video: video(context),
 		note,
 		alert,
 		table,
@@ -110,6 +112,9 @@ export default function getTagElementRenderModels(context?: PrivateParserContext
 		when,
 		tabs,
 		tab,
+		scenario,
+		step,
+		choice,
 		gallery,
 		cut,
 		cmd,
@@ -119,6 +124,7 @@ export default function getTagElementRenderModels(context?: PrivateParserContext
 		br,
 		questionAnswer: questionAnswer(),
 		question: question(),
+		questionColumn: questionColumn(),
 		"inline-property": inlineProperty,
 		"source-comment": sourceComment,
 		"block-field": blockField,

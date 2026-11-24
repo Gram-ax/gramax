@@ -2,6 +2,7 @@ import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import fileNameUtils from "@core-ui/fileNameUtils";
 import { transliterate } from "@core-ui/languageConverter/transliterate";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import NotionAPI from "@ext/notion/api/NotionAPI";
 import convertNotionUnsupportedNode from "@ext/notion/logic/convertNotionUnsupportedNode";
@@ -67,7 +68,10 @@ export default class NotionConverter {
 			const extension = contentTypeToExtension(contentType);
 
 			if (!extension) {
-				throw new Error(`${t("import.error.ext-not-supported")} ${fileLink}`);
+				const values = { ext: fileLink };
+				throw new DefaultError(t("import.error.ext-not-supported", values), null, {
+					messageTemplate: { key: "import.error.ext-not-supported", values },
+				});
 			}
 
 			const title = transliterate(this._page.title, { kebab: true, maxLength: 50 });

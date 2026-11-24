@@ -1,3 +1,4 @@
+import t from "@ext/localization/locale/translate";
 import { Checkbox, type CheckedState } from "@ui-kit/Checkbox";
 import type { ColumnDef } from "@ui-kit/DataTable";
 import { Icon } from "@ui-kit/Icon";
@@ -37,7 +38,11 @@ export const selectColumn = <T,>(): ColumnDef<T> => ({
 
 export const editColumn = <T,>(): ColumnDef<T> => ({
 	id: TABLE_EDIT_COLUMN_CODE,
-	cell: () => <Icon className="text-muted" icon="pen" />,
+	cell: () => (
+		<button aria-label={t("edit")} type="button">
+			<Icon className="text-muted" icon="pen" />
+		</button>
+	),
 	size: 32,
 	meta: { cellClassName: "cursor-pointer !pr-0" },
 	enableSorting: false,

@@ -1,5 +1,4 @@
 import { useDebounce } from "@core-ui/hooks/useDebounce";
-import useWatch from "@core-ui/hooks/useWatch";
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import t from "@ext/localization/locale/translate";
 import type { LoadOptionsResult } from "@ui-kit/AsyncSearchSelect";
@@ -39,7 +38,6 @@ export const FilterMultiSelect = (props: FilterMultiSelectProps) => {
 	} = props;
 	const [isLoading, setIsLoading] = useState(false);
 	const [options, setOptions] = useState<SearchSelectOption[]>([]);
-	const [selectedOptions, setSelectedOptions] = useState<SearchSelectOption[]>([]);
 
 	const { start: debouncedLoadOptions, cancel: cancelDebouncedLoadOptions } = useDebounce(
 		(value: string) => {
@@ -52,24 +50,13 @@ export const FilterMultiSelect = (props: FilterMultiSelectProps) => {
 		true,
 	);
 
-	useWatch(() => {
-		if (!existingOptions?.length) setSelectedOptions([]);
-	}, [existingOptions?.length]);
-
 	const handleTestsChange = useCallback(
-		(newOption: SearchSelectOption) => {
-			setSelectedOptions((prevOptions) => {
-				const isExist = prevOptions.includes(newOption);
-				const newOptions = isExist
-					? prevOptions.filter((option) => option.value !== newOption.value)
-					: [...prevOptions, newOption];
-
-				const testsToAdd = newOptions.map((test) => String(test.value));
-				isExist ? onRemove(testsToAdd) : onAdd(testsToAdd);
-				return newOptions;
-			});
+		(option: SearchSelectOption) => {
+			const value = String(option.value);
+			if (existingOptions.includes(value)) onRemove(existingOptions.filter((existing) => existing !== value));
+			else onAdd([...existingOptions, value]);
 		},
-		[onAdd, onRemove],
+		[existingOptions, onAdd, onRemove],
 	);
 
 	const onSearchChange = useCallback(
@@ -98,7 +85,7 @@ export const FilterMultiSelect = (props: FilterMultiSelectProps) => {
 			<Popover onOpenChange={handleOpenChange}>
 				<PopoverTrigger asChild>
 					<Button disabled={disabled} endIcon="chevron-down" startIcon={icon} variant="outline">
-						{trigger} {selectedOptions.length > 0 ? `(${selectedOptions.length})` : ""}
+						{trigger} {existingOptions.length > 0 ? `(${existingOptions.length})` : ""}
 					</Button>
 				</PopoverTrigger>
 				<PopoverContent align="start" className="p-0">
@@ -122,7 +109,7 @@ export const FilterMultiSelect = (props: FilterMultiSelectProps) => {
 							{!isLoading &&
 								options.map((option) => (
 									<CommandItem key={option.value} onSelect={() => handleTestsChange(option)}>
-										<Checkbox checked={selectedOptions.includes(option)} />
+										<Checkbox checked={existingOptions.includes(String(option.value))} />
 										<TextOverflowTooltip className="max-w-full truncate w-full">
 											{option.label}
 										</TextOverflowTooltip>

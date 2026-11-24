@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: apiUrlCreator changes on workspace switch */
 import type { ClientGitStatus } from "@app/commands/versionControl/statuses";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BranchCheckoutBlockedDialog } from "../components/BranchCheckoutBlockedDialog";
@@ -11,7 +11,7 @@ import { getBranchCheckoutDecision } from "./getBranchCheckoutDecision";
 
 /** Both the branch panel and checkout from a link use the same device-local preference. */
 export const useBranchCheckout = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const [pending, setPending] = useState<{ fromBranch: string; toBranch: string } | null>(null);
 	const [blockedBranch, setBlockedBranch] = useState<string | null>(null);
 	const resolveChoice = useRef<((choice: BranchCheckoutChoice | null) => void) | null>(null);

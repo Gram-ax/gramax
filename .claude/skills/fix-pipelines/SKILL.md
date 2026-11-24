@@ -51,7 +51,7 @@ cut -f3 /tmp/failed-jobs.tsv | sort | uniq -c | sort -rn
 glab api "projects/155/jobs/$JOB_ID/trace" | tail -50
 ```
 
-**Group by job name, not by job id** — the same broken `next-e2e-pw` across 8
+**Group by job name, not by job id** — the same broken `docportal-e2e-pw` across 8
 pipelines is *one* worklist item, not eight. For each distinct job name record:
 
 - **Failure rate** over the swept window (`failed pipelines / pipelines that ran it`).

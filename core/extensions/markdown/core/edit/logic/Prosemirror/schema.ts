@@ -27,6 +27,10 @@ import floatSchemaModifier from "@ext/markdown/elements/float/edit/logic/floatSc
 import fragmentSchema from "@ext/markdown/elements/fragment/edit/model/fragmentSchema";
 import fragmentLinkSchema from "@ext/markdown/elements/fragment-link/edit/model/fragmentLinkSchema";
 import gallerySchema from "@ext/markdown/elements/gallery/edit/model/gallerySchema";
+import {
+	gitConflictSchema,
+	gitConflictSideSchema,
+} from "@ext/markdown/elements/gitConflict/edit/model/gitConflictSchema";
 import heading from "@ext/markdown/elements/heading/edit/model/headingSchema";
 import highlightSchema from "@ext/markdown/elements/highlight/edit/model/schema";
 import horizontal_rule from "@ext/markdown/elements/hr/edit/model/hrSchema";
@@ -45,7 +49,11 @@ import note from "@ext/markdown/elements/note/edit/model/noteSchema";
 import noteTitle from "@ext/markdown/elements/note/edit/model/noteTitleSchema";
 import openApiSchema from "@ext/markdown/elements/openApi/edit/models/openApiSchema";
 import paragraphSchema from "@ext/markdown/elements/paragraph/editor/model/paragraphSchema";
+import questionColumnSchema from "@ext/markdown/elements/question/edit/models/questionColumnSchema";
 import questionSchema from "@ext/markdown/elements/question/edit/models/questionSchema";
+import choiceSchema from "@ext/markdown/elements/scenario/edit/model/choiceSchema";
+import scenarioSchema from "@ext/markdown/elements/scenario/edit/model/scenarioSchema";
+import stepSchema from "@ext/markdown/elements/scenario/edit/model/stepSchema";
 import secretSchema from "@ext/markdown/elements/secret/edit/model/secretSchema";
 import {
 	inlineSourceCommentSchema,
@@ -81,6 +89,9 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 
 			tab: tabSchema,
 			tabs: tabsSchema,
+			scenario: scenarioSchema,
+			step: stepSchema,
+			choice: choiceSchema,
 
 			heading,
 			paragraph: paragraphSchema,
@@ -99,6 +110,10 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 
 			openapi: openApiSchema,
 			fragment: fragmentSchema,
+			gitConflict: gitConflictSchema,
+			gitConflictMineSide: gitConflictSideSchema("mine"),
+			gitConflictBaseSide: gitConflictSideSchema("base"),
+			gitConflictIncomingSide: gitConflictSideSchema("incoming"),
 			diagrams: diagramsSchema,
 			mermaid,
 			"plant-uml": plantUml,
@@ -106,6 +121,7 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 
 			question: questionSchema,
 			questionAnswer: questionAnswerSchema,
+			questionColumn: questionColumnSchema,
 
 			"inline-property": inlinePropertySchema,
 			"inline-source-comment": inlineSourceCommentSchema,

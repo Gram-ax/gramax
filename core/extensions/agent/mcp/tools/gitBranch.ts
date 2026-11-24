@@ -39,7 +39,7 @@ export async function runGitBranch({ app, ctx, input }: ToolExecutionContext): P
 
 		const sourceData = app.rp.getSourceData(ctx, await catalog.repo.storage.getSourceName());
 		const previous = await gvc.getCurrentBranchName(false);
-		const conflicts = await catalog.repo.checkout({ data: sourceData, branch: branchName });
+		const { files: conflicts } = await catalog.repo.checkout({ data: sourceData, branch: branchName });
 		await app.wm.current().refreshCatalog(catalogName);
 
 		return ok(

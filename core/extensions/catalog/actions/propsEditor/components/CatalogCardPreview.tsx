@@ -6,8 +6,8 @@ import type { CatalogLogo } from "@core-ui/ContextServices/CatalogLogoService/ca
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import { useSetting } from "@ext/settings/logic/hooks";
 import Theme from "@ext/Theme/Theme";
+import { useTheme } from "@ext/Theme/useTheme";
 import { Icon } from "@ui-kit/Icon";
 import { FieldLabel } from "@ui-kit/Label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ui-kit/Tabs";
@@ -29,7 +29,7 @@ const getCatalogLogo = (formEntry: FormLogoEntry): CatalogLogo => {
 };
 
 export const CatalogCardPreview = ({ form }: CatalogCardPreviewProps) => {
-	const [initialTheme] = useSetting("general.theme");
+	const initialTheme = useTheme();
 	const [theme, setTheme] = useState(initialTheme);
 	const catalogName = form.watch("title");
 	const description = form.watch("description");

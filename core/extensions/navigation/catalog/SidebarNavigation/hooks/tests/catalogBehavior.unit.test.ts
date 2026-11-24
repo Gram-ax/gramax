@@ -56,7 +56,8 @@ describe("A catalog whose top-level categories are read-only", () => {
 
 	test("takes no drop into an article at the top level, which would become a locked group", () => {
 		behave(toClientCatalogBehavior({ readOnlyTopCategories: true }));
-		const { setDragTarget } = navigationTreeStore.getState();
+		const { setDragging, setDragTarget } = navigationTreeStore.getState();
+		act(() => setDragging("fragments/a"));
 
 		act(() => setDragTarget({ anchorId: "readme", parentId: null, mode: DropMode.Into }));
 		expect(navigationTreeStore.getState().dragTarget).toBeNull();
@@ -75,7 +76,8 @@ describe("A catalog whose top-level categories are read-only", () => {
 describe("A catalog with no articles at its root", () => {
 	test("takes no drop at the root level", () => {
 		behave();
-		const { setDragTarget } = navigationTreeStore.getState();
+		const { setDragging, setDragTarget } = navigationTreeStore.getState();
+		act(() => setDragging("fragments/a"));
 
 		for (const mode of [DropMode.Before, DropMode.After]) {
 			act(() => setDragTarget({ anchorId: "templates", parentId: null, mode }));
@@ -88,6 +90,7 @@ describe("A catalog with no articles at its root", () => {
 	test("still takes a drop into a group and between its articles", () => {
 		behave();
 		const { setDragging, setDragTarget } = navigationTreeStore.getState();
+		act(() => setDragging("fragments/a"));
 
 		act(() => setDragTarget({ anchorId: "templates", parentId: null, mode: DropMode.Into }));
 		expect(navigationTreeStore.getState().dragTarget?.anchorId).toBe("templates");

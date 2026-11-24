@@ -141,8 +141,7 @@ export const listItemWordLayout: WordBlockChild = async ({ state, tag, addOption
 					maxPictureWidth,
 					indent: contentIndentTw,
 				},
-				wordRenderContext.parserContext,
-				wordRenderContext.resourceManager,
+				wordRenderContext,
 			);
 			listElements.push(...(Array.isArray(figure) ? figure : [figure]));
 			continue;

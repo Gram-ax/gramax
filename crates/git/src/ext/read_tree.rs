@@ -28,10 +28,24 @@ pub struct Stat {
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct LfsPointer {
+	pub oid: String,
+	pub size: usize,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct DirStat {
 	pub name: String,
 	#[serde(flatten)]
 	pub stat: Stat,
+}
+
+#[derive(Serialize, Clone, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TreeFileStat {
+	pub path: std::path::PathBuf,
+	pub size: usize,
 }
 
 pub trait RepoSelectTreeScope<'r, C: Creds> {
@@ -43,7 +57,10 @@ pub trait RepoSelectTreeScope<'r, C: Creds> {
 pub trait ReadTree {
 	fn exists<P: AsRef<Path>>(&self, path: P) -> Result<bool>;
 	fn stat<P: AsRef<Path>>(&self, path: P) -> Result<Stat>;
+	/// The LFS pointer the file at `path` is, whether or not its object is local; `None` for any other file.
+	fn lfs_pointer<P: AsRef<Path>>(&self, path: P) -> Result<Option<LfsPointer>>;
 	fn read_dir_stats<P: AsRef<Path>>(&self, path: P) -> Result<Vec<DirStat>>;
+	fn list_files<P: AsRef<Path>>(&self, path: P) -> Result<Vec<TreeFileStat>>;
 	fn read_dir<P: AsRef<Path>>(&self, path: P) -> Result<Vec<DirEntry>>;
 	fn read_to_vec<P: AsRef<Path>>(&self, path: P) -> Result<Vec<u8>>;
 	fn read_to_string<P: AsRef<Path>>(&self, path: P) -> Result<String>;
@@ -145,6 +162,15 @@ impl<C: Creds> ReadTree for RepoTreeScope<'_, '_, C> {
 		}
 	}
 
+	fn lfs_pointer<P: AsRef<Path>>(&self, path: P) -> Result<Option<LfsPointer>> {
+		let id = self.tree.get_path(path.as_ref())?.id();
+		let pointer = crate::ext::lfs::pointer_of_blob(&self.repo.0, id)?;
+		Ok(pointer.map(|pointer| LfsPointer {
+			oid: pointer.hex(),
+			size: pointer.size(),
+		}))
+	}
+
 	fn read_dir_stats<P: AsRef<Path>>(&self, path: P) -> Result<Vec<DirStat>> {
 		self
 			.read_dir(path.as_ref())?
@@ -184,6 +210,18 @@ impl<C: Creds> ReadTree for RepoTreeScope<'_, '_, C> {
 		Ok(paths)
 	}
 
+	fn list_files<P: AsRef<Path>>(&self, path: P) -> Result<Vec<TreeFileStat>> {
+		let tree = if path.as_ref().as_os_str().is_empty() {
+			Cow::Borrowed(&self.tree)
+		} else {
+			Cow::Owned(self.tree.get_path(path.as_ref())?.to_object(&self.repo.0)?.peel_to_tree()?)
+		};
+		let mut files = Vec::new();
+		self.collect_files(&tree, Path::new(""), &mut files)?;
+		files.sort_by(|left, right| left.path.cmp(&right.path));
+		Ok(files)
+	}
+
 	fn read_to_vec<P: AsRef<Path>>(&self, path: P) -> Result<Vec<u8>> {
 		let entry = self.tree.get_path(path.as_ref())?;
 		let object = entry.to_object(&self.repo.0)?;
@@ -205,5 +243,27 @@ impl<C: Creds> ReadTree for RepoTreeScope<'_, '_, C> {
 		let string =
 			String::from_utf8(self.read_to_vec(path)?).map_err(|err| git2::Error::new(ErrorCode::Invalid, ErrorClass::Object, err.to_string()))?;
 		Ok(string)
+	}
+}
+
+impl<C: Creds> RepoTreeScope<'_, '_, C> {
+	fn collect_files(&self, tree: &Tree<'_>, prefix: &Path, files: &mut Vec<TreeFileStat>) -> Result<()> {
+		for entry in tree.iter() {
+			let Some(name) = entry.name() else { continue };
+			let path = prefix.join(name);
+			let object = entry.to_object(&self.repo.0)?;
+			match object.kind() {
+				Some(ObjectType::Blob) => {
+					let size = blob::blob_size(&self.repo.0, entry.id())?;
+					files.push(TreeFileStat { path, size });
+				}
+				Some(ObjectType::Tree) => {
+					let subtree = object.into_tree().expect("tree kind must contain a tree");
+					self.collect_files(&subtree, &path, files)?;
+				}
+				_ => {}
+			}
+		}
+		Ok(())
 	}
 }

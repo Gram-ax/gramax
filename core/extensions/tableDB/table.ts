@@ -1,5 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
+import { type Dependency, type DependencySink, fileDependency } from "@core/ContentCache/Dependency";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import SilentError from "@ext/errorHandlers/silent/SilentError";
 import t from "@ext/localization/locale/translate";
 import { Level, trace } from "@ext/loggers/opentelemetry";
@@ -52,7 +54,7 @@ export interface Link {
 
 export class TableDB {
 	private _wm: WorkspaceManager;
-	private _tables: Map<string, Table[]> = new Map();
+	private _tables: Map<string, { tables: Table[]; source: Dependency }> = new Map();
 
 	constructor(private _parser: MarkdownParser) {}
 
@@ -63,10 +65,23 @@ export class TableDB {
 		this._wm.onCatalogChange(this._onChange.bind(this));
 	}
 
-	async getTableWithRefs(ref: ItemRef, tableName: string): Promise<TableWithRefs> {
-		const tables = await this.getTables(ref);
+	/** The same reader with no memory of schemas: each one read again from its file. */
+	withoutMemory(): TableDB {
+		const reader = new TableDB(this._parser);
+		reader._wm = this._wm;
+		return reader;
+	}
+
+	async getTableWithRefs(ref: ItemRef, tableName: string, sink?: DependencySink): Promise<TableWithRefs> {
+		const tables = await this.getTables(ref, sink);
 		const table = tables.find((table) => table.code === tableName);
-		if (!table) throw new Error(`${t("diagram.error.tabledb-not-found")}: "${tableName}"`);
+		if (!table) {
+			const values = { table: tableName };
+			throw new DefaultError(t("diagram.error.tabledb-not-found", values), null, {
+				messageTemplate: { key: "diagram.error.tabledb-not-found", values },
+				titleTemplate: { key: "diagram.error.tabledb-not-found-title", values: {} },
+			});
+		}
 		const tableWithRefs: TableWithRefs = { ...table, refs: {} };
 		table.fields.forEach((field) => {
 			if (field.refObject) {
@@ -76,12 +91,16 @@ export class TableDB {
 		return tableWithRefs;
 	}
 
-	async getTables(ref: ItemRef): Promise<Table[]> {
+	async getTables(ref: ItemRef, sink?: DependencySink): Promise<Table[]> {
 		const refUid = this._getRefUID(ref);
-		let tables = this._tables.get(refUid);
+		const known = this._tables.get(refUid);
+		if (known) {
+			sink?.dependOn(known.source);
+			return known.tables;
+		}
 
-		if (tables) return tables;
-		tables = await this.readSchema(ref);
+		const { content, source } = await this._read(ref, sink);
+		const tables = this._parseSchema(ref, content);
 		for (const table of tables) {
 			await this._parseTableToMd(table);
 			table.fields.forEach((field) => {
@@ -90,23 +109,23 @@ export class TableDB {
 						tables.find((table) => table.code === field.refObject)?.subtitle ?? null;
 			});
 		}
-		this._tables.set(refUid, tables);
+		this._tables.set(refUid, { tables, source });
 
 		return tables;
 	}
 
 	async readSchema(ref: ItemRef): Promise<Table[]> {
-		const fp = this._wm.current().getFileProvider();
-		let content = "";
-		try {
-			content = await fp.read(ref.path);
-		} catch {
-			throw new SilentError(`${t("diagram.error.tabledb-file-not-found")}: "${ref.path}"`);
-		}
+		return this._parseSchema(ref, (await this._read(ref)).content);
+	}
+
+	private _parseSchema(ref: ItemRef, content: string | null): Table[] {
+		if (content == null) throw new SilentError(`${t("diagram.error.tabledb-file-not-found")}: "${ref.path}"`);
 		const file = yaml.load(content);
 		const fields = new Map<string, Field>();
-		if (file["$fields"]) {
-			let f = file["$fields"];
+		// biome-ignore lint/complexity/useLiteralKeys: `yaml.load` returns `unknown`, no property access
+		const rawFields = file["$fields"];
+		if (rawFields) {
+			let f = rawFields;
 			if (!Array.isArray(f)) {
 				const fields: Field[] = [];
 				for (const fkey in f) {
@@ -159,14 +178,9 @@ export class TableDB {
 		return objects;
 	}
 
-	async readDiagram(ref: ItemRef): Promise<Diagram> {
-		const fp = this._wm.current().getFileProvider();
-		let file = "";
-		try {
-			file = await fp.read(ref.path);
-		} catch {
-			return null;
-		}
+	async readDiagram(ref: ItemRef, sink?: DependencySink): Promise<Diagram> {
+		const { content: file } = await this._read(ref, sink);
+		if (file == null) return null;
 		const diagram = yaml.load(file) as Diagram;
 		let positions: TablePosition[];
 		if (!Array.isArray(diagram.tables)) {
@@ -196,6 +210,20 @@ export class TableDB {
 
 	private _onChange(): void {
 		this._tables = new Map();
+	}
+
+	/** A file that is there but failed to read is not a missing one: the result then rests on the failure. */
+	private async _read(ref: ItemRef, sink?: DependencySink): Promise<{ content: string | null; source: Dependency }> {
+		const fp = this._wm.current().getFileProvider();
+		let content: string | null = null;
+		try {
+			content = await fp.read(ref.path);
+		} catch {
+			if (await fp.exists(ref.path).catch(() => true)) sink?.markIncomplete();
+		}
+		const source = fileDependency(ref.path, content);
+		sink?.dependOn(source);
+		return { content, source };
 	}
 
 	private async _parseToMd(str: string): Promise<string> {

@@ -190,6 +190,37 @@ describe("workspaceLfsMigration", () => {
 
 			expect(d).toEqual({ added: [], removed: [], legacyStaged: false });
 		});
+
+		test("an attachment pasted before the first publication goes to LFS without workspace masks", async () => {
+			// What `storage/init` hands over: a repository just `git init`-ed, with no HEAD yet.
+			await dfp.delete(fixturePath);
+			await dfp.mkdir(fixturePath);
+			await GitVersionControl.init(dfp, fixturePath, mockUserData);
+			repo = new WorkdirRepository(
+				fixturePath,
+				dfp,
+				new GitVersionControl(fixturePath, dfp),
+				new GitStorage(fixturePath, dfp),
+				new ApplicationCache(),
+				false,
+			);
+			await dfp.write(repPath("article.md"), "# hi\n\n![](./image.png)");
+			await dfp.write(repPath("image.png"), "binary");
+
+			await applyWorkspaceLfsMigration(makeWorkspace(undefined, { auto: true }), makeCatalog(), mockUserData, [
+				"*.png",
+			]);
+
+			expect(treeFiles()).toEqual([".gitattributes"]);
+			expect(blob(".gitattributes")).toContain("*.png filter=lfs");
+
+			await repo.publish({
+				commitMessage: "first",
+				data: mockUserData,
+				filesToPublish: [path("article.md"), path("image.png")],
+			});
+			expect(isLfsPointer("image.png")).toBe(true);
+		});
 	});
 
 	test("apply writes isolated commit and pushes, workdir stays clean", async () => {

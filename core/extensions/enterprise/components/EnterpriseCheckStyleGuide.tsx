@@ -1,11 +1,11 @@
 import Icon from "@components/Atoms/Icon";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { getEditorStore } from "@core-ui/stores/EditorStore";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import t from "@ext/localization/locale/translate";
@@ -47,7 +47,7 @@ const EnterpriseCheckStyleGuide = () => {
 	const workspace = WorkspaceService.current();
 
 	const gesUrl = PageDataContextService.value.conf.enterprise.gesUrl;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	if (!workspace?.enterprise?.modules?.styleGuide) return null;
 

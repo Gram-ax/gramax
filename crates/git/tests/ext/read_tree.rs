@@ -213,6 +213,33 @@ fn read_dir_stats(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> 
 	Ok(())
 }
 
+#[rstest]
+fn list_files_returns_recursive_paths_and_resolved_sizes(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	fs::create_dir_all(sandbox.path().join("catalog/nested"))?;
+	fs::write(sandbox.path().join("catalog/root.bin"), "root")?;
+	fs::write(sandbox.path().join("catalog/nested/file.bin"), "nested")?;
+	fs::write(sandbox.path().join("outside.bin"), "outside")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	let files = repo.read_tree_head()?.list_files("catalog")?;
+
+	assert_eq!(
+		files,
+		vec![
+			TreeFileStat {
+				path: PathBuf::from("nested/file.bin"),
+				size: 6,
+			},
+			TreeFileStat {
+				path: PathBuf::from("root.bin"),
+				size: 4,
+			},
+		]
+	);
+	Ok(())
+}
+
 /// A version may name a branch that has no local ref here, so a reference scope has to fall back to the
 /// remote-tracking ref instead of failing to resolve.
 #[rstest]

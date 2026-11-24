@@ -1,0 +1,11 @@
+{
+	"note": "One paragraph, two rewrites: the merge keeps the base text there and hands both versions to the reader.",
+	"merged": ["Release notes", "First paragraph.", "Second paragraph.", "Third paragraph."],
+	"conflicts": [
+		{
+			"base": ["Second paragraph."],
+			"mine": ["Second paragraph, mine."],
+			"incoming": ["Second paragraph, incoming."]
+		}
+	]
+}

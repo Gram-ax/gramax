@@ -52,9 +52,10 @@ export const GesCloudUserAccessPickerDialogContent = (props: UserAccessPickerDia
 				resources: [],
 			});
 
-			actions.createNew(invite.email);
+			const isEditor = invite.workspaceRole === "editor";
+			actions.createNew({ value: invite.email, isEditor, isWorkspaceOwner: false });
 
-			await ensureLoaded("workspace", true);
+			await Promise.all([ensureLoaded("workspace", true), isEditor ? ensureLoaded("editors", true) : undefined]);
 
 			showPopover(t("enterprise-cloud.org-settings.users.invite-toast"));
 		},

@@ -93,7 +93,7 @@ export const MCP_PROMPT_MAP = {
 		input: {
 			attachmentItemPath: parameterDescriptions.attachmentItemPath,
 			headingId:
-				"Необязательно: используй только если чтение всего файла вернуло ошибку. id чанка для чтения (chunk~1, section-chunk~1, …).",
+				"Необязательно: id чанка из data.headings — они приходят вместо content, если документ слишком большой (chunk~1, section-chunk~1, …). Без headingId — весь документ.",
 			fromLine: parameterDescriptions.fromLine,
 			toLine: parameterDescriptions.toLine,
 		},
@@ -266,7 +266,7 @@ export const MCP_PROMPT_MAP = {
 		},
 	},
 	readFile: {
-		description: `Прочитать служебный файл или исходник статьи из репозитория каталога. Файлы статей (картинки, документы, схемы) читай через read_document по @resources/r<n>. Без headingId и без диапазона — полный текст; с headingId из data.headings — чанк. ${parameterDescriptions.readRange}`,
+		description: `Прочитать служебный файл или исходник статьи из репозитория каталога. Файлы статей (картинки, документы, схемы) читай через read_document по @resources/r<n>. Без headingId и без диапазона — полный текст; с headingId из data.headings — чанк. ${parameterDescriptions.readRange} Статьи и разделы читай через read_catalog_item: read_file отдаёт сырой файл хранения, где ссылки, комментарии и диаграммы записаны в другом формате, и такой текст не подходит для oldContent и write_catalog_item.`,
 		tooLarge: "Файл слишком большой. Возьми data.headings из этого ответа и повтори с более узким headingId.",
 		rangeTooLarge:
 			"Фрагмент слишком большой. Повтори с более узким диапазоном fromLine/toLine — длина файла в data.totalLines.",
@@ -274,7 +274,8 @@ export const MCP_PROMPT_MAP = {
 		input: {
 			catalogName: parameterDescriptions.catalogName,
 			filePath: "Путь к файлу относительно корня каталога.",
-			headingId: "Необязательно: используй только если чтение всего файла вернуло ошибку.",
+			headingId:
+				"Необязательно: id чанка из data.headings — они приходят вместо content, если файл слишком большой.",
 			fromLine: parameterDescriptions.fromLine,
 			toLine: parameterDescriptions.toLine,
 		},

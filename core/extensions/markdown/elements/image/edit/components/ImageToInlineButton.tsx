@@ -1,5 +1,6 @@
 import t, { type TranslationKey } from "@ext/localization/locale/translate";
 import { getInlineBlocker, type InlineBlocker } from "@ext/markdown/elements/image/edit/logic/convertToInline";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type { Editor } from "@tiptap/core";
 import { GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
 
@@ -20,7 +21,7 @@ const ImageToInlineButton = ({ editor, getPos }: ImageToInlineButtonProps) => {
 	// A gallery holds pictures only: its item has no line of text to join.
 	if (editor.state.doc.resolve(pos).parent.type.name === "gallery") return null;
 
-	const blocker = getInlineBlocker(editor.state.doc, pos);
+	const blocker = getInlineBlocker(editor.state.doc, pos, getEditorContext(editor).hasTitle !== false);
 	const toInline = () => {
 		if (!editor || editor.isDestroyed) return;
 		editor.chain().focus().imageToInline().run();

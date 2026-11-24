@@ -3,13 +3,15 @@ import IoError from "@core/FileProvider/DiskFileProvider/DFPIOError";
 import { healthcheckEvents } from "@ext/git/core/GitCommands/errors/HealthcheckEvents";
 import { LibGit2Error } from "@ext/git/core/GitCommands/errors/LibGit2Error";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
-import { type CredsArgs, progress } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
 import { span } from "@ext/loggers/opentelemetry";
 import { fsArgOrder } from "./fsArgOrder";
-import { parseCommand, type RustCallFn } from "./index";
+import type { RustCallFn, RustCallOptions } from "./index";
+import { parseCommand } from "./parseCommand";
+import { printableArgs } from "./printableArgs";
+import redactCreds from "./redactCreds";
 
 /**
- * The napi binding of `apps/next/crates/next-gramax-core`: one exported function per fs/git command,
+ * The napi binding of `apps/docportal/crates/gramax-core-native`: one exported function per fs/git command,
  * plus a few non-callable exports (enums), hence `unknown` — every call site checks for a function.
  */
 export type NativeModule = Record<string, unknown>;
@@ -22,6 +24,12 @@ const tryParse = (data: any) => {
 	}
 };
 
+// Under Bun a napi error has no stack, so the message is the only thing to go by
+const parseNativeError = (err: any) => {
+	if (typeof err === "string") return tryParse(err);
+	return typeof err?.message === "string" ? tryParse(err.message) : err;
+};
+
 const intoTreeReadScope = (data: any) => {
 	if (!data || data === "HEAD") return { objectType: "Head", reference: null };
 	if (data.commit) return { objectType: "Commit", reference: data.commit };
@@ -30,7 +38,7 @@ const intoTreeReadScope = (data: any) => {
 
 /**
  * Builds the `rustCall` dispatcher over a loaded napi module. Shared by every Node environment that
- * has the module: `next` imports it statically, `cli` receives it from its entry point at startup.
+ * has the module: `docportal` loads it through `rustcall/docportal.ts` (jest through `rustcall/native.ts`), `cli` receives it from its entry point at startup.
  */
 export const createNativeCall = (native: NativeModule): RustCallFn => {
 	const callFs = async <O>(cmd: string, args: Record<string, unknown>): Promise<O> => {
@@ -71,12 +79,7 @@ export const createNativeCall = (native: NativeModule): RustCallFn => {
 			if (typeof result === "string") return JSON.parse(result) as O;
 			return result as O;
 		} catch (err: unknown) {
-			const error =
-				typeof err === "string"
-					? tryParse(err)
-					: (err as Error)?.stack
-						? tryParse((err as Error).message)
-						: err;
+			const error = parseNativeError(err);
 			if (error?.name === "Git") {
 				const subset = typeof error.subset === "number" ? error.subset : 0;
 				const klass = typeof error.class === "number" ? error.class : 0;
@@ -90,16 +93,15 @@ export const createNativeCall = (native: NativeModule): RustCallFn => {
 			throw new IoError({
 				name: `IO (${cmd})`,
 				code,
-				message: `${code ?? "Error"}: ${error?.message ?? error};\nargs: ${JSON.stringify(args, null, 4)}`,
+				message: `${code ?? "Error"}: ${error?.message ?? error};\nargs: ${printableArgs(args)}`,
 			});
 		}
 	};
 
-	const callGit = async <O>(cmd: string, args: any = {}): Promise<O> => {
+	const callGit = async <O>(cmd: string, args: any = {}, opts?: RustCallOptions): Promise<O> => {
 		let stringifiedArgs: string | null = null;
 
-		if (cmd === "clone")
-			args.callback = (_: unknown, val: string) => progress[args.opts.cancelToken]?.(JSON.parse(val));
+		if (cmd === "clone") args.callback = (_: unknown, val: string) => opts?.onProgress?.(JSON.parse(val));
 		if (cmd === "diff") stringifiedArgs = JSON.stringify(args);
 
 		if (typeof args.scope !== "undefined") args.scope = intoTreeReadScope(args.scope);
@@ -119,9 +121,8 @@ export const createNativeCall = (native: NativeModule): RustCallFn => {
 			if (result?.stack) throw result;
 			return typeof result === "string" ? JSON.parse(result) : result;
 		} catch (err: any) {
-			let error = typeof err === "string" ? tryParse(err) : err;
-			error = err?.stack ? tryParse(err.message) : error;
-			if ((args as CredsArgs)?.creds?.accessToken) (args as CredsArgs).creds.accessToken = "<redacted>";
+			const error = parseNativeError(err);
+			redactCreds(args);
 
 			const libGit2Error = new LibGit2Error(
 				`git (${cmd}, ${error.subset ?? "<unknown subset>"}, ${error.class ?? "<unknown class>"}, ${
@@ -143,8 +144,8 @@ export const createNativeCall = (native: NativeModule): RustCallFn => {
 		}
 	};
 
-	return async <O>(command: string, args: any = {}): Promise<O> => {
+	return async <O>(command: string, args: any = {}, opts?: RustCallOptions): Promise<O> => {
 		const [namespace, cmd] = parseCommand(command);
-		return namespace === "git" ? callGit<O>(cmd, args) : callFs<O>(cmd, args);
+		return namespace === "git" ? callGit<O>(cmd, args, opts) : callFs<O>(cmd, args);
 	};
 };

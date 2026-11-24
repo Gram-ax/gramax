@@ -180,7 +180,9 @@ describe("homeSections", () => {
 		const names = (target?: Section) => (target?.catalogLinks ?? []).map((catalogLink) => catalogLink.name);
 		const placements = (root: Section) =>
 			buildState(root).sections.flatMap((homeSection) =>
-				homeSection.items.flatMap((item) => (item.type === "catalog" ? [item.name] : item.items)),
+				homeSection.items.flatMap((item) =>
+					item.type === "catalog" ? [item.name] : item.type === "folder" ? item.items : [],
+				),
 			);
 
 		test("puts a catalog the layout does not mention into the section named by its doc-root group", () => {

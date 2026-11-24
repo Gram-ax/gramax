@@ -290,7 +290,7 @@ export const AgentSecretsTable = ({
 	return (
 		<div className="min-h-0 overflow-hidden rounded-lg border border-secondary-border [&_select]:appearance-none [&_input:not(:focus)]:!shadow-none [&_[role=combobox]:not(:focus)]:!shadow-none">
 			<OffsetScrollShadowContainer className="h-full [&>div>div]:overflow-visible" ref={scrollRef} topOffset={41}>
-				<Table className="w-full min-w-max table-fixed text-sm" containerClassName="border-0 rounded-none">
+				<Table className="w-full table-fixed text-sm" containerClassName="border-0 rounded-none">
 					<TableHeader className="sticky top-0 z-[1] [box-shadow:0_1px_0_0_hsl(var(--border))] [&_tr]:border-0">
 						<TableRow className="hover:bg-transparent">
 							<TableHead className="w-28 px-3">{t("app-settings.keys-passwords.kind-label")}</TableHead>

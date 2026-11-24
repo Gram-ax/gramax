@@ -3,6 +3,7 @@ import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
+import { collectPendingAutoLfsPatterns } from "@core/GitLfs/logic/collectCatalogAutoLfsPatterns";
 import { applyWorkspaceLfsMigration } from "@ext/enterprise/lfs/workspaceLfsMigration";
 import { initEnterpriseStorage } from "@ext/enterprise/utils/initEnterpriseStorage";
 import { initEnterpriseCloudStorage } from "@ext/enterprise-cloud/utils/initEnterpriseCloudStorage";
@@ -45,7 +46,19 @@ const init: Command<{ ctx: Context; catalogName: string; data: StorageData; arti
 			try {
 				if (!(await isCatalogReadOnly(this._app, workspace, ctx, currentCatalog))) {
 					const sourceData = rp.getSourceData(ctx, await repo.storage.getSourceName());
-					if (sourceData) await applyWorkspaceLfsMigration(workspace, currentCatalog, sourceData);
+					if (sourceData) {
+						// A failed scan must not skip the migration of the workspace's own patterns.
+						const pending = await collectPendingAutoLfsPatterns(
+							this._app,
+							ctx,
+							workspace,
+							currentCatalog,
+						).catch((e) => {
+							span()?.addEvent("lfs-pending-patterns-failed", { error: String(e) });
+							return [];
+						});
+						await applyWorkspaceLfsMigration(workspace, currentCatalog, sourceData, pending);
+					}
 				}
 			} catch (e) {
 				span()?.addEvent("lfs-migration-failed", { error: String(e) });

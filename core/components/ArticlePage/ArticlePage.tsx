@@ -8,6 +8,10 @@ import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceSe
 import useShowMainLangContentPreview from "@core-ui/hooks/useShowMainLangContentPreview";
 import { useItemLinks } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import ArticleErrorHandler from "@ext/errorHandlers/client/components/ArticleErrorHandler";
+import ArticleLetGo from "@ext/git/core/GitConflict/components/ArticleLetGo";
+import ArticleMoveDiffLine from "@ext/git/core/GitConflict/components/ArticleMoveDiffLine";
+import ArticlePlacementDiffLine from "@ext/git/core/GitConflict/components/ArticlePlacementDiffLine";
+import ArticleSettingsConflict from "@ext/git/core/GitConflict/components/ArticleSettingsConflict";
 import { useEffect } from "react";
 import Article from "../Article/Article";
 
@@ -23,18 +27,23 @@ const ArticlePage = ({ data }: { data: ArticlePageData }) => {
 	if (data.articleProps.welcome) return <Welcome data={data} />;
 	return (
 		<div className="flex flex-col h-fit min-h-dvh sm:h-full sm:min-h-0">
-			<ArticleErrorHandler resetKey={data.articleProps.logicPath}>
+			<ArticleErrorHandler resetKey={`${data.articleProps.logicPath}:${data.mode}`}>
 				<ArticleBreadcrumb
 					hasPreview={isShowMainLangContentPreview}
 					itemLinks={itemLinks}
 					showActions={data.mode !== "markdown"}
 				/>
-				<ArticleWithPreviewArticle
-					mainArticle={<Article data={data} />}
-					previewArticle={
-						isShowMainLangContentPreview && <ArticlePreview logicPath={data.articleProps.logicPath} />
-					}
-				/>
+				<ArticleMoveDiffLine />
+				<ArticlePlacementDiffLine />
+				<ArticleSettingsConflict />
+				<ArticleLetGo>
+					<ArticleWithPreviewArticle
+						mainArticle={<Article data={data} />}
+						previewArticle={
+							isShowMainLangContentPreview && <ArticlePreview logicPath={data.articleProps.logicPath} />
+						}
+					/>
+				</ArticleLetGo>
 				<ArticleFooter isReadMode={data.mode === "read"} />
 			</ArticleErrorHandler>
 		</div>

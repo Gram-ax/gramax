@@ -1,13 +1,17 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { TableHeaderTypes } from "@ext/markdown/elements/table/edit/model/tableTypes";
 import { parseCell } from "@ext/markdown/elements/table/pdf/tableCell";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
-import { isTag } from "@ext/pdfExport/utils/isTag";
 import type { JSONContent } from "@tiptap/core";
 import type { TableRow } from "./types";
 
+const isHeaderCell = (header: TableHeaderTypes, rowIndex: number, colIndex: number) =>
+	((header === TableHeaderTypes.ROW || header === TableHeaderTypes.BOTH) && rowIndex === 0) ||
+	((header === TableHeaderTypes.COLUMN || header === TableHeaderTypes.BOTH) && colIndex === 0);
+
 export const parseRow = async (
-	row: Tag | JSONContent,
+	row: JSONContent,
 	rowIndex: number,
+	header: TableHeaderTypes,
 	context: pdfRenderContext,
 	options: NodeOptions,
 ): Promise<{ tableRow: TableRow; widths: (number | string)[] }> => {
@@ -15,20 +19,14 @@ export const parseRow = async (
 	const widths: (number | string)[] = [];
 	let currentColIndex = 0;
 
-	for (const cell of "children" in row ? row.children : row.content || []) {
-		if (!cell) continue;
+	for (const cell of row.content) {
+		const isHeader = isHeaderCell(header, rowIndex, currentColIndex);
+		const { cellObject, colWidth } = await parseCell(cell, isHeader, tableRow, context, options);
 
-		if (isTag(cell) || (typeof cell === "object" && "type" in cell && cell.type === "tag")) {
-			const { cellObject, colWidth } = await parseCell(cell, rowIndex, tableRow, context, options);
+		tableRow[currentColIndex] = cellObject;
+		widths[currentColIndex] = colWidth;
 
-			const attrs = "attributes" in cell ? cell.attributes : cell.attrs;
-			const colspan = attrs?.colspan || 1;
-
-			tableRow[currentColIndex] = cellObject;
-			widths[currentColIndex] = colWidth;
-
-			currentColIndex += colspan;
-		}
+		currentColIndex += cell.attrs.colspan || 1;
 	}
 
 	return { tableRow, widths };

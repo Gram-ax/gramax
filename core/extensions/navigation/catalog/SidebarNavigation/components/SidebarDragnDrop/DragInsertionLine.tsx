@@ -1,12 +1,14 @@
 import { cn } from "@core-ui/utils/cn";
 import { Icon } from "@ui-kit/Icon";
+import type { CSSProperties } from "react";
 
 interface DragInsertionLineProps {
 	className?: string;
 	position?: "top" | "bottom";
+	style?: CSSProperties;
 }
 
-export const DragInsertionLine = ({ className, position = "bottom" }: DragInsertionLineProps) => {
+export const DragInsertionLine = ({ className, position = "bottom", style }: DragInsertionLineProps) => {
 	return (
 		<div
 			className={cn(
@@ -15,6 +17,7 @@ export const DragInsertionLine = ({ className, position = "bottom" }: DragInsert
 				className,
 			)}
 			data-sidebar="drag-insertion-line"
+			style={style}
 		>
 			<Icon className="h-2 w-2 shrink-0 stroke-[3] text-primary-fg" icon="circle" size="sm" />
 			<div className="h-px w-full rounded-full bg-primary-fg" />

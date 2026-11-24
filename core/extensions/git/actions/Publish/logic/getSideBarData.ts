@@ -1,7 +1,4 @@
-import type {
-	DiffFlattenTreeAnyItem,
-	DiffFlattenTreeResourceType,
-} from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import type SideBarData from "../model/SideBarData";
 import type SideBarResourceData from "../model/SideBarResourceData";
 
@@ -39,7 +36,7 @@ const getSideBarData = (
 		}
 
 		sideBarData.push({
-			parentPath: isResource ? (diffFile as DiffFlattenTreeResourceType).parentPath : undefined,
+			parentPath: isResource && diffFile.type === "resource" ? diffFile.parentPath : undefined,
 			pathname: diffFile.pathname,
 			isResource,
 			data: {

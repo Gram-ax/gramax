@@ -142,7 +142,7 @@ test.describe("Moving an article made from a template to another catalog", () =>
 			`${TOOLS.instruction.title} from the shared materials. Choose another catalog.`;
 		const error = sharedPage.getByRole("dialog").filter({ hasText: refusal });
 		await expect(error.getByText(refusal, { exact: true })).toBeVisible();
-		await error.getByRole("button", { name: "OK" }).click();
+		await error.getByRole("button", { name: "Close", exact: true }).click();
 		await expect(error).toBeHidden();
 
 		await expect(sharedPage).toHaveURL(new RegExp(`/${SOURCE.name}/${BY_SHARED.name}(/|$)`));

@@ -214,6 +214,32 @@ describe("Fix Addition Conflict Libgit2 фиксит конфликт", () => {
 			{ ancestor: null, ours: "some-file.txt", theirs: "some-file.txt" },
 		]);
 	});
+	test("reads temporary merge sides without existence preflights", async () => {
+		await dfp.write(repPath("1.txt~ours"), "ours");
+		await dfp.write(repPath("1.txt~theirs"), "theirs");
+		const exists = jest.spyOn(dfp, "exists");
+
+		await fixMerge([{ ancestor: null, ours: "1.txt", theirs: "1.txt" }], dfp, path("testRep"), git, null, null);
+
+		const probedPaths = exists.mock.calls.map(([file]) => file.value);
+		exists.mockRestore();
+		expect(probedPaths.filter((value) => value === "testRep/1.txt~ours")).toHaveLength(2);
+		expect(probedPaths).not.toContain("testRep/1.txt~Updated upstream");
+	});
+	test("reads an existing delete-conflict file once without existence checks", async () => {
+		await dfp.write(repPath("1.txt"), "plain content");
+		const exists = jest.spyOn(dfp, "exists");
+		const read = jest.spyOn(dfp, "read");
+
+		await fixMerge([{ ancestor: null, ours: "1.txt", theirs: null }], dfp, path("testRep"), git, null, null);
+
+		const actualExists = exists.mock.calls.filter(([file]) => file.value === "testRep/1.txt");
+		const actualReads = read.mock.calls.filter(([file]) => file.value === "testRep/1.txt");
+		exists.mockRestore();
+		read.mockRestore();
+		expect(actualExists).toHaveLength(0);
+		expect(actualReads).toHaveLength(1);
+	});
 	describe("восстанавливает контент удаленного по ошибке файла", () => {
 		test("добавлен у нас", async () => {
 			await dfp.delete(repPath("1.txt"));

@@ -1,5 +1,5 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator, useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import EditMarkdownTrigger from "@ext/article/actions/EditMarkdownTrigger";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import DeleteItem from "@ext/item/actions/DeleteItem";
@@ -25,7 +25,7 @@ interface BaseRightExtensionsProps extends DeleteItemProps {
 }
 
 const Delete = ({ id, onDelete, providerType, preDelete, confirmDeleteText }: DeleteItemProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const onConfirm = async () => {
 		if (preDelete && !(await preDelete(id))) return;
@@ -51,9 +51,9 @@ const Delete = ({ id, onDelete, providerType, preDelete, confirmDeleteText }: De
 };
 
 const BaseRightExtensions = (props: BaseRightExtensionsProps) => {
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const { id, onDelete, onEdit, onMarkdownChange, items, providerType, preDelete, confirmDeleteText, onOpenChange } =
 		props;
-	const apiUrlCreator = ApiUrlCreatorService.value;
 	const [isOpen, setIsOpen] = useState<boolean>(false);
 
 	const setOpen = useCallback(
@@ -65,18 +65,20 @@ const BaseRightExtensions = (props: BaseRightExtensionsProps) => {
 	);
 
 	const loadContent = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		const res = await FetchService.fetch(apiUrlCreator.getFileContentInGramaxDir(id, providerType));
 		if (res.ok) return await res.json();
-	}, [id, providerType]);
+	}, [id, providerType, getApiUrlCreator]);
 
 	const saveContent = useCallback(
 		async (content: string) => {
+			const apiUrlCreator = getApiUrlCreator();
 			const body = JSON.stringify({ content });
 			await FetchService.fetch(apiUrlCreator.updateFileInGramaxDir(id, providerType), body);
 
 			onMarkdownChange(id, content);
 		},
-		[id, onMarkdownChange, providerType],
+		[id, onMarkdownChange, providerType, getApiUrlCreator],
 	);
 
 	return (

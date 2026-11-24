@@ -1,0 +1,94 @@
+{
+	"incoming": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "heading",
+				"attrs": {
+					"level": 1,
+					"id": null,
+					"isCustomId": false
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "Release notes"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "First paragraph."
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Second paragraph."
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Third paragraph, incoming."
+					}
+				]
+			}
+		]
+	},
+	"mine": {
+		"type": "doc",
+		"content": [
+			{
+				"type": "heading",
+				"attrs": {
+					"level": 1,
+					"id": null,
+					"isCustomId": false
+				},
+				"content": [
+					{
+						"type": "text",
+						"text": "Release notes"
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "First paragraph, mine."
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Second paragraph."
+					}
+				]
+			},
+			{
+				"type": "paragraph",
+				"content": [
+					{
+						"type": "text",
+						"text": "Third paragraph."
+					}
+				]
+			}
+		]
+	}
+}

@@ -40,6 +40,8 @@ export class MarkdownParseError extends Error {
 	) {
 		super(cause.message, { cause });
 		this.name = "MarkdownParseError";
+		// The API sends one level of cause, and this wrapper is raised far from where a token handler broke.
+		if (cause.stack) this.stack = cause.stack;
 	}
 }
 
@@ -92,6 +94,11 @@ class MarkdownParseState {
 
 	top() {
 		return this.stack[this.stack.length - 1];
+	}
+
+	/** The document itself is never closed by a token. */
+	isOpen(type: NodeType) {
+		return this.stack.some((frame, depth) => depth > 0 && frame.type === type);
 	}
 
 	push(elt: Node) {
@@ -217,7 +224,13 @@ function tokenHandlers(schema: Schema, tokens: { [token: string]: ParseSpec }) {
 					? async (state, tok, tokens, i) => state.openNode(nodeType, await attrs(spec, tok, tokens, i))
 					: (state) => state.openNode(nodeType, { ...spec.attrs });
 
-				handlers[`${type}_close`] = (state) => state.closeNode();
+				// As in HTML, a close also ends what was left open inside its node (`<div>` in a table cell).
+				// A close whose node is not open is half of a pair cut by a sync conflict: skip it.
+				handlers[`${type}_close`] = (state) => {
+					if (!state.isOpen(nodeType)) return;
+					while (state.top().type !== nodeType) state.closeNode();
+					state.closeNode();
+				};
 			}
 		} else if (spec.node) {
 			const nodeType = (schema as any).nodeType(spec.node);

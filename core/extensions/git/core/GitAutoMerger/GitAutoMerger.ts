@@ -25,10 +25,12 @@ export class GitAutoMerger {
 
 		for (let i = 0; i < newMergeResult.length; i++) {
 			const merge = newMergeResult[i];
-			if (!merge.ours) continue;
+			const mine = "mine" in merge ? merge.mine?.path : merge.ours;
+			const incoming = "incoming" in merge ? merge.incoming?.path : merge.theirs;
+			if (!mine) continue;
 
-			const oursPath = this._repoPath.join(new Path(merge.ours));
-			const theirsPath = merge.theirs ? this._repoPath.join(new Path(merge.theirs)) : null;
+			const oursPath = this._repoPath.join(new Path(mine));
+			const theirsPath = incoming ? this._repoPath.join(new Path(incoming)) : null;
 
 			let conflictedContent: string;
 			let conflictedPath: Path;

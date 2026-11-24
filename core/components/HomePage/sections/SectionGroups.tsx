@@ -1,4 +1,3 @@
-import FavoriteCatalogLinkService from "@ext/article/Favorite/components/FavoriteCatalogLinkService";
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { ContentDivider } from "@ui-kit/Divider";
@@ -9,15 +8,15 @@ import Group from "../Group";
 import { type HomeGroupContextValue, HomeGroupProvider } from "../HomeGroupContext";
 import { useHomepageLayoutStore } from "../store/homepageLayoutStore";
 import { type HomeSection, type HomeSections, isHomeFolder, UNCATEGORIZED_ID } from "../utils/homeLayoutTypes";
-import type { SectionEditActions, SortableGroupComponent } from "./sectionTypes";
+import type { GeneratedGroup, SectionEditActions, SortableGroupComponent } from "./sectionTypes";
 
 interface SectionGroupsProps {
 	dndSections: HomeSections;
+	generatedGroups: GeneratedGroup[];
 	linkByName: Record<string, CatalogLink>;
 	linksOf: (section: HomeSection) => CatalogLink[];
 	editMode?: boolean;
 	dropIndicator?: DropIndicator;
-	layoutAnimationTick?: number;
 	setPreviewFolderId: Dispatch<SetStateAction<string | null>>;
 	setIsAnyCardLoading: Dispatch<SetStateAction<boolean>>;
 	/**
@@ -29,11 +28,11 @@ interface SectionGroupsProps {
 
 const SectionGroups = ({
 	dndSections,
+	generatedGroups,
 	linkByName,
 	linksOf,
 	editMode,
 	dropIndicator,
-	layoutAnimationTick = 0,
 	setPreviewFolderId,
 	setIsAnyCardLoading,
 	sortableGroup: SortableGroup,
@@ -49,8 +48,8 @@ const SectionGroups = ({
 		() => ({
 			setIsAnyCardLoading,
 			editMode,
+			inDndLayer: Boolean(SortableGroup),
 			linkByName,
-			layoutAnimationTick,
 			overTargetId: editMode ? dropIndicator?.targetId : undefined,
 			onConvertFolderToSection: editMode ? convertFolderToSection : undefined,
 			onDeleteFolder: editMode ? deleteFolder : undefined,
@@ -60,8 +59,8 @@ const SectionGroups = ({
 		[
 			setIsAnyCardLoading,
 			editMode,
+			SortableGroup,
 			linkByName,
-			layoutAnimationTick,
 			dropIndicator?.targetId,
 			convertFolderToSection,
 			deleteFolder,
@@ -74,8 +73,7 @@ const SectionGroups = ({
 	const hasOtherSections = dndSections.some(
 		(section) => section.id !== UNCATEGORIZED_ID && (editMode || section.items.length > 0),
 	);
-	const hasFavorites = FavoriteCatalogLinkService.value.length > 0;
-	const hasGroupAbove = hasOtherSections || hasFavorites;
+	const hasGroupAbove = generatedGroups.length > 0 || hasOtherSections;
 
 	const renderGroup = (section: HomeSection) => {
 		const key = section.id;
@@ -105,7 +103,7 @@ const SectionGroups = ({
 		);
 		const wrappedGroup =
 			SortableGroup && !isUncategorized ? (
-				<SortableGroup id={`${GROUP_ID_PREFIX}${key}`} key={key} scrollKey={key}>
+				<SortableGroup disabled={!editMode} id={`${GROUP_ID_PREFIX}${key}`} key={key} scrollKey={key}>
 					{group}
 				</SortableGroup>
 			) : (
@@ -129,10 +127,13 @@ const SectionGroups = ({
 
 	const renderedSections = editMode ? dndSections : dndSections.filter((section) => section.items.length > 0);
 
-	if (renderedSections.length === 0) return null;
+	if (generatedGroups.length === 0 && renderedSections.length === 0) return null;
 
 	return (
 		<HomeGroupProvider value={groupContext}>
+			{generatedGroups.map(({ id, title, catalogLinks }) => (
+				<Group catalogLinks={catalogLinks} key={id} title={title} />
+			))}
 			{renderedSections.map((section) => renderGroup(section))}
 		</HomeGroupProvider>
 	);

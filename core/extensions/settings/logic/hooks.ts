@@ -2,9 +2,9 @@ import type { PageProps } from "@components/Pages/models/Pages";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { PlatformServiceNew } from "@core-ui/PlatformService";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { AppSettings } from "@ext/settings/levels/app-settings";
 import {
 	type AppSettingsKey,
@@ -32,7 +32,7 @@ const makeSelectByKey = <K extends AppSettingsKey>(key: K) => {
 type SettingsLevel = LevelName;
 
 // Browser/Desktop: appStore is a local config.yaml on the user's disk, so settings
-// changes belong on disk. DocPortal (hosted Next.js) shares config.yaml across all
+// changes belong on disk. DocPortal (hosted) shares config.yaml across all
 // visitors and has no per-user workspace yaml, so it persists nothing — workspace and
 // catalog overrides are read-only there; theme/language still live in the localStorage
 // cache (the store `set` is not gated by this function).
@@ -48,7 +48,7 @@ const shouldPersistSettings = (_level: SettingsLevel) => {
  * optimistic cache and post-reload hydration.
  */
 const usePersistSettings = (level: SettingsLevel = "app", workspacePath?: string) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	return async (patch: Record<string, unknown>): Promise<void> => {
 		if (!shouldPersistSettings(level)) return;
 		if (!apiUrlCreator) return;
@@ -175,7 +175,7 @@ export const useUpdateSettings = (
 };
 
 export const useResetSettings = (level: SettingsLevel = "app"): ((keys: string[]) => Promise<void>) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	return async (keys) => {
 		if (keys.length === 0) return;

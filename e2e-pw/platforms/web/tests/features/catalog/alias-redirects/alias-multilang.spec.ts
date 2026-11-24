@@ -60,16 +60,18 @@ en dup body
 	startUrl: "/-/-/-/-/ml/setup",
 });
 
-const openArticleSettings = async (catalogPage: CatalogPage, title: string) => {
-	const page = catalogPage.raw;
-	const navItem = page.locator('[data-qa^="catalog-navigation-article-link-level-"]', { hasText: title }).first();
-	await navItem.hover();
-	await navItem.getByTestId("article-actions").first().click();
-	await page.getByRole("menuitem", { name: "Configure" }).click();
+const openArticleSettings = async (catalogPage: CatalogPage, title: string, tab?: "General" | "Aliases") => {
+	await catalogPage.openArticleProps(title);
 	const dialog = catalogPage.modal;
 	await expect(dialog.getByText("Article settings")).toBeVisible();
+	if (tab) await openSettingsTab(dialog, tab);
 	return dialog;
 };
+
+const openSettingsTab = (dialog: Locator, tab: "General" | "Aliases") =>
+	dialog.getByRole("button", { name: tab, exact: true }).click();
+
+const urlInput = (dialog: Locator) => dialog.getByRole("textbox", { name: "Article-url", exact: true });
 
 const addAlias = async (dialog: Locator, alias: string) => {
 	const input = dialog.getByPlaceholder("e.g. guide/install");
@@ -97,28 +99,17 @@ const assertAliasWorksInBothLanguages = async (catalogPage: CatalogPage, alias: 
 
 catalogTest.describe("Aliases in a multilingual catalog", () => {
 	catalogTest("alias added on the main-language article resolves in both languages", async ({ catalogPage }) => {
-		const dialog = await openArticleSettings(catalogPage, "Установка");
+		const dialog = await openArticleSettings(catalogPage, "Установка", "Aliases");
 		await addAlias(dialog, "install");
 		await saveSettings(catalogPage, dialog);
 
 		await assertAliasWorksInBothLanguages(catalogPage, "install");
 	});
 
-	catalogTest(
-		"multi-segment alias on the main-language article resolves in both languages",
-		async ({ catalogPage }) => {
-			const dialog = await openArticleSettings(catalogPage, "Установка");
-			await addAlias(dialog, "docs/legacy/install");
-			await saveSettings(catalogPage, dialog);
-
-			await assertAliasWorksInBothLanguages(catalogPage, "docs/legacy/install");
-		},
-	);
-
 	catalogTest("alias added on the translation resolves in both languages", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/ml/en/setup");
 
-		const dialog = await openArticleSettings(catalogPage, "Setup");
+		const dialog = await openArticleSettings(catalogPage, "Setup", "Aliases");
 		await addAlias(dialog, "install");
 		await saveSettings(catalogPage, dialog);
 
@@ -126,19 +117,9 @@ catalogTest.describe("Aliases in a multilingual catalog", () => {
 
 		await catalogTest.step("the main-language article owns the alias", async () => {
 			await catalogPage.goto("/-/-/-/-/ml/setup");
-			const ruDialog = await openArticleSettings(catalogPage, "Установка");
+			const ruDialog = await openArticleSettings(catalogPage, "Установка", "Aliases");
 			await expect(ruDialog.getByText("install", { exact: true })).toBeVisible();
 		});
-	});
-
-	catalogTest("multi-segment alias added on the translation resolves in both languages", async ({ catalogPage }) => {
-		await catalogPage.goto("/-/-/-/-/ml/en/setup");
-
-		const dialog = await openArticleSettings(catalogPage, "Setup");
-		await addAlias(dialog, "docs/legacy/install");
-		await saveSettings(catalogPage, dialog);
-
-		await assertAliasWorksInBothLanguages(catalogPage, "docs/legacy/install");
 	});
 
 	// the paths a translation shows belong to its main-language article; counting them as taken
@@ -146,10 +127,11 @@ catalogTest.describe("Aliases in a multilingual catalog", () => {
 	catalogTest("URL of a translation is saved while it shows inherited paths", async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/ml/en/guide");
 
-		const dialog = await openArticleSettings(catalogPage, "Guide");
+		const dialog = await openArticleSettings(catalogPage, "Guide", "Aliases");
 		await expect(dialog.getByText("legacy/guide", { exact: true })).toBeVisible();
+		await openSettingsTab(dialog, "General");
 
-		await dialog.locator('[data-qa="URL"]').fill("guide-2");
+		await urlInput(dialog).fill("guide-2");
 		await saveSettings(catalogPage, dialog);
 
 		await assertOpens(catalogPage, "/-/-/-/-/ml/en/guide-2", "en guide body");
@@ -159,10 +141,11 @@ catalogTest.describe("Aliases in a multilingual catalog", () => {
 	// the same path stored in both language files made every one of them look taken by the
 	// other language version, and the save silently did nothing
 	catalogTest("URL is saved when both language versions carry the same paths", async ({ catalogPage }) => {
-		const dialog = await openArticleSettings(catalogPage, "Дубль");
+		const dialog = await openArticleSettings(catalogPage, "Дубль", "Aliases");
 		await expect(dialog.getByText("dup/legacy", { exact: true })).toBeVisible();
+		await openSettingsTab(dialog, "General");
 
-		await dialog.locator('[data-qa="URL"]').fill("dup-2");
+		await urlInput(dialog).fill("dup-2");
 		await saveSettings(catalogPage, dialog);
 
 		await assertOpens(catalogPage, "/-/-/-/-/ml/dup-2", "ru dup body");

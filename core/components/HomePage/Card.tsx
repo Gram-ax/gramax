@@ -23,7 +23,7 @@ interface CardProps {
 
 const GxCard = ({ link, className, onClick, name }: CardProps) => {
 	const { isStatic } = usePlatform();
-	const { state, isCloning, progress, error, isCancel, setIsCancel, markOpening } = useCardState(link);
+	const { state, isCloning, progress, operationId, error, isCancel, setIsCancel, markOpening } = useCardState(link);
 	const canFetchLogo = !isNotLoadedStatus(link.status) && !isCloningStatus(link.status) && !isCloning && !error;
 	const loadedLogo = useLoadedCatalogLogo(canFetchLogo ? link.name : undefined);
 	const availableLogo = useAvailableCatalogLogo(link);
@@ -47,6 +47,7 @@ const GxCard = ({ link, className, onClick, name }: CardProps) => {
 					link={link}
 					onCloneClick={canCloneAvailable ? startAvailableClone : undefined}
 					onErrorClick={onClickError}
+					operationId={operationId}
 					progress={progress}
 					setIsCancel={setIsCancel}
 					state={state}
@@ -76,7 +77,8 @@ const GxCard = ({ link, className, onClick, name }: CardProps) => {
 		);
 	}
 
-	if (isCloningStatus(state)) return card;
+	// the loading card is what a share link leads to, so it carries the same marker the reveal looks for
+	if (isCloningStatus(state)) return <div data-catalog-card={name}>{card}</div>;
 
 	if (state === "not-loaded")
 		return (

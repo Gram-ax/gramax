@@ -4,7 +4,6 @@ import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvid
 import type MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
-import ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import FSCollisionHealEvents from "@core/FileStructue/events/FSCollisionHealEvents";
 import FileStructure from "@core/FileStructue/FileStructure";
@@ -216,15 +215,11 @@ describe("Каталог", () => {
 	});
 
 	test("удаляет статью с невалидной разметкой (не оставляет файл на диске)", async () => {
-		const ctx = await app.contextFactory.fromWeb({ language: "ru" });
 		const catalog = await workspace.getContextlessCatalog("del");
-		const articleParser = new ArticleParser(ctx, app.parser, app.parserContextFactory);
 
 		await expect(fp.exists(p("del/broken.md"))).resolves.toBe(true);
 
-		// A ParseError on the broken article must not abort the delete: the file has to leave the disk,
-		// otherwise it reappears on the next catalog reload (#581).
-		await catalog.deleteItem(fp.getItemRef(p("del/broken.md")), articleParser);
+		await catalog.deleteItem(fp.getItemRef(p("del/broken.md")));
 
 		await expect(fp.exists(p("del/broken.md"))).resolves.toBe(false);
 		await expect(fp.exists(p("del/ok.md"))).resolves.toBe(true);

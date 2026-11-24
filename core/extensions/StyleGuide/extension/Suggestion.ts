@@ -56,10 +56,16 @@ export const Suggestion = Mark.create({
 
 	addProseMirrorPlugins() {
 		const currentType = this.type;
-		const suggestionTooltip = new SuggestionTooltip(this.editor.view, this.editor);
+		const editor = this.editor;
+		let suggestionTooltip: SuggestionTooltip;
 		return [
 			new Plugin({
 				key: new PluginKey("suggestion_click"),
+				view: (view) => {
+					const tooltip = new SuggestionTooltip(view, editor);
+					suggestionTooltip = tooltip;
+					return { destroy: () => tooltip.destroy() };
+				},
 				props: {
 					handleDOMEvents: {
 						click: (view, event) => {

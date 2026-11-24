@@ -17,8 +17,9 @@
         - '.gitlab-ci.yml'
         - 'vite.config.ts'
 
+  # An MR into develop is merged by its pipeline, so a title cannot drop its checks.
   never-if-skip-tests:
-    - if: $CI_COMMIT_TITLE =~ /(!?\[?(no|skip).?tests?\]?)/
+    - if: '$CI_COMMIT_TITLE =~ /(!?\[?(no|skip).?tests?\]?)/ && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME != "develop"'
       when: never
 
   tests:
@@ -73,29 +74,41 @@
         changes:
           - services/core/**/*
           - services/package.json
-          - services/package-lock.json
+          - services/bun.lock
           - services/target/$IMAGE_NAME/**/*
+    # An image's `changes` lists each .ci/scripts file its Dockerfile copies or runs.
     rust:
       - !reference [.rules, default-pipeline-guards]
       - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
         changes:
           - crates/**/*
+          - .ci/scripts/apt-get-mirror.sh
+          - .ci/scripts/cargo-nexus-crates.sh
     image:
       - !reference [.rules, default-pipeline-guards]
       - if: '$BUILD_IMAGES == "true" && $CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
         changes:
           - .ci/images/*.dockerfile
           - .ci/scripts/apt-get-mirror.sh
+          - .ci/scripts/cargo-nexus-crates.sh
+          - .ci/scripts/fetch-appimage-runtime.sh
           - .ci/.templates.yml
           - .ci/build.yml
 
   e2e-common:
     - !reference [.rules, default-pipeline-guards]
+    # The merge queue's commit `[merge-queue] Merge develop into …`: the lane runs
+    # tests and builds only, the author's pipeline already ran e2e.
+    # Only the bot's push counts (project variable MERGE_QUEUE_BOT_LOGIN; unset, the
+    # marker is ignored): a copied commit title must not drop the checks.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_COMMIT_MESSAGE =~ /\[merge-queue\]/ && $GITLAB_USER_LOGIN == $MERGE_QUEUE_BOT_LOGIN'
+      when: never
     - !reference [.rules, never-if-skip-tests]
     - if: $CI_COMMIT_TITLE =~ /!?\[?all.?tests?\]?/
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      when: manual
-    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+    # An MR into develop runs the e2e it touches, as develop runs them after the
+    # merge; in an MR pipeline `changes` compares the MR with its target. MRs into
+    # release/* match nothing here and stay manual, see the platforms below.
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/ || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
       changes:
         - app/**/*
         - core/**/*
@@ -118,37 +131,76 @@
         - '.gitlab-ci.yml'
   e2e-web:
     - !reference [.rules, e2e-common]
-    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/ || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
       changes:
         - apps/web/**/*
         - e2e-pw/platforms/web/**/*
+        # The git-proxy the video specs start from the checkout.
+        - services/target/git-proxy/**/*
+        - services/core/Logic/MediaStream/**/*
+        - services/core/Services/GitProxy/**/*
+    # Nothing it covers changed, or the MR goes into release/*: at hand, and never
+    # holding the pipeline in `manual` under «Pipelines must succeed».
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+      allow_failure: true
   e2e-enterprise:
     - !reference [.rules, e2e-common]
-    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/ || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
       changes:
         - apps/web/**/*
         - services/**/*
         - scripts/enterprise/**/*
         - e2e-pw/platforms/web/enterprise/**/*
-  e2e-next:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+      allow_failure: true
+  e2e-ges-cloud:
     - !reference [.rules, e2e-common]
-    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/ || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
       changes:
-        - apps/next/**/*
-        - e2e-pw/platforms/docportal/**/*
-  e2e-docportal:
+        - apps/web/**/*
+        - services/**/*
+        - scripts/enterprise/test-local-cloud/**/*
+        # The Cloud specs share the POMs and fixtures of the web specs.
+        - e2e-pw/platforms/web/**/*
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+      allow_failure: true
+  e2e-docportal-enterprise:
     - !reference [.rules, e2e-common]
-    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/ || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
       changes:
         - apps/docportal/**/*
-        - apps/next/crates/**/*
+        # The native core of the DocPortal is built from here (`docportal:build-git`).
+        - apps/docportal/crates/**/*
         - e2e-pw/platforms/docportal/**/*
+        # `workspace-tools.spec.ts` takes `toolsData` and `toolsRepo` from the web enterprise specs.
+        - e2e-pw/platforms/web/enterprise/**/*
+        - services/**/*
+        - scripts/enterprise/**/*
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+      allow_failure: true
+  e2e-docportal:
+    - !reference [.rules, e2e-common]
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/ || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
+      changes:
+        - apps/docportal/**/*
+        - apps/docportal/crates/**/*
+        - e2e-pw/platforms/docportal/**/*
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+      allow_failure: true
   e2e-static:
     - !reference [.rules, e2e-common]
-    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/'
+    - if: '$CI_COMMIT_BRANCH =~ /^(develop|release\/.*)$/ || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
       changes:
         - apps/cli/**/*
         - e2e-pw/platforms/static/**/*
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+      allow_failure: true
 
 .ci-job-duration-metrics:
   after_script:
@@ -164,6 +216,8 @@
   after_script:
     - ./.ci/metrics/push-ci-job-cpu-metrics.sh
 
+# Read only: test-int pushes the cache when Cargo.lock changes. Every e2e job re-uploading the same
+# 71k files under an unchanged key cost 40-77 seconds a job.
 .cargo-cache:
   cache:
     - key:
@@ -172,6 +226,7 @@
       paths:
         - .cargo/registry/
         - .cargo/git/
+      policy: pull
 
 .template.docker:
   before_script:
@@ -205,6 +260,8 @@
       # Prefer ics/cargo-mirrors for Cargo git deps; wrapper falls back to GitHub on failure.
       install -m 755 .ci/scripts/git-mirror-fallback.sh /usr/local/bin/git
       export CARGO_NET_GIT_FETCH_WITH_CLI=true
+      # crates.io → Nexus sparse group (dl rewritten to raw-crates-static).
+      . ./.ci/scripts/cargo-nexus-crates.sh
 
 .template.docker.kubernetes:
   extends: .template.docker.base

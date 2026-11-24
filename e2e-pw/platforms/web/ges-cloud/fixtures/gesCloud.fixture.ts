@@ -5,16 +5,16 @@ import { expectToolsState } from "@web/enterprise/utils/toolsApp";
 import { withFileLock } from "@web/enterprise/utils/toolsRepoLock";
 import CatalogPage from "@web/pom/catalog.page";
 import { HomePage } from "@web/pom/home.page";
+import type { GesCloudSeedConfig } from "../../../../scripts/ges-cloud-seed-config";
 import { GesCloudSignInPom } from "../pom/signIn.pom";
 import { waitForSignInCode } from "../utils/mailpit";
+import { excludeMembers, openSeededAccount, seedAccountConfig } from "../utils/seedAccount";
 
 const ORGANIZATION_HOST = /^(?<organizationId>[a-z0-9-]+)\.gramax\.com$/;
 const APP_HOST = "app.gramax.com";
 // Each sign-up creates the organization's groups, token and tools project on the external GitLab. Run side by side,
 // they slowed it past the 30 seconds the code screen waits for an answer.
 const SIGN_UP_LOCK = "ges-cloud-sign-up";
-// A worker waits for every other worker's sign-up before its own.
-const MEMBER_SIGN_UP_TIMEOUT = 300_000;
 
 export type SignedUpUser = { email: string; organizationId: string };
 
@@ -40,11 +40,17 @@ export interface GesCloudTestFixture {
 	homePage: HomePage;
 	/** Creates a local catalog from the member's home page and opens it. */
 	createCatalog: () => Promise<LocalCatalog>;
+	/** A fresh browser page authenticated as the prepared owner, with no local catalogs from previous tests. */
+	seededPage: Page;
+	/** Records created by this test through the invitation UI, removed after its assertions. */
+	disposableMembers: string[];
 }
 
 export interface GesCloudWorkerFixture {
+	/** The prepared account of this worker: an organization no other worker touches. */
+	seedAccount: GesCloudSeedConfig;
 	/**
-	 * A user signed up once per worker, in a browser the worker's tests share: what one test creates in the
+	 * The prepared owner in a browser the worker's tests share: what one test creates in the
 	 * organization stays there for the next.
 	 */
 	member: Member;
@@ -59,11 +65,18 @@ const organizationIdOf = (url: URL): string | undefined =>
 const newUserEmail = (workerIndex: number) =>
 	`e2e-${Date.now()}-${workerIndex}-${Math.random().toString(36).slice(2, 8)}@example.com`;
 
-const skipFirstVisitPrompts = (context: BrowserContext | Page) =>
+export const skipFirstVisitPrompts = (context: BrowserContext | Page) =>
 	context.addInitScript(() => {
 		window.localStorage.setItem("NO_DESKTOP", "1");
 		window.localStorage.setItem("NO_PRINT", "1");
 	});
+
+// The AI agent's chat opens by itself on a user's first visit, over the article, and may take the focus from it.
+export const skipAgentChatAutoOpen = (context: BrowserContext, email: string) =>
+	context.addInitScript(
+		(key) => window.localStorage.setItem(key, "true"),
+		`ges-cloud-agent-chat-auto-opened:${email}`,
+	);
 
 const waitForOrganization = async (page: Page): Promise<string> => {
 	await page.waitForURL((url) => organizationIdOf(url) !== undefined, { timeout: GES_CLOUD_SIGN_UP });
@@ -90,6 +103,18 @@ const enterNewOrganization = async (page: Page, submitCode: () => Promise<void>)
 	return organizationId;
 };
 
+/** Creates a local catalog from the home page of the organization signed in on `page`, and opens it. */
+export const createCatalogOn = async (page: Page, organizationUrl: string): Promise<LocalCatalog> => {
+	await gotoWhenReady(page, `${organizationUrl}/`);
+	const addCatalog = await new HomePage(page, organizationUrl).topBar.getAddCatalog();
+	await addCatalog.open();
+	await (await addCatalog.findItemByTitle("Create new catalog")).click();
+
+	await page.waitForURL((url) => NEW_CATALOG_PATH.test(url.pathname));
+	const name = NEW_CATALOG_PATH.exec(new URL(page.url()).pathname).groups.name;
+	return { name, catalogPage: new CatalogPage(page, organizationUrl) };
+};
+
 const signUpOn = async (page: Page, email: string): Promise<SignedUpUser> => {
 	await gotoWhenReady(page, "/");
 	const signIn = new GesCloudSignInPom(page);
@@ -99,6 +124,14 @@ const signUpOn = async (page: Page, email: string): Promise<SignedUpUser> => {
 };
 
 export const gesCloudTest = test.extend<GesCloudTestFixture, GesCloudWorkerFixture>({
+	seedAccount: [
+		// biome-ignore lint/correctness/noEmptyPattern: Playwright requires the destructuring form
+		async ({}, use, workerInfo) => {
+			await use(seedAccountConfig(workerInfo.parallelIndex));
+		},
+		{ scope: "worker" },
+	],
+
 	page: async ({ page }, use) => {
 		await skipFirstVisitPrompts(page);
 		await use(page);
@@ -127,18 +160,40 @@ export const gesCloudTest = test.extend<GesCloudTestFixture, GesCloudWorkerFixtu
 	},
 
 	member: [
-		async ({ browser }, use, workerInfo) => {
-			const { baseURL, locale, ignoreHTTPSErrors } = workerInfo.project.use;
-			const context = await browser.newContext({ baseURL, locale, ignoreHTTPSErrors });
-			await skipFirstVisitPrompts(context);
-			const page = await context.newPage();
-
-			const user = await signUpOn(page, newUserEmail(workerInfo.workerIndex));
-			await use({ ...user, page, organizationUrl: `https://${user.organizationId}.gramax.com` });
-			await context.close();
+		async ({ browser, seedAccount }, use, workerInfo) => {
+			const { baseURL, locale, ignoreHTTPSErrors, proxy } = workerInfo.project.use;
+			const context = await browser.newContext({ baseURL, locale, ignoreHTTPSErrors, proxy });
+			try {
+				await skipFirstVisitPrompts(context);
+				await skipAgentChatAutoOpen(context, seedAccount.email);
+				const page = await context.newPage();
+				await openSeededAccount(page, seedAccount);
+				await use({
+					email: seedAccount.email,
+					organizationId: seedAccount.organizationId,
+					page,
+					organizationUrl: `https://${seedAccount.organizationId}.gramax.com`,
+				});
+			} finally {
+				await context.close();
+			}
 		},
-		{ scope: "worker", timeout: MEMBER_SIGN_UP_TIMEOUT },
+		{ scope: "worker" },
 	],
+
+	seededPage: async ({ page, seedAccount }, use) => {
+		await openSeededAccount(page, seedAccount);
+		await use(page);
+	},
+
+	disposableMembers: async ({ member }, use) => {
+		const emails: string[] = [];
+		try {
+			await use(emails);
+		} finally {
+			await excludeMembers(member.page, emails);
+		}
+	},
 
 	homePage: async ({ member }, use) => {
 		await gotoWhenReady(member.page, `${member.organizationUrl}/`);
@@ -146,15 +201,6 @@ export const gesCloudTest = test.extend<GesCloudTestFixture, GesCloudWorkerFixtu
 	},
 
 	createCatalog: async ({ member }, use) => {
-		await use(async () => {
-			await gotoWhenReady(member.page, `${member.organizationUrl}/`);
-			const addCatalog = await new HomePage(member.page, member.organizationUrl).topBar.getAddCatalog();
-			await addCatalog.open();
-			await (await addCatalog.findItemByTitle("Create new catalog")).click();
-
-			await member.page.waitForURL((url) => NEW_CATALOG_PATH.test(url.pathname));
-			const name = NEW_CATALOG_PATH.exec(new URL(member.page.url()).pathname).groups.name;
-			return { name, catalogPage: new CatalogPage(member.page, member.organizationUrl) };
-		});
+		await use(() => createCatalogOn(member.page, member.organizationUrl));
 	},
 });

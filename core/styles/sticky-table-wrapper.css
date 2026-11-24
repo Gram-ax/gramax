@@ -53,6 +53,20 @@
 	border-bottom: 1.25px solid var(--color-table-border);
 }
 
+/* The grid of the stuck row rounds the columns a fraction of a pixel narrower, and a word that fit exactly
+   would break; a column laid out by content always holds its longest word. */
+.sticky-table-wrapper[data-sticky-row-active="true"]
+	> .width-wrapper-container
+	> .width-wrapper
+	> .scrollableContent
+	> div[data-table-wrapper]
+	> :is(table[data-header="row"], table[data-header="both"])
+	> tbody
+	> tr:first-of-type
+	> :is(td, th):not([data-col-fixed]) {
+	overflow-wrap: normal;
+}
+
 .sticky-table-wrapper[data-sticky-row-active="true"]
 	> .width-wrapper-container
 	> .width-wrapper

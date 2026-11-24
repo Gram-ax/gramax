@@ -62,9 +62,9 @@ Part of helping the dev: find **which jobs failed and why**, so you can propose 
 
 ## Persistent review context across runs
 
-`ai` job persists context dir between runs **on same MR** (GitLab cache keyed by MR IID). CI script restores before start, saves after, exports:
+`ai` job keeps context dir between runs **on same MR** in its job artifact; the CI script restores it before start from the last trusted run (`review-memory.ts`), the job saves it as artifact after, and exports:
 
-- `AI_CONTEXT_DIR` — abs path to persisted dir (always exists). Read/write state here.
+- `AI_CONTEXT_DIR` — abs path to the memory dir (always exists; restored from the last trusted run, empty on `fresh`). Read/write state here.
 - `AI_REVIEW_MODE` — `fresh` (first review) or `continue` (reviewed before).
 - `AI_LAST_REVIEWED_SHA` — head reviewed last run (empty on `fresh`); `AI_HEAD_SHA` = current head.
 
@@ -82,7 +82,7 @@ Full review. Read MR via `glab` (description, full diff), run `merge-request` ch
 ### `continue` mode — resume, don't restart
 
 1. Read `$AI_CONTEXT_DIR/review-state.md` — memory of prior review.
-2. **Read new MR comments** since recorded timestamp (`glab mr view "$CI_MERGE_REQUEST_IID" --comments` / discussions API in `merge-request` → REFERENCE.md). Reply in-thread: resolve addressed, push back on wrong fixes, answer questions.
+2. **Read new MR comments** since recorded timestamp (`glab mr view "$CI_MERGE_REQUEST_IID" --comments` / discussions API in `merge-request` → REFERENCE.md). Reply in-thread on the merits (`merge-request` → *Replying to a review thread*): resolve addressed, push back on wrong fixes, answer questions.
 3. **Review only new commits.** Diff range, not whole MR: `git -C gramax diff "$AI_LAST_REVIEWED_SHA".."$AI_HEAD_SHA"` (`--stat` first to scope). `AI_LAST_REVIEWED_SHA` == `AI_HEAD_SHA` → no new code, only process comments. Don't re-review unchanged code or re-post known findings.
 4. Post new inline comments for new issues; update statuses of old findings as author fixes.
 5. Rewrite `review-state.md`: bump head SHA + timestamp, merge new findings, update statuses.

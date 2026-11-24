@@ -1,10 +1,17 @@
 import { cn } from "@core-ui/utils/cn";
-import type { QuizTestData } from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
+import type {
+	QuizStoredQuestion,
+	QuizTestData,
+} from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
 import t from "@ext/localization/locale/translate";
 import { getAvailableChildrens } from "@ext/markdown/elements/answer/edit/logic/getAvailableChildrens";
 import { getLeftComponentByType } from "@ext/markdown/elements/answer/edit/logic/getLeftComponentByType";
-import type { AnswerType, StoredAnswer } from "@ext/markdown/elements/answer/types";
-import { answerTypeByQuestionType } from "@ext/markdown/elements/question/edit/logic/answerTypeByQuestionType";
+import type { AnswerType, QuizUser, StoredAnswer } from "@ext/markdown/elements/answer/types";
+import { getAnswerType } from "@ext/markdown/elements/question/logic/questionTypeTraits";
+import type { Question, QuestionResult } from "@ext/markdown/elements/question/types";
+import { formatQuizAnswerValue } from "@ext/quiz/logic/formatQuizAnswerValue";
+import { isAnswersCorrect } from "@ext/quiz/logic/isAnswersCorrect";
+import { getVisibility, isAnswerable, toConditionalQuestions, type Visibility } from "@ext/quiz/logic/visibility";
 import {
 	Stepper,
 	StepperIndicator,
@@ -14,6 +21,8 @@ import {
 	StepperTrigger,
 } from "@ui-kit/Stepper";
 import { useMemo } from "react";
+import { hasStructuredAnswer, QuizStructuredAnswer } from "./QuizStructuredAnswer";
+import { QuizUserAnswer } from "./QuizUserAnswer";
 
 interface ListItemProps {
 	questionId: string;
@@ -23,8 +32,23 @@ interface ListItemProps {
 	isNull: boolean;
 }
 
+const toUsers = (value: unknown): QuizUser[] => (Array.isArray(value) ? value : []);
+
+const toScorableQuestion = (question: QuizStoredQuestion, visibility: Visibility): Question => {
+	const type = getAnswerType(question.type, question.multiple);
+	return {
+		...question,
+		answers: Object.fromEntries(
+			question.answers
+				.filter((answer) => visibility.answers.has(answer.id))
+				.map((answer) => [answer.id, { ...answer, type }]),
+		),
+	};
+};
+
 const ListItem = ({ answer, questionId, mappedAnswers, type, isNull }: ListItemProps) => {
 	const value = mappedAnswers.get(questionId)?.[answer.id] || false;
+	const formatted = formatQuizAnswerValue(type, value);
 	const { left } = getAvailableChildrens(type);
 	const input = left ? getLeftComponentByType({ type, value, disabled: true }) : null;
 
@@ -37,44 +61,60 @@ const ListItem = ({ answer, questionId, mappedAnswers, type, isNull }: ListItemP
 					!isNull && !answer.correct && value && "text-status-error",
 				)}
 			>
-				{typeof value === "string" ? value : answer.title}
+				{formatted ?? answer.title}
 			</span>
 		</div>
 	);
 };
 
-export const QuestionsList = ({ data }: { data: QuizTestData }) => {
+export const QuestionsList = ({ data, scored }: { data: QuizTestData; scored: boolean }) => {
 	const mappedAnswers = useMemo(() => {
 		return new Map<string, StoredAnswer>(data?.answers.map((answer) => [answer.questionId, answer.answersIds]));
 	}, [data?.answers]);
 
-	const correctedQuestions = useMemo(() => {
-		if (!data?.questions || !data?.answers) return [];
-		const correctedQuestionIds: string[] = [];
+	const visibility = useMemo(
+		() => getVisibility(toConditionalQuestions(data?.questions ?? []), Object.fromEntries(mappedAnswers)),
+		[data?.questions, mappedAnswers],
+	);
 
-		data.questions.forEach((question) => {
-			const correctAnswerIds = question.answers?.filter((answer) => answer.correct).map((answer) => answer.id);
-			const userAnswerIds = mappedAnswers.get(question.id) || {};
+	const shownQuestions = useMemo(
+		() => (data?.questions ?? []).filter((question) => isAnswerable(visibility, question.id)),
+		[data?.questions, visibility],
+	);
 
-			if (!correctAnswerIds || !correctAnswerIds.length) return;
-
-			if (correctAnswerIds.every((id) => userAnswerIds[id])) {
-				correctedQuestionIds.push(question.id);
-			}
-		});
-
-		return correctedQuestionIds;
-	}, [data, mappedAnswers]);
+	const results = useMemo(() => {
+		if (!scored) return new Map<string, QuestionResult>();
+		const questions = new Map(
+			shownQuestions.map((question) => [question.id, toScorableQuestion(question, visibility)]),
+		);
+		const answers = shownQuestions.map((question) => ({
+			questionId: question.id,
+			answersIds: Object.fromEntries(
+				Object.entries(mappedAnswers.get(question.id) ?? {}).filter(([answerId]) =>
+					visibility.answers.has(answerId),
+				),
+			),
+		}));
+		return new Map(
+			isAnswersCorrect(questions, answers, { includeCorrectAnswersIds: true }).map((result) => [
+				result.questionId,
+				result,
+			]),
+		);
+	}, [scored, shownQuestions, mappedAnswers, visibility]);
 
 	if (!data) return;
+
+	const scoredResults = [...results.values()].filter((result) => result.isCorrect !== null);
+	const correctCount = scoredResults.filter((result) => result.isCorrect).length;
 
 	return (
 		<>
 			<div className="text-primary-fg mb-4">
-				{correctedQuestions.length > 0 ? (
+				{correctCount > 0 ? (
 					<>
-						{t("enterprise.admin.quiz.test-info.correct-answers-count")}: {correctedQuestions.length} (
-						{((correctedQuestions.length / (data?.questions?.length || 1)) * 100).toFixed()}%)
+						{t("enterprise.admin.quiz.test-info.correct-answers-count")}: {correctCount} (
+						{((correctCount / (scoredResults.length || 1)) * 100).toFixed()}%)
 					</>
 				) : (
 					<>
@@ -83,9 +123,11 @@ export const QuestionsList = ({ data }: { data: QuizTestData }) => {
 				)}
 			</div>
 			<Stepper className="w-full" orientation="vertical">
-				{data?.questions?.map((question, index) => {
-					const isNullAnswers = question.answers.some((a) => a.correct === null);
-					const answerType = answerTypeByQuestionType[question.type];
+				{shownQuestions.map((question, index) => {
+					const result = results.get(question.id);
+					const isNullAnswers = !scored || !result || result.isCorrect === null;
+					const answerType = getAnswerType(question.type, question.multiple);
+					const visibleAnswers = question.answers.filter((answer) => visibility.answers.has(answer.id));
 					return (
 						<StepperItem
 							className="not-last:flex-1 relative items-start"
@@ -98,7 +140,7 @@ export const QuestionsList = ({ data }: { data: QuizTestData }) => {
 									asChild
 									className={cn(
 										"text-primary-bg",
-										!isNullAnswers && correctedQuestions.includes(question.id)
+										!isNullAnswers && result.isCorrect
 											? "bg-status-success hover:bg-status-success-hover"
 											: !isNullAnswers && "bg-status-error hover:bg-status-error-hover",
 										isNullAnswers && "bg-status-info hover:bg-status-info-hover",
@@ -108,19 +150,34 @@ export const QuestionsList = ({ data }: { data: QuizTestData }) => {
 								</StepperIndicator>
 								<div className="px-2 text-left">
 									<StepperTitle className="text-lg mb-2">{question.title}</StepperTitle>
-									{question.answers?.map((answer) => (
-										<ListItem
-											answer={answer}
-											isNull={isNullAnswers}
-											key={answer.id}
-											mappedAnswers={mappedAnswers}
-											questionId={question.id}
-											type={answerType}
+									{hasStructuredAnswer(question.type) ? (
+										<QuizStructuredAnswer
+											question={{ ...question, answers: visibleAnswers }}
+											result={result}
+											values={mappedAnswers.get(question.id) ?? {}}
 										/>
-									))}
+									) : (
+										visibleAnswers.map((answer) =>
+											answerType === "user" ? (
+												<QuizUserAnswer
+													key={answer.id}
+													users={toUsers(mappedAnswers.get(question.id)?.[answer.id])}
+												/>
+											) : (
+												<ListItem
+													answer={answer}
+													isNull={isNullAnswers}
+													key={answer.id}
+													mappedAnswers={mappedAnswers}
+													questionId={question.id}
+													type={answerType}
+												/>
+											),
+										)
+									)}
 								</div>
 							</StepperTrigger>
-							{index + 1 < data?.questions?.length && (
+							{index + 1 < shownQuestions.length && (
 								<StepperSeparator className="absolute inset-y-0 left-3 top-[calc(1.5rem+0.125rem)] -order-1 m-0 -translate-x-1/2 group-data-[orientation=vertical]/stepper:h-[calc(100%-1.5rem-0.25rem)] group-data-[orientation=horizontal]/stepper:w-[calc(100%-1.5rem-0.25rem)] group-data-[orientation=horizontal]/stepper:flex-none" />
 							)}
 						</StepperItem>

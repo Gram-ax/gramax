@@ -10,11 +10,7 @@ export const drawioWordLayout: WordBlockChild = async ({ tag, addOptions, wordRe
 	try {
 		const node = "attributes" in tag ? tag.attributes : tag.attrs;
 		const { Paragraph, TextRun } = await docx();
-		const resourceManager = await getWordResourceManager(
-			addOptions,
-			wordRenderContext.parserContext,
-			wordRenderContext.resourceManager,
-		);
+		const resourceManager = await getWordResourceManager(addOptions, wordRenderContext);
 
 		const image = await WordImageExporter.getImageFromSvgPath(
 			new Path(node.src),

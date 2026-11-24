@@ -46,6 +46,17 @@ test("diff mode stays on across articles until it is turned off", async ({ catal
 		timeout: 60_000,
 	});
 
+	// The publish panel opens a changed article in the diff, and closing the panel leaves the mode on.
+	const git = catalogPage.git();
+	await git.openPublish();
+	await git.publishTab.getByText("Edited", { exact: true }).first().click();
+	await expect(diffPanel(sharedPage)).toBeVisible({ timeout: 60_000 });
+	await expect(editor.proseMirror).toContainText("Дописано.");
+	await git.closePublish();
+	await expect(toggle, "closing the publish panel keeps the mode on").toHaveAttribute("data-state", "on");
+	await expect(diffPanel(sharedPage)).toBeVisible();
+	await expect(sharedPage).toHaveURL(/[?&]diff=1/);
+
 	// Search opens an article through the router, not through a link.
 	const search = catalogPage.search();
 	await search.open();

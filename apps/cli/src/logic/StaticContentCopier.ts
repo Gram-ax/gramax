@@ -5,14 +5,23 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Article, ArticleProps } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import { isLikelyLfsPointer } from "@core/GitLfs/logic/isLikelyLfsPointer";
+import { decodeResource } from "@core/Resource/ResourceManager";
 import type { LfsPointerPuller } from "@ext/static/logic/LfsPointerPuller";
 import ZipFileProvider from "@ext/static/logic/ZipFileProvider";
 import assert from "assert";
 import crypto from "crypto-js";
+import ChalkLogger from "../utils/ChalkLogger";
 import CliUserError from "./CliUserError";
 import type { DirectoryInfoBasic } from "./initialDataUtils/types";
+import videoBlockPaths, { type ArticleFiles, videoOnlyFiles } from "./videoBlockPaths";
 
 export type StaticFileProvider = Pick<FileProvider, "write" | "copy" | "mkdir" | "getItems">;
+
+export interface StaticVideoFiles {
+	/** Whether the build got the workspace file `from` at `to`. */
+	copy(from: Path, to: Path): Promise<boolean>;
+}
+
 type CopyFileFunction = (from: Path, to: Path, fp?: StaticFileProvider) => Promise<void>;
 export type CopyTemplatesFunction = (copyFile: CopyFileFunction) => Promise<string[]>;
 
@@ -31,12 +40,14 @@ interface DirectoryHelpers {
 	copyFile: CopyFileFunction;
 	copyFileFromWorkspace: CopyFileFunction;
 	copyLogoFile: (logoProp: string, catalog: Catalog) => Promise<void>;
+	copyVideo: CopyFileFunction;
 }
 
 class StaticContentCopier {
 	constructor(
 		private _fp: StaticFileProvider,
 		private _app: Application,
+		private _videos: StaticVideoFiles,
 		private _lfs?: LfsPointerPuller,
 	) {}
 
@@ -49,6 +60,8 @@ class StaticContentCopier {
 	private _catalog!: Catalog;
 	private _siteName!: string;
 	private _targetDir!: Path;
+	private _copiedVideos = new Set<string>();
+	private _videoOnlyFiles = new Set<string>();
 
 	/**
 	 * Copies the catalog's files under `<siteRoot>/<siteName>` and records them in the directory tree
@@ -58,10 +71,16 @@ class StaticContentCopier {
 	async copyCatalog(catalog: Catalog, siteRoot: Path, siteName: string) {
 		this._initializeContext(catalog, siteRoot, siteName);
 		const catalogItems = await this._parseAndValidateCatalogItems();
+		const fragments = await this._fragments();
+		this._videoOnlyFiles = videoOnlyFiles(
+			(await Promise.all([...catalogItems, ...fragments].map((item) => this._filesOf(item)))).filter(
+				(files) => files !== null,
+			),
+		);
 
 		await this._copyRootDirectoryAndLogos();
 		const zipFilename = await this._createArticlesZip();
-		await this._copyFragments();
+		await this._copyFragments(fragments);
 		await this._copyIcons();
 		await this._copyCatalogItemResources(catalogItems);
 
@@ -88,6 +107,7 @@ class StaticContentCopier {
 		this._catalog = catalog;
 		this._siteName = siteName;
 		this._targetDir = siteRoot;
+		this._copiedVideos = new Set();
 		this._helpers = this._createDirectoryHelpers();
 		this._folderPath = this._catalog.getRootCategory().folderPath.value;
 		this._wfp = this._app.wm.current().getFileProvider();
@@ -139,7 +159,17 @@ class StaticContentCopier {
 			);
 		};
 
-		return { copyFile, copyLogoFile, copyFileFromWorkspace };
+		const copyVideo: CopyFileFunction = async (from, to) => {
+			if (this._copiedVideos.has(to.value)) return;
+			this._copiedVideos.add(to.value);
+			if (!(await this._wfp.exists(from))) {
+				ChalkLogger.warn(`The catalog has no video ${from.value}: its page shows a placeholder`);
+				return;
+			}
+			if (await this._videos.copy(from, this._targetDir.join(to))) addToDirectoryTree(to.value);
+		};
+
+		return { copyFile, copyLogoFile, copyFileFromWorkspace, copyVideo };
 	}
 
 	private async _parseAndValidateCatalogItems() {
@@ -200,11 +230,13 @@ class StaticContentCopier {
 		return zipFilename;
 	}
 
-	private async _copyFragments() {
+	private async _fragments() {
 		const fragments = await this._catalog.customProviders.fragmentProvider.getItems<Article<ArticleProps>>(true);
-		const sortedFragments = sortForDeterministicOrder(fragments, (fragment) => fragment.ref.path.value);
+		return sortForDeterministicOrder(fragments, (fragment) => fragment.ref.path.value);
+	}
 
-		for (const fragment of sortedFragments) {
+	private async _copyFragments(fragments: Article[]) {
+		for (const fragment of fragments) {
 			const path = fragment.ref.path;
 			const targetPath = new Path(this._siteName).join(new Path(path.value.replace(this._folderPath, "")));
 			await this._helpers.copyFileFromWorkspace(path, targetPath);
@@ -230,18 +262,45 @@ class StaticContentCopier {
 		}
 	}
 
-	private async _copyItemResources(item: Article) {
+	private async _filesOf(
+		item: Article,
+		resolveStored = false,
+	): Promise<(ArticleFiles & { stored: Map<string, Path> }) | null> {
 		const resources = await item.parsedContent.read();
-		if (!resources) return;
+		if (!resources) return null;
 		const rm = resources.parsedContext.getResourceManager();
-		const sortedResources = sortForDeterministicOrder(rm.resources, (resource) => resource.value);
+		const relativeOf = (resource: string) => decodeResource(new Path(resource));
+		const absolutePathOf = (resource: string) => rm.getAbsolutePath(relativeOf(resource));
+		const sorted = sortForDeterministicOrder(rm.resources, (resource) => resource.value);
+		const stored = new Map<string, Path>();
+		if (resolveStored) {
+			for (const resource of sorted) {
+				const found = await rm.resolveStored(resource);
+				if (found) stored.set(absolutePathOf(resource.value).value, found.absolutePath);
+			}
+		}
+		return {
+			files: sorted.map((resource) => absolutePathOf(resource.value)),
+			videos: new Set(videoBlockPaths(resources.editTree).map((path) => absolutePathOf(path).value)),
+			stored,
+		};
+	}
 
-		for (const r of sortedResources) {
-			const absolutePath = rm.getAbsolutePath(new Path(decodeURIComponent(r.value)));
+	private async _copyItemResources(item: Article) {
+		const files = await this._filesOf(item, true);
+		if (!files) return;
+
+		for (const absolutePath of files.files) {
+			// Written under the link's spelling, which the HTML points at, and read from wherever the file is stored:
+			// the name may be in the other Unicode form, and both the build's disk and the web server compare bytes.
+			const source = files.stored.get(absolutePath.value) ?? absolutePath;
 			const targetPath = new Path(this._siteName).join(
 				new Path(absolutePath.value.replace(this._folderPath, "")),
 			);
-			await this._helpers.copyFileFromWorkspace(absolutePath, targetPath);
+			const copy = this._videoOnlyFiles.has(absolutePath.value)
+				? this._helpers.copyVideo
+				: this._helpers.copyFileFromWorkspace;
+			await copy(source, targetPath);
 		}
 	}
 }

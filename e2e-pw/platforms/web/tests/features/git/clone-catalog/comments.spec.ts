@@ -4,9 +4,14 @@ import { homeTest as test } from "@web/fixtures/home.fixture";
 import CatalogPage from "@web/pom/catalog.page";
 import { ClonePom } from "@web/pom/clone.pom";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { hookHomePage } from "@web/utils/hookPages";
 
 const source = getSourceDataFromEnv();
 const repo = getTestRepoInfoFromEnv();
+
+// Isolated by hand: the hook below wipes the workspace the way `reset` does before an isolated file's
+// first test, and `reset` then leaves the clone alone.
+test.use({ isolated: false });
 
 const CATALOG = repo.testRepo;
 // Cloned catalogs use the long git URL form: /<host>/<group>/<repo>/<branch>/-/<article>.
@@ -52,26 +57,16 @@ const openArticle = async (sharedPage: Page, baseURL: string, path: string) => {
 
 test.describe
 	.serial("Comments", () => {
-		test("clone test-catalog", async ({ homePage, sharedPage }) => {
-			test.slow();
+		test.beforeAll(async ({ freshWorkspace, sharedPage, basePage, startUrl }, testInfo) => {
+			test.setTimeout(testInfo.timeout * 3);
+			await freshWorkspace();
+			const homePage = await hookHomePage({ sharedPage, basePage, startUrl }, testInfo);
 
 			const clone = new ClonePom(homePage);
 			await clone.cloneWithNewStorage(source, { group: repo.group, repo: repo.testRepo });
 			await clone.openCatalog(CATALOG_TITLE);
 
 			await sharedPage.getByRole("link", { name: CATALOG_TITLE }).click();
-		});
-
-		test("opens the comment popover", async ({ sharedPage, baseURL }) => {
-			await openArticle(sharedPage, baseURL!, COMMENT_ARTICLE);
-
-			await commentedText(sharedPage, ARTICLE_TEXT).click();
-
-			await expect(commentPopover(sharedPage)).toBeVisible();
-			await expect(commentPopover(sharedPage).getByText(COMMENT_BODY)).toBeVisible();
-
-			await sharedPage.keyboard.press("Escape");
-			await expect(commentEditorInput(sharedPage)).toBeHidden();
 		});
 
 		test("copies a comment within the current article", async ({ sharedPage, baseURL }) => {
@@ -157,6 +152,7 @@ test.describe
 			// is already up just closes it again.
 			await sharedPage.keyboard.press("Escape");
 			await expect(commentPopover(sharedPage)).toBeHidden();
+			// biome-ignore lint/plugin: the floating review panel has no role or accessible name to select it by yet
 			const reviewPanel = sharedPage.locator('[data-floating-panel-id="review"]');
 			if (await reviewPanel.isVisible()) await reviewPanel.getByTestId("floating-panel-close").click();
 

@@ -3,18 +3,19 @@ import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import Path from "@core/FileProvider/Path/Path";
 import type BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import type { OperationState } from "@core/Operations/Operation";
 import type { ScopeNotReady } from "@ext/articleProvider/logic/ArticleScopes";
 import { getGitErrorCode, getReadableErrorText } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
+import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import type Repository from "@ext/git/core/Repository/Repository";
 import t from "@ext/localization/locale/translate";
 import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
-import SharedCloneProgressManager, { type SharedCloneProgress } from "@ext/storage/logic/SharedCloneProgress";
 import type { CloneCatalogResult, Workspace } from "@ext/workspace/Workspace";
-import { inEveryLanguage, tw } from "../locale/tw";
 import { TOOLS_FOLDER, TOOLS_SCOPE } from "../model/constants";
 import type { ToolsError, ToolsErrorKind, ToolsLinks, WorkspaceToolsState } from "../model/types";
 import { withFolderLock } from "./folderLock";
+import { inEveryLanguage } from "./inEveryLanguage";
 import ToolsInvalidator from "./ToolsInvalidator";
 import ToolsReader from "./ToolsReader";
 import { type ToolsFailure, toolsFailure } from "./toolsErrorText";
@@ -24,7 +25,7 @@ export const SERVER_RETRY_MS = 5 * 60 * 1000;
 export const RETRY_AFTER_FAILURE_MS = 5000;
 
 const runtimes = new WeakMap<Workspace, ToolsRuntime>();
-const watchedClones = new WeakSet<SharedCloneProgress>();
+const watchedClones = new Set<string>();
 
 /** Per workspace path, not repository: neither a re-init nor a path change may read or delete the folder mid-clone. */
 type FolderGate = {
@@ -100,8 +101,8 @@ const failIn = (folder: FolderState, kind: ToolsErrorKind, failure: string | Too
 	void invalidator?.settle();
 };
 
-const LOADING: ScopeNotReady = { state: "loading", text: inEveryLanguage("fragment-loading") };
-const FAILED: ScopeNotReady = { state: "failed", text: inEveryLanguage("fragment-failed") };
+const LOADING: ScopeNotReady = { state: "loading", text: inEveryLanguage("workspace-tools.fragment-loading") };
+const FAILED: ScopeNotReady = { state: "failed", text: inEveryLanguage("workspace-tools.fragment-failed") };
 
 const NO_LINKS: ToolsLinks = { catalog: null, fragments: null, templates: null };
 
@@ -168,7 +169,7 @@ export default class ToolsRuntime {
 		if (this._scopeRegistered) return;
 		this._scopeRegistered = true;
 		this.workspace.getFileStructure().articleScopes.register(TOOLS_SCOPE, {
-			title: inEveryLanguage("scope-title"),
+			title: inEveryLanguage("workspace-tools.scope-title"),
 			resolve: (type, id) => this.reader.resolve(type, id),
 			notReady: () => this._notReady(),
 		});
@@ -191,6 +192,8 @@ export default class ToolsRuntime {
 	async workingTree(): Promise<Catalog | null> {
 		if (!this.repository || this.isBusy()) return null;
 		const entry = this.entry();
+		if (this.workspace.getFileStructure().isReadOnly && entry?.repo instanceof BrokenRepository)
+			return entry.upgrade("catalog");
 		if (entry?.props.isCloning) delete entry.props.isCloning;
 		return (await this.workspace.getContextlessCatalog(this.repository.name)) ?? null;
 	}
@@ -263,7 +266,7 @@ export default class ToolsRuntime {
 
 	/** Takes the place of a failed read's error, which no read of a broken repository would clear, and then keeps its `seq`. */
 	broken(): void {
-		const message = tw("error-broken");
+		const message = t("workspace-tools.error-broken");
 		if (this._folder.error?.message !== message) this.fail("read", message);
 		if (!this._clonedLately()) this.onBroken?.();
 	}
@@ -288,8 +291,8 @@ export default class ToolsRuntime {
 
 	async cloneSettled(): Promise<void> {
 		await this._folder.gate.cloning;
-		const progress = this._coreClone();
-		if (progress) await new Promise<void>((resolve) => progress.onDone(() => resolve()));
+		const clone = this._coreClone();
+		if (clone) await new Promise<void>((resolve) => this.workspace.onCloneSettled(clone, () => resolve()));
 	}
 
 	// A reload that comes while one runs takes its answer instead of deleting the folder under its clone, and no
@@ -381,19 +384,16 @@ export default class ToolsRuntime {
 		return { onDisk: true, unpublished: await this.reader.unpublished(), links: await this.reader.links() };
 	}
 
-	private _coreClone(): SharedCloneProgress | null {
-		const root = this.workspace.getFileProvider().default().rootPath;
-		const progress = SharedCloneProgressManager.instance.getProgress(root.join(this.folder).toString());
-		const type = progress?.progress.type;
-		if (!type || type === "finish" || type === "error") return null;
-		if (!watchedClones.has(progress)) {
-			watchedClones.add(progress);
-			progress.onDone(() => {
-				this.forgetDisk();
-				this.contentChanged();
-			});
-		}
-		return progress;
+	private _coreClone(): OperationState | null {
+		const clone = this.workspace.goingCloneAt(this.folder);
+		if (!clone || watchedClones.has(clone.id)) return clone;
+		watchedClones.add(clone.id);
+		this.workspace.onCloneSettled(clone, () => {
+			watchedClones.delete(clone.id);
+			this.forgetDisk();
+			this.contentChanged();
+		});
+		return clone;
 	}
 
 	/** Takes up a repository another tab or window cloned here, unless it is of the workspace's previous path. */
@@ -405,7 +405,7 @@ export default class ToolsRuntime {
 			addEvent("workspace-tools-origin-unknown", Level.Internal, { error: String(e) });
 		}
 		if (origin !== null && origin.toLowerCase() !== folder.repositoryPath) {
-			failIn(folder, "mismatch", tw("error-mismatch"));
+			failIn(folder, "mismatch", t("workspace-tools.error-mismatch"));
 			return;
 		}
 		if (folder.error?.kind === "clone") folder.error = undefined;

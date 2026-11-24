@@ -1,5 +1,6 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: it's ok */
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
 import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,7 +13,6 @@ import { z } from "zod";
 import { useRouter } from "../../logic/Api/useRouter";
 import FetchService from "../../ui-logic/ApiServices/FetchService";
 import MimeTypes from "../../ui-logic/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "../../ui-logic/ContextServices/ApiUrlCreator";
 
 const formSchema = z.object({
 	login: z.string({ message: t("must-be-not-empty") }),
@@ -20,13 +20,13 @@ const formSchema = z.object({
 });
 
 const AdminLoginLayout = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const isLogged = PageDataContextService.value.isLogged;
 	const gesUrl = useIsEnterprise();
 	const router = useRouter();
 	const redirectCallback = useCallback(() => {
 		if (typeof window === "undefined") {
-			router.pushPath("/");
+			void router.pushPath("/");
 			return;
 		}
 

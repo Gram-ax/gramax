@@ -1,42 +1,30 @@
-import getTagElementRenderModels from "@ext/markdown/core/render/logic/getRenderElements/getTagElementRenderModels";
-import { type Token, Tokenizer } from "@ext/markdown/core/render/logic/Markdoc";
-import TestData from "./TestData.json";
+import { tokenOutline } from "@ext/markdown/elements/list/edit/models/listItem/logic/test/tokenOutline";
 
-const getMdContent = () => `
-* [x] Просто текст
+describe("taskListPlugin", () => {
+	describe("a checkbox marks the item and its list, and leaves the text", () => {
+		it.each([
+			["* [x] Просто текст", 'ul[contains-task-list=true](li[checked=true](p("Просто текст")))'],
+			["* [X] **жирный**", 'ul[contains-task-list=true](li[checked=true](p("жирный")))'],
+			["* [ ] [ссылка](https://example.com)", 'ul[contains-task-list=true](li[checked=false](p("ссылка")))'],
+		])("reads %j as %s", (markdown, outline) => {
+			expect(tokenOutline(markdown)).toBe(outline);
+		});
+	});
 
-* [ ] [ссылка](https://example.com)
+	describe("a block after the checkbox stays a block of the item", () => {
+		it.each([
+			["* [ ] > заметка", 'ul[contains-task-list=true](li[checked=false](quote(p("заметка"))))'],
+			[
+				"* [x] <note>\n\n   заметка\n\n   </note>",
+				'ul[contains-task-list=true](li[checked=true](note(p("заметка"))))',
+			],
+			["* [ ] - список", 'ul[contains-task-list=true](li[checked=false](p("") ul(li(p("список")))))'],
+		])("reads %j as %s", (markdown, outline) => {
+			expect(tokenOutline(markdown)).toBe(outline);
+		});
+	});
 
-* [X] **жирный**
-
-* [ ] > заметка
-
-* [x] <note>
-
-   заметка
-
-   </note>
-
-* [ ] - список
-
-- Просто пункт
-`;
-
-const toPlainToken = (token: Token) => {
-	return {
-		type: token.type,
-		tag: token.tag,
-		attrs: token.attrs,
-		content: token.content,
-		children: token.children ? token.children.map(toPlainToken) : null,
-	};
-};
-
-test("taskListPlugin", () => {
-	const tags = getTagElementRenderModels();
-	const tokenizer = new Tokenizer({ linkify: false }, tags);
-
-	const tokens = tokenizer.tokenize(getMdContent());
-	const plainTokens = tokens.map(toPlainToken);
-	expect(plainTokens).toEqual(TestData);
+	test("an item without a checkbox is a plain list item", () => {
+		expect(tokenOutline("- Просто пункт")).toBe('ul(li(p("Просто пункт")))');
+	});
 });

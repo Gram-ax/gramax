@@ -1,26 +1,38 @@
 import type { AppConfig } from "@app/config/AppConfig";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
+import type { RunningOperation } from "@app/resolveModule/rustcall/running";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
-import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
+import type CatalogEntry from "@core/FileStructue/Catalog/CatalogEntry";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import { XxHash } from "@core/Hash/Hasher";
+import {
+	isSettled,
+	OperationCancelled,
+	type OperationHandle,
+	type OperationSettledListener,
+	type OperationState,
+} from "@core/Operations/Operation";
+import type OperationMirror from "@core/Operations/OperationMirror";
+import type OperationRegistry from "@core/Operations/OperationRegistry";
 import ConfluenceStorage from "@ext/confluence/core/logic/ConfluenceStorage";
 import type ConfluenceStorageData from "@ext/confluence/core/model/ConfluenceStorageData";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import isCancelledOperation from "@ext/git/core/GitCommands/errors/logic/isCancelledOperation";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
-import GitStorage from "@ext/git/core/GitStorage/GitStorage";
+import GitStorage, { type RunningClone } from "@ext/git/core/GitStorage/GitStorage";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
 import type BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import t from "@ext/localization/locale/translate";
-import { Level, trace, traced } from "@ext/loggers/opentelemetry";
+import { Level, traced } from "@ext/loggers/opentelemetry";
 import NotionStorage from "@ext/notion/logic/NotionStorage";
 import type NotionStorageData from "@ext/notion/model/NotionStorageData";
-import SharedCloneProgressManager, { type SharedCloneProgress } from "@ext/storage/logic/SharedCloneProgress";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
+import savedClones from "@ext/storage/logic/savedClones";
 import type StorageData from "@ext/storage/models/StorageData";
 import type { Workspace } from "@ext/workspace/Workspace";
 import assert from "assert";
@@ -30,9 +42,11 @@ export type OnCloneFinish = (path: Path, isCancelled: boolean) => Promise<boolea
 
 export type CloneOptions = {
 	out: Path;
+	/** `cloneSubject` of the catalog the folder holds; the folder may be named otherwise. */
+	subject: string;
 	data: StorageData;
 	branch: string;
-	onFinish: OnCloneFinish;
+	onFinish?: OnCloneFinish;
 	isBare?: boolean;
 	allowNonEmptyDir?: boolean;
 	skipLfsPull?: boolean;
@@ -47,6 +61,44 @@ type StorageCloneResult = {
 	isCancelledByUser: boolean;
 } | null;
 
+/** How a clone or a recovery ended, for a caller that waits for it. */
+export type CloneOutcome = { status: "done" | "cancelled" } | { status: "error"; error: Error };
+
+export type CloneKind = RunningClone["kind"];
+
+type CloneOperation = OperationHandle<RemoteProgress>;
+
+export const CLONE_KINDS: CloneKind[] = ["clone", "recover"];
+
+const REMOTE_SILENCE_CHECK_MS = 3000;
+const REMOTE_SILENCE_LIMIT_MS = 6000;
+const NO_PROGRESS: RemoteProgress = { type: "download-no-progress", data: {} };
+
+const remoteSilence = {
+	ms: REMOTE_SILENCE_CHECK_MS,
+	error: () =>
+		new DefaultError(`Clone progress event waiting timed out (${REMOTE_SILENCE_LIMIT_MS}ms)`, null, {
+			errorCode: GitErrorCode.CloneError,
+		}),
+};
+
+/** From here the operation can be cancelled: `cancel` stops the git call that works for it. */
+const cancelThrough = (operation: CloneOperation, cancel: () => Promise<unknown>): void => {
+	operation.setCancellable(true);
+	operation.signal.addEventListener("abort", () => {
+		// `traced` records a failed cancel; the request that asked for it has been answered already.
+		void traced("clone-cancel", { level: Level.Internal }, cancel).catch(() => undefined);
+	});
+};
+
+/** Once the user cancelled, whatever the git call then fails with is that cancel, and ends the way a cancel does. */
+const cancelledIfAborted =
+	(operation: CloneOperation) =>
+	(e: Error): GitStorageCloneResult => {
+		if (!operation.signal.aborted) throw e;
+		return { isCancelledByUser: true };
+	};
+
 /** Relative to the workspace root, not the root itself, and never stepping through `.` or `..`. */
 const isInsideWorkspace = (path: Path): boolean => {
 	const { value } = path;
@@ -57,6 +109,12 @@ const isInsideWorkspace = (path: Path): boolean => {
 export default class StorageProvider {
 	private _currentClonePromises = new Set<Promise<unknown>>();
 	private _maxConcurrent = 3;
+	private _goingAt = new Map<string, Pick<OperationState, "kind" | "subject">>();
+
+	constructor(
+		private readonly _operations: OperationRegistry,
+		private readonly _mirror: OperationMirror | null,
+	) {}
 
 	async getStorageByPath(path: Path, fp: FileProvider, config: AppConfig): Promise<Storage> {
 		const isInit = await GitStorage.isInit(fp, path);
@@ -71,188 +129,217 @@ export default class StorageProvider {
 		return await this.getStorageByPath(path, fp, config);
 	}
 
-	async clone(fs: FileStructure, opts: CloneOptions): Promise<RemoteProgress> {
+	clone(fs: FileStructure, opts: CloneOptions): Promise<CloneOutcome> {
 		assert(opts, "clone options are required but not provided");
 		assert(opts.out, "out path is required for clone");
 		assert(isInsideWorkspace(opts.out), `clone target must lie inside the workspace; got "${opts.out.value}"`);
 
-		const sharedProgressId = fs.fp.default().rootPath.join(opts.out).toString();
-		const progress = SharedCloneProgressManager.instance.createProgress(sharedProgressId, true);
-		let removableOut: Path | null = null;
+		const savedId = fs.fp.default().rootPath.join(opts.out).toString();
 
-		try {
-			if (!(await hasContent(fs.fp, opts.out))) removableOut = opts.out;
-			const result = await this._takeSlot(async () => {
-				progress.setStarted();
-				return await this._cloneStorageBasedOnType(fs, progress, opts);
-			});
-			const isCancelled = result?.isCancelledByUser ?? false;
-			const isCancelledByCallback = await opts.onFinish?.(opts.out, isCancelled);
-			progress.setFinish(isCancelled || isCancelledByCallback);
-		} catch (e) {
-			await this._cleanupOnError(fs, progress, removableOut, e);
-		} finally {
-			SharedCloneProgressManager.instance.removeAsInProgress(sharedProgressId);
-		}
-		return progress.progress;
+		return this._start("clone", opts.subject, savedId, async (operation) => {
+			savedClones.add(savedId);
+			let removableOut: Path | null = null;
+
+			try {
+				if (!(await hasContent(fs.fp, opts.out))) removableOut = opts.out;
+				const result = await this._takeSlot(() => {
+					operation.setStatus("running");
+					return this._cloneStorageBasedOnType(fs, operation, opts);
+				});
+				const isCancelled = result?.isCancelledByUser ?? false;
+				const isCancelledByCallback = await opts.onFinish?.(opts.out, isCancelled);
+				return isCancelled || isCancelledByCallback;
+			} catch (e) {
+				throw await this._cleanupOnError(fs, removableOut, e);
+			} finally {
+				savedClones.remove(savedId);
+			}
+		});
 	}
 
-	async recover(repo: BrokenRepository, data: StorageData, onFinish?: OnCloneFinish) {
+	recover(repo: BrokenRepository, subject: string, data: StorageData, onFinish?: OnCloneFinish) {
 		assert(repo, "repo is required");
 		assert(data?.source, `data.source is required for recover; got ${JSON.stringify(data)}`);
 
-		const sharedProgressId = repo.absolutePath.toString();
-		const progress = SharedCloneProgressManager.instance.createProgress(sharedProgressId, false);
-
-		try {
-			const result = await this._takeSlot(async () => {
-				progress.setStartedSilent();
-				return await repo.recover({
+		return this._start("recover", subject, repo.absolutePath.toString(), async (operation) => {
+			const result = await this._takeSlot(() => {
+				operation.setStatus("running");
+				operation.report(NO_PROGRESS);
+				const recovering = repo.recover({
 					data: data.source as GitSourceData,
-					progress,
+					onProgress: operation.report,
+					onCancellable: (cancel) => cancelThrough(operation, cancel),
 				});
+				return recovering.catch(cancelledIfAborted(operation));
 			});
 			const isCancelled = result?.isCancelledByUser ?? false;
 			const isCancelledByCallback = await onFinish?.(repo.absolutePath, isCancelled);
-			progress.setFinish(isCancelled || isCancelledByCallback);
-		} catch (e) {
-			progress.setError(e);
-		} finally {
-			SharedCloneProgressManager.instance.removeAsInProgress(sharedProgressId);
-		}
-	}
-
-	async cancelClone(fs: FileStructure, path: Path) {
-		assert(path);
-
-		const absolutePath = fs.fp.default().rootPath.join(path);
-		const progress = SharedCloneProgressManager.instance.getProgress(absolutePath.toString());
-		assert(progress);
-
-		await GitStorage.cancel(progress.cancelToken, fs, path);
-	}
-
-	disposeCloneProgress(absolutePath: Path) {
-		assert(absolutePath);
-		const id = absolutePath.toString();
-		SharedCloneProgressManager.instance.disposeProgress(id);
-	}
-
-	getCloneProgress(absolutePath: Path): RemoteProgress {
-		assert(absolutePath);
-
-		const id = absolutePath.toString();
-		const shared = SharedCloneProgressManager.instance.getProgress(id);
-
-		if (!shared) return null;
-		return { ...shared.progress, cancellable: shared.cancelToken > 0 };
-	}
-
-	onCloneDone(absolutePath: Path, onDone: () => void) {
-		const shared = SharedCloneProgressManager.instance.getProgress(absolutePath.toString());
-		assert(shared, `no clone is running into ${absolutePath.value}`);
-		shared.onDone(onDone);
-	}
-
-	tryReviveCloneProgress(workspace: Workspace, path: Path, initProps: CatalogProps, cancelTokens: number[]) {
-		assert(initProps);
-		assert(path);
-
-		if (initProps.isCloning) return;
-
-		const possibleId = workspace.getFileProvider().default().rootPath.join(path).toString();
-		if (!SharedCloneProgressManager.instance.hasSavedAsInProgress(possibleId)) return;
-
-		const id = XxHash.hasher().hash(possibleId).finalize();
-		const hasCancelToken = cancelTokens.some((e) => e === id);
-		const isWeb = getExecutingEnvironment() === "web";
-
-		if (!hasCancelToken && !isWeb) {
-			SharedCloneProgressManager.instance.removeAsInProgress(possibleId);
-			return;
-		}
-
-		const resetCloningFlags = () => {
-			delete initProps.isCloning;
-			delete initProps.cloneCancelDisabled;
-			delete initProps.redirectOnClone;
-		};
-
-		// `traced` records a refused or failed removal; the progress callback has no caller to hand it to.
-		const forgetCatalog = (deleteFromFs: boolean) => {
-			void traced("clone-revive-remove-catalog", { level: Level.Internal }, () =>
-				workspace.removeCatalogByPath(path, deleteFromFs),
-			).catch(() => undefined);
-		};
-
-		const existingProgress = SharedCloneProgressManager.instance.getProgress(possibleId);
-		if (existingProgress) {
-			initProps.isCloning = true;
-			initProps.cloneCancelDisabled = true;
-			existingProgress.onDone((p) => {
-				SharedCloneProgressManager.instance.removeAsInProgress(possibleId);
-				resetCloningFlags();
-				if (p.type === "error") forgetCatalog(true);
-				if (p.type === "finish" && p.data.isCancelled) forgetCatalog(false);
-			});
-			return;
-		}
-
-		const progress = SharedCloneProgressManager.instance.createProgress(possibleId, false);
-
-		progress.onDone((p) => {
-			SharedCloneProgressManager.instance.removeAsInProgress(possibleId);
-			resetCloningFlags();
-			if (p.type === "error") forgetCatalog(true);
-			if (p.type === "finish" && p.data.isCancelled) forgetCatalog(false);
+			return isCancelled || isCancelledByCallback;
 		});
+	}
 
-		if (isWeb) {
-			initProps.isCloning = true;
-			initProps.cloneCancelDisabled = true;
-			progress.startEventWaitTimer(3000);
+	/** The clone or the recovery of the catalog that is going, in this window or in another. */
+	findGoing(subject: string): OperationState | null {
+		const found = CLONE_KINDS.map((kind) => this._operations.find(kind, subject));
+		return found.find((operation) => operation && !isSettled(operation.status)) ?? null;
+	}
+
+	/** By the folder, not by the catalog: the catalog in a folder may get another name while the folder is cloned into. */
+	findGoingAt(folder: Path): OperationState | null {
+		const taken = this._goingAt.get(folder.toString());
+		const operation = taken ? this._operations.find(taken.kind, taken.subject) : null;
+		return operation && !isSettled(operation.status) ? operation : null;
+	}
+
+	onSettled(operation: OperationState, listener: OperationSettledListener): void {
+		this._operations.onSettled(operation.kind, operation.subject, listener);
+	}
+
+	/** A catalog keeps one outcome, of its clone or of its recovery: the card shows whichever ended last. */
+	forgetSettled(subject: string): void {
+		for (const kind of CLONE_KINDS) {
+			const operation = this._operations.find(kind, subject);
+			if (operation) this._operations.forget(operation.id);
+		}
+	}
+
+	/**
+	 * Marks the entry as cloning when its clone outlived the page that started it: in the desktop backend it is
+	 * followed from `running`, in another tab of the browser through the mirror.
+	 */
+	reviveClone(workspace: Workspace, entry: CatalogEntry, running: RunningOperation[]): void {
+		const { basePath: path, props } = entry;
+		if (props.isCloning) return;
+
+		const fs = workspace.getFileStructure();
+		const savedId = fs.fp.default().rootPath.join(path).toString();
+		const subject = cloneSubject(workspace.path(), entry.name);
+		const going = this.findGoing(subject);
+		const call = GitStorage.runningCloneAt(fs.fp.default(), path, running);
+		const isOrphan = !!call && !going;
+		if (!savedClones.has(savedId) && !isOrphan) return;
+
+		const remote = getExecutingEnvironment() === "web" ? this._mirror : null;
+		if (!call && !remote) {
+			savedClones.remove(savedId);
 			return;
 		}
 
-		if (hasCancelToken) {
-			initProps.isCloning = true;
-			progress.disableTimer();
-			progress.withCancelToken(id);
-			progress[id] = progress.setProgress.bind(progress);
+		props.isCloning = true;
+		if (going || remote) props.cloneCancelDisabled = true;
+		const kind = going?.kind ?? (remote ? "clone" : call.kind);
+		const cleanup =
+			kind === "clone"
+				? (status: "error" | "cancelled") =>
+						traced("clone-revive-remove-catalog", { level: Level.Internal }, () =>
+							workspace.removeCatalogByPath(path, status === "error"),
+						)
+				: undefined;
+		if (!going && remote) {
+			remote.follow({ kind: "clone", subject, keepOutcome: true }, remoteSilence, cleanup);
+			this._occupy(savedId, "clone", subject);
 		}
+		if (!going && !remote) this._followRunning(fs, path, call, subject, cleanup);
+
+		this._operations.onSettled(kind, subject, ({ status }) => {
+			savedClones.remove(savedId);
+			delete props.isCloning;
+			delete props.cloneCancelDisabled;
+			delete props.redirectOnClone;
+			// The owner cleans up failed clones itself; cancellation only drops the revived entry, keeping its files.
+			if (going && cleanup && status === "cancelled") void cleanup(status).catch(() => undefined);
+		});
 	}
 
 	// Clones saved as in-progress for this workspace, as paths relative to its root. A clone that is still
 	// waiting for a free slot has no directory on disk yet, so this list is the only trace it leaves.
 	getSavedClonePaths(fs: FileStructure): Path[] {
 		const root = `${fs.fp.default().rootPath.toString()}/`;
-		return SharedCloneProgressManager.instance
-			.getAllSavedAsInProgress()
+		return savedClones
+			.all()
 			.filter((e) => e.startsWith(root))
 			.map((e) => new Path(e.slice(root.length)));
 	}
 
 	cleanupProgressCache(fs: FileStructure, entries: Path[]) {
 		const root = `${fs.fp.default().rootPath.toString()}/`;
-		const all = SharedCloneProgressManager.instance.getAllSavedAsInProgress().filter((e) => e.startsWith(root));
+		const all = savedClones.all().filter((e) => e.startsWith(root));
 		const ids = entries.map((e) => fs.fp.default().rootPath.join(e).toString());
 		for (const saved of all) {
-			if (!ids.some((e) => e === saved)) SharedCloneProgressManager.instance.removeAsInProgress(saved);
+			if (!ids.some((e) => e === saved)) savedClones.remove(saved);
 		}
+	}
+
+	/** `work` answers whether the clone was cancelled; the outcome stays for a card that starts to watch late. */
+	private _start(
+		kind: CloneKind,
+		subject: string,
+		folder: string,
+		work: (operation: CloneOperation) => Promise<boolean>,
+	): Promise<CloneOutcome> {
+		this.forgetSettled(subject);
+		let failure: Error;
+		this._operations.start<RemoteProgress>({ kind, subject, keepOutcome: true }, async (operation) => {
+			operation.setStatus("queued");
+			const isCancelled = await work(operation).catch((e) => {
+				failure = e;
+				throw e;
+			});
+			if (isCancelled) throw new OperationCancelled();
+		});
+		this._occupy(folder, kind, subject);
+
+		return new Promise((resolve) => {
+			this._operations.onSettled(kind, subject, ({ status }) => {
+				if (status === "error") resolve({ status, error: failure });
+				else resolve({ status: status === "done" ? "done" : "cancelled" });
+			});
+		});
+	}
+
+	private _occupy(folder: string, kind: CloneKind, subject: string): void {
+		this._goingAt.set(folder, { kind, subject });
+		this._operations.onSettled(kind, subject, () => {
+			if (this._goingAt.get(folder)?.subject === subject) this._goingAt.delete(folder);
+		});
+	}
+
+	private _followRunning(
+		fs: FileStructure,
+		path: Path,
+		call: RunningClone,
+		subject: string,
+		onFailure?: (status: "error" | "cancelled") => Promise<void>,
+	): void {
+		const folder = fs.fp.default().rootPath.join(path).toString();
+		void this._start(call.kind, subject, folder, async (operation) => {
+			operation.setStatus("running");
+			cancelThrough(operation, () => GitStorage.cancel(call.id, fs, path));
+			try {
+				await GitStorage.followRunningClone(fs.fp.default(), path, call, operation.report);
+				return false;
+			} catch (e) {
+				const cancelled = operation.signal.aborted || isCancelledOperation(e);
+				operation.setCancellable(false);
+				await onFailure?.(cancelled ? "cancelled" : "error");
+				if (cancelled) return true;
+				throw e;
+			}
+		});
 	}
 
 	private async _cloneStorageBasedOnType(
 		fs: FileStructure,
-		progress: SharedCloneProgress,
+		operation: CloneOperation,
 		opts: CloneOptions,
 	): Promise<StorageCloneResult> {
 		const { data } = opts;
 		const sourceType = data.source?.sourceType;
 		assert(sourceType, "source.sourceType is required");
 
-		if (isGitSourceType(sourceType)) return await this._cloneGitStorage(fs, progress, opts);
+		if (isGitSourceType(sourceType)) return await this._cloneGitStorage(fs, operation, opts);
 
-		progress.setStartedSilent();
+		operation.report(NO_PROGRESS);
 
 		if (sourceType === SourceType.confluenceCloud || sourceType === SourceType.confluenceServer)
 			return await this._cloneConfluenceStorage(fs, opts);
@@ -261,18 +348,14 @@ export default class StorageProvider {
 
 	private async _cloneGitStorage(
 		fs: FileStructure,
-		progress: SharedCloneProgress,
+		operation: CloneOperation,
 		opts: CloneOptions,
 	): Promise<GitStorageCloneResult> {
 		const { data, out, branch, isBare, skipLfsPull } = opts;
 
 		const absoluteOut = fs.fp.default().rootPath.join(out);
-
 		const cancelToken = XxHash.hasher().hash(absoluteOut).finalize();
-		let isCancelledByUser = false;
-
-		progress.withCancelToken(cancelToken);
-		progress.disableTimer();
+		cancelThrough(operation, () => GitStorage.cancel(cancelToken, fs, out));
 
 		try {
 			await GitStorage.clone({
@@ -285,22 +368,14 @@ export default class StorageProvider {
 				cancelToken,
 				isBare,
 				skipLfsPull,
-				onProgress: progress.setProgress.bind(progress),
+				onProgress: operation.report,
 			});
 		} catch (e) {
-			const isCancelled =
-				e.props?.errorCode === GitErrorCode.CancelledOperation ||
-				e.cause?.props?.errorCode === GitErrorCode.CancelledOperation;
-
-			if (isCancelled) {
-				isCancelledByUser = true;
-				return { isCancelledByUser };
-			}
-
-			throw e;
+			if (isCancelledOperation(e)) return { isCancelledByUser: true };
+			return cancelledIfAborted(operation)(e);
 		}
 
-		return { isCancelledByUser };
+		return { isCancelledByUser: false };
 	}
 
 	private async _cloneConfluenceStorage(fs: FileStructure, opts: CloneOptions) {
@@ -328,30 +403,19 @@ export default class StorageProvider {
 		return null;
 	}
 
-	/** `removablePath` is `null` when the clone went into a folder that already had files: they are not its own. */
-	private async _cleanupOnError(
-		fs: FileStructure,
-		progress: SharedCloneProgress,
-		removablePath: Path | null,
-		e: Error | DefaultError,
-	) {
-		if (removablePath) await this._removeFailedClone(fs, removablePath).catch(() => null);
-
-		if (e instanceof DefaultError) {
-			progress.setError(e);
-			return;
-		}
+	/** What the clone fails with. `removablePath` is `null` when the folder had files before: they are not the clone's. */
+	private async _cleanupOnError(fs: FileStructure, removablePath: Path | null, e: Error): Promise<DefaultError> {
+		// A folder left behind is recorded by this span and must not keep the clone from ending: everyone
+		// waiting on it (the card, re-read workspaces) would wait for the life of the process.
+		if (removablePath)
+			await traced("clone-remove-failed", { level: Level.Internal }, async () => {
+				if (await fs.fp.exists(removablePath)) await fs.fp.delete(removablePath);
+			}).catch(() => null);
+		if (e instanceof DefaultError) return e;
 
 		const message = t("git.clone.error.generic");
 		const title = t("git.clone.error.cannot-clone");
-		progress.setError(new DefaultError(message, e, { showCause: true }, null, title));
-	}
-
-	// A folder left behind is recorded by this span and must not keep the progress from ending: everyone
-	// waiting on it (the UI, re-read workspaces) would wait for the life of the process.
-	@trace({ level: Level.Internal })
-	private async _removeFailedClone(fs: FileStructure, path: Path) {
-		if (await fs.fp.exists(path)) await fs.fp.delete(path);
+		return new DefaultError(message, e, { showCause: true }, null, title);
 	}
 
 	// Waiting and taking the slot have to happen in one method: with a separate wait step every caller

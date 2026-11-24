@@ -1,4 +1,4 @@
-import DiagramType from "@core/components/Diagram/DiagramType";
+import { DIAGRAM_TAGS } from "@core/components/Diagram/DiagramType";
 
 export const COMMENT_INLINE_NODE_TYPES = ["inlineMd_component", "icon", "inlineImage"];
 export const COMMENT_BLOCK_NODE_TYPES = [
@@ -12,7 +12,7 @@ export const COMMENT_BLOCK_NODE_TYPES = [
 	"fragment",
 	"html",
 	"view",
-	...Object.keys(DiagramType),
+	...DIAGRAM_TAGS,
 ];
 
 export const COMMENT_NODE_TYPES = [...COMMENT_BLOCK_NODE_TYPES, ...COMMENT_INLINE_NODE_TYPES];

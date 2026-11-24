@@ -1,1 +1,1 @@
-export { LoadMoreTrigger } from "ics-ui-kit/components/search-select";
+export { LoadMoreTrigger } from "./LoadMoreTrigger";

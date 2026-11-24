@@ -1,3 +1,4 @@
+import GitIndexService from "@core-ui/ContextServices/GitIndexService";
 import SyncService from "@ext/git/actions/Sync/logic/SyncService";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useFloatingPanelStore } from "@ui-kit/FloatingPanel";
@@ -12,16 +13,14 @@ jest.mock("@app/resolveModule/frontend", () => ({
 	default: (name: string) => (name === "Fetcher" ? mockFetcher : undefined),
 }));
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	__esModule: true,
-	default: {
-		value: {
-			getStoragePublishHealthcheckUrl: () =>
-				require("@core-ui/ApiServices/Types/Url").default.from({ pathname: "/api/storage/publishHealthcheck" }),
-		},
-	},
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const apiUrlCreator = {
+		getStoragePublishHealthcheckUrl: () =>
+			require("@core-ui/ApiServices/Types/Url").default.from({ pathname: "/api/storage/publishHealthcheck" }),
+	};
+	const getCreator = () => apiUrlCreator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 const syncEnded = (ok: boolean) => ({ syncData: { mergeData: { ok } } as never });
 const setPanelOpen = (isOpen: boolean) => act(() => useFloatingPanelStore.getState().setIsOpen("publish", isOpen));
@@ -50,6 +49,18 @@ describe("publish healthcheck", () => {
 
 		await waitFor(() => expect(result.current.hasGitConflicts).toBe(false));
 		expect(mockFetcher).toHaveBeenCalledTimes(2);
+	});
+
+	// A conflict decided in the article, in its properties or in a file beside it never reaches
+	// SyncService: every one of them ends in a fresh index read, and that is what the footer follows.
+	it("drops the resolve button when the index says the conflict is gone", async () => {
+		mockFetcher.mockImplementationOnce(async () => answer("has-git-conflicts"));
+		const { result } = renderHook(() => usePublishHealth(true));
+		await waitFor(() => expect(result.current.hasGitConflicts).toBe(true));
+
+		await act(() => GitIndexService.events.emitSync("index-changed", { catalogName: "docs", changed: 1 }));
+
+		await waitFor(() => expect(result.current.hasGitConflicts).toBe(false));
 	});
 
 	it("drops the resolve button when a sync ends clean and the conflict is gone", async () => {

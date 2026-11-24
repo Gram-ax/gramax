@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 const MIME_TYPE = "audio/webm;codecs=opus";
 // Chrome supports only this mime type
@@ -110,12 +110,10 @@ export const useAudioRecorder = (): [AudioRecorderState, AudioRecorderActions] =
 		});
 	}, []);
 
-	const actions: AudioRecorderActions = {
-		startRecording,
-		stopRecording,
-		clearRecording,
-		toggleRecording,
-	};
+	const actions: AudioRecorderActions = useMemo(
+		() => ({ startRecording, stopRecording, clearRecording, toggleRecording }),
+		[startRecording, stopRecording, clearRecording, toggleRecording],
+	);
 
 	return [state, actions];
 };

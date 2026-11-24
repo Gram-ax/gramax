@@ -70,6 +70,7 @@ fn clone(sandbox: TempDir, #[case] url: &str) -> Result {
 				RemoteProgress::Checkout { .. } => {
 					*checkout_calls_clone.borrow_mut() += 1;
 				}
+				RemoteProgress::Push { .. } => {}
 				RemoteProgress::Finish { .. } => {}
 				RemoteProgress::Lfs { .. } => {}
 			}
@@ -163,6 +164,42 @@ fn push(_sandbox: TempDir, #[with(&_sandbox)] repos: Repos) -> Result {
 	let commit = repos.remote.repo().head()?.peel_to_commit()?;
 
 	commit.tree()?.get_path(Path::new("file"))?;
+	Ok(())
+}
+
+#[rstest]
+fn push_reports_the_volume_of_the_whole_push(_sandbox: TempDir, #[with(&_sandbox)] repos: Repos) -> Result {
+	use std::cell::Cell;
+
+	fs::write(repos.local_path.join("file"), random_bytes(1024 * 1024, 7))?;
+	repos.local.add_all()?;
+	repos.local.commit_debug()?;
+	let estimate = repos.local.estimate_push_pack_bytes()?;
+
+	let first_total = Rc::new(Cell::new(None));
+	let sink = first_total.clone();
+	repos.local.push(
+		RemoteOptions::default(),
+		Rc::new(move |progress| {
+			if let RemoteProgress::Push { total_bytes, .. } = progress {
+				sink.set(sink.get().or(Some(total_bytes)));
+			}
+		}),
+	)?;
+
+	assert_eq!(first_total.get(), Some(estimate));
+
+	// A push to a path reports no pack bytes (libgit2's indexer leaves `received_bytes` at 0); the pack
+	// it wrote into the remote is what was sent.
+	let pack_bytes = fs::read_dir(repos.remote.repo().path().join("objects/pack"))?
+		.filter_map(|entry| entry.ok())
+		.filter(|entry| entry.path().extension().is_some_and(|extension| extension == "pack"))
+		.map(|entry| entry.metadata().map(|metadata| metadata.len() as usize).unwrap_or(0))
+		.sum::<usize>();
+	assert!(
+		pack_bytes.abs_diff(estimate) as f64 <= estimate as f64 * 0.1,
+		"pack {pack_bytes}, estimated {estimate}"
+	);
 	Ok(())
 }
 
@@ -356,5 +393,65 @@ fn forced_fetch_mirrors_remote_branches_into_bare_repository(sandbox: TempDir) -
 
 	let bare = Repo::open(&bare_path, TestCreds)?;
 	assert_eq!(bare.repo().find_reference("refs/heads/master")?.target(), Some(tip));
+	Ok(())
+}
+
+/// A lock the way a fetch cut off halfway leaves it: written a while ago.
+fn write_lock(path: &Path, age: std::time::Duration) -> Result {
+	fs::create_dir_all(path.parent().unwrap())?;
+	fs::write(path, "")?;
+	fs::File::options()
+		.write(true)
+		.open(path)?
+		.set_modified(std::time::SystemTime::now() - age)?;
+	Ok(())
+}
+
+fn fetch_locked(path: &Path) -> std::result::Result<(), gramaxgit::commands::ErrorInfo> {
+	let creds = gramaxgit::creds::AccessTokenCreds::new("test", "test@test.com", "token", None, None);
+	gramaxgit::commands::fetch(path, creds, RemoteOptions::default(), true)
+}
+
+#[rstest]
+fn fetch_removes_ref_lock_left_by_interrupted_fetch(_sandbox: TempDir, #[with(&_sandbox)] repos: Repos) -> Result {
+	repos.remote.new_branch("no-guide")?;
+	fs::write(repos.remote_path.join("file"), "on no-guide")?;
+	repos.remote.add_all()?;
+	repos.remote.commit_debug()?;
+
+	let git_dir = repos.local_path.join(".git");
+	let ref_lock = git_dir.join("refs").join("remotes").join("origin").join("no-guide.lock");
+	let fetch_head_lock = git_dir.join("FETCH_HEAD.lock");
+	// Older than any live ref write, younger than the ten seconds healthcheck waits for an index lock.
+	write_lock(&ref_lock, std::time::Duration::from_secs(5))?;
+	write_lock(&fetch_head_lock, std::time::Duration::from_secs(5))?;
+
+	fetch_locked(&repos.local_path).unwrap();
+
+	assert!(!ref_lock.exists());
+	assert!(!fetch_head_lock.exists());
+	let local = Repo::open(&repos.local_path, TestCreds)?;
+	assert!(local.repo().find_reference("refs/remotes/origin/no-guide").is_ok());
+	Ok(())
+}
+
+#[rstest]
+fn fetch_keeps_ref_lock_a_live_process_may_hold(_sandbox: TempDir, #[with(&_sandbox)] repos: Repos) -> Result {
+	repos.remote.new_branch("no-guide")?;
+	fs::write(repos.remote_path.join("file"), "on no-guide")?;
+	repos.remote.add_all()?;
+	repos.remote.commit_debug()?;
+
+	let ref_lock = repos
+		.local_path
+		.join(".git")
+		.join("refs")
+		.join("remotes")
+		.join("origin")
+		.join("no-guide.lock");
+	write_lock(&ref_lock, std::time::Duration::ZERO)?;
+
+	assert!(fetch_locked(&repos.local_path).is_err());
+	assert!(ref_lock.exists(), "a lock a live process may hold must stay");
 	Ok(())
 }

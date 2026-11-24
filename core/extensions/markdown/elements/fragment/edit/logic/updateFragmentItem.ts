@@ -28,6 +28,7 @@ export const mergeFragmentItems = (
 		const requestRevision = requestRevisions.get(fragment.id) ?? 0;
 		const hasNewerLocalRevision = (currentFragment?.revision ?? 0) > requestRevision;
 
-		return fragment.id === selectedID && hasNewerLocalRevision ? currentFragment : fragment;
+		if (fragment.id === selectedID && hasNewerLocalRevision) return currentFragment;
+		return fragment.description === undefined && currentFragment ? { ...currentFragment, ...fragment } : fragment;
 	});
 };

@@ -11,7 +11,9 @@ use crate::ext::lfs::Lfs;
 use crate::prelude::*;
 use crate::remote_callback::*;
 use crate::remote_message::RemoteMessages;
+use crate::remote_progress::CreatePushProgressCallbacks;
 use crate::remote_progress::CreateRemoteTransferCallbacks;
+use crate::remote_progress::PushProgressTracker;
 use crate::remote_progress::RemoteProgressCallback;
 use crate::ShortPathExt;
 
@@ -79,7 +81,8 @@ impl<C: ActualCreds> RemoteConnect for Repo<'_, C> {
 	fn push<'c>(&self, opts: RemoteOptions<'c>, on_progress: RemoteProgressCallback<'c>) -> Result<()> {
 		let RemoteOptions { force, cancel_token } = opts;
 		let remote_messages = RemoteMessages::new();
-		let cbs = self.create_remote_transfer_callbacks(cancel_token.clone(), remote_messages.capture(on_progress.clone()));
+		let tracker = PushProgressTracker::new();
+		let cbs = self.create_push_progress_callbacks(&tracker, cancel_token.clone(), remote_messages.capture(on_progress.clone()));
 
 		if force {
 			warn!(target: TAG, "`force` option is ignored for push");
@@ -91,24 +94,46 @@ impl<C: ActualCreds> RemoteConnect for Repo<'_, C> {
 		push_opts.add_credentials_headers(&self.1);
 		push_opts.proxy_options(create_proxy_options());
 
-		self.ensure_objects_dir_exists()?;
+		let (head, mut remote, mut local_branch) = tracing::info_span!(target: TAG, "push:prepare").in_scope(|| {
+			self.ensure_objects_dir_exists()?;
 
-		let head = self.0.head()?;
-		let mut remote = self.ensure_remote_has_postfix(self.0.find_remote("origin")?)?;
+			let head = self.0.head()?;
+			let remote = self.ensure_remote_has_postfix(self.0.find_remote("origin")?)?;
 
-		let mut local_branch = self.0.find_branch(head.shorthand().or_utf8_err()?, BranchType::Local)?;
-		self.track_remote_branch_of_same_name(&mut local_branch)?;
+			let mut local_branch = self.0.find_branch(head.shorthand().or_utf8_err()?, BranchType::Local)?;
+			self.track_remote_branch_of_same_name(&mut local_branch)?;
 
-		self.push_lfs_objects(
-			&remote,
-			make_lfs_callback(on_progress.clone(), cancel_token.clone()),
-			cancel_token.clone(),
-		)?;
+			let pack_estimate = self.estimate_push_pack_bytes().unwrap_or_else(|err| {
+				warn!(target: TAG, "failed to estimate the push pack; its size stays unknown until it is sent: {err}");
+				0
+			});
+			tracker.set_pack_estimate(pack_estimate);
+
+			Result::Ok((head, remote, local_branch))
+		})?;
+
+		tracing::info_span!(target: TAG, "push:lfs").in_scope(|| {
+			let started = crate::time_now();
+			let res = self.push_lfs_objects(
+				&remote,
+				tracker.lfs_callback(cancel_token.id(), on_progress.clone()),
+				cancel_token.clone(),
+			);
+
+			info!(target: TAG, elapsed_ms = crate::time_now().saturating_sub(started).as_millis() as u64, "lfs stage of push finished");
+			res
+		})?;
 
 		let refspec = head.name().or_utf8_err()?;
 
-		info!(target: TAG, "pushing refspecs: {refspec}");
-		remote.push(&[refspec], Some(&mut push_opts)).map_err(|err| remote_messages.attach(err))?;
+		tracing::info_span!(target: TAG, "push:transfer", refspec = %refspec).in_scope(|| {
+			info!(target: TAG, "pushing refspecs: {refspec}");
+			let res = remote.push(&[refspec], Some(&mut push_opts)).map_err(|err| remote_messages.attach(err));
+
+			tracker.log_volume();
+
+			res
+		})?;
 
 		self.track_remote_branch_of_same_name(&mut local_branch)?;
 
@@ -132,16 +157,18 @@ impl<C: ActualCreds> RemoteConnect for Repo<'_, C> {
 		let mut remote = self.ensure_remote_has_postfix(self.0.find_remote("origin")?)?;
 		self.ensure_objects_dir_exists()?;
 
-		let refspec = match force {
-			true => ["+refs/*:refs/*"],
-			false => ["refs/heads/*:refs/remotes/origin/*"],
+		let refspec: &[&str] = match force {
+			// Reader views of old workdirs may still hold editor stashes and private refs.
+			true if crate::cache::opens_as_bare(self.0.path()) => &["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"],
+			true => &["+refs/*:refs/*"],
+			false => &["refs/heads/*:refs/remotes/origin/*"],
 		};
 
 		let repo_path = self.0.path().parent().unwrap_or_else(|| self.0.path()).short();
 
 		info!(target: TAG, "fetching refspec: {refspec:?} ({repo_path})");
 
-		remote.fetch(&refspec, Some(&mut opts), None).map_err(|err| remote_messages.attach(err))?;
+		remote.fetch(refspec, Some(&mut opts), None).map_err(|err| remote_messages.attach(err))?;
 
 		let head = self.0.head().ok().filter(|head| head.is_branch());
 		if let Some(head_name) = head.as_ref().and_then(|head| head.shorthand()) {

@@ -22,9 +22,9 @@ export const tabsSearchHighlighter = (foundEl: HTMLElement) => {
 	const neededTabActivator = tabsEl.querySelector<HTMLElement>(`.case:nth-of-type(${tabCaseIndex + 1})`);
 	if (!neededTabActivator) return;
 
-	if (!neededTabActivator.classList.contains("active")) neededTabActivator.click();
-	// div in editor / span in docportal
-	const elementToHighlight = neededTabActivator.querySelector(":scope > *");
+	// div in editor / span in docportal; it is the toggle that switches the tab, a click on `.case` does not reach it
+	const elementToHighlight = neededTabActivator.querySelector<HTMLElement>(":scope > *");
+	if (!neededTabActivator.classList.contains("active")) (elementToHighlight ?? neededTabActivator).click();
 
 	return elementToHighlight ? { additionalElementsToHighlight: [elementToHighlight] } : undefined;
 };

@@ -5,6 +5,7 @@ import {
 import { useCurrentEditor } from "@tiptap/react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 type Optional<T, K extends keyof T> = Pick<Partial<T>, K> & Omit<T, K>;
 
@@ -16,6 +17,8 @@ export type BubbleMenuProps = Omit<
 > & {
 	editor: BubbleMenuPluginProps["editor"] | null;
 	className?: string;
+	attributes?: React.HTMLAttributes<HTMLDivElement>;
+	portal?: boolean;
 	children: React.ReactNode;
 	updateDelay?: number;
 	tippyOptions?: TippyOptions | (() => TippyOptions);
@@ -23,6 +26,17 @@ export type BubbleMenuProps = Omit<
 
 export const CustomBubbleMenu = (props: BubbleMenuProps) => {
 	const [element, setElement] = useState<HTMLDivElement | null>(null);
+	// Tippy moves its content element. React owns only its children in portal mode,
+	// so moving that host does not break React's event handling or unmounting.
+	const [portalHost] = useState(() =>
+		props.portal && typeof document !== "undefined" ? document.createElement("div") : null,
+	);
+	useEffect(() => {
+		if (!portalHost) return;
+		portalHost.style.visibility = "hidden";
+		setElement(portalHost);
+		return () => portalHost.remove();
+	}, [portalHost]);
 	const { editor: currentEditor } = useCurrentEditor();
 	const {
 		editor: providedEditor,
@@ -72,9 +86,15 @@ export const CustomBubbleMenu = (props: BubbleMenuProps) => {
 		};
 	}, [currentEditor, element, pluginKey, providedEditor, shouldShow, updateDelay, refreshOn]);
 
-	return (
-		<div className={props.className} ref={setElement} style={{ visibility: "hidden" }}>
+	const menu = (
+		<div
+			{...props.attributes}
+			className={props.className}
+			ref={portalHost ? undefined : setElement}
+			style={portalHost ? undefined : { visibility: "hidden" }}
+		>
 			{props.children}
 		</div>
 	);
+	return portalHost ? createPortal(menu, portalHost) : menu;
 };

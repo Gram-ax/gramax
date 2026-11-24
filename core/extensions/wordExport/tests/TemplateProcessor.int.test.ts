@@ -1,324 +1,186 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: access private attributes */
 import { initBackendModules } from "@app/resolveModule/backend";
-import { DOMParser } from "@xmldom/xmldom";
-import * as JSZip from "jszip";
-import TemplateProcessor from "../TemplateProcessor";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import { orderedListReference } from "@ext/wordExport/lists/numberingReferences";
+import TemplateProcessor, { CONTENT_PLACEHOLDER } from "@ext/wordExport/TemplateProcessor";
+import { DOMParser, type Document as XmlDocument, type Element as XmlElement } from "@xmldom/xmldom";
+import {
+	type ISectionOptions,
+	Packer,
+	Paragraph,
+	Table,
+	TableCell,
+	TableRow,
+	WidthType,
+	Document as WordDocument,
+} from "docx";
+import JSZip from "jszip";
 
-const createZip = (files: Record<string, string>) => {
-	const zip = new JSZip.default();
-	for (const [path, content] of Object.entries(files)) {
-		zip.file(path, content);
-	}
-	return zip;
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+const TEMPLATE_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml";
+const DOCUMENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
+const TEMPLATE_CREATED = "2001-01-01T00:00:00.000Z";
+
+const levels = [0, 1].map((ilvl) => `<w:lvl w:ilvl="${ilvl}"><w:start w:val="1"/><w:numFmt w:val="decimal"/></w:lvl>`);
+
+// TaskList is linked through numStyleLink, the way Word links a definition that only refers to a list style.
+const TEMPLATE_NUMBERING = `<w:numbering ${W}>
+<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/><w:styleLink w:val="OrderedList"/>${levels.join("")}</w:abstractNum>
+<w:abstractNum w:abstractNumId="2"><w:multiLevelType w:val="multilevel"/><w:styleLink w:val="BulletList"/>${levels.join("")}</w:abstractNum>
+<w:abstractNum w:abstractNumId="3"><w:numStyleLink w:val="TaskList"/></w:abstractNum>
+<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>
+<w:num w:numId="2"><w:abstractNumId w:val="2"/></w:num>
+<w:num w:numId="3"><w:abstractNumId w:val="3"/></w:num>
+</w:numbering>`;
+
+/** A .dotx the way a user uploads it: its own list styles, template content type, an old creation date. */
+const createTemplate = async (): Promise<Buffer> => {
+	const blank = new WordDocument({ sections: [{ children: [new Paragraph(`{{${CONTENT_PLACEHOLDER}}}`)] }] });
+	const zip = await JSZip.loadAsync(await Packer.toBuffer(blank));
+	zip.file("word/numbering.xml", TEMPLATE_NUMBERING);
+	zip.file("word/settings.xml", `<w:settings ${W}></w:settings>`);
+	const core = await zip.file("docProps/core.xml").async("string");
+	zip.file("docProps/core.xml", core.replace(/(<dcterms:created[^>]*>)[^<]*/, `$1${TEMPLATE_CREATED}`));
+	const contentTypes = await zip.file("[Content_Types].xml").async("string");
+	zip.file("[Content_Types].xml", contentTypes.replaceAll(DOCUMENT_TYPE, TEMPLATE_TYPE));
+	return zip.generateAsync({ type: "nodebuffer" });
 };
 
-const numberingWithStyleLink = `
-<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:abstractNum w:abstractNumId="1">
-    <w:styleLink w:val="ListParagraph"/>
-    <w:lvl w:ilvl="0">
-      <w:pPr>
-        <w:tabs><w:tab w:val="num" w:pos="720"/></w:tabs>
-        <w:ind w:left="720" w:hanging="360"/>
-      </w:pPr>
-    </w:lvl>
-  </w:abstractNum>
-  <w:abstractNum w:abstractNumId="2">
-    <w:styleLink w:val="OrderedList"/>
-    <w:lvl w:ilvl="0">
-      <w:pPr>
-        <w:tabs><w:tab w:val="num" w:pos="720"/></w:tabs>
-        <w:ind w:left="720" w:hanging="360"/>
-      </w:pPr>
-    </w:lvl>
-  </w:abstractNum>
-  <w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>
-</w:numbering>
-`.trim();
+const merge = async (sections: ISectionOptions[], documentProps?: Record<string, string>) => {
+	const result = await new TemplateProcessor(await createTemplate(), sections, documentProps).merge();
+	const zip = await JSZip.loadAsync(result);
+	const read = (path: string) => zip.file(path).async("string");
+	const parse = async (path: string) => new DOMParser().parseFromString(await read(path), "application/xml");
+	return { read, parse };
+};
 
-describe("TemplateProcessor private methods", () => {
+const listItem = (text: string, reference: string, level = 0, instance = 0) =>
+	new Paragraph({ text, numbering: { reference, level, instance } });
+
+const elements = (node: XmlDocument | XmlElement, tag: string): XmlElement[] =>
+	Array.from(node.getElementsByTagName(tag));
+
+const numIdOf = (document: XmlDocument, text: string) => {
+	const paragraph = elements(document, "w:p").find((p) => p.textContent === text);
+	return paragraph.getElementsByTagName("w:numId")[0].getAttribute("w:val");
+};
+
+const numOf = (numbering: XmlDocument, numId: string) =>
+	elements(numbering, "w:num").find((num) => num.getAttribute("w:numId") === numId);
+
+const linkedStyleOf = (numbering: XmlDocument, numId: string) => {
+	const abstractId = numOf(numbering, numId).getElementsByTagName("w:abstractNumId")[0].getAttribute("w:val");
+	const abstractNum = elements(numbering, "w:abstractNum").find(
+		(a) => a.getAttribute("w:abstractNumId") === abstractId,
+	);
+	const link =
+		abstractNum.getElementsByTagName("w:styleLink")[0] ?? abstractNum.getElementsByTagName("w:numStyleLink")[0];
+	return link.getAttribute("w:val");
+};
+
+describe("TemplateProcessor.merge", () => {
 	beforeAll(async () => {
 		await initBackendModules();
 	});
 
-	test("_fixNumIdInZip replaces placeholders and appends numbering", async () => {
-		const documentXml = `
-      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-        <w:body>
-          <w:p>
-            <w:pPr>
-              <w:numPr><w:ilvl w:val="0"/><w:numId w:val="{orderedList-0}"/></w:numPr>
-            </w:pPr>
-            <w:r><w:t>Item</w:t></w:r>
-          </w:p>
-        </w:body>
-      </w:document>
-    `;
-		const zip = await createZip({
-			"word/document.xml": documentXml,
-			"word/numbering.xml": numberingWithStyleLink,
-		});
+	// gh#919: "taskListChecked" must not be shadowed by "taskList", or its placeholder stays in w:numId.
+	test.each([
+		["ordered", "orderedList", "OrderedList"],
+		["bullet", "bulletList", "BulletList"],
+		["task", "taskList", "TaskList"],
+		["checked task", "taskListChecked", "TaskList"],
+	])("gives a %s list its own numbering cloned from the template's list style", async (text, reference, style) => {
+		const { parse } = await merge([{ children: [listItem(text, reference)] }]);
+		const document = await parse("word/document.xml");
+		const numbering = await parse("word/numbering.xml");
 
-		const processor = new TemplateProcessor(Buffer.from(""), []);
-		await (processor as any)._fixNumIdInZip(zip);
-
-		const updatedDoc = await zip.file("word/document.xml").async("text");
-		expect(updatedDoc).not.toContain("{orderedList-0}");
-
-		const updatedNumbering = await zip.file("word/numbering.xml").async("text");
-		const doc = new DOMParser().parseFromString(updatedNumbering, "application/xml");
-		const appendedNums = doc.getElementsByTagName("w:num");
-		expect(appendedNums.length).toBeGreaterThan(1);
+		const numId = numIdOf(document, text);
+		expect(Number(numId)).toBeGreaterThan(3);
+		expect(linkedStyleOf(numbering, numId)).toBe(style);
 	});
 
-	test("_cleanTablePropertiesInZip removes extraneous table props", async () => {
-		const documentXml = `
-      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-        <w:body>
-          <w:tbl>
-            <w:tblPr>
-              <w:tblStyle w:val="Custom"/>
-              <w:tblInd w:w="200" w:type="dxa"/>
-              <w:tblLook w:val="04A0"/>
-              <w:tblCellSpacing w:w="50"/>
-            </w:tblPr>
-            <w:tr><w:tc><w:p/></w:tc></w:tr>
-          </w:tbl>
-        </w:body>
-      </w:document>
-    `;
+	test.each([
+		["a top-level start", orderedListReference(7, 0), 0, '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/>'],
+		["a nested start", orderedListReference(3, 1), 1, '<w:lvlOverride w:ilvl="1"><w:startOverride w:val="3"/>'],
+		[
+			"zero on the top level, as 1 like the plain export",
+			orderedListReference(0, 0),
+			0,
+			'<w:startOverride w:val="1"/>',
+		],
+	])("starts an ordered list from %s", async (_, reference, level, override) => {
+		const { parse, read } = await merge([{ children: [listItem("item", reference, level)] }]);
+		const numId = numIdOf(await parse("word/document.xml"), "item");
 
-		const zip = await createZip({ "word/document.xml": documentXml });
-		const processor = new TemplateProcessor(Buffer.from(""), []);
-		const originalNode = global.Node;
-
-		try {
-			Reflect.deleteProperty(global, "Node");
-			await (processor as any)._cleanTablePropertiesInZip(zip);
-		} finally {
-			global.Node = originalNode;
-		}
-
-		const updatedDoc = await zip.file("word/document.xml").async("text");
-		expect(updatedDoc).not.toContain("tblCellSpacing");
+		const num = numOf(await parse("word/numbering.xml"), numId);
+		expect(num.toString()).toContain(override);
+		expect(await read("word/numbering.xml")).not.toMatch(/<w:start w:val="(7|3|0)"/);
 	});
 
-	test("_updateDocumentPropertiesInZip writes document metadata", async () => {
-		const coreXml = `
-      <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
-                         xmlns:dc="http://purl.org/dc/elements/1.1/"
-                         xmlns:dcterms="http://purl.org/dc/terms/"
-                         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-        <dc:title></dc:title>
-        <cp:lastModifiedBy></cp:lastModifiedBy>
-      </cp:coreProperties>
-    `;
-		const zip = await createZip({ "docProps/core.xml": coreXml });
-		const processor = new TemplateProcessor(Buffer.from(""), [], { title: "Demo", lastModifiedBy: "Tester" });
-		await (processor as any)._updateDocumentPropertiesInZip(zip);
+	test("leaves a list that starts at 1 without an override", async () => {
+		const { parse } = await merge([{ children: [listItem("item", orderedListReference(1, 0))] }]);
+		const numId = numIdOf(await parse("word/document.xml"), "item");
 
-		const updatedCore = await zip.file("docProps/core.xml").async("text");
-		expect(updatedCore).toContain("Demo");
-		expect(updatedCore).toContain("Tester");
-		expect(updatedCore).toContain("dcterms:created");
+		expect(numOf(await parse("word/numbering.xml"), numId).getElementsByTagName("w:lvlOverride")).toHaveLength(0);
 	});
 
-	describe("TemplateProcessor helper methods", () => {
-		let processor: TemplateProcessor;
+	test("gives every list of the document a numbering of its own and keeps one list on one numbering", async () => {
+		const reference = orderedListReference(7, 0);
+		const { parse } = await merge([
+			{ children: [listItem("first", reference, 0, 1), listItem("first again", reference, 0, 1)] },
+			{ children: [listItem("second", reference, 0, 2)] },
+		]);
+		const document = await parse("word/document.xml");
 
-		beforeAll(async () => {
-			await initBackendModules();
-			processor = new TemplateProcessor(Buffer.from(""), []);
+		expect(numIdOf(document, "first")).toBe(numIdOf(document, "first again"));
+		expect(numIdOf(document, "first")).not.toBe(numIdOf(document, "second"));
+	});
+
+	test("keeps only the table properties the template styles do not own", async () => {
+		const cell = new TableCell({
+			children: [new Paragraph("cell")],
+			width: { size: 50, type: WidthType.PERCENTAGE },
+		});
+		const table = new Table({
+			rows: [new TableRow({ children: [cell], cantSplit: true, height: { value: 300, rule: "exact" } })],
 		});
 
-		test("_collectTemplateAbstractNums picks style-linked definitions", () => {
-			const xml = `
-      <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-        <w:abstractNum w:abstractNumId="1">
-          <w:styleLink w:val="ListParagraph"/>
-        </w:abstractNum>
-        <w:abstractNum w:abstractNumId="2">
-          <w:numStyleLink w:val="BulletList"/>
-        </w:abstractNum>
-      </w:numbering>
-    `;
-			const map = (processor as any)._collectTemplateAbstractNums(xml);
-			expect(map.get("ListParagraph")).toContain('abstractNumId="1"');
-			expect(map.get("BulletList")).toContain('abstractNumId="2"');
+		const { parse } = await merge([{ children: [table] }]);
+		const document = await parse("word/document.xml");
+		const childTags = (tag: string) =>
+			elements(document, tag).flatMap((el) => Array.from(el.childNodes).map((child) => child.nodeName));
+
+		const templateOwned = (tag: string) => !["w:tblStyle", "w:tblInd", "w:tblLook"].includes(tag);
+		expect(childTags("w:tblPr").filter(templateOwned)).toEqual([]);
+		expect(childTags("w:trPr")).toEqual(["w:cantSplit"]);
+		expect(childTags("w:tcPr")).toEqual(["w:tcW"]);
+	});
+
+	test("writes the document properties and stamps the export time over the template's", async () => {
+		const { parse } = await merge([{ children: [new Paragraph("text")] }], {
+			title: "Demo",
+			lastModifiedBy: "Tester",
 		});
+		const core = await parse("docProps/core.xml");
 
-		test("_getMaxIdFromXml finds highest id", () => {
-			const xml = `<w:num w:numId="4"/><w:num w:numId="7"/>`;
-			const max = (processor as any)._getMaxIdFromXml(xml, /w:numId="(\d+)"/g);
-			expect(max).toBe(7);
-		});
+		expect(core.getElementsByTagName("dc:title")[0].textContent).toBe("Demo");
+		expect(core.getElementsByTagName("cp:lastModifiedBy")[0].textContent).toBe("Tester");
+		const created = Date.parse(core.getElementsByTagName("dcterms:created")[0].textContent);
+		expect(created).toBeGreaterThan(Date.parse(TEMPLATE_CREATED));
+	});
 
-		test("_extractPlaceholders finds placeholder numbering ids", () => {
-			const xml = `
-      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-        <w:p><w:pPr><w:numPr><w:numId w:val="{orderedList-0}"/></w:numPr></w:pPr></w:p>
-        <w:p><w:pPr><w:numPr><w:numId w:val="5"/></w:numPr></w:pPr></w:p>
-      </w:document>
-    `;
-			const placeholders = (processor as any)._extractPlaceholders(xml);
-			expect(placeholders.has("{orderedList-0}")).toBe(true);
-			expect(placeholders.size).toBe(1);
-		});
+	test("turns the template into a document that updates its fields on open", async () => {
+		const { read, parse } = await merge([{ children: [new Paragraph("text")] }]);
 
-		// gh#919: "taskListChecked" must not be shadowed by the "taskList" branch of the placeholder
-		// regex — an unresolved placeholder would stay in w:numId and break the exported docx.
-		test("_extractPlaceholders finds the checked task-list placeholder", () => {
-			const xml = `
-      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-        <w:p><w:pPr><w:numPr><w:numId w:val="{taskList-0}"/></w:numPr></w:pPr></w:p>
-        <w:p><w:pPr><w:numPr><w:numId w:val="{taskListChecked-0}"/></w:numPr></w:pPr></w:p>
-      </w:document>
-    `;
-			const placeholders = (processor as any)._extractPlaceholders(xml);
-			expect(placeholders.has("{taskList-0}")).toBe(true);
-			expect(placeholders.has("{taskListChecked-0}")).toBe(true);
-		});
+		const documentPart = elements(await parse("[Content_Types].xml"), "Override").find(
+			(override) => override.getAttribute("PartName") === "/word/document.xml",
+		);
+		expect(documentPart.getAttribute("ContentType")).toBe(DOCUMENT_TYPE);
+		expect(await read("[Content_Types].xml")).not.toContain(TEMPLATE_TYPE);
+		const settings = await parse("word/settings.xml");
+		expect(settings.getElementsByTagName("w:updateFields")[0].getAttribute("w:val")).toBe("true");
+	});
 
-		test("_generateNumberingEntries resolves the checked task-list placeholder via the TaskList style", () => {
-			const placeholders = new Set(["{taskListChecked-0}"]);
-			const templateMap = new Map([["TaskList", '<w:abstractNum w:abstractNumId="3"></w:abstractNum>']]);
-			const result = (processor as any)._generateNumberingEntries({
-				placeholders,
-				templateAbstractNums: templateMap,
-				startAbstractId: 10,
-				startNumId: 20,
-			});
-			expect(result.placeholderToNewId.get("{taskListChecked-0}")).toBe("20");
-		});
-
-		test("_generateNumberingEntries produces replacements", () => {
-			const placeholders = new Set(["{orderedList-0}"]);
-			const templateMap = new Map([
-				["ListParagraph", '<w:abstractNum w:abstractNumId="1"></w:abstractNum>'],
-				["OrderedList", '<w:abstractNum w:abstractNumId="2"></w:abstractNum>'],
-			]);
-			const result = (processor as any)._generateNumberingEntries({
-				placeholders,
-				templateAbstractNums: templateMap,
-				startAbstractId: 10,
-				startNumId: 20,
-			});
-			expect(result.placeholderToNewId.get("{orderedList-0}")).toBe("20");
-			expect(result.newAbstractNumElements).toContain('abstractNumId="10"');
-			expect(result.newNumElements).toContain('numId="20"');
-		});
-
-		describe("ordered list start numbers", () => {
-			const templateMap = new Map([
-				[
-					"OrderedList",
-					'<w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:start w:val="1"/></w:lvl></w:abstractNum>',
-				],
-			]);
-			const generate = (placeholders: string[], map = templateMap) =>
-				(processor as any)._generateNumberingEntries({
-					placeholders: new Set(placeholders),
-					templateAbstractNums: map,
-					startAbstractId: 10,
-					startNumId: 20,
-				});
-
-			test("_extractPlaceholders finds a placeholder with a start and a level", () => {
-				const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:numId w:val="{orderedList-7-0-12}"/></w:document>`;
-				expect((processor as any)._extractPlaceholders(xml)).toEqual(new Set(["{orderedList-7-0-12}"]));
-			});
-
-			test("the start goes into the generated w:num as an override, the clone stays as in the template", () => {
-				const result = generate(["{orderedList-7-0-12}"]);
-				expect(result.newNumElements).toContain(
-					'<w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/></w:lvlOverride>',
-				);
-				expect(result.newAbstractNumElements).toContain('abstractNumId="10"');
-				expect(result.newAbstractNumElements).not.toContain('w:val="7"');
-				expect(result.placeholderToNewId.get("{orderedList-7-0-12}")).toBe("20");
-			});
-
-			test("a nested start overrides its own level", () => {
-				expect(generate(["{orderedList-3-1-13}"]).newNumElements).toContain(
-					'<w:lvlOverride w:ilvl="1"><w:startOverride w:val="3"/></w:lvlOverride>',
-				);
-			});
-
-			test("zero on the top level becomes 1, as in the plain export", () => {
-				expect(generate(["{orderedList-0-0-14}"]).newNumElements).toContain('<w:startOverride w:val="1"/>');
-			});
-
-			test("a list without a start gets no override", () => {
-				expect(generate(["{orderedList-5}"]).newNumElements).not.toContain("lvlOverride");
-			});
-
-			test("a numStyleLink definition without levels takes the override as well", () => {
-				const map = new Map([
-					[
-						"OrderedList",
-						'<w:abstractNum w:abstractNumId="4"><w:numStyleLink w:val="OrderedList"/></w:abstractNum>',
-					],
-				]);
-				expect(generate(["{orderedList-7-0-12}"], map).newNumElements).toContain(
-					'<w:startOverride w:val="7"/>',
-				);
-			});
-
-			test("_fixNumIdInZip resolves start placeholders end to end", async () => {
-				const JSZip = (await import("jszip")).default;
-				const zip = new JSZip();
-				zip.file(
-					"word/document.xml",
-					`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="{orderedList-7-0-12}"/></w:numPr></w:pPr></w:p></w:document>`,
-				);
-				zip.file(
-					"word/numbering.xml",
-					`<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1"><w:styleLink w:val="OrderedList"/><w:lvl w:ilvl="0"><w:start w:val="1"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
-				);
-				await (processor as any)._fixNumIdInZip(zip);
-				const documentXml = await zip.file("word/document.xml").async("string");
-				const numberingXml = await zip.file("word/numbering.xml").async("string");
-				expect(documentXml).not.toContain("{");
-				expect(numberingXml).toContain('<w:startOverride w:val="7"/>');
-			});
-		});
-
-		test("_replacePlaceholdersInDocXml swaps numbering ids", () => {
-			const doc = `<w:numId w:val="{orderedList-0}"/>`;
-			const replaced = (processor as any)._replacePlaceholdersInDocXml(doc, new Map([["{orderedList-0}", "42"]]));
-			expect(replaced).toContain(`w:val="42"`);
-		});
-
-		test("_appendNumberingElements injects abstract/num parts", () => {
-			const xml = `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:num w:numId="1"/></w:numbering>`;
-			const appended = (processor as any)._appendNumberingElements(
-				xml,
-				'<w:abstractNum w:abstractNumId="9"/>',
-				'<w:num w:numId="9"/>',
-			);
-			expect(appended).toContain('abstractNumId="9"');
-			expect(appended).toContain('numId="9"');
-		});
-
-		test("_updateSettingsXmlInZip ensures updateFields flag", async () => {
-			const zip = createZip({
-				"word/settings.xml": `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:settings>`,
-			});
-			await (processor as any)._updateSettingsXmlInZip(zip);
-			const updated = await zip.file("word/settings.xml").async("text");
-			expect(updated).toContain("w:updateFields");
-		});
-
-		test("_updateContentTypesXmlInZip rewrites document content type", async () => {
-			const xml = `
-      <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-        <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml"/>
-      </Types>
-    `;
-			const zip = createZip({ "[Content_Types].xml": xml });
-			await (processor as any)._updateContentTypesXmlInZip(zip);
-			const updated = await zip.file("[Content_Types].xml").async("text");
-			expect(updated).toContain("document.main+xml");
-		});
+	test("reports a template it cannot unpack as a processing error", async () => {
+		await expect(new TemplateProcessor(Buffer.from("not a docx"), []).merge()).rejects.toBeInstanceOf(DefaultError);
 	});
 });

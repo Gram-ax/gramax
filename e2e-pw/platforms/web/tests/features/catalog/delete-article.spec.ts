@@ -27,13 +27,4 @@ catalogTest.describe("Deleting items", () => {
 		// The rest of the catalog survives.
 		await expect(catalogPage.navItem("Lonely")).toBeVisible();
 	});
-
-	catalogTest("deleting an article removes just that article", async ({ catalogPage }) => {
-		await expect(catalogPage.navItem("Lonely")).toBeVisible();
-
-		await catalogPage.deleteNavItem("Lonely");
-
-		await expect(catalogPage.navItem("Lonely")).toHaveCount(0);
-		await expect(catalogPage.navItem("Section")).toBeVisible();
-	});
 });

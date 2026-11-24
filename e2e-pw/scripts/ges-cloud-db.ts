@@ -5,18 +5,40 @@
  *   bun scripts/ges-cloud-db.ts create   prints the name of a new database
  *   bun scripts/ges-cloud-db.ts drop <name>
  *   bun scripts/ges-cloud-db.ts sweep    drops the databases of runs older than GES_E2E_DB_MAX_AGE_HOURS (default 6)
+ *   bun scripts/ges-cloud-db.ts seed     adds the prepared owner, organization and workspace after GES migrations
+ *   bun scripts/ges-cloud-db.ts seed-subscription <json>
+ *                                        puts the prepared organization's subscription into a billing state
+ *   bun scripts/ges-cloud-db.ts seed-ai-wallet <amount>
+ *                                        sets the prepared organization's AI wallet, a negative amount included
+ *   bun scripts/ges-cloud-db.ts restrict-member <email>
+ *                                        puts a member of the prepared organization into restricted mode
+ *
+ * `seed`, `seed-member`, `seed-subscription`, `seed-ai-wallet`, `restrict-member` and `session` act on the account prepared for Playwright worker
+ * GES_E2E_ACCOUNT (default 0).
  *   bun scripts/ges-cloud-db.ts shift-email-codes <email> <seconds>
  *                                        moves the sign-in codes of the email that far into the past, in the run's
  *                                        database (GES_CLOUD_DB_NAME); the specs use it to let a code expire or a send
  *                                        limit pass without waiting for it
- *   bun scripts/ges-cloud-db.ts organizations
- *                                        prints the ids of the organizations the run created, one a line
  *
  * Connects with the stand's GES_CLOUD_DB_* credentials, to GES_E2E_DB_MAINTENANCE (default `postgres`) for the
  * databases themselves; the user needs CREATEDB. Postgres keeps no creation time for a database, so the name carries it.
  */
 import { SQL } from "bun";
+import type Logger from "../../services/core/Logic/Loggers/Logger";
+import { createGesCloudDbStorage } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/SqlDb/GesCloudDbFactory";
+import type { GesCloudDbStorage } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/SqlDb/GesCloudDbStorage";
+import type { GesCloudDatabase } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/SqlDb/types/GesCloudDbEntities";
 import { env } from "../utils/utils";
+import {
+	createGesCloudSeedSession,
+	restrictGesCloudMember,
+	seedConfigFromEnv,
+	seedGesCloudAiWallet,
+	seedGesCloudDatabase,
+	seedGesCloudMember,
+	seedGesCloudSubscription,
+	stderrLogger,
+} from "./ges-cloud-seed";
 
 const PREFIX = "ges_e2e_";
 const NAME_PATTERN = /^ges_e2e_(\d+)_[a-z0-9_]+$/;
@@ -85,25 +107,36 @@ const shiftEmailCodes = async (email: string, seconds: number) => {
 	}
 };
 
-/** Prints the organizations of the run's database, one id a line: each has a GitLab group under the root group. */
-const listOrganizations = async () => {
+const withRunStorage = async (
+	run: (storage: GesCloudDbStorage<GesCloudDatabase>, schema: string, logger: Logger) => Promise<void>,
+) => {
 	const database = env("GES_CLOUD_DB_NAME");
 	assertRunDatabase(database);
 	const schema = env.optional("GES_CLOUD_DB_SCHEMA") ?? "ges_cloud";
 	if (!SCHEMA_PATTERN.test(schema)) throw new Error(`unexpected schema name ${schema}`);
 
-	const sql = connect(database);
+	const storage = createGesCloudDbStorage<GesCloudDatabase>(stderrLogger, {
+		username: env("GES_CLOUD_DB_USER"),
+		password: env("GES_CLOUD_DB_PASSWORD"),
+		host: env("GES_CLOUD_DB_HOST"),
+		port: Number(env.optional("GES_CLOUD_DB_PORT") ?? 5432),
+		database,
+		schema,
+	});
+	if (!storage) throw new Error("Failed to initialize GES Cloud e2e database storage");
 	try {
-		// A stand that never came up has not migrated its database: it has no organizations to list.
-		const [{ exists }]: { exists: string | null }[] =
-			await sql`SELECT to_regclass(${`"${schema}".organizations`}) AS exists`;
-		if (!exists) return;
-		const rows: { id: string }[] = await sql.unsafe(`SELECT id FROM "${schema}".organizations`);
-		for (const { id } of rows) console.log(id);
+		await run(storage, schema, stderrLogger);
 	} finally {
-		await sql.close();
+		await storage.query().destroy();
 	}
 };
+
+const seed = () =>
+	withRunStorage(async (storage, schema) => {
+		const config = seedConfigFromEnv();
+		await seedGesCloudDatabase(storage, schema, config);
+		console.log(JSON.stringify(config));
+	});
 
 const withMaintenance = async (run: (sql: SQL) => Promise<void>) => {
 	const sql = connectToMaintenance();
@@ -118,10 +151,30 @@ const [command, ...args] = process.argv.slice(2);
 if (command === "create") await withMaintenance(create);
 else if (command === "drop" && args[0]) await withMaintenance((sql) => drop(sql, args[0]));
 else if (command === "sweep") await withMaintenance(sweep);
+else if (command === "seed") await seed();
+else if (command === "seed-member" && args[0])
+	await withRunStorage(async (storage, schema) => {
+		console.log(
+			JSON.stringify(await seedGesCloudMember(storage, schema, seedConfigFromEnv(), JSON.parse(args[0]))),
+		);
+	});
+else if (command === "seed-subscription" && args[0])
+	await withRunStorage((storage, schema) =>
+		seedGesCloudSubscription(storage, schema, seedConfigFromEnv(), JSON.parse(args[0])),
+	);
+else if (command === "seed-ai-wallet" && args[0])
+	await withRunStorage((storage, schema) => seedGesCloudAiWallet(storage, schema, seedConfigFromEnv(), args[0]));
+else if (command === "restrict-member" && args[0])
+	await withRunStorage((storage, schema) => restrictGesCloudMember(storage, schema, seedConfigFromEnv(), args[0]));
+else if (command === "session" && args[0])
+	await withRunStorage(async (storage, schema, logger) => {
+		console.log(
+			JSON.stringify(await createGesCloudSeedSession(storage, schema, seedConfigFromEnv(), args[0], logger)),
+		);
+	});
 else if (command === "shift-email-codes" && args[0] && Number(args[1]) > 0)
 	await shiftEmailCodes(args[0], Number(args[1]));
-else if (command === "organizations") await listOrganizations();
 else
 	throw new Error(
-		"usage: ges-cloud-db.ts create | drop <name> | sweep | shift-email-codes <email> <seconds> | organizations",
+		"usage: ges-cloud-db.ts create | drop <name> | sweep | seed | seed-member <json> | seed-subscription <json> | seed-ai-wallet <amount> | restrict-member <email> | session <email> | shift-email-codes <email> <seconds>",
 	);

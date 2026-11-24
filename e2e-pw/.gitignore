@@ -8,6 +8,8 @@ report/
 
 # accumulated measurements; deliberately outside report/, which Playwright wipes each run
 timings/
+# the GES Cloud stand's log in CI, outside report/ for the same reason
+server-logs/
 *.tgz
 
 # code coverage
@@ -40,4 +42,3 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 playwright-report/
 test-report/
 docportal-test-data
-next-test-data

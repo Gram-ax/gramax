@@ -3,7 +3,7 @@ import getNodeByPos from "@ext/markdown/elementsUtils/getNodeByPos";
 import type KeyboardRulesProps from "@ext/markdown/elementsUtils/keyboardShortcuts/model/KeyboardRulesProps";
 import type KeyboardShortcut from "@ext/markdown/elementsUtils/keyboardShortcuts/model/KeyboardShortcut";
 import type { Editor } from "@tiptap/core";
-import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Fragment, type Node } from "prosemirror-model";
 
 type NodesWithParent = { node: Node; pos: number; parent: Node }[];
@@ -18,7 +18,24 @@ interface MoveProps {
 	anchor: number;
 	doc: Node;
 	tr: Transaction;
+	keepNodeSelection: boolean;
 }
+
+// An image alone in a list item is selected as a node: the item has no text to put a cursor in.
+const isNodeSelectionInListItem = (selection: Selection) =>
+	selection instanceof NodeSelection && itemTypes.includes(selection.$from.parent.type.name);
+
+const setMovedSelection = (tr: Transaction, pos: number, keepNodeSelection: boolean) => {
+	const movedNode = keepNodeSelection ? tr.doc.nodeAt(pos) : null;
+
+	tr.setSelection(
+		movedNode && NodeSelection.isSelectable(movedNode)
+			? NodeSelection.create(tr.doc, pos)
+			: Selection.near(tr.doc.resolve(pos)),
+	);
+
+	return tr;
+};
 
 const getPrevAndNextNodeSize = (doc: Node, node: Node) => {
 	let prev: Node;
@@ -172,6 +189,7 @@ const detachListItemAndJump = (
 	curNode: Node,
 	isUp: boolean,
 	anchor: number,
+	keepNodeSelection: boolean,
 ): Transaction => {
 	const { prevNodeSize, nextNodeSize } = getPrevAndNextNodeSize(doc, list);
 	const adjacentSize = isUp ? prevNodeSize : nextNodeSize;
@@ -199,11 +217,36 @@ const detachListItemAndJump = (
 	if (isUp) tr.delete(removed[0], removed[1]).insert(detachedAt, detached);
 	else tr.insert(detachedAt, detached).delete(removed[0], removed[1]);
 
-	tr.setSelection(TextSelection.create(tr.doc, anchor + (isUp ? -adjacentSize : adjacentSize + 2)));
-	return tr;
+	// Moving down, a split-off item also passes the old list's closing token and the new list's opening one;
+	// a sole item moves together with its list.
+	const shift = isUp ? -adjacentSize : adjacentSize + (otherItems.length ? 2 : 0);
+	return setMovedSelection(tr, anchor + shift, keepNodeSelection);
 };
 
-const swapListItem = ({ editor, isUp, anchor, doc, tr }: MoveProps) => {
+// The text path below swaps item contents past the item's and its paragraph's opening tokens, which assumes the item
+// starts with a paragraph. A node-selected block (an image) may be the item's first child, so whole items swap here.
+const swapSelectedNodeItem = ({ isUp, anchor, doc, tr }: MoveProps): Transaction | null => {
+	const resolvedPos = doc.resolve(anchor);
+	const itemDepth = resolvedPos.depth;
+	const list = resolvedPos.node(itemDepth - 1);
+	const siblingIndex = resolvedPos.index(itemDepth - 1) + (isUp ? -1 : 1);
+	if (siblingIndex < 0 || siblingIndex >= list.childCount) return null;
+
+	const item = resolvedPos.parent;
+	const sibling = list.child(siblingIndex);
+	const itemStart = resolvedPos.before(itemDepth);
+	const from = isUp ? itemStart - sibling.nodeSize : itemStart;
+	const to = itemStart + item.nodeSize + (isUp ? 0 : sibling.nodeSize);
+
+	tr.replaceWith(from, to, Fragment.fromArray(isUp ? [item, sibling] : [sibling, item]));
+	return setMovedSelection(tr, anchor + (isUp ? -sibling.nodeSize : sibling.nodeSize), true);
+};
+
+const swapListItem = (props: MoveProps) => {
+	const { editor, isUp, anchor, doc, tr, keepNodeSelection } = props;
+	const swapped = keepNodeSelection ? swapSelectedNodeItem(props) : null;
+	if (swapped) return swapped;
+
 	const listDifference = 2;
 	const { position: mainListPos, childLists } = getMainListItem({ editor });
 
@@ -222,7 +265,7 @@ const swapListItem = ({ editor, isUp, anchor, doc, tr }: MoveProps) => {
 	});
 
 	if ((isUp && !prevNode) || (!isUp && !nextNode)) {
-		return detachListItemAndJump(tr, doc, listItemParent, mainListPos, curNode, isUp, anchor);
+		return detachListItemAndJump(tr, doc, listItemParent, mainListPos, curNode, isUp, anchor, keepNodeSelection);
 	}
 
 	const swapPos = parentPos + (isUp ? prevNodePos : nextNodePos);
@@ -231,9 +274,7 @@ const swapListItem = ({ editor, isUp, anchor, doc, tr }: MoveProps) => {
 
 	swapNodes(tr, parentPos + curNodePos, swapPos, curNode.nodeSize, siblingNode.nodeSize, listDifference);
 
-	tr.setSelection(TextSelection.create(tr.doc, focusPos));
-
-	return tr;
+	return setMovedSelection(tr, focusPos, keepNodeSelection);
 };
 
 const swapNode = ({ isUp, anchor, doc, tr }: MoveProps) => {
@@ -263,17 +304,20 @@ const swapNode = ({ isUp, anchor, doc, tr }: MoveProps) => {
 };
 
 const swap = ({ editor, isUp }: { isUp: boolean; editor: Editor }) => {
-	const anchor = editor.state.selection.anchor;
+	const selection = editor.state.selection;
+	const anchor = selection.anchor;
 	const doc = editor.state.doc;
-	const cursor = editor.state.selection.$from;
+	const cursor = selection.$from;
 
 	const markerDifference = 3;
 
 	const { position } = getNodeByPos(anchor, doc, (_, parentNode): boolean => parentNode === doc);
-	const props = { editor, isUp, anchor, doc, tr: editor.state.tr };
+	const keepNodeSelection = isNodeSelectionInListItem(selection);
+	const props = { editor, isUp, anchor, doc, tr: editor.state.tr, keepNodeSelection };
 
-	const isList = cursor.depth >= 3 ? itemTypes.includes(cursor.node(-1).type.name) : false;
-	const firstListNode = position + markerDifference < anchor;
+	// Both checks expect a cursor in the item's paragraph; a selected node sits one level higher, right after the marker.
+	const isList = keepNodeSelection || (cursor.depth >= 3 ? itemTypes.includes(cursor.node(-1).type.name) : false);
+	const firstListNode = keepNodeSelection || position + markerDifference < anchor;
 
 	const tr = isList && firstListNode ? swapListItem(props) : swapNode(props);
 	if (tr.docChanged) editor.view.dispatch(tr);

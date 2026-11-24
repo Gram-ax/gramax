@@ -3,7 +3,7 @@ import Header, { type HeaderProps } from "@ext/markdown/elements/heading/render/
 const ArticleContentHeader = (props: HeaderProps) => {
 	const { level, ...other } = props;
 	const newLevel = level === 1 ? 2 : level;
-	return <Header {...other} level={newLevel} />;
+	return <Header {...other} isTocHeading level={newLevel} />;
 };
 
 export default ArticleContentHeader;

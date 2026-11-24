@@ -1,4 +1,3 @@
-// biome-ignore-all lint/suspicious/noExplicitAny: accessing private method in tests
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import { Workspace } from "@ext/workspace/Workspace";
 import Path from "../../../../../../logic/FileProvider/Path/Path";
@@ -192,9 +191,6 @@ describe("linkCreator", () => {
 			const catalogPath = new Path(".workspace/tools");
 			const docsPath = new Path(".workspace/tools/docs");
 
-			expect((linkCreater as any)._getArticleProviderRootPath(articlePath, catalogPath, docsPath)).toEqual(
-				catalogPath,
-			);
 			expect(linkCreater.getHrefPath("./../../docs/x", articlePath, catalogPath, docsPath).value).toBe(
 				".workspace/tools/docs/x",
 			);
@@ -411,60 +407,6 @@ describe("linkCreator", () => {
 
 				expect(result.isFile).toBeFalsy();
 			});
-		});
-	});
-
-	describe("correctly returns root path", () => {
-		test("returns docsPath when articlePath is within docsPath", () => {
-			const docsPath = new Path("catalog/docs");
-			const articlePath = new Path("catalog/docs/folder/article.md");
-
-			const result = (linkCreater as any)._getArticleProviderRootPath(
-				articlePath,
-				docsPath.rootDirectory,
-				docsPath,
-			);
-
-			expect(result).toEqual(docsPath);
-		});
-
-		test("returns rootDirectory when articlePath is within .gramax directory", () => {
-			const docsPath = new Path("catalog/docs");
-			const articlePath = new Path("catalog/.gramax/fragments/article.md");
-
-			const result = (linkCreater as any)._getArticleProviderRootPath(
-				articlePath,
-				docsPath.rootDirectory,
-				docsPath,
-			);
-
-			expect(result).toEqual(docsPath.rootDirectory);
-		});
-
-		test("handles nested docsPath correctly", () => {
-			const docsPath = new Path("catalog/docs/docs");
-			const articlePath = new Path("catalog/docs/docs/deep/folder/article.md");
-
-			const result = (linkCreater as any)._getArticleProviderRootPath(
-				articlePath,
-				docsPath.rootDirectory,
-				docsPath,
-			);
-
-			expect(result).toEqual(docsPath);
-		});
-
-		test("handles .gramax path with nested structure", () => {
-			const docsPath = new Path("catalog/docs/docs");
-			const articlePath = new Path("catalog/.gramax/deep/folder/article.md");
-
-			const result = (linkCreater as any)._getArticleProviderRootPath(
-				articlePath,
-				docsPath.rootDirectory,
-				docsPath,
-			);
-
-			expect(result).toEqual(docsPath.rootDirectory);
 		});
 	});
 });

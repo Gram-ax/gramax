@@ -4,7 +4,10 @@ import DragWrapper from "@components/Atoms/DragWrapper";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import {
+	ApiUrlCreatorStoreProvider,
+	useApiUrlCreator,
+} from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 // biome-ignore lint/style/noRestrictedImports: expected
 import styled from "@emotion/styled";
 import TopBarControllers from "@ext/articleProvider/components/TopBarControllers";
@@ -103,7 +106,7 @@ const editorButtons: InlineToolbarButtons = {
 };
 
 const TooltipContent = ({ item, articleType, extensions, onUpdate, onClose, options }: TooltipContentProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const [isLoading, setIsLoading] = useState(true);
 	const [content, setContent] = useState<JSONContent>(null);
@@ -115,7 +118,6 @@ const TooltipContent = ({ item, articleType, extensions, onUpdate, onClose, opti
 		[onUpdate],
 	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const fetchContent = useCallback(async () => {
 		setIsLoading(true);
 		const res = await FetchService.fetch(apiUrlCreator.getEditTreeInGramaxDir(item.id, articleType));
@@ -235,7 +237,7 @@ const TooltipArticleView = (props: TooltipEditorProps) => {
 	}, [wrapperRef.current, isPinned, onOutsideClick]);
 
 	return (
-		<ApiUrlCreatorService.Provider value={apiUrlCreator}>
+		<ApiUrlCreatorStoreProvider value={apiUrlCreator}>
 			<ContainerWrapper
 				ref={wrapperRef}
 				style={{
@@ -268,7 +270,7 @@ const TooltipArticleView = (props: TooltipEditorProps) => {
 					</BoxResizeWrapper>
 				</DragWrapper>
 			</ContainerWrapper>
-		</ApiUrlCreatorService.Provider>
+		</ApiUrlCreatorStoreProvider>
 	);
 };
 

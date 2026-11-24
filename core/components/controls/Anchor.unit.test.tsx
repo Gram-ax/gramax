@@ -5,30 +5,31 @@ import PlatformService from "@core-ui/ContextServices/PlatformService";
 import { ArticlePropsStoreProvider } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { render, screen } from "@testing-library/react";
 
-jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ basePath: "" }) }));
+const article = { logicPath: "docs-gramax/page" } as ClientArticleProps;
 
-const renderHashLink = (environment: Environment) => {
+/** A markdown link `[text](#section)` as the article renderer hands it to `Anchor`. */
+const renderHashLink = (platform: Environment) => {
 	render(
-		<PlatformService.Provider value={environment}>
-			<ArticlePropsStoreProvider data={{ logicPath: "docs-gramax/page" } as ClientArticleProps}>
-				<Anchor hash="" href="#command">
-					commands
+		<PlatformService.Provider value={platform}>
+			<ArticlePropsStoreProvider data={article}>
+				<Anchor hash="" href="#section">
+					text
 				</Anchor>
 			</ArticlePropsStoreProvider>
 		</PlatformService.Provider>,
 	);
-	return screen.getByText("commands").closest("a").getAttribute("href");
+	return screen.getByText("text").closest("a");
 };
 
 describe("A link to a heading of the same article", () => {
 	test.each<Environment>(["cli", "static"])(
-		"on a %s site, leads to the article itself, not to the site root",
-		(env) => {
-			expect(renderHashLink(env)).toBe("docs-gramax/page#command");
+		"in a static site (%s) points at the current page, not at the <base href> root",
+		(platform) => {
+			expect(renderHashLink(platform).getAttribute("href")).toBe("docs-gramax/page#section");
 		},
 	);
 
-	test.each<Environment>(["web", "tauri", "docportal"])("in %s, stays a bare hash", (env) => {
-		expect(renderHashLink(env)).toBe("#command");
+	test.each<Environment>(["web", "tauri", "docportal"])("in the app (%s) stays a bare fragment", (platform) => {
+		expect(renderHashLink(platform).getAttribute("href")).toBe("#section");
 	});
 });

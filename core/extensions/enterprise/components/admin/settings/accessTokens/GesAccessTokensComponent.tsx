@@ -75,6 +75,7 @@ const GesAccessTokensComponent = () => {
 			getTokens={getTokens}
 			renderHeader={({ title }) => <GesAccessTokensComponentHeader isHealthy={isHealthy} title={title} />}
 			revokeToken={revokeToken}
+			serverUrl={gesUrl}
 		/>
 	);
 };

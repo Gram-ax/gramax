@@ -2,7 +2,7 @@ import SmallFence from "@components/Labels/SmallFence";
 import { Fragment, type ReactNode } from "react";
 
 const BranchName = ({ name }: { name: string }) => (
-	<span className="inline-flex align-middle" title={name}>
+	<span className="inline-flex min-w-0 max-w-full align-middle" title={name}>
 		<SmallFence fixWidth overflow="hidden" value={name} />
 	</span>
 );

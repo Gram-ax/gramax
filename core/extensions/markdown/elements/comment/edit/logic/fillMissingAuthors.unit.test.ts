@@ -17,6 +17,7 @@ type FileStructureCreateEvent = Event<"before-item-create", { mutableItem: { ite
 const withFiles = (files: Record<string, string>, { useCache = false } = {}) => {
 	const written: string[] = [];
 	const fp = {
+		rootPath: new Path("/workspace"),
 		exists: jest.fn(async (path: Path) => path.value in files),
 		read: jest.fn(async (path: Path) => files[path.value]),
 		write: jest.fn(async (path: Path, content: string) => {
@@ -127,7 +128,14 @@ describe("a comment left before an account appeared gets its name later", () => 
 	});
 
 	test("signing drops both comment caches, which counted the comment under the empty author", async () => {
-		const t = withFiles({ [COMMENTS]: unsigned }, { useCache: true });
+		const t = withFiles(
+			{
+				[COMMENTS]: unsigned,
+				".storage/notes/comments-count.json": "{}",
+				".storage/notes/comments-search.json": "{}",
+			},
+			{ useCache: true },
+		);
 
 		await t.provider.fillMissingAuthors(USER);
 

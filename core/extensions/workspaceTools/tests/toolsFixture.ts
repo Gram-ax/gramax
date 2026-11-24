@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { getConfig } from "@app/config/AppConfig";
 import getApp from "@app/node/app";
 import TestContext from "@app/test/TestContext";
 import type Application from "@app/types/Application";
@@ -116,6 +117,7 @@ export default class ToolsFixture {
 	async start(
 		toolsRepository: string | null = TOOLS_REPOSITORY,
 		config: Partial<WorkspaceConfig> = {},
+		mode: "portal" | "editor" = "portal",
 	): Promise<Application> {
 		delete global.app;
 		delete global.commands;
@@ -123,7 +125,7 @@ export default class ToolsFixture {
 		// CI exports GES_URL for its stand, whose config would replace the tools path each test sets.
 		delete process.env.GES_URL;
 		process.env.ROOT_PATH = this.workspace;
-		this.app = await getApp();
+		this.app = await getApp(mode === "editor" ? { ...getConfig(), isReadOnly: false } : undefined);
 		const yaml = this.app.wm.current().yaml();
 		for (const [key, value] of Object.entries(config)) yaml.set(key as keyof WorkspaceConfig, value);
 		yaml.set("toolsRepository", toolsRepository ?? undefined);

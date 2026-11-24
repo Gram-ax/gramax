@@ -20,6 +20,8 @@ const findMessages = async (to: string): Promise<MailpitMessageSummary[]> => {
 	return messages;
 };
 
+export const mailCountFor = async (to: string): Promise<number> => (await findMessages(to)).length;
+
 /**
  * The sign-in code of the newest mail to `to`, once `mailCount` mails have reached it: a resend waits for the second
  * one instead of reading the first.

@@ -1,9 +1,9 @@
 import WorkspaceAssetsService from "@core-ui/ContextServices/WorkspaceAssetsService";
-import { useSetting } from "@ext/settings/logic/hooks";
+import { useTheme } from "@ext/Theme/useTheme";
 import { HomeLogoImage } from "./HomeLogoImage";
 
 export const HomeLogo = () => {
-	const [theme] = useSetting("general.theme");
+	const theme = useTheme();
 	const { homeLogo } = WorkspaceAssetsService.value();
 
 	return <HomeLogoImage src={homeLogo} theme={theme} />;

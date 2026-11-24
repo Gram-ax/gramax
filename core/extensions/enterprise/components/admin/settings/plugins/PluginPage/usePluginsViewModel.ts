@@ -1,6 +1,7 @@
 import type DefaultModal from "@core-ui/ContextServices/ModalToOpenService/components/DefaultModal";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
+import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/ConfigStorageStatusContext";
 import { BUILT_IN_PLUGIN_DEFINITIONS, useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { filterOutBuiltInPlugins } from "@ext/enterprise/components/admin/settings/plugins/filterOutBuiltInPlugins";
 import {
@@ -186,9 +187,10 @@ export const usePluginsViewModel = () => {
 		[],
 	);
 
+	const { locked } = useSettingsWriteLock();
 	const columns = useMemo(
-		() => getPluginsTableColumns({ onDelete: handleDeletePlugin, onToggleState: handleToggleState }),
-		[handleDeletePlugin, handleToggleState],
+		() => getPluginsTableColumns({ onDelete: handleDeletePlugin, onToggleState: handleToggleState, locked }),
+		[handleDeletePlugin, handleToggleState, locked],
 	);
 
 	const tableData: PluginTableRow[] = useMemo(

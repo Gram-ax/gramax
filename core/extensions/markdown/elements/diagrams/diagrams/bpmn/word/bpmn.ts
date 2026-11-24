@@ -9,15 +9,11 @@ import { WordDiagramRenderer } from "../../../word/WordDiagramRenderer";
 export const bpmnWordLayout: WordBlockChild = async ({ tag, addOptions, wordRenderContext }) => {
 	const language = wordRenderContext.parserContext.getLanguage();
 	const environment = getExecutingEnvironment();
-	if (environment === "next" || environment === "cli") {
+	if (environment === "docportal" || environment === "cli") {
 		return await errorWordLayout(diagramString(language), language);
 	}
 
-	const resourceManager = await getWordResourceManager(
-		addOptions,
-		wordRenderContext.parserContext,
-		wordRenderContext.resourceManager,
-	);
+	const resourceManager = await getWordResourceManager(addOptions, wordRenderContext);
 
 	return await WordDiagramRenderer.renderSimpleDiagram(tag, addOptions, DiagramType.bpmn, resourceManager, language);
 };

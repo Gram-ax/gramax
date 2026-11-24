@@ -59,11 +59,14 @@ export default class FsEventsBatcher<T> {
 		}
 	}
 
-	stop(): void {
+	/** Returns how many queued events were thrown away. */
+	stop(): number {
+		const discarded = this._queue.length;
 		this._stopped = true;
 		this._clearTimer();
 		this._queue = [];
 		this._firstEventInBatchTime = undefined;
+		return discarded;
 	}
 
 	canFlush(): boolean {

@@ -1,4 +1,5 @@
 import codeBlockHandler from "@ext/markdown/elements/codeBlockLowlight/print/codeBlockHandler";
+import saltPrintHandler from "@ext/markdown/elements/diagrams/diagrams/salt/print/saltPrintHandler";
 import fragmentHandler from "@ext/markdown/elements/fragment/print/fragmentHandler";
 import galleryHandler from "@ext/markdown/elements/gallery/print/galleryHandler";
 import headingHandler from "@ext/markdown/elements/heading/print/headingHandler";
@@ -8,6 +9,7 @@ import listHandler from "@ext/markdown/elements/list/print/listHandler";
 import noteHandler from "@ext/markdown/elements/note/print/noteHandler";
 import openApiHandler, { openApiPrepareHandler } from "@ext/markdown/elements/openApi/print/openApiHandler";
 import paragraphHandler from "@ext/markdown/elements/paragraph/print/paragraphHandler";
+import scenarioHandler from "@ext/markdown/elements/scenario/print/scenarioHandler";
 import tableHandler from "@ext/markdown/elements/table/print/tableHandler";
 import tablePrepareHandler from "@ext/markdown/elements/table/print/tablePrepareHandler";
 import tabsHandler from "@ext/markdown/elements/tabs/print/tabsHandler";
@@ -47,9 +49,11 @@ const printNodeHandlers: PrintNodeHandler[] = [
 	noteHandler,
 	openApiHandler,
 	tabsHandler,
+	scenarioHandler,
 	galleryHandler,
 	viewHandler,
 	annotationListHandler,
+	saltPrintHandler,
 ];
 
 const printHandlers: PrintHandlerGroups = {

@@ -1,8 +1,12 @@
 use gramaxgit::actions::merge::MergeResult;
 use gramaxgit::commands::TreeReadScope;
 use gramaxgit::creds::*;
+use tauri::ipc::JavaScriptChannelId;
 use tauri::*;
 use tauri_otel_context::OtelContext;
+
+use crate::progress::subscriber;
+use crate::progress::ProgressHub;
 
 use gramaxgit::commands as git;
 use gramaxgit::prelude::*;
@@ -11,7 +15,6 @@ use gramaxgit::commands::Result;
 
 use std::path::Path;
 use std::path::PathBuf;
-use std::rc::Rc;
 
 #[command]
 pub(crate) fn is_init(_otel: OtelContext, repo_path: &Path) -> Result<bool> {
@@ -74,8 +77,14 @@ pub(crate) fn has_remotes(_otel: OtelContext, repo_path: &Path) -> Result<bool> 
 }
 
 #[command(async)]
-pub(crate) fn status(_otel: OtelContext, repo_path: &Path, index: bool) -> Result<StatusInfo> {
-	git::status(repo_path, index)
+pub(crate) fn status(
+	_otel: OtelContext,
+	repo_path: &Path,
+	index: bool,
+	with_stats: Option<bool>,
+	with_article_conflicts: Option<bool>,
+) -> Result<StatusInfo> {
+	git::status(repo_path, index, with_stats.unwrap_or(false), with_article_conflicts.unwrap_or(false))
 }
 
 #[command(async)]
@@ -84,8 +93,18 @@ pub(crate) fn status_file(_otel: OtelContext, repo_path: &Path, file_path: &Path
 }
 
 #[command(async)]
-pub(crate) fn push(_otel: OtelContext, repo_path: &Path, creds: AccessTokenCreds) -> Result<()> {
-	git::push(repo_path, creds)
+pub(crate) fn push<R: Runtime>(
+	_otel: OtelContext,
+	webview: Webview<R>,
+	hub: State<'_, ProgressHub>,
+	repo_path: &Path,
+	creds: AccessTokenCreds,
+	opts: RemoteOptions,
+	on_progress: Option<JavaScriptChannelId>,
+) -> Result<()> {
+	let call = hub.begin(opts.cancel_token.id(), "push", repo_path, subscriber(webview, on_progress));
+	let result = git::push(repo_path, creds, opts, call.callback());
+	call.settle(result)
 }
 
 #[command(async)]
@@ -99,26 +118,32 @@ pub(crate) fn checkout(_otel: OtelContext, repo_path: &Path, creds: AccessTokenC
 }
 
 #[command(async)]
-pub(crate) fn clone<R: Runtime>(_otel: OtelContext, window: Window<R>, creds: AccessTokenCreds, opts: CloneOptions) -> Result<()> {
-	git::clone(creds, opts, Rc::new(move |chunk| _ = window.emit("remote-progress", chunk)))?;
-	Ok(())
+pub(crate) fn clone<R: Runtime>(
+	_otel: OtelContext,
+	webview: Webview<R>,
+	hub: State<'_, ProgressHub>,
+	creds: AccessTokenCreds,
+	opts: CloneOptions,
+	on_progress: Option<JavaScriptChannelId>,
+) -> Result<()> {
+	let call = hub.begin(opts.cancel_token, "clone", &opts.to, subscriber(webview, on_progress));
+	let result = git::clone(creds, opts, call.callback());
+	call.settle(result)
 }
 
 #[command(async)]
 pub(crate) fn recover<R: Runtime>(
 	_otel: OtelContext,
-	window: Window<R>,
+	webview: Webview<R>,
+	hub: State<'_, ProgressHub>,
 	repo_path: &Path,
 	creds: AccessTokenCreds,
 	cancel_token: usize,
+	on_progress: Option<JavaScriptChannelId>,
 ) -> Result<()> {
-	git::recover(
-		repo_path,
-		creds,
-		cancel_token.into(),
-		Rc::new(move |chunk| _ = window.emit("remote-progress", chunk)),
-	)?;
-	Ok(())
+	let call = hub.begin(cancel_token, "recover", repo_path, subscriber(webview, on_progress));
+	let result = git::recover(repo_path, creds, cancel_token.into(), call.callback());
+	call.settle(result)
 }
 
 #[command]
@@ -222,6 +247,11 @@ pub(crate) fn git_file_stat(_otel: OtelContext, repo_path: &Path, path: &Path, s
 }
 
 #[command(async)]
+pub(crate) fn lfs_pointer(_otel: OtelContext, repo_path: &Path, path: &Path, scope: TreeReadScope) -> Result<Option<LfsPointer>> {
+	git::lfs_pointer(repo_path, scope, path)
+}
+
+#[command(async)]
 pub(crate) fn git_file_exists(_otel: OtelContext, repo_path: &Path, path: &Path, scope: TreeReadScope) -> Result<bool> {
 	git::file_exists(repo_path, scope, path)
 }
@@ -229,6 +259,11 @@ pub(crate) fn git_file_exists(_otel: OtelContext, repo_path: &Path, path: &Path,
 #[command(async)]
 pub(crate) fn git_read_dir_stats(_otel: OtelContext, repo_path: &Path, path: &Path, scope: TreeReadScope) -> Result<Vec<DirStat>> {
 	git::read_dir_stats(repo_path, scope, path)
+}
+
+#[command(async)]
+pub(crate) fn git_list_files(_otel: OtelContext, repo_path: &Path, path: &Path, scope: TreeReadScope) -> Result<Vec<TreeFileStat>> {
+	git::list_files(repo_path, scope, path)
 }
 
 #[command(async)]
@@ -257,20 +292,12 @@ pub(crate) fn get_draft_merge_request(_otel: OtelContext, repo_path: &Path) -> R
 }
 
 #[command(async)]
-pub(crate) fn get_commit_authors(
-	_otel: OtelContext,
-	repo_path: &Path,
-	pathspecs: Option<Vec<String>>,
-) -> Result<Vec<CommitAuthorInfo>> {
+pub(crate) fn get_commit_authors(_otel: OtelContext, repo_path: &Path, pathspecs: Option<Vec<String>>) -> Result<Vec<CommitAuthorInfo>> {
 	git::get_commit_authors(repo_path, pathspecs)
 }
 
 #[command(async)]
-pub(crate) fn get_commit_range(
-	_otel: OtelContext,
-	repo_path: &Path,
-	pathspecs: Option<Vec<String>>,
-) -> Result<Option<CommitRangeInfo>> {
+pub(crate) fn get_commit_range(_otel: OtelContext, repo_path: &Path, pathspecs: Option<Vec<String>>) -> Result<Option<CommitRangeInfo>> {
 	git::get_commit_range(repo_path, pathspecs)
 }
 
@@ -285,6 +312,18 @@ pub(crate) fn pull_lfs_objects(
 	cancel_token: usize,
 ) -> Result<()> {
 	git::pull_lfs_objects(repo_path, creds, scope, paths, checkout, cancel_token.into())
+}
+
+#[command(async)]
+pub(crate) fn lfs_object_file(
+	_otel: OtelContext,
+	repo_path: &Path,
+	creds: AccessTokenCreds,
+	scope: TreeReadScope,
+	path: &Path,
+	cancel_token: usize,
+) -> Result<Option<LfsObjectFile>> {
+	git::lfs_object_file(repo_path, creds, scope, path, cancel_token.into())
 }
 
 #[command(async)]

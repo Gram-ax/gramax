@@ -5,7 +5,6 @@ export const usePlatform = () => {
 
 	const isWeb = Environment === "web";
 	const isTauri = Environment === "tauri";
-	const isNext = Environment === "next";
 	const isStaticCli = Environment === "cli";
 	const isStatic = Environment === "static";
 	const isDocportal = Environment === "docportal";
@@ -13,7 +12,6 @@ export const usePlatform = () => {
 	return {
 		isWeb,
 		isTauri,
-		isNext: isNext || isDocportal,
 		isDocportal,
 		isStaticCli,
 		isStatic,

@@ -139,6 +139,9 @@ describe("ChatDropdown", () => {
 		expect(document.querySelector(".shrink-0.text-muted")?.className).not.toContain("group-hover:hidden");
 	});
 
+	// two nested modal menus is expected here: while the actions popup has focus, radix marks
+	// everything below it (including the history trigger) aria-hidden, same as any modal-in-modal —
+	// this only checks the actions popup itself renders and the row underneath isn't torn down
 	it("opens a row's actions menu without closing the history menu", () => {
 		renderDropdown();
 		const actionsTrigger = screen.getAllByRole("button", { name: "Actions" })[0];
@@ -157,6 +160,8 @@ describe("ChatDropdown", () => {
 		expect([input.selectionStart, input.selectionEnd]).toEqual([0, "First chat".length]);
 	});
 
+	// a click inside the actions popup is still a React-tree descendant of the row despite rendering
+	// in a portal, so without stopping it there it also fires the row's own onSelect (opening the chat)
 	it("does not select the chat when renaming starts from its actions menu", () => {
 		const { onSelect } = renderDropdown();
 		startRenamingFirstChat();

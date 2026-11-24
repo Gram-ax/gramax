@@ -19,7 +19,15 @@ interface NavigationTreeItemProps {
 
 const NavigationTreeItemInner = ({ id, level, virtualized = false }: NavigationTreeItemProps) => {
 	const createArticle = useCreateArticle();
-	const { data, children: childIds, open, isSelected, toggleExpanded, select } = useNavigationItem(id);
+	const {
+		data,
+		children: childIds,
+		open,
+		isSelected,
+		isMultiSelected,
+		toggleExpanded,
+		select,
+	} = useNavigationItem(id);
 	const itemRef = useRef<HTMLDivElement>(null);
 
 	const dnd = useItemDndState(id);
@@ -45,6 +53,7 @@ const NavigationTreeItemInner = ({ id, level, virtualized = false }: NavigationT
 		dragLine,
 		insertionLine,
 		isNested,
+		isMultiSelected,
 		isSelected,
 		itemRef,
 		level,

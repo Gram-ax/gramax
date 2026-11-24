@@ -6,7 +6,6 @@ import type { Hashable } from "@core/Hash/Hasher";
 import assertMaxFileSize from "@core/Resource/assertMaxFileSize";
 import type ResourceMovements from "@core/Resource/models/ResourceMovements";
 import createNewFilePathUtils from "@core/utils/createNewFilePathUtils";
-import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
 import type { Buffer } from "buffer";
 import type FileProvider from "../FileProvider/model/FileProvider";
@@ -27,6 +26,17 @@ export type ResourceManagerEvents = Event<
  */
 const EXTERNAL_REFERENCE = /^(?:[\w+.-]+:|\/\/)/;
 
+export const isExternalReference = (path: string): boolean => EXTERNAL_REFERENCE.test(path ?? "");
+
+/**
+ * A name can be stored composed (NFC) while the link is decomposed (NFD), or the other way round: git keeps whichever
+ * form was staged, and Linux, NTFS and a git tree compare names byte by byte. The link's own form comes first.
+ */
+const unicodeForms = (path: Path): Path[] =>
+	[...new Set([path.value, path.value.normalize("NFC"), path.value.normalize("NFD")])].map(
+		(value) => new Path(value),
+	);
+
 // No encoder escapes a letter, a digit, `-._~`, `/` or `\`: such an escape only hides a name from the portal's checks
 // on the written path (`.%67it/config`, `..%2Fother`).
 const HIDING_ESCAPE = /%(?:00|2[def]|3\d|[46][1-9a-f]|[57][\da]|5[cf]|7e)/i;
@@ -39,6 +49,18 @@ const decodeResourcePath = (path: Path): Path | null => {
 	} catch {
 		return null;
 	}
+};
+
+/** The name a link's path gives its file: URL-decoded when it holds a real escape, else as written (`100% done.xlsx`). */
+export const decodeResource = (path: Path): Path => decodeResourcePath(path) ?? path;
+
+/** One key for every spelling of the same file: URL-decoded, composed. */
+export const canonicalResource = (path: Path): string => decodeResource(path).value.normalize("NFC");
+
+/** Every name the file of a link may be stored under, the link's own first. */
+export const storedForms = (path: Path): Path[] => {
+	const decoded = decodeResourcePath(path);
+	return (decoded ? [path, decoded] : [path]).flatMap(unicodeForms);
 };
 
 class ResourceManager implements Hashable {
@@ -99,11 +121,11 @@ class ResourceManager implements Hashable {
 		const oldResources = [...this._resources];
 		const newResources = [];
 		for (const encodedResource of this._resources) {
-			const resource = new Path(decodeURIComponent(encodedResource.value));
+			const resource = decodeResource(encodedResource);
 			let newResource = new Path(`./${resource.nameWithExtension.replaceAll(oldPath.name, newPath.name)}`);
-			const absoluteResource = this.getAbsolutePath(resource);
 			let newAbsoluteResource = this.getAbsolutePath(newResource);
-			if (!(await this._fp.exists(absoluteResource))) {
+			const file = await this.resolveStored(encodedResource);
+			if (!file) {
 				newResources.push(newResource);
 				continue;
 			}
@@ -121,17 +143,17 @@ class ResourceManager implements Hashable {
 				newResource = new Path(`./${renamePath.nameWithExtension}`);
 			}
 
-			await this._fp.move(absoluteResource, newAbsoluteResource);
+			await this._fp.move(file.absolutePath, newAbsoluteResource);
 			newResources.push(newResource);
 		}
 		this._resources = newResources;
 		return { oldResources, newResources };
 	}
 
-	async setContent(path: Path, data: string | Buffer, compress?: CompressOptions) {
+	async setContent(path: Path, data: string | Buffer, compress?: CompressOptions, signal?: AbortSignal) {
 		this._assertMaxFileSize(data);
 		const out = { data };
-		return await this._fp.write(this.getAbsolutePath(path), out.data, compress);
+		return await this._fp.write(this.getAbsolutePath(path), out.data, compress, signal);
 	}
 
 	async getContent(path: Path, ctx?: Context, silent?: boolean): Promise<Buffer> {
@@ -140,8 +162,8 @@ class ResourceManager implements Hashable {
 			{ level: Level.Internal, args: [path?.value, this._basePath?.value], omitResult: true },
 			async () => {
 				let content = null;
-				const diskPath = await this._getDiskPath(path);
-				const absolutePath = await this._getReadableAbsolutePath(diskPath);
+				const readable = await this._resolveReadable(path);
+				const absolutePath = readable.absolutePath;
 
 				try {
 					content = await this._fp.readAsBinary(absolutePath);
@@ -155,12 +177,30 @@ class ResourceManager implements Hashable {
 				const out = { out: null };
 
 				if (!silent)
-					await this._events.emit("content-read", { path: this._basePath.join(diskPath), ctx, content, out });
+					await this._events.emit("content-read", {
+						path: this._basePath.join(readable.path),
+						ctx,
+						content,
+						out,
+					});
 
 				if (out.out === true) return await this.getContent(path, ctx, true);
 				return out.out ?? content;
 			},
 		);
+	}
+
+	/**
+	 * Reads through the returned manager carry `ctx`: without the request the lazy LFS loader cannot reach the
+	 * storage and leaves an unfetched object's pointer in place. For code that reads on a request's behalf.
+	 *
+	 * The view is read-only: it shares this manager's state through the prototype, so a mutating method (`move`,
+	 * `setNewBasePath`, `set`, `delete`) would write into the view and leave this one unchanged.
+	 */
+	withContext(ctx: Context): ResourceManager {
+		const manager = Object.create(this) as ResourceManager;
+		manager.getContent = (path, readCtx, silent) => this.getContent(path, readCtx ?? ctx, silent);
+		return manager;
 	}
 
 	async hash(hash: Hasher) {
@@ -171,7 +211,7 @@ class ResourceManager implements Hashable {
 	}
 
 	async delete(path: Path) {
-		const absolutePath = await this._getReadableAbsolutePath(await this._getDiskPath(path));
+		const absolutePath = await this.getReadableAbsolutePath(path);
 		if (!(await this._fp.exists(absolutePath))) return;
 		return await this._fp.delete(absolutePath, true);
 	}
@@ -188,7 +228,7 @@ class ResourceManager implements Hashable {
 	}
 
 	async exists(path: Path) {
-		return await this._fp.exists(await this._getReadableAbsolutePath(await this._getDiskPath(path)));
+		return await this._fp.exists(await this.getReadableAbsolutePath(path));
 	}
 
 	getAbsolutePath(path: Path): Path {
@@ -197,31 +237,38 @@ class ResourceManager implements Hashable {
 			: this._basePath.join(path);
 	}
 
-	async assertExists(src: Path, error: { title: string; message: string }) {
-		if (!(await this.exists(src))) throw new DefaultError(error.message, null, null, false, error.title);
-	}
-
 	private _assertMaxFileSize(data: string | Buffer) {
 		assertMaxFileSize(data.length ?? (data as unknown as ArrayBuffer).byteLength);
 	}
 
-	/** A link may name its file URL-encoded (`My%20File.xlsx`); the file on disk is `My File.xlsx` then. */
-	private async _getDiskPath(path: Path): Promise<Path> {
-		const decoded = decodeResourcePath(path);
-		if (!decoded || (await this._fp.exists(this.getAbsolutePath(path)))) return path;
-		return (await this._fp.exists(this.getAbsolutePath(decoded))) ? decoded : path;
+	/**
+	 * The file a link's `path` names, as it is stored; `null` if there is none. Anything that goes to the file system
+	 * with a path taken from a link resolves it here first. Tried as written, then URL-decoded (`My%20File.xlsx` names
+	 * `My File.xlsx`, a name holding `%20` literally wins), each in either Unicode form.
+	 */
+	async resolveStored(path: Path): Promise<{ path: Path; absolutePath: Path } | null> {
+		for (const form of storedForms(path)) {
+			const absolutePath = this.getAbsolutePath(form);
+			if (await this._fp.exists(absolutePath)) return { path: form, absolutePath };
+		}
+		return null;
 	}
 
-	private async _getReadableAbsolutePath(path: Path): Promise<Path> {
-		const absolutePath = this.getAbsolutePath(path);
-		if (await this._fp.exists(absolutePath)) return absolutePath;
+	async getReadableAbsolutePath(path: Path): Promise<Path> {
+		return (await this._resolveReadable(path)).absolutePath;
+	}
+
+	/** What a read of `path` opens: the stored file in either Unicode form, else the legacy fallback, else `path`. */
+	private async _resolveReadable(path: Path): Promise<{ path: Path; absolutePath: Path }> {
+		const stored = await this.resolveStored(path);
+		if (stored) return stored;
 
 		const fallbackAbsolutePath = this._fallbackAbsolutePathResolver?.(path);
 		if (fallbackAbsolutePath && (await this._fp.exists(fallbackAbsolutePath))) {
-			return fallbackAbsolutePath;
+			return { path, absolutePath: fallbackAbsolutePath };
 		}
 
-		return absolutePath;
+		return { path, absolutePath: this.getAbsolutePath(path) };
 	}
 
 	private _getJoinRootPath(basePath?: Path): Path {

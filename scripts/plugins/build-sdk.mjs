@@ -2,21 +2,19 @@
 /**
  * Build script for plugin SDK
  *
- * Creates a self-contained ESM bundle of the SDK for Next.js production.
+ * Creates a self-contained ESM bundle of the SDK for the portal's production build.
  */
 
 import { build } from "esbuild";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
-import { cpSync, existsSync, lstatSync, mkdirSync, rmSync } from "fs";
+import { cpSync, mkdirSync, rmSync } from "fs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, "../..");
 
 const PATHS = {
 	entry: resolve(ROOT_DIR, "core/plugins/api/sdk/index.ts"),
-	corePublicDir: resolve(ROOT_DIR, "core/public"),
-	nextPublicDir: resolve(ROOT_DIR, "apps/next/public"),
 	outDir: resolve(ROOT_DIR, "core/public/plugins"),
 	outFile: "sdk.js",
 	// Vendored so plugins load it same-origin (COEP: require-corp blocks a cross-origin CDN
@@ -47,21 +45,6 @@ const BUILD_CONFIG = {
 	},
 };
 
-function syncNextPublicDir() {
-	if (existsSync(PATHS.nextPublicDir)) {
-		const stats = lstatSync(PATHS.nextPublicDir);
-
-		if (stats.isSymbolicLink()) return;
-
-		if (!stats.isDirectory()) {
-			rmSync(PATHS.nextPublicDir, { force: true });
-		}
-	}
-
-	mkdirSync(PATHS.nextPublicDir, { recursive: true });
-	cpSync(PATHS.corePublicDir, PATHS.nextPublicDir, { recursive: true, force: true });
-}
-
 async function buildPluginSdk() {
 	console.log("[Plugin SDK] Building SDK bundle...");
 
@@ -75,8 +58,6 @@ async function buildPluginSdk() {
 	const esmShimOut = resolve(PATHS.outDir, PATHS.esmShimFile);
 	cpSync(PATHS.esmShimVendor, esmShimOut, { force: true });
 	console.log(`[Plugin SDK] ✓ Copied → ${esmShimOut}`);
-
-	syncNextPublicDir();
 }
 
 buildPluginSdk().catch((error) => {

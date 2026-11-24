@@ -16,14 +16,23 @@ import fileStatus from "./fileStatus";
 import getCommitAuthors from "./getCommitAuthors";
 import getCommitRange from "./getCommitRange";
 import abort from "./mergeConflict/abort";
+import getArticleConflictState from "./mergeConflict/getArticleConflictState";
+import getFileConflict from "./mergeConflict/getFileConflict";
 import getMergeData from "./mergeConflict/getMergeData";
+import getMergedArticle from "./mergeConflict/getMergedArticle";
 import resolve from "./mergeConflict/resolve";
+import resolveArticleDispute from "./mergeConflict/resolveArticleDispute";
+import resolveFileConflict from "./mergeConflict/resolveFileConflict";
 import validateMerge from "./mergeConflict/validateMerge";
+import restore from "./restore";
 import revision from "./revision";
+import undoDiscard from "./undoDiscard";
 
 const versionControl = {
 	init,
 	discard,
+	undoDiscard,
+	restore,
 	fileStatus,
 	statuses,
 	getCommitAuthors,
@@ -33,8 +42,13 @@ const versionControl = {
 	lfs,
 	mergeConflict: {
 		getMergeData,
+		getFileConflict,
+		getMergedArticle,
+		getArticleConflictState,
 		abort,
 		resolve,
+		resolveFileConflict,
+		resolveArticleDispute,
 		validateMerge,
 	},
 	branch: {

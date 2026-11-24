@@ -1,6 +1,5 @@
 import t from "@ext/localization/locale/translate";
-import { FloatingIconButton } from "@ui-kit/FloatingPanel";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { PanelHeaderButton } from "@ui-kit/FloatingPanel";
 
 type InboxPanelActionsProps = {
 	disabled: boolean;
@@ -8,10 +7,5 @@ type InboxPanelActionsProps = {
 };
 
 export const InboxPanelActions = ({ disabled, onAdd }: InboxPanelActionsProps) => (
-	<Tooltip>
-		<TooltipTrigger asChild>
-			<FloatingIconButton disabled={disabled} icon="plus" onClick={onAdd} size="sm" variant="ghost" />
-		</TooltipTrigger>
-		<TooltipContent>{t("inbox.add-note")}</TooltipContent>
-	</Tooltip>
+	<PanelHeaderButton disabled={disabled} icon="plus" label={t("inbox.add-note")} onClick={onAdd} size="sm" />
 );

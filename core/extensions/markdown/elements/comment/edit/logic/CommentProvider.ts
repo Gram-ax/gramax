@@ -1,4 +1,5 @@
 import type Context from "@core/Context/Context";
+import { isNotFound } from "@core/FileProvider/DiskFileProvider/DFPIOError";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
@@ -6,7 +7,9 @@ import type FileStructure from "@core/FileStructue/FileStructure";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import generateUniqueID from "@core/utils/generateUniqueID";
 import { type Comment, type CommentBlock, type CommentUser, NO_AUTHOR } from "@core-ui/CommentBlock";
+import type { GitVersionRange } from "@ext/git/core/model/GitVersion";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
+import getFormatterType from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/getFormatterType";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
@@ -18,6 +21,8 @@ import linkCreator from "@ext/markdown/elements/link/render/logic/linkCreator";
 import { resolveCommentDOMSelector } from "@ext/review/logic/utils/resolveCommentDOMSelector";
 import type { ReviewListItem } from "@ext/review/models/ReviewList";
 import type { ReviewSearchParams } from "@ext/review/models/ReviewSearchParams";
+import { FileStatus } from "@ext/Watchers/model/FileStatus";
+import type { ItemRefStatus } from "@ext/Watchers/model/ItemStatus";
 import type { Workspace } from "@ext/workspace/Workspace";
 import type { JSONContent } from "@tiptap/core";
 import assert from "assert";
@@ -27,6 +32,7 @@ import Path from "../../../../../../logic/FileProvider/Path/Path";
 
 export type CommentData = Record<string, { stringifiedData: CommentBlock<string>; parsedData: CommentBlock }>;
 export type PushArticleCommentFn = (value: string, key: string) => void;
+type ArticleText = { path: Path; text: string };
 
 class CommentProvider {
 	private _assignedComments: Map<string, Set<string>> = new Map();
@@ -47,6 +53,7 @@ class CommentProvider {
 		_catalog.events.on("author-resolved", ({ user }) => this.fillMissingAuthors(user));
 		_catalog.events.on("checkout", () => this._onCheckout());
 		_catalog.events.on("sync", () => this._onCheckout());
+		_catalog.events.on("files-changed", ({ items, versions }) => this._onFilesChanged(items, versions));
 
 		_catalog.events.on("item-moved", ({ from, to }) => this._onItemMoved(from.path, to.path));
 		_catalog.events.on("item-props-updated", ({ ref, item }) => this._onItemMoved(ref.path, item.ref.path));
@@ -416,36 +423,45 @@ class CommentProvider {
 		};
 
 		for (const article of articles) {
-			const articlePath = article.ref.path.value;
-			const pathname = await contextualCatalog.getPathname(article);
-			const pushArticleComment = pushComment(pathname, articlePath);
+			try {
+				const articlePath = article.ref.path.value;
+				const pathname = await contextualCatalog.getPathname(article);
+				const pushArticleComment = pushComment(pathname, articlePath);
 
-			if (currentCommentCache?.has(articlePath)) {
-				const articleCache = currentCommentCache?.get(articlePath);
-				if (articleCache) {
-					articleCache.comments.forEach(pushArticleComment);
-					continue;
+				if (currentCommentCache?.has(articlePath)) {
+					const articleCache = currentCommentCache?.get(articlePath);
+					if (articleCache) {
+						articleCache.comments.forEach(pushArticleComment);
+						continue;
+					}
 				}
-			}
-			needSaveCache = true;
-			const parserContext = await parserContextFactory.fromArticle(
-				article,
-				contextualCatalog,
-				convertContentToUiLanguage(ctx.contentLanguage || contextualCatalog.props.language),
-			);
+				needSaveCache = true;
+				const parserContext = await parserContextFactory.fromArticle(
+					article,
+					contextualCatalog,
+					convertContentToUiLanguage(ctx.contentLanguage || contextualCatalog.props.language),
+				);
 
-			if (await article.parsedContent.isNull()) {
-				try {
-					const parsedContent = await parser.parse(await article.getContent(), parserContext);
-					await article.parsedContent.write(() => parsedContent);
-				} catch {
-					continue;
+				if (await article.parsedContent.isNull()) {
+					try {
+						const parsedContent = await parser.parse(await article.getContent(), parserContext);
+						await article.parsedContent.write(() => parsedContent);
+					} catch {
+						continue;
+					}
 				}
-			}
 
-			await article.parsedContent.read(async (p) => {
-				await this.countCommentsRecursively(p?.editTree, article.ref.path, pushArticleComment, parserContext);
-			});
+				await article.parsedContent.read(async (p) => {
+					await this.countCommentsRecursively(
+						p?.editTree,
+						article.ref.path,
+						pushArticleComment,
+						parserContext,
+					);
+				});
+			} catch (error) {
+				if (!isNotFound(error)) throw error;
+			}
 		}
 
 		if (needSaveCache) {
@@ -516,7 +532,7 @@ class CommentProvider {
 			const data = await this._fp.read(this.getFilePath(articlePath));
 			let result: { [id: string]: CommentBlock<string> };
 			try {
-				result = yaml.load(data) as { [id: string]: CommentBlock<string> };
+				result = (yaml.load(data) as { [id: string]: CommentBlock<string> }) ?? {};
 			} catch (e) {
 				console.error(e);
 				result = {};
@@ -614,15 +630,69 @@ class CommentProvider {
 		this._assignedComments.clear();
 	}
 
+	private async _onFilesChanged(items: ItemRefStatus[], versions?: GitVersionRange) {
+		// Gramax's own moves take the comments along in `_onItemMoved`; only git moves an article behind its back
+		if (!versions) return;
+
+		const left = await this._commentsLeftAtDeletedArticles(items);
+		if (!left.length) return;
+
+		// Git does not record moves, yet it carries an article's local edits, comment anchors among them, to
+		// wherever it decides the article went — and a comment shows only where its anchor is.
+		const added = await this._readAddedArticles(items);
+		for (const from of left) {
+			const to = await this._articleHoldingAnchors(from, added);
+			if (to) await this._moveComments(from, to);
+		}
+	}
+
+	private async _commentsLeftAtDeletedArticles(items: ItemRefStatus[]): Promise<Path[]> {
+		const left: Path[] = [];
+		for (const { ref, status } of items) {
+			if (status !== FileStatus.delete || ref.path.extension !== "md") continue;
+			const articlePath = this._catalog.getItemRefPath(ref.path);
+			if (await this._fp.exists(this.getFilePath(articlePath))) left.push(articlePath);
+		}
+		return left;
+	}
+
+	private async _readAddedArticles(items: ItemRefStatus[]): Promise<ArticleText[]> {
+		const added: ArticleText[] = [];
+		for (const { ref, status } of items) {
+			if (status !== FileStatus.new || ref.path.extension !== "md") continue;
+			const path = this._catalog.getItemRefPath(ref.path);
+			if (await this._fp.exists(path)) added.push({ path, text: await this._fp.read(path) });
+		}
+		return added;
+	}
+
+	private async _articleHoldingAnchors(from: Path, articles: ArticleText[]): Promise<Path | null> {
+		const formatter = getFormatterType(this._catalog.props.syntax);
+		const anchors = Object.keys(await this._read(from)).map((id) => formatter.openTag("comment", { id }));
+		return articles.find(({ text }) => anchors.some((anchor) => text.includes(anchor)))?.path ?? null;
+	}
+
 	private async _onItemMoved(from: Path, to: Path) {
 		if (from.compare(to)) return;
 
-		const oldFilePath = this.getFilePath(from);
-		const newFilePath = this.getFilePath(to);
-		if (await this._fp.exists(oldFilePath)) await this._fp.move(oldFilePath, newFilePath);
+		await this._moveComments(from, to);
 
 		this._rekey(this._comments, from.value, to.value);
 		this._rekey(this._assignedComments, from.value, to.value);
+	}
+
+	private async _moveComments(from: Path, to: Path) {
+		const oldFilePath = this.getFilePath(from);
+		if (!(await this._fp.exists(oldFilePath))) return;
+
+		const newFilePath = this.getFilePath(to);
+		if (!(await this._fp.exists(newFilePath))) {
+			await this._fp.move(oldFilePath, newFilePath);
+			return;
+		}
+
+		await this._write(to, { ...(await this._read(from)), ...(await this._read(to)) });
+		await this._fp.delete(oldFilePath);
 	}
 
 	private _rekey<T>(map: Map<string, T>, from: string, to: string) {

@@ -1,9 +1,11 @@
-import { getExecutingEnvironment } from "@app/resolveModule/env";
 import DiagramType from "@core/components/Diagram/DiagramType";
 import t from "@ext/localization/locale/translate";
 import type { RenderableTreeNode, Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import isMermaidExportedAsSource from "@ext/markdown/elements/diagrams/diagrams/mermaid/isMermaidExportedAsSource";
 import { Display } from "@ext/properties/models/display";
 import type { JSONContent } from "@tiptap/core";
+
+const MD_COMPONENT_TYPES = new Set(["inlineMd_component", "blockMd"]);
 
 class MarkdownElementsFilter {
 	private _errors: Map<string, number>;
@@ -16,9 +18,13 @@ class MarkdownElementsFilter {
 		return typeof tag === "string";
 	}
 
+	private _getChildren(node: Tag | JSONContent) {
+		if ("children" in node) return node.children;
+		return MD_COMPONENT_TYPES.has(node.type) ? [node.attrs.tag].flat() : node.content;
+	}
+
 	private _findUnsupportedElements(renderTree: Tag | JSONContent): void {
-		const renderChildren = "children" in renderTree ? renderTree?.children : renderTree?.content;
-		renderChildren.forEach((child) => {
+		this._getChildren(renderTree).forEach((child) => {
 			const tag = child;
 			if (!tag || this._isPlainText(tag)) return;
 
@@ -31,16 +37,12 @@ class MarkdownElementsFilter {
 				return;
 			}
 
-			if (
-				name === "diagrams" &&
-				attrs.diagramName === DiagramType.mermaid &&
-				getExecutingEnvironment() === "next"
-			) {
+			if (name === "diagrams" && attrs.diagramName === DiagramType.mermaid && isMermaidExportedAsSource()) {
 				this._incrementErrorCount(t("diagram.error.mermaid-export-next-error"));
 				return;
 			}
 
-			const children = "children" in tag ? tag.children : tag.content;
+			const children = this._getChildren(tag);
 			if (this._exportedKeys?.has(name)) {
 				if (children?.length) this._findUnsupportedElements(tag);
 			} else {

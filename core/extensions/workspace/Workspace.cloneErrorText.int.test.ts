@@ -47,10 +47,11 @@ class Registrant implements EventHandlerCollection {
 	}
 }
 
-/** What a user may read: no call arguments, no address or credentials, no markup. */
-const expectReadable = (text: string) => {
+/** What a user may read: no call arguments, no credentials, no markup, and no address unless the error is about it. */
+const expectReadable = (text: string, { namesAddress = false } = {}) => {
 	expect(text).toMatch(/\S/);
-	for (const leak of ["Args", EMAIL, SERVER, "secret-token", "<", "cancelToken"]) expect(text).not.toContain(leak);
+	const leaks = ["Args", EMAIL, "secret-token", "<", "cancelToken", ...(namesAddress ? [] : [SERVER])];
+	for (const leak of leaks) expect(text).not.toContain(leak);
 };
 
 let root: string;
@@ -93,7 +94,9 @@ describe("The error of a clone that failed", () => {
 			credentials: { ctx },
 		});
 
-		expectReadable("error" in result && result.error);
+		// The one error that names the address: it is the repository the reader should check.
+		expectReadable("error" in result && result.error, { namesAddress: true });
+		expect("error" in result && result.error).toContain("does-not-exist.git");
 		expect(result).toMatchObject({ ok: false, code: GitErrorCode.RemoteRepositoryNotFoundError });
 	});
 

@@ -37,10 +37,8 @@ jest.mock("@core-ui/ContextServices/SourceDataService", () => ({
 	default: { value: [] },
 }));
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	__esModule: true,
-	default: { value: {} },
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => ({
+	useApiUrlCreator: () => ({}),
 }));
 
 jest.mock("@ext/enterprise-cloud/GesCloudApi", () => ({

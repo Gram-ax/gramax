@@ -25,6 +25,16 @@ body:
       label: Stacktrace / Markdown  (Optional)
       description: Include an error stacktrace from the devtools console or markdown code block that reproduces the issue
 
+  # Filled in for you when the report is opened from an error dialog in the app — see
+  # `core/extensions/loggers/diagnostics/logic/issueUrl.ts`, which prefills this form by field id.
+  # Renaming this field stops that value from arriving, silently.
+  - type: input
+    id: trace-id
+    attributes:
+      label: Trace ID (Optional)
+      description: The trace ID shown after you send diagnostics from the app
+      placeholder: trace-1a2b3c4d
+
   - type: textarea
     id: expected-behavior
     attributes:

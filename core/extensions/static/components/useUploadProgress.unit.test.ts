@@ -14,11 +14,11 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	},
 }));
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: ESM interop flag
-	__esModule: true,
-	default: { value: { getUploadStatus: () => "catalog/cloud/getUploadStatus" } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { getUploadStatus: () => "catalog/cloud/getUploadStatus" };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 /** Последний элемент «залипает»: сервер отдаёт его на все последующие опросы. */
 let statuses: (UploadStatus | undefined)[] = [];

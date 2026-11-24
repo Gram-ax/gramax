@@ -8,13 +8,14 @@ import {
 import type { Editor } from "@tiptap/core";
 import { DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useRef } from "react";
 
 interface IconMenuButtonProps {
 	editor: Editor;
 }
 
 const IconMenuButton = ({ editor }: IconMenuButtonProps) => {
+	const contentRef = useRef<HTMLDivElement>(null);
 	const { disabled } = ButtonStateService.useCurrentAction({ action: "icon" });
 
 	const insertCustomIcon = useCallback(
@@ -68,7 +69,14 @@ const IconMenuButton = ({ editor }: IconMenuButtonProps) => {
 					{t("icon-picker.trigger")}
 				</div>
 			</DropdownMenuSubTrigger>
-			<DropdownMenuSubContent className="p-0 min-w-32" sideOffset={8}>
+			<DropdownMenuSubContent
+				className="p-0 min-w-32"
+				onFocusOutside={(event) => {
+					if (contentRef.current?.matches(":hover")) event.preventDefault();
+				}}
+				ref={contentRef}
+				sideOffset={8}
+			>
 				<IconPicker className="max-h-96" disable={["file-input"]} onChange={handleChange} size="sm" />
 			</DropdownMenuSubContent>
 		</DropdownMenuSub>

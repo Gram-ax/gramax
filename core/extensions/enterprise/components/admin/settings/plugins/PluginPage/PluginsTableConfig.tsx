@@ -16,11 +16,14 @@ export interface PluginTableRow {
 interface GetPluginsTableColumnsProps {
 	onDelete: (pluginId: string, pluginName: string) => void;
 	onToggleState: (pluginId: string, isDisabled: boolean) => void;
+	/** The settings storage is down: nothing in the row may change the plugins. */
+	locked: boolean;
 }
 
 export const getPluginsTableColumns = ({
 	onDelete,
 	onToggleState,
+	locked,
 }: GetPluginsTableColumnsProps): ColumnDef<PluginTableRow>[] => [
 	{
 		id: "name",
@@ -44,12 +47,13 @@ export const getPluginsTableColumns = ({
 				<div className="flex h-8 items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
 					<Switch
 						checked={!plugin.disabled && !plugin.deleted}
-						disabled={plugin.deleted}
+						disabled={plugin.deleted || locked}
 						onCheckedChange={() => onToggleState(plugin.id, plugin.disabled)}
 						size="sm"
 					/>
 					{plugin.deleted ? (
 						<IconButton
+							disabled={locked}
 							icon="rotate-ccw"
 							onClick={() => onDelete(plugin.id, plugin.name)}
 							size="sm"
@@ -58,6 +62,7 @@ export const getPluginsTableColumns = ({
 					) : !plugin.isBuiltIn ? (
 						<IconButton
 							className="hover:text-[color:var(--color-danger)]"
+							disabled={locked}
 							icon="trash"
 							onClick={() => onDelete(plugin.id, plugin.name)}
 							size="sm"

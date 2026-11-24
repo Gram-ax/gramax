@@ -1,6 +1,7 @@
 /**
  * @jest-environment node
  */
+import { GesError } from "@ext/enterprise/errors/GesError";
 import { GesCloudApi, GesCloudHandoffRefusal } from "./GesCloudApi";
 
 const GES_CLOUD_URL = "https://app.gramax.test";
@@ -40,8 +41,8 @@ describe("GesCloudApi createDesktopHandoff", () => {
 	it("throws on a server error", async () => {
 		mockFetchResponse(500);
 
-		await expect(new GesCloudApi(GES_CLOUD_URL).createDesktopHandoff("6dtad")).rejects.toThrow(
-			"Failed to create handoff: 500",
+		await expect(new GesCloudApi(GES_CLOUD_URL).createDesktopHandoff("6dtad")).rejects.toEqual(
+			new GesError("unavailable"),
 		);
 	});
 });

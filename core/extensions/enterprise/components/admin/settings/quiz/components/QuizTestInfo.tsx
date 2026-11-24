@@ -27,17 +27,19 @@ export const TestInfo = memo(({ table: parentTable, isOpen, onClose }: TestInfoP
 		return { row, title };
 	}, [parentTable, isOpen]);
 
+	const answerId = row?.original?.id;
+	// biome-ignore lint/correctness/useExhaustiveDependencies(getQuizDetailedUserAnswers): SettingsProvider recreates it on every render, so depending on it refetches
 	useEffect(() => {
-		if (!row) return;
+		if (!answerId) return;
 		setIsLoading(true);
-		getQuizDetailedUserAnswers(row.original.id)
+		getQuizDetailedUserAnswers(answerId)
 			.then((response) => {
 				setData(response);
 			})
 			.finally(() => {
 				setIsLoading(false);
 			});
-	}, [row?.original?.id]);
+	}, [answerId]);
 
 	const onOpenChange = (value: boolean) => {
 		if (!value) onClose();
@@ -50,7 +52,11 @@ export const TestInfo = memo(({ table: parentTable, isOpen, onClose }: TestInfoP
 			sheetContent={
 				<>
 					<h4 className="text-xl font-medium">{row?.original?.test_title}</h4>
-					{isLoading ? <Loader size="xl">{t("loading")}</Loader> : <QuestionsList data={data} />}
+					{isLoading ? (
+						<Loader size="xl">{t("loading")}</Loader>
+					) : (
+						<QuestionsList data={data} scored={row?.original?.test_mode !== "survey"} />
+					)}
 				</>
 			}
 			title={title}

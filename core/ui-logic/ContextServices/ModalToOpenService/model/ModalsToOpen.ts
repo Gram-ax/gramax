@@ -27,6 +27,7 @@ enum ModalToOpen {
 	Merge = "Merge",
 	CreateMergeRequest = "CreateMergeRequest",
 	CreateStorage = "CreateStorage",
+	InitStorage = "InitStorage",
 
 	EnterpriseLogout = "EnterpriseLogout",
 	RepositoryPermission = "RepositoryPermission",
@@ -55,6 +56,7 @@ enum ModalToOpen {
 	ActionConfirm = "ActionConfirm",
 
 	ExportPdf = "ExportPdf",
+	ExportDocx = "ExportDocx",
 
 	GesAdmin = "GesAdmin",
 
@@ -66,12 +68,11 @@ enum ModalToOpen {
 	CreateAccessToken = "CreateAccessToken",
 	ShowAccessToken = "ShowAccessToken",
 
-	GesCloudInitCatalog = "GesCloudInitCatalog",
+	PublishNewCatalogModal = "PublishNewCatalogModal",
 	GesCloudSignIn = "GesCloudSignIn",
 	TariffChoose = "TariffChoose",
 	GesCloudPurchaseSeatPayModal = "GesCloudPurchaseSeatPayModal",
 	GesCloudPayerTypeChoose = "GesCloudPayerTypeChoose",
-	GesCloudChangePeriod = "GesCloudChangePeriod",
 	GesCloudLegalEntitySwitch = "GesCloudLegalEntitySwitch",
 	GesCloudInviteMismatch = "GesCloudInviteMismatch",
 	GesCloudOrganizationAccessDenied = "GesCloudOrganizationAccessDenied",
@@ -87,6 +88,7 @@ enum ModalToOpen {
 	AlertConfirm = "AlertConfirm",
 	LfsMigration = "LfsMigration",
 	LfsAutoAttachments = "LfsAutoAttachments",
+	VideoProblem = "VideoProblem",
 
 	AppSettings = "AppSettings",
 	AgentContextUsageModal = "AgentContextUsageModal",

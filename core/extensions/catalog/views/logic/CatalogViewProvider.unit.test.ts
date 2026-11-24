@@ -7,7 +7,7 @@ import { CatalogViewProvider } from "./CatalogViewProvider";
 
 jest.mock("@app/resolveModule/env", () => ({
 	...jest.requireActual("@app/resolveModule/env"),
-	getExecutingEnvironment: () => "next",
+	getExecutingEnvironment: () => "docportal",
 }));
 
 const missingRef = () => Promise.reject(new Error("reference 'refs/tags/v1' not found"));

@@ -2,6 +2,8 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use git2::*;
+use unicode_normalization::is_nfc;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::creds::Creds;
 use crate::error::Result;
@@ -22,8 +24,9 @@ impl<C: Creds> Add for Repo<'_, C> {
 	}
 
 	fn add<P: AsRef<Path>>(&self, path: P) -> Result<()> {
-		self.0.index()?.add_path(path.as_ref())?;
-		self.0.index()?.write()?;
+		let mut index = self.0.index()?;
+		add_path(&mut index, path.as_ref(), precomposes_unicode(&self.0))?;
+		index.write()?;
 		Ok(())
 	}
 
@@ -97,6 +100,7 @@ impl<C: Creds> Add for Repo<'_, C> {
 /// the index to `HEAD` passes its parents here, so a merge keeps an ignored file the other branch committed.
 pub(crate) fn stage_paths<S: AsRef<Path>>(repo: &Repository, index: &mut Index, paths: &[S], committed: &[Tree]) -> Result<()> {
 	let workdir_path = repo.workdir().ok_or(crate::error::Error::NoWorkdir)?;
+	let precompose = precomposes_unicode(repo);
 	let head = head_tree(repo);
 	let tracking = Tracking {
 		head: head.as_ref(),
@@ -112,7 +116,7 @@ pub(crate) fn stage_paths<S: AsRef<Path>>(repo: &Repository, index: &mut Index, 
 		// reads as "no such path" and would be staged as a deletion — while git tracks the link
 		// itself, which is still there. `symlink_metadata` asks about the path as it is.
 		if absolute_path.symlink_metadata().is_ok() {
-			add_all_not_ignored(repo, index, &tracking, workdir_path, &absolute_path)?;
+			add_all_not_ignored(repo, index, &tracking, workdir_path, &absolute_path, precompose)?;
 		} else {
 			del_pathspecs.push(path.as_ref());
 		}
@@ -138,10 +142,42 @@ fn is_walkable_dir(path: &Path) -> bool {
 	path.symlink_metadata().is_ok_and(|meta| meta.is_dir())
 }
 
+/// Whether names go into the index composed (NFC): libgit2 sets `core.precomposeunicode` at init/clone on macOS.
+pub(crate) fn precomposes_unicode(repo: &Repository) -> bool {
+	repo
+		.config()
+		.and_then(|config| config.get_bool("core.precomposeunicode"))
+		.unwrap_or(false)
+}
+
+/// `Index::add_path`, storing the name composed when `precompose` is on — as core git does (`precompose_argv`).
+///
+/// libgit2 composes names only in its workdir iterator, not in `git_index_add_bypath`, and a name read with
+/// `read_dir` on macOS comes as the file was created: decomposed (NFD) for a file from Finder or a browser. Staged
+/// as is, it reaches every other Mac decomposed, and their status, which reads names composed, shows it deleted
+/// and the composed one new. The blob is read through the real path, so filters and LFS apply as usual; only
+/// the entry is renamed, and it replaces a decomposed entry left from before.
+pub(crate) fn add_path(index: &mut Index, path: &Path, precompose: bool) -> Result<()> {
+	index.add_path(path)?;
+
+	if !precompose || path.to_str().is_none_or(is_nfc) {
+		return Ok(());
+	}
+
+	let Some(mut entry) = index.get_path(path, 0) else { return Ok(()) };
+	let Ok(name) = std::str::from_utf8(&entry.path) else { return Ok(()) };
+	let composed = name.nfc().collect::<String>();
+
+	index.remove_path(path)?;
+	entry.path = composed.into_bytes();
+	index.add(&entry)?;
+	Ok(())
+}
+
 /// Stages a path, walking a directory recursively, with the `.gitignore` behaviour of `index.add_all` with
 /// [`IndexAddOption::DEFAULT`]: an ignored path is skipped unless it is already tracked. An ignored path
 /// staged as new — absent from HEAD — is unstaged instead, see [`unstage_new_ignored`].
-fn add_all_not_ignored(repo: &Repository, index: &mut Index, tracking: &Tracking, workdir_path: &Path, path: &Path) -> Result<()> {
+fn add_all_not_ignored(repo: &Repository, index: &mut Index, tracking: &Tracking, workdir_path: &Path, path: &Path, precompose: bool) -> Result<()> {
 	if !is_walkable_dir(path) {
 		let Ok(relative_path) = path.strip_prefix(workdir_path) else {
 			return Ok(());
@@ -165,14 +201,14 @@ fn add_all_not_ignored(repo: &Repository, index: &mut Index, tracking: &Tracking
 			}
 		}
 
-		index.add_path(relative_path)?;
+		add_path(index, relative_path, precompose)?;
 		return Ok(());
 	}
 
 	for entry in std::fs::read_dir(path)? {
 		let path = entry?.path();
 
-		add_all_not_ignored(repo, index, tracking, workdir_path, &path)?;
+		add_all_not_ignored(repo, index, tracking, workdir_path, &path, precompose)?;
 	}
 
 	Ok(())

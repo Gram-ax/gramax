@@ -506,4 +506,3 @@ fn docroot_props_keep_file_key_order(fixture: Fixture) {
 	let keys: Vec<&str> = tree.catalog_props.as_object().unwrap().keys().map(String::as_str).collect();
 	assert_eq!(keys, vec!["order", "title", "language"]);
 }
-

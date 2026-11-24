@@ -1,4 +1,5 @@
 import { PRINT_CATALOG, PRINT_PREVIEW } from "@utils/budgets";
+import { dropFocus } from "@utils/snapshot";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { expect, type Locator, type Page } from "playwright/test";
@@ -24,12 +25,10 @@ catalogTest.use({
 const handle = (page: Page) => page.getByRole("separator", { name: "Article width" });
 const paragraph = (page: Page) => page.getByText(OPENING);
 const articleArea = (page: Page) => page.getByTestId("article-scroll-container");
+// The space between the navigation and the right panel: the column, the strip beside it and its tooltip.
+// biome-ignore lint/plugin: the wrapper around the column and its strip has no role to select by
+const articleColumns = (page: Page) => page.locator(".article-content-wrapper");
 const articleActions = (page: Page) => articleArea(page).getByRole("button", { name: "Article actions" });
-const strip = (page: Page) =>
-	handle(page).evaluate((grip) => {
-		const line = getComputedStyle(grip, "::after");
-		return { opacity: line.opacity, delay: line.transitionDelay, mask: line.maskImage };
-	});
 
 const columnWidth = async (page: Page) => Math.round((await paragraph(page).boundingBox()).width);
 const columnCentre = async (page: Page) => {
@@ -45,10 +44,11 @@ const expectSettledLayout = (page: Page) => expect(page.getByText("Search...", {
 
 // Hovering first waits the article out: it slides for 300ms whenever the navigation changes its inset.
 // The handle reaches above the article's top, so the pointer takes it just above its lower end.
-const dragBy = async (page: Page, target: Locator, dx: number) => {
+// `startOffset` starts the drag beside the line instead of on it.
+const dragBy = async (page: Page, target: Locator, dx: number, startOffset = 0) => {
 	await target.hover();
 	const box = await target.boundingBox();
-	const x = box.x + box.width / 2;
+	const x = box.x + box.width / 2 + startOffset;
 	const y = box.y + box.height - 12;
 	await page.mouse.move(x, y);
 	await page.mouse.down();
@@ -120,63 +120,50 @@ catalogTest.describe("Article width", () => {
 		async ({ sharedPage }) => {
 			// An earlier test may leave the pointer on the strip.
 			await sharedPage.mouse.move(0, 0);
-			await expect
-				.poll(async () => (await strip(sharedPage)).opacity, {
-					message: "strip hides until the pointer comes",
-				})
-				.toBe("0");
+			await dropFocus(sharedPage);
+			// Soft: a differing first frame still leaves the second one compared and reported.
+			await expect.soft(articleColumns(sharedPage)).toHaveScreenshot("article-width-strip-hidden.png");
 
-			// Hovering also waits the article's slide out, so the strip is measured where it stays.
+			// Where the strip stands against the column, how far it runs and how it fades out at the
+			// article actions is what the picture under the pointer holds.
 			await handle(sharedPage).hover();
-			expect((await strip(sharedPage)).delay, "strip lights up on hover at once").toBe("0s");
-			await expect.poll(async () => (await strip(sharedPage)).opacity).toBe("1");
 			const tooltip = sharedPage.getByRole("tooltip");
 			await expect(tooltip.getByText("Drag to change the article width")).toBeVisible();
 			await expect(tooltip.getByText("Double-click for full width")).toBeVisible();
-
-			const area = await articleArea(sharedPage).boundingBox();
-			const actions = await articleActions(sharedPage).boundingBox();
-			const column = await paragraph(sharedPage).boundingBox();
-			const grip = await handle(sharedPage).boundingBox();
-			const top = { x: grip.x + grip.width / 2, y: area.y + 1 };
-			expect(
-				Math.abs(top.x - (column.x + column.width + 12)),
-				"strip stands 12px right of the column",
-			).toBeLessThanOrEqual(1);
-			expect(
-				await sharedPage.evaluate(
-					({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("data-testid"),
-					top,
-				),
-				"strip starts at the top of the article",
-			).toBe("article-width-resizer");
-			expect(
-				Math.abs(grip.y + grip.height - (actions.y + actions.height + 4)),
-				"strip ends at the article actions",
-			).toBeLessThanOrEqual(2);
-			expect((await strip(sharedPage)).mask, "strip fades out at its lower end").toContain("linear-gradient");
-			const middle = actions.y + actions.height / 2;
-			for (const x of [top.x - 7, top.x + 7]) {
-				expect(
-					await sharedPage.evaluate(
-						({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("data-testid"),
-						{ x, y: middle },
-					),
-					"the pointer finds the strip 7px either side of its line",
-				).toBe("article-width-resizer");
-			}
+			await expect(articleColumns(sharedPage)).toHaveScreenshot("article-width-strip.png");
 		},
 	);
 
-	catalogTest("widens the centred column by twice the pointer travel", async ({ sharedPage }) => {
-		await handle(sharedPage).hover();
-		const centre = await columnCentre(sharedPage);
+	catalogTest(
+		"widens the centred column by twice the pointer travel, also from a drag that starts beside the strip",
+		async ({ sharedPage }) => {
+			await catalogTest.step("widens the centred column by twice the pointer travel", async () => {
+				await handle(sharedPage).hover();
+				const centre = await columnCentre(sharedPage);
 
-		await dragBy(sharedPage, handle(sharedPage), 100);
+				await dragBy(sharedPage, handle(sharedPage), 100);
 
-		await expect.poll(() => columnWidth(sharedPage)).toBe(NORMAL + 200);
-		expect(Math.abs((await columnCentre(sharedPage)) - centre), "column stays centred").toBeLessThanOrEqual(1);
-	});
+				await expect.poll(() => columnWidth(sharedPage)).toBe(NORMAL + 200);
+				expect
+					.soft(Math.abs((await columnCentre(sharedPage)) - centre), "column stays centred")
+					.toBeLessThanOrEqual(1);
+			});
+
+			// The hit zone is transparent, so no picture shows it: a drag that starts beside the line has to take
+			// the strip. Each drag starts from the width the one before left, so they need no reset between them.
+			await catalogTest.step("takes a drag that starts 6px left of the strip", async () => {
+				await dragBy(sharedPage, handle(sharedPage), -100, -6);
+
+				await expect.poll(() => columnWidth(sharedPage)).toBe(NORMAL);
+			});
+
+			await catalogTest.step("takes a drag that starts 6px right of the strip", async () => {
+				await dragBy(sharedPage, handle(sharedPage), 100, 6);
+
+				await expect.poll(() => columnWidth(sharedPage)).toBe(NORMAL + 200);
+			});
+		},
+	);
 
 	catalogTest("never drags the column narrower than normal", async ({ sharedPage }) => {
 		await dragBy(sharedPage, handle(sharedPage), -200);

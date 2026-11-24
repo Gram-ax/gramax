@@ -7,21 +7,19 @@ import { parseBeforeItemSlotId } from "../utils/beforeItemSlot";
 import { DropMode } from "../utils/dropMode";
 import { parseGroupSlotId } from "../utils/groupSlotId";
 import { isGroupNode } from "../utils/isGroupNode";
+import { ancestorsOf } from "../utils/treeWalk";
 import { useNavigationDndBase } from "./useNavigationDndBase";
 
 export type PutIntoGroup = (articlePath: string, group: CategoryLink, treeId?: string) => Promise<void>;
 
 const resolveGroup = (overId: string): CategoryLink | null => {
 	const { flatIndex, parentMap, childrenMap } = navigationTreeStore.getState();
-	let current: string | undefined = parseGroupSlotId(overId)?.groupId ?? parseBeforeItemSlotId(overId) ?? overId;
-
-	while (current) {
-		const link = flatIndex[current];
-		if (isGroupNode(link)) {
-			const holdsSubgroups = (childrenMap[current] ?? []).some((id) => isGroupNode(flatIndex[id]));
-			return holdsSubgroups ? null : link;
-		}
-		current = parentMap[current];
+	const start = parseGroupSlotId(overId)?.groupId ?? parseBeforeItemSlotId(overId) ?? overId;
+	for (const id of [start, ...ancestorsOf(start, parentMap)]) {
+		const link = flatIndex[id];
+		if (!isGroupNode(link)) continue;
+		const holdsSubgroups = (childrenMap[id] ?? []).some((childId) => isGroupNode(flatIndex[childId]));
+		return holdsSubgroups ? null : link;
 	}
 	return null;
 };

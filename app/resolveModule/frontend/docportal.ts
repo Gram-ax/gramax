@@ -30,6 +30,9 @@ export const getDocportalModules = (): DynamicModules => {
 		getPdfjs,
 		updateCheck: () => undefined,
 		updateInstallFromCache: () => undefined,
+		updateInstall: () => undefined,
+		getAppVersion: () => undefined,
+		showLogs: () => undefined,
 	};
 };
 

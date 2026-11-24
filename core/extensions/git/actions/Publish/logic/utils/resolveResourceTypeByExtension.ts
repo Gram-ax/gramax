@@ -3,6 +3,10 @@ import { IMG_FILE_TYPES, KNOWN_TEXT_EXTENSIONS } from "@ext/git/actions/Publish/
 import { getDiagramTypeByExtension } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 
 const resolveResourceTypeByExtension = (extension: string): ResourceType => {
+	if (!extension) {
+		return "text";
+	}
+
 	if (IMG_FILE_TYPES.includes(extension)) {
 		return "image";
 	}

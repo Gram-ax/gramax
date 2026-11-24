@@ -60,6 +60,19 @@
 	background: var(--color-added-bg);
 }
 
+/* The room an editable table keeps for its controls; the popover shows none. */
+.diff-previous-version .ProseMirror div[data-table-wrapper] {
+	padding: 0;
+}
+
+.diff-previous-version .ProseMirror .width-wrapper {
+	padding-bottom: 0;
+}
+
+.diff-previous-version .ProseMirror table.tableComponent {
+	margin-bottom: 0;
+}
+
 .diff-previous-version .ProseMirror .diff-mark-changed {
 	color: var(--color-removed-text);
 	background: var(--color-removed-bg);
@@ -564,7 +577,8 @@
 	letter-spacing: 0.04em;
 }
 
-.diff-lines-layer > [data-type="diff-line"].diff-line-target > div > div {
+/* By the marker, not by how deep it sits: a conflict line puts its button between the two divs. */
+.diff-lines-layer > [data-type="diff-line"].diff-line-target [data-diff-marker] {
 	outline: 2px solid var(--color-status-modified);
 	outline-offset: 2px;
 	border-radius: 3px;
@@ -701,6 +715,16 @@
 .ProseMirror .diff-column-restore {
 	position: absolute;
 	inset: 0;
+}
+
+/* A preview in a popover has no left margin to draw a gutter in: there the bar lands on the text. */
+.diff-preview .ProseMirror .diff-deleted-block:not(.diff-deleted-collapsed)::before {
+	display: none;
+}
+
+.diff-preview .ProseMirror .diff-inserted {
+	color: var(--color-added-text);
+	background: var(--color-added-bg);
 }
 
 .ProseMirror .diff-marker-room {

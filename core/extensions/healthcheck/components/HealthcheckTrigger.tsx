@@ -7,15 +7,18 @@ import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import type { ComponentProps, ReactNode } from "react";
 import type Healthcheck from "./Healthcheck";
 
+/** Opens the catalog-wide «Проверка на ошибки» dialog from anywhere. */
+export const openHealthcheckModal = (itemLinks: ItemLink[]) => {
+	ModalToOpenService.setValue<ComponentProps<typeof Healthcheck>>(ModalToOpen.Healthcheck, {
+		itemLinks,
+		onClose: () => {
+			ModalToOpenService.resetValue();
+		},
+	});
+};
+
 const HealthcheckTrigger = ({ itemLinks, children }: { itemLinks: ItemLink[]; children?: ReactNode }) => {
-	const onSelect = () => {
-		ModalToOpenService.setValue<ComponentProps<typeof Healthcheck>>(ModalToOpen.Healthcheck, {
-			itemLinks,
-			onClose: () => {
-				ModalToOpenService.resetValue();
-			},
-		});
-	};
+	const onSelect = () => openHealthcheckModal(itemLinks);
 	return (
 		<CatalogItem
 			renderLabel={(Item) => {

@@ -1,15 +1,16 @@
 import DiffFileInput from "@components/Atoms/FileInput/DiffFileInput/DiffFileInput";
 import FileInput from "@components/Atoms/FileInput/FileInput";
 import useMonacoLinesRestriction from "@components/Atoms/FileInput/hooks/useMonacoLinesRestriction";
-import { useArticleWidthStyle } from "@components/Layouts/CatalogLayout/ArticleLayout/useArticleDimensions";
+import { useArticleWideContent } from "@components/Layouts/CatalogLayout/ArticleLayout/useArticleDimensions";
 import { useRouter } from "@core/Api/useRouter";
 import type { EditorContext } from "@core-ui/stores/EditorStore";
+import { cn } from "@core-ui/utils/cn";
 import { DiffModeView } from "@ext/git/core/Diff/components/DiffModeView";
 import { useDiffMode } from "@ext/git/core/Diff/logic/hooks/useDiffMode";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import type { JSONContent } from "@tiptap/core";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 interface ArticleDiffModeViewProps {
 	oldEditTree: JSONContent;
@@ -22,13 +23,14 @@ interface ArticleDiffModeViewProps {
 	oldScope?: TreeReadScope;
 	newScope?: TreeReadScope;
 	readOnly?: boolean;
+	standalone?: boolean;
 	onWysiwygUpdate?: (editorContext: EditorContext) => void;
 	onMonacoUpdate?: (value: string) => void;
 	onViewModeChange?: () => void;
 }
 
 const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
-	const articleWidthStyle = useArticleWidthStyle();
+	const wideContent = useArticleWideContent();
 	const {
 		oldEditTree,
 		newEditTree,
@@ -41,6 +43,7 @@ const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
 		oldScope,
 		newScope,
 		readOnly,
+		standalone,
 		onWysiwygUpdate,
 		onMonacoUpdate,
 		onViewModeChange,
@@ -71,15 +74,19 @@ const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
 		return !!oldEditTree && !!newEditTree;
 	})();
 
-	const { isMarkdown, isWysiwyg } = useDiffMode();
+	const { isMarkdown: routeMarkdown } = useDiffMode();
+	const [visualFailed, setVisualFailed] = useState(false);
+	const onContextLoadError = useCallback(() => setVisualFailed(true), []);
+	const isMarkdown = standalone ? !hasEditTree || visualFailed : routeMarkdown;
+	const isWysiwyg = !isMarkdown;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: router.pushQuery is stable
 	useLayoutEffect(() => {
 		// Keep the current query, or `diff`, `oldScope` and `scope` are lost with the view switch.
-		if (!hasEditTree && isWysiwyg) {
+		if (!standalone && !hasEditTree && isWysiwyg) {
 			router.pushQuery({ ...(router.query || {}), mode: "markdown" });
 		}
-	}, [hasEditTree, isWysiwyg]);
+	}, [hasEditTree, isWysiwyg, standalone]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
@@ -105,6 +112,7 @@ const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
 						oldArticlePath={oldArticlePath}
 						oldContent={oldEditTree}
 						oldScope={oldScope}
+						onContextLoadError={standalone ? onContextLoadError : undefined}
 						onUpdate={onWysiwygUpdate}
 						readOnly={readOnly}
 					/>
@@ -112,10 +120,7 @@ const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
 			)}
 			{isMarkdown && (
 				<div className="w-full h-full">
-					<div
-						className="h-full w-[var(--article-content-wrapper-width)] ml-[calc((var(--article-content-wrapper-width)-100%)/-2)]"
-						style={articleWidthStyle}
-					>
+					<div className={cn("h-full", wideContent.className)} style={wideContent.style}>
 						{isDeleted || isAdded ? (
 							<FileInput
 								height={"85dvh"}

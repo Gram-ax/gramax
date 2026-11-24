@@ -1,5 +1,5 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { Level, traced } from "@ext/loggers/opentelemetry";
 import type { UploadStatus } from "@ext/static/logic/CloudUploadStatus";
 import { useEffect, useState } from "react";
@@ -8,10 +8,11 @@ const POLL_INTERVAL_MS = 500;
 
 const useUploadProgress = (startUploading: boolean, setError?: (error: string) => void) => {
 	const [data, setData] = useState<UploadStatus>({ status: null });
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies(setError): колбэк только вызывается; в зависимостях инлайновая функция перезапускала бы поллинг на каждый рендер
 	useEffect(() => {
+		const apiUrlCreator = getApiUrlCreator();
 		if (!startUploading) return;
 
 		setData({ status: null });
@@ -58,7 +59,7 @@ const useUploadProgress = (startUploading: boolean, setError?: (error: string) =
 
 		intervalIdx = setInterval(poll, POLL_INTERVAL_MS);
 		return stop;
-	}, [startUploading]);
+	}, [startUploading, getApiUrlCreator]);
 
 	return data;
 };

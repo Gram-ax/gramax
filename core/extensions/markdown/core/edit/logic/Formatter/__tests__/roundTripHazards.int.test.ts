@@ -57,6 +57,83 @@ const expectStandard = async (input: string, standard: string, formatWith = form
 	expect(await formatWith(standard)).toEqual(standard);
 };
 
+describe("Inline markup keeps its meaning after format", () => {
+	const url = "https://example.com";
+
+	test.each([
+		[
+			"A space after bold text inside a fragment link",
+			'<fragment-link id="test">**Близкие родственники** </fragment-link>',
+			'<fragment-link id="test">**Близкие родственники** </fragment-link>',
+		],
+		[
+			"A space before bold text inside a fragment link",
+			'<fragment-link id="test"> **Близкие родственники**</fragment-link>',
+			'<fragment-link id="test"> **Близкие родственники**</fragment-link>',
+		],
+		[
+			"A non-breaking space in a fragment link",
+			'A <fragment-link id="test">&nbsp;**a**</fragment-link> B',
+			'A <fragment-link id="test">\u00a0**a**</fragment-link> B',
+		],
+		[
+			"Literal underscores in two form fields",
+			String.raw`Выписка по счету № \_\_\_\_\_, за период \_\_\_\_\_\_\_\_`,
+			String.raw`Выписка по счету № \_\_\_\_\_, за период \_\_\_\_\_\_\_\_`,
+		],
+		[
+			"A hard break before a link with its URL as text",
+			md("Рекомендовать скачать\\", `[${url}](${url})`),
+			md("Рекомендовать скачать\\", `[${url}](${url})`),
+		],
+		[
+			"A soft break before a link with its URL as text",
+			md("Рекомендовать скачать", `[${url}](${url})`),
+			md("Рекомендовать скачать", `[${url}](${url})`),
+		],
+		[
+			"Bold continues after italic ends",
+			String.raw`новый пункт ***Установка ограничений*\.** В пункте две вкладки`,
+			"новый пункт ***Установка ограничений*.** В пункте две вкладки",
+		],
+		[
+			"Italic continues after bold ends",
+			"новый пункт ***Установка ограничений**.* В пункте две вкладки",
+			"новый пункт ***Установка ограничений**.* В пункте две вкладки",
+		],
+		["Bold starts in italic and continues past it", "*a **b***__c__", "*a **b***__c__"],
+		["Italic starts in bold and continues past it", "**a *b***_c_", "**a *b***_c_"],
+		["Plain text touches the reopened bold span", "_a **b**_**c**d", "*a **b***__c__&#100;"],
+		["A zero-width no-break space touches a bold span", "*a***b**\uFEFFz", "*a*__b__&#65279;z"],
+		["A Unicode line separator touches a bold span", "*a***b**\u2028z", "*a*__b__&#8232;z"],
+		["A control character touches a bold span", "*a***b**\u0085z", "*a***b**\u0085z"],
+	])("%s", async (_, input, expected) => {
+		const original = (await parse(input)).content.editTree;
+		const written = await format(input);
+		expect((await parse(written)).content.editTree).toEqual(original);
+		expect(written).toEqual(expected);
+		expect(await format(written)).toEqual(written);
+	});
+
+	test("Unmatched emphasis markers remain literal", async () => {
+		const input =
+			"***Последний день**, когда можно купить акции…,** чтобы соблюсти условия **обмена на 2 этапе -** 20 сентября 2024 года***";
+		const written = await format(input);
+		expect((await parse(written)).content.editTree).toEqual((await parse(input)).content.editTree);
+		expect(await format(written)).toEqual(written);
+	});
+
+	test.each(["> Quote", "- List"])("An unknown angle tag terminates %s", async (opening) => {
+		const { content } = await parse(md(opening, "<x-example/>", "Outside text."));
+		const blocks = content.editTree.content;
+		expect(blocks).toHaveLength(2);
+		expect(blocks[1]).toMatchObject({
+			type: "paragraph",
+			content: [{ text: "<x-example/>" }, { type: "soft_break" }, { text: "Outside text." }],
+		});
+	});
+});
+
 describe("An empty cell of a legacy table is a cell", () => {
 	/**
 	 * Without a catalog to say otherwise the legacy `{% table %}` stays legacy, and there a cell is a
@@ -473,10 +550,14 @@ describe("An arrow or a dash written escaped stays literal", () => {
 	test.each([
 		["An escaped arrow", "- Стрелка \\-> из двух знаков."],
 		["An escaped dash", "- Два дефиса \\-- подряд."],
-		["An escaped old arrow", "- Старая стрелка -\\-> из трёх знаков."],
 		["Two hyphens inside a word", "- Ключ a\\--b."],
+		["A three-sign arrow", "- Стрелка --> из трёх знаков."],
 	])("%s is saved as written", async (_, line) => {
 		await expectStandard(line, line);
+	});
+
+	test("A three-sign arrow written escaped stays literal and loses the needless escape", async () => {
+		await expectStandard("- Старая стрелка -\\-> из трёх знаков.", "- Старая стрелка --> из трёх знаков.");
 	});
 
 	test("The reader sees the arrow and the dash as typed", async () => {

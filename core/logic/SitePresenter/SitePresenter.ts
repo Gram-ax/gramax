@@ -1,5 +1,5 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
-import { resolveWorkspaceLayout } from "@components/HomePage/utils/workspaceLayout";
+import { resolvePersonalLayout } from "@components/HomePage/utils/sharedWidgets";
 import { createEventEmitter } from "@core/Event/EventEmitter";
 import {
 	type ClientCatalogBehavior,
@@ -28,6 +28,7 @@ import type { RefInfo, TreeReadScope } from "@ext/git/core/GitCommands/model/Git
 import type GitRepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import { catalogHasItems, isLanguageCategory, resolveRootCategory } from "@ext/localization/core/catalogExt";
 import findLanguageVersions from "@ext/localization/core/findLanguageVersions";
+import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
 import { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/model/Syntax";
 import getArticleWithTitle from "@ext/markdown/elements/article/edit/logic/getArticleWithTitle";
@@ -41,16 +42,18 @@ import type { Property, PropertyID, PropertyValue } from "@ext/properties/models
 import type { QuizSettings } from "@ext/quiz/models/types";
 import RuleProvider from "@ext/rules/RuleProvider";
 import SecurityRules from "@ext/security/logic/SecurityRules";
+import { getEmbeddedTemplateProperties } from "@ext/templates/logic/getTemplateProperties";
 import type { TemplateField } from "@ext/templates/models/types";
 import { GitTreeScopeParser } from "@ext/versioning/GitTreeScopeParser";
 import type { FileStatus } from "@ext/Watchers/model/FileStatus";
+import { resolveWorkspaceLayout } from "@ext/workspace/layout/workspaceLayout";
 import type { Workspace } from "@ext/workspace/Workspace";
 import type { WorkspaceConfig, WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
 import { WorkspaceView } from "@ext/workspace/WorkspaceConfig";
+import HomeWidgetDocuments from "@ext/workspace/widgets/HomeWidgetDocuments";
 import { ContentLanguage, resolveLanguage } from "../../extensions/localization/core/model/Language";
 import type MarkdownParser from "../../extensions/markdown/core/Parser/Parser";
 import type ParserContextFactory from "../../extensions/markdown/core/Parser/ParserContext/ParserContextFactory";
-import type { TocItem } from "../../extensions/navigation/article/logic/createTocItems";
 import type Navigation from "../../extensions/navigation/catalog/main/logic/Navigation";
 import type { CatalogLink, ItemLink, TitledLink } from "../../extensions/navigation/NavigationLinks";
 import type UserInfo from "../../extensions/security/logic/User/UserInfo";
@@ -111,12 +114,12 @@ export type ClientArticleProps = {
 	ref: ClientItemRef;
 	title: string;
 	description: string;
-	tocItems: TocItem[];
 	errorCode: number;
 	welcome?: boolean;
 	status?: FileStatus;
 	properties?: PropertyValue[];
 	template?: string;
+	templateProperties?: Property[];
 	fields?: TemplateField[];
 	questions?: Record<string, StoredQuestion>;
 	quiz?: QuizSettings;
@@ -211,8 +214,18 @@ export default class SitePresenter {
 		const pathSections = homeSections.getHomePathSections(path);
 		const layout = resolveWorkspaceLayout(workspace);
 		const hasPersonalOverride = layout.personal !== undefined;
-		const globalItems = layout.items;
-		const personalItems = layout.personal?.items ?? globalItems;
+		const isManagedWorkspace = Boolean(workspace.enterprise?.gesUrl || workspace.enterpriseCloud?.url);
+		const documents = new HomeWidgetDocuments(
+			this._workspace.getAssets().widgets,
+			this._parserContextFactory,
+			convertContentToUiLanguage(this._context.contentLanguage),
+		);
+		const globalItems = await documents.withDocuments(layout.items);
+		const personalItems = await documents.withDocuments(
+			isManagedWorkspace
+				? resolvePersonalLayout(layout.items, layout.personal?.items)
+				: (layout.personal?.items ?? layout.items),
+		);
 
 		const catalogs = this._workspace.getAllCatalogs();
 		const lastVisited = new LastVisited(this._context, workspace.name);
@@ -322,7 +335,7 @@ export default class SitePresenter {
 	}
 
 	async getOpenGraphData(article: Article, catalog?: ReadonlyCatalog): Promise<OpenGraphData> {
-		if (getExecutingEnvironment() !== "next") return null;
+		if (getExecutingEnvironment() !== "docportal") return null;
 
 		if (!article) return null;
 		const cached = article.isParseStale() ? null : await article.parsedContent.read();
@@ -386,11 +399,14 @@ export default class SitePresenter {
 			},
 			title: article.getTitle(),
 			description: article.props.description ?? "",
-			tocItems: (await article?.parsedContent.read((p) => p?.tocItems)) ?? [],
 			properties: article.props?.properties ?? [],
 			errorCode: articleErrorCode(article.error),
 			welcome: article.props.welcome ?? null,
 			template: article.props.template ?? null,
+			templateProperties:
+				catalog && article.props.template
+					? await getEmbeddedTemplateProperties(catalog, article.props.template)
+					: [],
 			fields: article.props.fields ?? [],
 			questions: storedQuestions,
 			expanded: article.props.expanded ?? true,
@@ -401,7 +417,8 @@ export default class SitePresenter {
 		};
 	}
 
-	async serializeCatalogProps(catalog: ReadonlyCatalog): Promise<ClientCatalogProps> {
+	/** `requestedName` titles a catalog that is not there by the name the address asked for. */
+	async serializeCatalogProps(catalog: ReadonlyCatalog, requestedName?: string): Promise<ClientCatalogProps> {
 		if (!catalog) {
 			return {
 				notFound: true,
@@ -411,7 +428,7 @@ export default class SitePresenter {
 				name: null,
 				basePath: null,
 				behavior: toClientCatalogBehavior({}),
-				title: "",
+				title: requestedName ?? "",
 				repositoryName: null,
 				repositoryError: null,
 				sourceName: null,
@@ -605,8 +622,11 @@ export default class SitePresenter {
 	): Promise<ReadonlyArticlePageData> {
 		const content = (parsed ?? (await article.parsedContent.read()))?.renderTree;
 		const data = (await this._getArticleData(article, catalog, "read", content)) as ReadonlyArticlePageData;
+		const articleProps = data.articleProps.questions
+			? { ...data.articleProps, questions: getStoredQuestionsByContent(data.content) }
+			: data.articleProps;
 
-		return { ...data, mode: "read", openGraphData: await this.getOpenGraphData(article, catalog) };
+		return { ...data, articleProps, mode: "read", openGraphData: await this.getOpenGraphData(article, catalog) };
 	}
 
 	/**
@@ -645,7 +665,9 @@ export default class SitePresenter {
 	private async _getBaseData(article: Article, catalog: ReadonlyCatalog) {
 		const itemLinks = catalog ? await this._nav.getCatalogNav(catalog, article.ref.path.value) : [];
 		const articleProps = await this.serializeArticleProps(article, await catalog?.getPathname(article), catalog);
-		const catalogProps = await this.serializeCatalogProps(catalog);
+		const pageError = article instanceof StandInArticle ? article.pageError : undefined;
+		const requestedName = pageError?.kind === "catalog-not-found" ? pageError.path : undefined;
+		const catalogProps = await this.serializeCatalogProps(catalog, requestedName);
 		const rootRef = catalog ? await this._nav.getRootItemLink(catalog) : null;
 
 		return { itemLinks, articleProps, catalogProps, rootRef };
@@ -659,7 +681,7 @@ export default class SitePresenter {
 	): Promise<T> {
 		const mutable: { content: unknown } = { content };
 		const context = { getCatalog: () => catalog };
-		await this._events.emit("before-return-content", { mutable, context, mode });
+		await this._events.emit("before-return-content", { mutable, article, context, mode });
 		return { ...(await this._getBaseData(article, catalog)), content: mutable.content, mode } as T;
 	}
 }

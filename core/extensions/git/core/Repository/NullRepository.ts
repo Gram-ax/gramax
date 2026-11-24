@@ -1,6 +1,6 @@
 import type { GitMergeResultContent } from "@ext/git/actions/MergeConflictHandler/model/GitMergeResultContent";
 import type { GitStatus } from "@ext/git/core/GitWatcher/model/GitStatus";
-import Repository, { type SyncResult } from "@ext/git/core/Repository/Repository";
+import Repository, { type ConflictReport, type SyncResult } from "@ext/git/core/Repository/Repository";
 import type RepositoryStateProvider from "@ext/git/core/Repository/state/RepositoryState";
 
 export default class NullRepository extends Repository {
@@ -19,11 +19,16 @@ export default class NullRepository extends Repository {
 	}
 
 	sync(): Promise<SyncResult> {
-		return Promise.resolve({ mergeData: [], isVersionChanged: false, before: null, after: null });
+		return Promise.resolve({
+			conflicts: { files: [], paths: [] },
+			isVersionChanged: false,
+			before: null,
+			after: null,
+		});
 	}
 
-	checkout(): Promise<GitMergeResultContent[]> {
-		return Promise.resolve([]);
+	checkout(): Promise<ConflictReport> {
+		return Promise.resolve({ files: [], paths: [] });
 	}
 
 	validateMerge(): Promise<void> {

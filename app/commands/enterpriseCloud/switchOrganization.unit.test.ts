@@ -1,3 +1,4 @@
+import { GesError } from "@ext/enterprise/errors/GesError";
 import enterGesCloudOrganization from "@ext/enterprise-cloud/desktop/enterGesCloudOrganization";
 import { GesCloudHandoffRefusal } from "@ext/enterprise-cloud/GesCloudApi";
 import switchOrganization from "./switchOrganization";
@@ -47,9 +48,10 @@ describe("enterpriseCloud/switchOrganization", () => {
 	});
 
 	it("rethrows other handoff failures and keeps the workspace", async () => {
-		enterMock.mockRejectedValue(new Error("Failed to create handoff: 500"));
+		const failure = new GesError("unavailable");
+		enterMock.mockRejectedValue(failure);
 
-		await expect(run()).rejects.toThrow("Failed to create handoff: 500");
+		await expect(run()).rejects.toBe(failure);
 		expect(removeWorkspace).not.toHaveBeenCalled();
 	});
 });

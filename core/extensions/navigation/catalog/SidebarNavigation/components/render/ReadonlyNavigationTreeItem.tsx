@@ -23,7 +23,8 @@ const ReadonlyNavigationTreeItemInner = ({ id, level, virtualized = false }: Rea
 		toggleExpanded(id, next),
 	);
 
-	const handleClick = useNavigationItemClick({
+	const { onClick: handleClick } = useNavigationItemClick({
+		id,
 		itemPath: data?.pathname,
 		isSelected,
 		onSelect: () => {

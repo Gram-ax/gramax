@@ -141,6 +141,8 @@ export const InviteMemberCard = ({
 								<Field
 									control={(fieldProps) => (
 										<TextInput
+											autoComplete="email"
+											name="email"
 											onBlur={() => setEmailTouched(true)}
 											onChange={(value) => setEmail(value ?? "")}
 											placeholder={t("enterprise-cloud.org-settings.users.email-placeholder")}

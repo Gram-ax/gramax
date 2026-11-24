@@ -67,6 +67,7 @@ export interface GroupMember extends MemberBase {
 	name: string;
 	isSystem: boolean;
 	source: GroupSource;
+	isArchived?: boolean;
 }
 
 export interface UserMember extends MemberBase {
@@ -135,5 +136,7 @@ export interface MemberAggregate {
 	userToGroups: Map<string, string[]>;
 }
 
+export const isSsoGroup = (member: GroupMember): boolean => member.source === GroupSource.SSO_GROUPS;
+
 export const isSystemGroup = (member: GroupMember): boolean =>
-	member.source === GroupSource.SSO_GROUPS || defaultGroupKeys.includes(member.id);
+	isSsoGroup(member) || defaultGroupKeys.includes(member.id);

@@ -8,7 +8,7 @@ import type {
 	SearchResultsPayload,
 	SearchStartPayload,
 } from "@gramax/sdk/events";
-import { ServiceKey } from "@plugins/core/PluginContainer";
+import { ServiceKey } from "@plugins/core/ServiceKey";
 import { getPluginIsReady } from "@plugins/store";
 import { PluginStore } from "@plugins/store/PluginStore";
 import type React from "react";

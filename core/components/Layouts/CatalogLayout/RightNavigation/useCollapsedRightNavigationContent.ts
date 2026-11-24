@@ -4,14 +4,13 @@ import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogP
 import { useItemLinks } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import { useCatalogViewsAccess } from "@ext/catalog/views/logic/hooks/useCatalogViews";
 import { useCurrentItemActions } from "@ext/item/useCurrentItemActions";
+import { useArticleTocStore } from "@ext/navigation/article/logic/ArticleTocStore";
 import { useArticlePropertiesSectionData } from "./sections/ArticlePropertiesSection";
 import { useLinksSectionData } from "./sections/LinksSection";
 
 export const useCollapsedRightNavigationContent = () => {
-	const { errorCode, hasTableOfContents } = useArticlePropsStore(
-		(state) => ({ errorCode: state.data?.errorCode, hasTableOfContents: !!state.data?.tocItems?.length }),
-		"shallow",
-	);
+	const errorCode = useArticlePropsStore((state) => state.data?.errorCode);
+	const hasTableOfContents = useArticleTocStore((state) => state.items === null || state.items.length > 0);
 	const { canSeeCatalogViews } = useCatalogViewsAccess();
 	const hasVersions = useCatalogPropsStore((state) => !!state.data?.resolvedVersions?.length);
 	const { hasContent: hasProperties, ...properties } = useArticlePropertiesSectionData();

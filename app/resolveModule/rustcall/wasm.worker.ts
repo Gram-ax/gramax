@@ -10,11 +10,11 @@ const w = self as typeof self & WasmWorkerGlobal;
 const TOKEN_KEY = 2;
 const GIT_SERVER_USERNAME_KEY = 3;
 const PROTOCOL_KEY = 4;
-const GIT_COMMANDS_UPDATE_CREDS = ["fetch", "clone", "push", "pull_lfs_objects"];
+const GIT_COMMANDS_UPDATE_CREDS = ["fetch", "clone", "push", "pull_lfs_objects", "lfs_object_file"];
 const utf8Encoder = new TextEncoder();
 
 const fsArgs = async (cmd: string, args?: Record<string, unknown>): Promise<number[]> => {
-	if (cmd === "write_file") {
+	if (cmd === "write_file" || cmd === "append_file") {
 		const content = args?.content;
 		const buf = typeof content === "string" ? utf8Encoder.encode(content) : new Uint8Array(content as Uint8Array);
 		return str2ptr(
@@ -23,7 +23,7 @@ const fsArgs = async (cmd: string, args?: Record<string, unknown>): Promise<numb
 				path: args?.path,
 				contentLen: buf.byteLength,
 				contentPtr: await alloc(buf),
-				compress: args?.compress ?? null,
+				...(cmd === "write_file" && { compress: args?.compress ?? null }),
 			}),
 		);
 	}

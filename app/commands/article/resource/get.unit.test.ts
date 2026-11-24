@@ -23,7 +23,6 @@ describe("article/resource/get command", () => {
 			mimeType: MimeTypes.png,
 			catalogName: "missing-catalog",
 			articlePath: new Path("article.md"),
-			ifNotExistsErrorText: undefined as unknown as GetArgs["ifNotExistsErrorText"],
 			providerType: undefined as unknown as GetArgs["providerType"],
 		});
 	};
@@ -64,7 +63,6 @@ describe("article/resource/get command", () => {
 			mimeType: undefined,
 			catalogName: "docs",
 			articlePath: new Path("docs/article.md"),
-			ifNotExistsErrorText: undefined,
 			providerType: undefined,
 		});
 
@@ -103,7 +101,6 @@ describe("article/resource/get command", () => {
 			mimeType: undefined,
 			catalogName: "docs",
 			articlePath: new Path("docs/article.md"),
-			ifNotExistsErrorText: undefined,
 			providerType: undefined,
 		});
 

@@ -11,7 +11,7 @@ const schema = new Schema({
 	},
 });
 
-const mount = () => {
+const mount = (options?: { gutter?: boolean }) => {
 	const place = document.createElement("div");
 	document.body.appendChild(place);
 
@@ -19,7 +19,7 @@ const mount = () => {
 		state: EditorState.create({
 			schema,
 			doc: schema.node("doc", null, [schema.node("paragraph", null, [schema.text("Текст со значком")])]),
-			plugins: [collapseDeleted(() => [{ type: "deleted", from: 1, to: 1 }])],
+			plugins: [collapseDeleted(() => [{ type: "deleted", from: 1, to: 1 }], undefined, options)],
 		}),
 	});
 
@@ -50,5 +50,43 @@ describe("inline deleted widget", () => {
 
 		expect(block.querySelector(":scope > .diff-deleted-marker")).not.toBeNull();
 		expect(block.classList.contains("diff-deleted-collapsed")).toBe(true);
+	});
+});
+
+// A popover has no left margin: the fold drawn in the text is the only one that fits there.
+describe("without a gutter to draw in", () => {
+	it("leaves a deleted block alone instead of hiding it behind a marker nobody can see", () => {
+		const { block } = mount({ gutter: false });
+
+		expect(block.querySelector(":scope > .diff-deleted-marker")).toBeNull();
+		expect(block.classList.contains("diff-deleted-collapsed")).toBe(false);
+	});
+
+	it("still folds a long deletion inside the text", () => {
+		const place = document.createElement("div");
+		document.body.appendChild(place);
+		const long = Array.from({ length: 40 }, (_, index) => `слово${index}`).join(" ");
+		const view = new EditorView(place, {
+			state: EditorState.create({
+				schema,
+				doc: schema.node("doc", null, [schema.node("paragraph", null, [schema.text("Текст")])]),
+				plugins: [
+					collapseDeleted(
+						() => [{ type: "modified", from: 0, to: 1 }],
+						() => 0,
+						{ gutter: false },
+					),
+				],
+			}),
+		});
+
+		const inline = document.createElement("span");
+		inline.className = "diff-inline-deleted";
+		inline.textContent = long;
+		view.dom.querySelector("p")?.appendChild(inline);
+		view.dispatch(view.state.tr);
+
+		expect(inline.classList.contains("diff-inline-collapsible")).toBe(true);
+		expect(inline.classList.contains("diff-inline-collapsed")).toBe(true);
 	});
 });

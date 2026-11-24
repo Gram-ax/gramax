@@ -23,6 +23,10 @@ export class UnavailableSearcher implements Searcher {
 
 	async updateIndex(_args: UpdateIndexArgs): Promise<void> {}
 
+	async indexVersion(): Promise<number> {
+		return 0;
+	}
+
 	async *progress(_args: ProgressArgs): SearcherProgressGenerator {
 		yield { type: "done" };
 	}

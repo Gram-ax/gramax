@@ -35,10 +35,11 @@ export class GesCloudPublishDialogPom {
 	 * Publishes the catalog under `title`, with the repository name the dialog gives it, and returns that name. The
 	 * dialog closes once the repository is created and the catalog pushed to it.
 	 */
-	async publish(title: string): Promise<string> {
+	async publish(title: string, beforePublish?: (repositoryName: string) => void): Promise<string> {
 		await this.open();
 		await this.titleInput.fill(title);
 		const repositoryName = await this.repositoryNameInput.inputValue();
+		beforePublish?.(repositoryName);
 		await this.publishButton.click();
 		await expect(this.dialog).toBeHidden({ timeout: GIT_PUBLISH });
 		return repositoryName;

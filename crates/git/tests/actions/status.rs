@@ -53,9 +53,9 @@ fn status_with_conflicts(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCred
 		panic!("conflict was expected")
 	};
 	let conflict = conflicts.first().unwrap();
-	assert_eq!(conflict.ours, conflict.theirs);
-	assert_eq!(conflict.theirs, conflict.ancestor);
-	assert_eq!(conflict.ancestor, Some(PathBuf::from("file")));
+	assert_eq!(conflict.base.as_ref().unwrap().path, PathBuf::from("file"));
+	assert_eq!(conflict.mine.as_ref().unwrap().path, PathBuf::from("file"));
+	assert_eq!(conflict.incoming.as_ref().unwrap().path, PathBuf::from("file"));
 
 	const EXPECTED: &str = r#"<<<<<<< ours
 master
@@ -127,5 +127,77 @@ fn status_file_matches_full_status(sandbox: TempDir, #[with(&sandbox)] repo: Rep
 	assert!(deleted_by_full_status(&repo)?);
 	assert!(deleted_by_status_file(&repo)?);
 
+	Ok(())
+}
+
+#[rstest]
+fn status_info_combines_index_and_workdir_once(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let root = sandbox.path();
+	fs::write(root.join("article.md"), "original\n")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	fs::write(root.join("article.md"), "staged\n")?;
+	repo.add("article.md")?;
+	fs::write(root.join("article.md"), "workdir\n")?;
+
+	let status = repo.status_info(false, true, false)?;
+	let entries = status.entries();
+
+	assert_eq!(entries.len(), 1);
+	assert_eq!(entries[0].path, Path::new("article.md"));
+	assert_eq!(entries[0].status, StatusEntry::Unknown);
+	// HEAD → workdir is one line replaced, however many times it was staged on the way.
+	assert_eq!(entries[0].added, 1);
+	assert_eq!(entries[0].deleted, 1);
+
+	let index_status = repo.status_info(true, true, false)?;
+	let index_entries = index_status.entries();
+
+	assert_eq!(index_entries.len(), 1);
+	assert_eq!(index_entries[0].path, Path::new("article.md"));
+	assert_eq!(index_entries[0].status, StatusEntry::Modified);
+	assert_eq!(index_entries[0].added, 1);
+	assert_eq!(index_entries[0].deleted, 1);
+	Ok(())
+}
+
+#[rstest]
+fn status_info_includes_unresolved_article_conflicts_when_requested(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let root = sandbox.path();
+	for path in ["conflict.md", "resolved.md"] {
+		fs::write(root.join(path), "original\n")?;
+	}
+	repo.add_all()?;
+	repo.commit_debug()?;
+	fs::write(root.join("resolved.md"), "changed\n")?;
+
+	let manifest_dir = repo.repo().path().join("gramax");
+	fs::create_dir_all(&manifest_dir)?;
+	fs::write(
+		manifest_dir.join("conflicts.json"),
+		serde_json::json!({
+			"files": {
+				"conflict.md": { "unresolvedCount": 2 },
+				"resolved.md": { "unresolvedCount": 0 }
+			},
+			"operations": {},
+			"version": 1
+		})
+		.to_string(),
+	)?;
+
+	let status = repo.status_info(false, false, true)?;
+	let conflict = status.entries().iter().find(|entry| entry.path == Path::new("conflict.md")).unwrap();
+	let resolved = status.entries().iter().find(|entry| entry.path == Path::new("resolved.md")).unwrap();
+	let serialized = serde_json::to_value(&status).unwrap();
+	let serialized_conflict = serialized
+		.as_array()
+		.and_then(|entries| entries.iter().find(|entry| entry["path"] == "conflict.md"))
+		.unwrap();
+
+	assert_eq!(conflict.status, StatusEntry::Conflict);
+	assert_eq!(serialized_conflict["unresolvedCount"], 2);
+	assert_ne!(resolved.status, StatusEntry::Conflict);
 	Ok(())
 }

@@ -5,7 +5,6 @@ import {
 	resolveAutoLfs,
 	resolveLfsExclude,
 } from "@core/GitLfs/logic/autoLfsAttachments";
-import ResourceExtensions from "@core/Resource/ResourceExtensions";
 
 const pick = (over: Partial<Parameters<typeof pickLfsPatternFor>[0]> = {}) =>
 	pickLfsPatternFor({ auto: true, exclude: [], patterns: [], relPath: "docs/img.psd", ...over });
@@ -140,14 +139,6 @@ describe("pickLfsPatternFor", () => {
 		}
 	});
 
-	test("the default exclusion list is the diagram sources plus text types that gain nothing from LFS", () => {
-		expect(DEFAULT_LFS_EXCLUDE).toEqual([
-			...ResourceExtensions.diagrams.map((extension) => `*.${extension}`),
-			"*.html",
-		]);
-		expect(DEFAULT_LFS_EXCLUDE).toEqual(["*.svg", "*.puml", "*.yaml", "*.mermaid", "*.bpmn", "*.html"]);
-	});
-
 	test("a service file mints no mask, even with the exclusions cleared", () => {
 		for (const relPath of [".doc-root.yaml", "docs/_index.md", "docs/nested/.docroot.yml"]) {
 			expect(pick({ relPath, exclude: [] })).toBeNull();
@@ -160,8 +151,15 @@ describe("pickLfsPatternFor", () => {
 		}
 	});
 
-	test("a diagram source picks up no mask by default", () => {
-		for (const relPath of ["docs/a.svg", "docs/a.puml", "docs/a.yaml", "docs/a.mermaid"]) {
+	test("a diagram source or an html page picks up no mask by default", () => {
+		for (const relPath of [
+			"docs/a.svg",
+			"docs/a.puml",
+			"docs/a.yaml",
+			"docs/a.mermaid",
+			"docs/a.bpmn",
+			"docs/a.html",
+		]) {
 			expect(pick({ relPath, exclude: DEFAULT_LFS_EXCLUDE })).toBeNull();
 		}
 	});

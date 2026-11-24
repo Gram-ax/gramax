@@ -7,6 +7,7 @@ import { testUnlessRoot } from "@app/test/canDenyAccess";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import FileStructureEventHandlers from "@core/FileStructue/events/FileStuctureEventHandlers";
+import OperationRegistry from "@core/Operations/OperationRegistry";
 import YamlFileConfig from "@core/utils/YamlFileConfig";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
@@ -31,7 +32,7 @@ const makeWm = (root = "", fallback = "") => {
 		(path) => MountFileProvider.fromDefault(new Path(path)),
 		(fs) => new FileStructureEventHandlers(fs).mount(),
 		() => [] as never,
-		new RepositoryProvider(null, new ApplicationCache()),
+		new RepositoryProvider(null, new OperationRegistry(), new ApplicationCache()),
 		{ paths: { root: new Path(root), default: new Path(fallback) } } as AppConfig,
 		config,
 	);

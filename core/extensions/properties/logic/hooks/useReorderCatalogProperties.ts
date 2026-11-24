@@ -1,6 +1,6 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { persistCatalogPropertyOrder } from "@ext/properties/logic/persistCatalogPropertyOrder";
 import { reorderProperties } from "@ext/properties/logic/reorderProperties";
@@ -11,11 +11,10 @@ export const useReorderCatalogProperties = () => {
 		(state) => ({ catalogProps: state.data, updateCatalogProps: state.update }),
 		"shallow",
 	);
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const isSavingRef = useRef(false);
 	const [isSaving, setIsSaving] = useState(false);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: context-service instances are stable per catalog
 	const reorder = useCallback(
 		async (activeId: string, overId: string) => {
 			if (!catalogProps || isSavingRef.current) return false;

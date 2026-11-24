@@ -13,7 +13,7 @@ import { LoadMoreTrigger } from "@ui-kit/LoadMoreTrigger";
 import { Controller } from "react-hook-form";
 
 export const CatalogViewSavedSection = ({ editable }: { editable: boolean }) => {
-	const { form, hasViews, hasMoreRef, isEditingOrSaving, onLoadMore } = useCatalogViewSettingsContext();
+	const { form, hasViews, hasMoreRef, isLoading, isEditingOrSaving, onLoadMore } = useCatalogViewSettingsContext();
 
 	return (
 		<>
@@ -38,7 +38,11 @@ export const CatalogViewSavedSection = ({ editable }: { editable: boolean }) => 
 				{hasViews || isEditingOrSaving ? (
 					<>
 						<CatalogViews />
-						<LoadMoreTrigger hasMore={hasMoreRef.current} onLoad={onLoadMore ?? (() => {})} />
+						<LoadMoreTrigger
+							hasMore={hasMoreRef.current}
+							isLoading={isLoading}
+							onLoad={onLoadMore ?? (() => {})}
+						/>
 					</>
 				) : (
 					<CatalogViewSectionEmpty className={cn(!editable && "pb-3", editable && "pb-1")} />

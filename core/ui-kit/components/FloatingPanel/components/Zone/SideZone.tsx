@@ -1,7 +1,7 @@
 import { ResizablePanel, ResizablePanelGroup } from "ics-ui-kit/components/resizable";
 import { cn } from "ics-ui-kit/lib/utils";
 import { Resizable } from "re-resizable";
-import { Fragment, type MouseEvent, useLayoutEffect, useRef } from "react";
+import { Fragment, type MouseEvent, useRef } from "react";
 import { VIEWPORT_PADDING } from "../../../../lib/floating";
 import { SIDE_ZONE_DEFAULT_WIDTH, SIDE_ZONE_MIN_WIDTH, SIDE_ZONE_PANEL_MIN_SIZE } from "../../constants";
 import { useFloatingPanelStore } from "../../store/useFloatingPanelStore";
@@ -22,12 +22,8 @@ export const SideZone = ({ side, panels, isOver, maxWidth, className }: SideZone
 	const setSideZoneWidth = useFloatingPanelStore((state) => state.setSideZoneWidth);
 	const setIsOpen = useFloatingPanelStore((state) => state.setIsOpen);
 	const effectiveWidth = maxWidth === undefined ? width : Math.min(width, maxWidth);
+	const effectiveMinWidth = maxWidth === undefined ? SIDE_ZONE_MIN_WIDTH : Math.min(SIDE_ZONE_MIN_WIDTH, maxWidth);
 	const widthBeforeResizeRef = useRef(effectiveWidth);
-
-	useLayoutEffect(() => {
-		if (maxWidth === undefined || width <= maxWidth) return;
-		setSideZoneWidth(side, maxWidth);
-	}, [maxWidth, setSideZoneWidth, side, width]);
 
 	const handleResize = (delta: number) => setSideZoneWidth(side, widthBeforeResizeRef.current + delta);
 	const handleResizeMouseDown = (event: MouseEvent<HTMLDivElement>) => {
@@ -44,7 +40,7 @@ export const SideZone = ({ side, panels, isOver, maxWidth, className }: SideZone
 				left: resizeHandle,
 			}}
 			maxWidth={maxWidth ?? "100vw"}
-			minWidth={SIDE_ZONE_MIN_WIDTH}
+			minWidth={effectiveMinWidth}
 			onResize={(_event, _direction, _ref, delta) => handleResize(delta.width)}
 			onResizeStart={() => {
 				widthBeforeResizeRef.current = effectiveWidth;

@@ -8,8 +8,8 @@ import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type { FragmentError } from "@ext/markdown/elements/fragment/edit/model/types";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import type { JSONContent } from "@tiptap/core";
-import { inEveryLanguage } from "../locale/tw";
 import * as ensureTools from "../logic/ensureTools";
+import { inEveryLanguage } from "../logic/inEveryLanguage";
 import { reloadTools } from "../logic/reloadTools";
 import ToolsRuntime from "../logic/ToolsRuntime";
 import type { ToolsFailure } from "../logic/toolsErrorText";
@@ -42,7 +42,7 @@ const ctx = new TestContext();
 const startOnTheWeb = async (toolsRepository: string) => {
 	fixture = new ToolsFixture({}, DOCS, "none");
 	jest.spyOn(ensureTools, "ensureOnServer").mockResolvedValue(undefined);
-	const app = await fixture.start(toolsRepository, GES);
+	const app = await fixture.start(toolsRepository, GES, "editor");
 	jest.spyOn(env, "getExecutingEnvironment").mockReturnValue("web");
 	jest.spyOn(app.rp, "getSourceDatas").mockReturnValue([user]);
 	jest.spyOn(app.rp, "getSourceData").mockReturnValue(user as never);
@@ -86,7 +86,7 @@ describe("A workspace fragment in an article while the workspace tools load", ()
 			reason: "scope-not-ready",
 			id: "req",
 			state: "loading",
-			text: inEveryLanguage("fragment-loading"),
+			text: inEveryLanguage("workspace-tools.fragment-loading"),
 		});
 
 		await loadTools();
@@ -106,7 +106,7 @@ describe("A workspace fragment in an article while the workspace tools load", ()
 			reason: "scope-not-ready",
 			id: "req",
 			state: "failed",
-			text: inEveryLanguage("fragment-failed"),
+			text: inEveryLanguage("workspace-tools.fragment-failed"),
 		});
 	});
 

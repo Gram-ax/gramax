@@ -25,6 +25,14 @@ const InlinePicture = Node.create({
 	renderHTML: () => ["img"],
 });
 
+const VideoBlock = Node.create({
+	name: "video",
+	group: "block",
+	atom: true,
+	addAttributes: () => ({ path: { default: null }, cover: { default: null } }),
+	renderHTML: () => ["video"],
+});
+
 const picture = { src: "./img.png" };
 const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
 const text = (value: string): JSONContent => ({ type: "text", text: value });
@@ -41,6 +49,7 @@ const open = (...blocks: JSONContent[]) => {
 			Text,
 			Picture,
 			InlinePicture,
+			VideoBlock,
 			UndoRedo,
 			OnDeleteNode.configure({
 				onDeleteNodes: (nodes) =>
@@ -65,7 +74,7 @@ describe("Files of pictures in the editor", () => {
 	});
 
 	test.each<[string, JSONContent[], Command]>([
-		["inline", [paragraph(text("Before")), { type: "image", attrs: picture }], convertImageToInline],
+		["inline", [paragraph(text("Before")), { type: "image", attrs: picture }], convertImageToInline()],
 		[
 			"into a block",
 			[paragraph(text("Before "), { type: "inlineImage", attrs: picture }, text(" after"))],
@@ -80,6 +89,27 @@ describe("Files of pictures in the editor", () => {
 		editor.commands.undo();
 
 		expect(editor.getJSON()).toEqual(before);
+		expect(deleted).toEqual([]);
+	});
+
+	test("a deleted picture leaves its file to a video that shows it as its cover", () => {
+		const cover = { type: "video", attrs: { path: "./clip.mp4", cover: "./img.png" } };
+		const { editor, deleted } = open(cover, { type: "image", attrs: picture });
+
+		editor.commands.deleteSelection();
+
+		expect(deleted).toEqual([]);
+	});
+
+	test("a picture whose file another picture of the article still shows leaves the file", () => {
+		const { editor, deleted } = open(
+			paragraph(text("Before")),
+			{ type: "image", attrs: picture },
+			{ type: "image", attrs: picture },
+		);
+
+		editor.commands.deleteSelection();
+
 		expect(deleted).toEqual([]);
 	});
 });

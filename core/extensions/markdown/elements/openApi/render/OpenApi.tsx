@@ -3,10 +3,12 @@ import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import { useGetResource } from "@core-ui/ContextServices/ResourceService/hooks/useGetResource";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import useIsClient from "@core-ui/hooks/useIsClient";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
+import buildNavigationFromSpec from "@ext/markdown/elements/openApi/edit/logic/buildNavigationFromSpec";
 import { collectRefsFromJson } from "@ext/markdown/elements/openApi/edit/logic/getAllRefs";
 import OpenApiRenderBoundary from "@ext/markdown/elements/openApi/render/OpenApiRenderBoundary";
 import {
@@ -20,8 +22,7 @@ import {
 import buildOpenApiMessages from "@ext/markdown/elements/openApi/render/openApiMessages";
 import { bundleOpenApiSpec, fetchOpenApiRefFiles } from "@ext/markdown/elements/openApi/render/resolveOpenApiRefs";
 import type { OpenApiDiagnostic, OpenApiSpec } from "@gramax/openapi-viewer";
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
-import ApiUrlCreatorService from "../../../../../ui-logic/ContextServices/ApiUrlCreator";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 
 const LazyOpenApiViewer = lazy(() => import("./OpenApiViewer"));
 
@@ -32,20 +33,10 @@ interface OpenApiProps {
 	commentId?: string;
 	isPrint?: boolean;
 	isEditing?: boolean;
-	/** The spec text once it has rendered, and `null` on every failure -- otherwise the TOC keeps the one built by the last load that worked. */
-	onSpecLoaded?: (spec: string | null) => void;
 }
 
 const OpenApi = (props: OpenApiProps) => {
-	const {
-		src = "",
-		showSchemas = true,
-		showInfo = true,
-		commentId,
-		isPrint,
-		isEditing = false,
-		onSpecLoaded,
-	} = props;
+	const { src = "", showSchemas = true, showInfo = true, commentId, isPrint, isEditing = false } = props;
 	const [spec, setSpec] = useState<OpenApiSpec>();
 	const [userError, setUserError] = useState<OpenApiUserError>();
 	const [renderError, setRenderError] = useState<Error>();
@@ -56,13 +47,14 @@ const OpenApi = (props: OpenApiProps) => {
 	// counter the pass that finished last won, so a stale result could become the current one.
 	const loadGeneration = useRef(0);
 	const specTextRef = useRef("");
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const resourceService = ResourceService.value;
 	// Every hook below must run unconditionally on every render (rules of hooks) -- these only gate the
 	// JSX at the bottom and the one place a hook's own callback body needs to bail out (useGetResource).
 	const hasServices = !!apiUrlCreator && !!resourceService;
 	// The server cannot load the spec, so the block renders only after hydration; the spec loads meanwhile.
 	const isClient = useIsClient();
+	const navigation = useMemo(() => spec && JSON.stringify(buildNavigationFromSpec(spec)), [spec]);
 
 	const reportRenderError = useCallback(
 		(error: Error, phase = "render", diagnostics: OpenApiDiagnostic[] = []) => {
@@ -82,13 +74,10 @@ const OpenApi = (props: OpenApiProps) => {
 			if (!hasServices) return;
 			const generation = ++loadGeneration.current;
 			const superseded = () => generation !== loadGeneration.current;
-			// Every failure has to clear the navigation: it is kept in the store by src and survives a failed
-			// reload, leaving the article's table of contents pointing at operations no longer on screen.
 			const failed = (issue: OpenApiUserError) => {
 				setUserError(issue);
 				setRenderError(undefined);
 				setIsLoaded(true);
-				onSpecLoaded?.(null);
 			};
 			try {
 				const resourceIssue = classifyResourceError(resourceError, buffer, src);
@@ -119,7 +108,6 @@ const OpenApi = (props: OpenApiProps) => {
 				setUserError(undefined);
 				setRenderError(undefined);
 				setIsLoaded(true);
-				onSpecLoaded?.(text);
 			} catch (error) {
 				// Adapter-core interaction (ref bundling, structure validation, a non-syntax parse failure) --
 				// a renderer bug (D), not something the reader/author can fix. Never leave the block spinning.
@@ -127,7 +115,6 @@ const OpenApi = (props: OpenApiProps) => {
 				setUserError(undefined);
 				reportRenderError(error instanceof Error ? error : new Error(String(error)), "load");
 				setIsLoaded(true);
-				onSpecLoaded?.(null);
 			}
 		},
 		src,
@@ -152,7 +139,7 @@ const OpenApi = (props: OpenApiProps) => {
 	) : null;
 
 	return (
-		<div data-testid="open-api">
+		<div data-testid="open-api" data-toc-items={errorBlock ? undefined : navigation}>
 			{errorBlock ? (
 				errorBlock
 			) : (

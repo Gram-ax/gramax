@@ -2,6 +2,7 @@ import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Query from "@core/Api/Query";
 import type Context from "@core/Context/Context";
+import isYamlDataPath from "@core/FileProvider/Path/isYamlDataPath";
 import Path from "@core/FileProvider/Path/Path";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import findResourceArticle, { type ResourceRequest, servesFile } from "@ext/articleProvider/logic/findResourceArticle";
@@ -57,7 +58,8 @@ const getAllRefFiles: Command<
 			const rm = p.parsedContext?.getResourceManager();
 			if (!rm) return {};
 
-			const served = (ref: Path) => servesFile(owner, rm, ref);
+			// The article's other files, its videos among them, would be read whole only to fail as YAML.
+			const served = (ref: Path) => isYamlDataPath(ref) && servesFile(owner, rm, ref);
 			if (!refs) return await getAllRefsFromSpec(src, rm, spec, served);
 
 			const files: OpenApiRefFiles = {};

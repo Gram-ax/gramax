@@ -80,6 +80,11 @@ const isSameRoute = (url: string, path: string, query: string) => {
 	return pathname === path && search === query;
 };
 
+const withTitle = (shown: Extract<GramaxData, { page: "article" }>, title: string): GramaxData => ({
+	...shown,
+	data: { ...shown.data, articleProps: { ...shown.data.articleProps, title } },
+});
+
 const getIsPreventNextPushRefresh = () => {
 	if (BaseRouter.preventNextPushRefresh) {
 		BaseRouter.preventNextPushRefresh = false;
@@ -123,16 +128,25 @@ const usePageData = () => {
 	});
 
 	useEffect(() => {
-		const token = NavigationEvents.on("item-rename", ({ from, patch, view, mutable }) => {
+		const token = NavigationEvents.on("item-rename", ({ from, patch, view, moved, mutable }) => {
 			const shown = dataRef.current;
+			const isShownView =
+				shown?.page === "article" &&
+				isSameItemRef(shown.data.articleProps?.ref, from) &&
+				(view === null || view === viewKeyRef.current);
+			// A title edit is not a navigation: the address stays as the reader opened it (an alias is
+			// not the canonical pathname), and a read in flight is let land. The page data is left as
+			// loaded: replacing it resets the article props store to the copy taken at load, dropping
+			// what reached the store since (the table of contents, property edits). The store gets the
+			// title from the editor's own listener; only the tab title is this hook's.
+			if (!moved) {
+				if (isShownView) document.title = getPageTitle(withTitle(shown, patch.title));
+				return;
+			}
 			// The rename is not this page's: another article is on screen, the reader is already on the
 			// way to one (its read is in flight and must land), or the path in `from` has been reused by
 			// a newer view since the rename went out.
-			const ours =
-				shown?.page === "article" &&
-				isSameItemRef(shown.data.articleProps?.ref, from) &&
-				(view === null || view === viewKeyRef.current) &&
-				pathRef.current === shown.path;
+			const ours = isShownView && pathRef.current === shown.path;
 			if (!ours) {
 				mutable.preventGoto = true;
 				return;

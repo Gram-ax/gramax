@@ -1,11 +1,18 @@
 import type { CatalogBehavior } from "@core/FileStructue/Catalog/CatalogBehavior";
 import generateUniqueID from "@core/utils/generateUniqueID";
-import { tw } from "../locale/tw";
-import { GROUP_FOLDER } from "../model/constants";
+import t, { type TranslationKey } from "@ext/localization/locale/translate";
+import type { ToolsType } from "../model/types";
+import { typeOfGroup } from "./toolsPaths";
+
+const GROUP_TITLE: Record<ToolsType, TranslationKey> = {
+	fragment: "workspace-tools.group-fragments",
+	template: "workspace-tools.group-templates",
+	skill: "workspace-tools.group-skills",
+};
 
 const groupTitle = (folderName: string): string | undefined => {
-	if (folderName === GROUP_FOLDER.fragment) return tw("group-fragments");
-	if (folderName === GROUP_FOLDER.template) return tw("group-templates");
+	const type = typeOfGroup(folderName);
+	return type && t(GROUP_TITLE[type]);
 };
 
 /** A tool is inserted elsewhere by its file name, so the name is an id that no title or edit changes. */
@@ -17,5 +24,5 @@ export const toolsBehavior: CatalogBehavior = {
 	newArticleFileName: () => generateUniqueID(),
 	limitedActions: true,
 	topCategoryTitle: groupTitle,
-	catalogTitle: () => tw("catalog-title"),
+	catalogTitle: () => t("workspace-tools.catalog-title"),
 };

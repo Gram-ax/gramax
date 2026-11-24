@@ -17,6 +17,8 @@ export type SyncServiceEvents = Event<"start"> &
 	Event<"conflict-aborted"> &
 	Event<"error", { error: DefaultError; apiUrlCreator: ApiUrlCreator }>;
 
+const asDefaultError = (e: any) => (e instanceof DefaultError ? e : new DefaultError(e?.message ?? String(e), e));
+
 type SyncResult = { resOk: true; syncData: ClientSyncResult } | { resOk: false; error: DefaultError };
 
 export default class SyncService {
@@ -26,9 +28,9 @@ export default class SyncService {
 		return SyncService._events;
 	}
 
+	/** "finish" comes once the open page has been read again with what the sync brought. */
 	public static async sync(apiUrlCreator: ApiUrlCreator, overrideResolve?: boolean) {
-		await SyncService.events.emit("start", {});
-		const data = await SyncService._sync(apiUrlCreator);
+		const data = await SyncService._start(apiUrlCreator);
 
 		if (!data.resOk && "error" in data) {
 			await SyncService.events.emit("error", {
@@ -47,13 +49,25 @@ export default class SyncService {
 			await traced("sync-on-finish", () => SyncService._onFinish(data.syncData, apiUrlCreator, overrideResolve));
 		} catch (e) {
 			await SyncService.events.emit("error", {
-				error: e instanceof DefaultError ? e : new DefaultError(e?.message ?? String(e), e),
+				error: asDefaultError(e),
 				apiUrlCreator,
 			});
 			return;
 		}
 
 		await SyncService.events.emit("finish", { syncData: data.syncData });
+	}
+
+	/** A throw here would leave the listeners that took "start" without their "error". */
+	private static async _start(apiUrlCreator: ApiUrlCreator): Promise<SyncResult> {
+		try {
+			return await traced("sync-request", async () => {
+				await SyncService.events.emit("start", {});
+				return SyncService._sync(apiUrlCreator);
+			});
+		} catch (e) {
+			return { resOk: false, error: asDefaultError(e) };
+		}
 	}
 
 	private static async _sync(apiUrlCreator: ApiUrlCreator): Promise<SyncResult> {
@@ -77,7 +91,7 @@ export default class SyncService {
 		overrideResolve?: boolean,
 	) {
 		if (!syncData.mergeData.ok) {
-			if (overrideResolve) {
+			if (overrideResolve && syncData.mergeData.mergeFiles?.length) {
 				tryOpenMergeResolver({
 					mergeData: { ...syncData.mergeData },
 					onResolve: () => void SyncService.events.emit("conflict-resolved", {}),
@@ -102,6 +116,6 @@ export default class SyncService {
 				span()?.addEvent("lfs-migration-failed", { level: "important", error: String(e) });
 			}
 		});
-		void refreshPage();
+		await refreshPage();
 	}
 }

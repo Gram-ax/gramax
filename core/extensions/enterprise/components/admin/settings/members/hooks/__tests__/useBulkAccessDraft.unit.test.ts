@@ -301,10 +301,4 @@ describe("useBulkAccessDraft", () => {
 			expect(result.current.branchErrors).toEqual(new Map());
 		});
 	});
-
-	it("exposes the role, branches and coverage columns", () => {
-		const { result } = render([]);
-
-		expect(result.current.columns.map((x) => x.id)).toEqual(["role", "branches", "coverage"]);
-	});
 });

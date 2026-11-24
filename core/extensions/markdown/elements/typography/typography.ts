@@ -70,6 +70,23 @@ const rules: Record<string, TypographyRule> = {
 	thetaSymbol: { find: /\(theta\)$/i, replace: "θ" },
 };
 
+export const applyTypography = (textBeforeCaret: string): string | null => {
+	for (const { find, replace } of Object.values(rules)) {
+		const match = find.exec(textBeforeCaret);
+		if (!match) continue;
+
+		let start = match.index;
+		let insert = replace;
+		if (match[1]) {
+			const offset = match[0].lastIndexOf(match[1]);
+			start += offset;
+			insert += match[0].slice(offset + match[1].length);
+		}
+		return textBeforeCaret.slice(0, start) + insert;
+	}
+	return null;
+};
+
 export type TypographyOptions = { [K in keyof typeof rules]: false };
 
 const Typography = Extension.create<TypographyOptions>({

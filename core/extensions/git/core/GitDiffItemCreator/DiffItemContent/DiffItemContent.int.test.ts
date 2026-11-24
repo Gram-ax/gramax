@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCommands } from "@app/commands";
+import { getConfig } from "@app/config/AppConfig";
 import getApp from "@app/node/app";
-import TestContext from "@app/test/TestContext";
+import { PortalContext } from "@app/test/serverAccess";
 import type Application from "@app/types/Application";
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
@@ -21,9 +22,10 @@ const md = (body: string) => `---\ntitle: A\n---\n\n${body}\n`;
 
 const root = mkdtempSync(join(tmpdir(), "gx-diff-item-content-"));
 const docs = join(root, "docs");
+const providerPaths = [".gramax/fragments/example.md", ".gramax/templates/example.md"];
 const git = (args: string) => execSync(`git ${args}`, { cwd: docs, stdio: "pipe", env: { ...process.env, ...AUTHOR } });
 
-const ctx = new TestContext();
+const ctx = new PortalContext();
 let app: Application;
 
 const catalog = async () => (await app.wm.current().getContextlessCatalog("docs")) as Catalog;
@@ -44,6 +46,10 @@ describe("The changes panel shows an article as it is in the working tree", () =
 		mkdirSync(docs, { recursive: true });
 		writeFileSync(join(docs, ".doc-root.yaml"), "title: Docs\n");
 		writeFileSync(join(docs, "a.md"), md("Committed text"));
+		for (const path of providerPaths) {
+			mkdirSync(join(docs, path, ".."), { recursive: true });
+			writeFileSync(join(docs, path), md("Published provider text"));
+		}
 		git("init -q -b master");
 		git("add -A");
 		git('commit -q -m "init"');
@@ -52,7 +58,7 @@ describe("The changes panel shows an article as it is in the working tree", () =
 		delete global.commands;
 		delete global.config;
 		process.env.ROOT_PATH = root;
-		app = await getApp();
+		app = await getApp({ ...getConfig(), isReadOnly: false });
 	});
 
 	afterAll(async () => {
@@ -77,5 +83,30 @@ describe("The changes panel shows an article as it is in the working tree", () =
 		const shown = await shownInChangesPanel();
 		expect(shown).toContain("Local edit");
 		expect(shown).not.toContain("Committed text");
+	});
+
+	test.each(providerPaths)("loads the published visual comparison and context for %s", async (filePath) => {
+		const commands = createCommands(app);
+		const scope = { commit: git("rev-parse HEAD").toString().trim() };
+		writeFileSync(join(docs, filePath), md("Unpublished provider text"));
+
+		const diff = await commands.versionControl.diff.getDiffItemContent.do({
+			catalogName: "docs",
+			ctx,
+			filePath: new Path(filePath),
+			isResource: false,
+			scope,
+		});
+		expect(diff.content).toContain("Published provider text");
+		expect(JSON.stringify(diff.editTree)).toContain("Published provider text");
+		expect(JSON.stringify(diff.editTree)).not.toContain("Unpublished provider text");
+
+		const page = await commands.page.getScopedPageDataByArticleData.do({
+			articlePath: `docs/${filePath}`,
+			catalogName: "docs",
+			ctx,
+			scope,
+		});
+		expect(page.articleProps.title).toBe("A");
 	});
 });

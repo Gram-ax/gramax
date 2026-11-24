@@ -1,7 +1,8 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import isMobileService from "@core-ui/ContextServices/isMobileService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+// biome-ignore lint/style/noRestrictedImports: Existing styles, unchanged by the API store migration.
 import styled from "@emotion/styled";
 import { FragmentLinkHoverTooltip } from "@ext/markdown/elements/fragment-link/edit/logic/FragmentLinkHoverTooltip";
 import { type ReactNode, useRef } from "react";
@@ -13,7 +14,7 @@ interface FragmentLinkProps {
 }
 
 const FragmentLink = styled(({ id, children, className }: FragmentLinkProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const catalogProps = useCatalogPropsStore((state) => state.data);
 	const pageDataContext = PageDataContextService.value;
 	const isMobile = isMobileService.value;

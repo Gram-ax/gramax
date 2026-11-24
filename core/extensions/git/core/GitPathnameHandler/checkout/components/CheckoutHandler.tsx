@@ -18,9 +18,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useLinkCheckout } from "../logic/useLinkCheckout";
 
 const BranchElement = ({ branchName }: { branchName: string }) => (
-	<div style={{ display: "inline-flex" }} title={branchName}>
+	<span className="inline-flex min-w-0 max-w-full align-middle" title={branchName}>
 		<SmallFence fixWidth overflow="hidden" value={branchName} />
-	</div>
+	</span>
 );
 
 const CheckoutHandler = ({
@@ -49,11 +49,11 @@ const CheckoutHandler = ({
 		<>
 			{checkoutDialog}
 			<AlertDialog onOpenChange={onOpenChange} open={isOpen}>
-				<AlertDialogContent>
+				<AlertDialogContent className="grid-cols-[minmax(0,1fr)]">
 					<AlertDialogHeader>
 						<AlertDialogIcon icon="alert-circle" />
 						<AlertDialogTitle>{t("git.checkout.change-branch")}?</AlertDialogTitle>
-						<AlertDialogDescription className="article !bg-transparent">
+						<AlertDialogDescription className="article min-w-0 max-w-full !bg-transparent">
 							{checkoutProcess ? (
 								<Loader size="lg" />
 							) : (
@@ -85,7 +85,7 @@ const CheckoutHandler = ({
 						/>
 					)}
 					{!checkoutProcess && (
-						<AlertDialogFooter>
+						<AlertDialogFooter className="min-w-0 flex-wrap gap-3 sm:justify-end sm:space-x-0">
 							<AlertDialogCancel onClick={cancel} variant="outline">
 								{t("cancel")}
 							</AlertDialogCancel>

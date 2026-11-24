@@ -68,6 +68,7 @@ commands.allow = [
   "git_file_stat",
   "git_file_exists",
   "git_read_dir_stats",
+  "git_list_files",
   "list_merge_requests",
   "create_or_update_merge_request",
   "get_draft_merge_request",
@@ -89,6 +90,13 @@ commands.allow = [
   "watch_workspace",
   "unwatch_workspace",
   "has_merge_conflicts",
+  "lfs_object_file",
+  "lfs_pointer",
+  "read_file_range",
+  "media_listen",
+  "media_respond",
+  "running_operations",
+  "attach_operation",
 ]
 
 [default]

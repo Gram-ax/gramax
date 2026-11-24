@@ -8,6 +8,7 @@ import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/Modal
 import { RequestStatus, useDeferApi } from "@core-ui/hooks/useApi";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import type DuplicateArticleDialog from "@ext/article/actions/move/DuplicateArticleDialog";
+import { shouldShowActionWarning } from "@ext/localization/actions/OtherLanguagesPresentWarning";
 import t from "@ext/localization/locale/translate";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
@@ -46,9 +47,9 @@ const templateBlockReason = (block: CatalogTemplateBlock, sharedTemplates: boole
 const ArticleMoveAction = ({ articlePath, itemLink }: ArticleMoveActionProps) => {
 	const sharedTemplates = useToolsEnabled(); // workspace-tools seam
 	const router = useRouter();
-	const { sourceCatalogName, hasLanguage } = useCatalogPropsStore((state) => ({
+	const { sourceCatalogName, hasOtherLanguages } = useCatalogPropsStore((state) => ({
 		sourceCatalogName: state.data?.name,
-		hasLanguage: state.data?.supportedLanguages?.length > 1 || !!state.data?.language,
+		hasOtherLanguages: shouldShowActionWarning(state.data?.supportedLanguages?.length),
 	}));
 	const targetWorkspaceRef = useRef<WorkspacePath | null>(null);
 	const targetCatalogRef = useRef<string | null>(null);
@@ -151,7 +152,7 @@ const ArticleMoveAction = ({ articlePath, itemLink }: ArticleMoveActionProps) =>
 	const isLoading = moveArticleStatus === RequestStatus.Loading || checkAndMoveStatus === RequestStatus.Loading;
 	const templateBlock = catalogTemplateBlock(itemLink);
 
-	if (hasLanguage) {
+	if (hasOtherLanguages) {
 		return <ArticleMoveUnavailable reason={t("article.move.cannot-move-language")} />;
 	}
 

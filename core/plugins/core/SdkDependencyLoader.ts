@@ -3,9 +3,9 @@ import type UiLanguage from "@ext/localization/core/model/Language";
 import tRaw, { getCurrentLanguage, type TranslationKey } from "@ext/localization/locale/translate";
 import { initializeSdk } from "@plugins/api/sdk";
 import type { SdkDependencies } from "@plugins/api/sdk/core";
-import { type PluginContainer, ServiceKey } from "@plugins/core/PluginContainer";
+import type { PluginContainer } from "@plugins/core/PluginContainer";
 import { pluginCommandExecutor } from "@plugins/core/pluginCommandExecutor";
-import { PluginCommandRegistry } from "@plugins/registry";
+import { ServiceKey } from "@plugins/core/ServiceKey";
 
 export class SdkDependencyLoader {
 	private _initialized = false;
@@ -25,11 +25,7 @@ export class SdkDependencyLoader {
 		]);
 
 		const deps: SdkDependencies = {
-			extensions: this._container.get(ServiceKey.Extensions),
-			menus: this._container.get(ServiceKey.Menus),
-			events: this._container.get(ServiceKey.Events),
 			commands: pluginCommandExecutor,
-			pluginCommands: new PluginCommandRegistry(),
 			app: this._app,
 			t,
 			Modal,

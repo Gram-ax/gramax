@@ -11,6 +11,8 @@ import { searchLinkClick } from "@ext/serach/components/utils/searchLinkClick";
 import type { SearchResultMarkItem } from "@ext/serach/Searcher";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from "@ui-kit/Breadcrumb";
 
+const breadcrumbItemClassName = "p-0 min-w-0 max-w-max basis-0 grow overflow-hidden last:grow-[3]";
+
 export interface SearchResultArticleItemProps {
 	catalog: {
 		name: string;
@@ -51,7 +53,7 @@ export const SearchResultArticleItem = (props: SearchResultArticleItemProps) => 
 							{/* Catalog */}
 							{showCatalog && (
 								<>
-									<BreadcrumbItem className="p-0 shrink-0 max-w-[15%]">
+									<BreadcrumbItem className={breadcrumbItemClassName}>
 										<BreadcrumbLink asChild className="flex items-center gap-1 truncate">
 											<Link
 												href={{ pathname: catalog.url }}
@@ -75,7 +77,7 @@ export const SearchResultArticleItem = (props: SearchResultArticleItemProps) => 
 
 							{/* First breadcrumb */}
 							{firstBreadcrumb && (
-								<BreadcrumbItem className="p-0 min-w-0 max-w-[30%] shrink overflow-hidden">
+								<BreadcrumbItem className={breadcrumbItemClassName}>
 									<SearchBreadcrumbLink
 										onOpen={onBreadcrumbOpen}
 										title={firstBreadcrumb.title}
@@ -104,7 +106,7 @@ export const SearchResultArticleItem = (props: SearchResultArticleItemProps) => 
 										<span className="text-muted">/</span>
 									</BreadcrumbSeparator>
 
-									<BreadcrumbItem className="p-0 flex-1 min-w-0 overflow-hidden">
+									<BreadcrumbItem className={breadcrumbItemClassName}>
 										<SearchBreadcrumbLink
 											onOpen={onBreadcrumbOpen}
 											title={lastBreadcrumb.title}

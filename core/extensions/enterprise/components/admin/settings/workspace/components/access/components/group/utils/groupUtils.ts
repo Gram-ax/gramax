@@ -18,6 +18,14 @@ export function getGroupSourceLabel(group: Pick<Group, "id" | "source">): string
 	}[getGroupBadgeType(group)];
 }
 
+// Everyone and Authenticated keep these ids in GES and in every access list: only the name the admin reads is translated.
+const systemGroupNames: Record<string, () => string> = {
+	Everyone: () => t("enterprise.admin.groups.system.everyone"),
+	Authenticated: () => t("enterprise.admin.groups.system.authenticated"),
+};
+
+const getSystemGroupName = (id: string): string => systemGroupNames[id]?.() ?? id;
+
 export function getGroupsWithNames(groupsSettings: GroupsSettings): Group[] {
 	if (!groupsSettings) return [];
 
@@ -32,6 +40,7 @@ export function getGroupsWithNames(groupsSettings: GroupsSettings): Group[] {
 	const defaultGroups = defaultGroupKeys.map(
 		(key): Group => ({
 			id: key,
+			name: getSystemGroupName(key),
 			source: GroupSource.GX_GROUPS,
 		}),
 	);
@@ -40,6 +49,6 @@ export function getGroupsWithNames(groupsSettings: GroupsSettings): Group[] {
 }
 
 export function getGroupDisplayNameById(groupId: string, groupsSettings: GroupsSettings | undefined): string {
-	if (defaultGroupKeys.includes(groupId)) return groupId;
+	if (defaultGroupKeys.includes(groupId)) return getSystemGroupName(groupId);
 	return groupsSettings?.[groupId]?.name ?? groupId;
 }

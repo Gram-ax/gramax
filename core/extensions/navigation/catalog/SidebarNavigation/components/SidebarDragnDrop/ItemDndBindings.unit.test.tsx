@@ -13,6 +13,7 @@ const row = (state: { disabled: boolean; undraggable?: boolean }) =>
 			data={{ ref: { path: "fragments" } } as ItemLink}
 			id="fragments"
 			isCategory
+			isMultiSelected={false}
 			isNested={false}
 			isSelected={false}
 			level={1}

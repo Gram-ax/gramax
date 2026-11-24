@@ -15,8 +15,8 @@ const dragHandleStyles = tv({
 	},
 });
 
-const SortableGroup = ({ id, scrollKey, children }: SortableGroupProps) => {
-	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+const SortableGroup = ({ id, disabled, scrollKey, children }: SortableGroupProps) => {
+	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
 	const style = {
 		transform: isDragging ? undefined : CSS.Transform.toString(transform),
 		transition,
@@ -29,15 +29,17 @@ const SortableGroup = ({ id, scrollKey, children }: SortableGroupProps) => {
 			ref={setNodeRef}
 			style={style}
 		>
-			<IconButton
-				className={dragHandleStyles({ isDragging })}
-				{...attributes}
-				{...listeners}
-				aria-label={t("drag-to-reorder-section")}
-				icon="grip-vertical"
-				size="sm"
-				variant="text"
-			/>
+			{!disabled && (
+				<IconButton
+					className={dragHandleStyles({ isDragging })}
+					{...attributes}
+					{...listeners}
+					aria-label={t("drag-to-reorder-section")}
+					icon="grip-vertical"
+					size="sm"
+					variant="text"
+				/>
+			)}
 			{children}
 		</div>
 	);

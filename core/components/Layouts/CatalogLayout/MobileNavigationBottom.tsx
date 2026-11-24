@@ -16,7 +16,7 @@ interface MobileNavigationBottomProps {
 
 const MobileNavigationBottom = ({ closeNavigation }: MobileNavigationBottomProps) => {
 	const isOffline = useIsOffline();
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const isStorageConnected = useIsStorageConnected();
 
 	return (
@@ -30,7 +30,7 @@ const MobileNavigationBottom = ({ closeNavigation }: MobileNavigationBottomProps
 				<GlassToolbar className="relative w-fit max-w-full overflow-visible pr-1">
 					<Sync disable={isOffline} />
 					<BranchButton disabled={isOffline} iconOnly onToggle={closeNavigation} />
-					{!isNext && (
+					{!isDocportal && (
 						<>
 							<HistoryButton onToggle={closeNavigation} />
 							<GlassToolbarSeparator />

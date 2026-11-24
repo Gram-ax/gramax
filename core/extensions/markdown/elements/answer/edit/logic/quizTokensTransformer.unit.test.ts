@@ -27,12 +27,24 @@ describe("quizTokensTransformer", () => {
 		const secondQuestion = quizTokensTransformer({ token: tokens[8], tokens, id: 8, transformer });
 		const secondAnswer = quizTokensTransformer({ token: tokens[11], tokens, id: 11, transformer });
 
-		expect(firstQuestion.attrs).toEqual({
+		expect(firstQuestion.attrs).toMatchObject({
 			id: "first",
 			type: "one",
 			required: true,
+			multiple: false,
+			range: false,
+			showIf: null,
 			title: "First question",
 			isNullAnswers: false,
+			min: null,
+			max: null,
+			step: null,
+			unit: null,
+			correctValue: null,
+			tolerance: null,
+			minLabel: null,
+			maxLabel: null,
+			columns: null,
 		});
 		expect(firstAnswer.attrs).toMatchObject({
 			questionId: "first",
@@ -51,6 +63,38 @@ describe("quizTokensTransformer", () => {
 			type: "checkbox",
 			correct: null,
 		});
+	});
+
+	test("select keeps option titles and becomes checkbox with multiple; date and user are untitled placeholders", () => {
+		const tokens = [
+			{ type: "question_open", attrs: { id: "s", type: "select", multiple: "true" } },
+			{ type: "paragraph_open" },
+			{ type: "text", content: "Направления" },
+			{ type: "questionAnswer_open", attrs: { answerId: "a1", correct: "true" } },
+			{ type: "paragraph_open" },
+			{ type: "text", content: "Кредитование" },
+			{ type: "questionAnswer_close" },
+			{ type: "question_close" },
+			{ type: "question_open", attrs: { id: "u", type: "user" } },
+			{ type: "paragraph_open" },
+			{ type: "text", content: "Ответственный" },
+			{ type: "questionAnswer_open", attrs: { answerId: "p" } },
+			{ type: "paragraph_open" },
+			{ type: "paragraph_close" },
+			{ type: "questionAnswer_close" },
+			{ type: "question_close" },
+		];
+		const transformer = {} as never;
+
+		const select = quizTokensTransformer({ token: tokens[0], tokens, id: 0, transformer });
+		const option = quizTokensTransformer({ token: tokens[3], tokens, id: 3, transformer });
+		const user = quizTokensTransformer({ token: tokens[8], tokens, id: 8, transformer });
+		const placeholder = quizTokensTransformer({ token: tokens[11], tokens, id: 11, transformer });
+
+		expect(select.attrs).toMatchObject({ type: "select", multiple: true, isNullAnswers: false });
+		expect(option.attrs).toMatchObject({ type: "checkbox", title: "Кредитование", correct: true });
+		expect(user.attrs).toMatchObject({ type: "user", multiple: false });
+		expect(placeholder.attrs).toMatchObject({ type: "user", title: "", correct: null });
 	});
 });
 
@@ -119,5 +163,100 @@ describe("quizTokensTransformer ids", () => {
 		expect(result[1].attrs.questionId).toBe("q");
 		expect(result[7].attrs.questionId).toBe(questionIds[1]);
 		expect(result[7].attrs.answerId).not.toBe(result[1].attrs.answerId);
+	});
+
+	test("parses showIf into a list on questions and answers, null without it", () => {
+		const tokens = [
+			{ type: "question_open", attrs: { id: "o", type: "select", showIf: "msk, kzn" } },
+			{ type: "paragraph_open" },
+			{ type: "text", content: "Офис" },
+			{ type: "questionAnswer_open", attrs: { answerId: "a1", showIf: "msk" } },
+			{ type: "paragraph_open" },
+			{ type: "text", content: "Москва" },
+			{ type: "questionAnswer_close" },
+			{ type: "questionAnswer_open", attrs: { answerId: "a2" } },
+			{ type: "paragraph_open" },
+			{ type: "text", content: "Казань" },
+			{ type: "questionAnswer_close" },
+			{ type: "question_close" },
+			{ type: "question_open", attrs: { id: "p", type: "one" } },
+			{ type: "paragraph_open" },
+			{ type: "text", content: "Без условия" },
+			{ type: "question_close" },
+		];
+		const transformer = {} as never;
+
+		const question = quizTokensTransformer({ token: tokens[0], tokens, id: 0, transformer });
+		const withCondition = quizTokensTransformer({ token: tokens[3], tokens, id: 3, transformer });
+		const withoutCondition = quizTokensTransformer({ token: tokens[7], tokens, id: 7, transformer });
+		const plainQuestion = quizTokensTransformer({ token: tokens[12], tokens, id: 12, transformer });
+
+		expect(question.attrs.showIf).toEqual(["msk", "kzn"]);
+		expect(withCondition.attrs.showIf).toEqual(["msk"]);
+		expect(withoutCondition.attrs.showIf).toBeNull();
+		expect(plainQuestion.attrs.showIf).toBeNull();
+	});
+
+	test("number and slider settings become numbers, and correct becomes correctValue", () => {
+		const tokens = [
+			{
+				type: "question_open",
+				attrs: {
+					id: "q",
+					type: "slider",
+					min: "1",
+					max: "20",
+					step: "0.5",
+					unit: "ч",
+					correct: "10",
+					tolerance: "x",
+				},
+			},
+			{ type: "paragraph_open" },
+			{ type: "text", content: "Hours" },
+			{ type: "questionAnswer_open", attrs: { answerId: "v" } },
+			{ type: "questionAnswer_close" },
+			{ type: "question_close" },
+		];
+		const transformer = {} as never;
+
+		const question = quizTokensTransformer({ token: tokens[0], tokens, id: 0, transformer });
+		const answer = quizTokensTransformer({ token: tokens[3], tokens, id: 3, transformer });
+
+		expect(question.attrs).toMatchObject({
+			min: 1,
+			max: 20,
+			step: 0.5,
+			unit: "ч",
+			correctValue: 10,
+			tolerance: null,
+		});
+		expect(answer.attrs).toMatchObject({ type: "slider", title: "", correct: null });
+	});
+
+	test("matrix columns become a question attribute and leave no tokens behind", () => {
+		const tokens = [
+			{ type: "question_open", attrs: { id: "q", type: "matrix" } },
+			{ type: "paragraph_open" },
+			{ type: "inline", content: "Rate" },
+			{ type: "paragraph_close" },
+			{ type: "questionColumn_open", attrs: { columnId: "no" } },
+			{ type: "paragraph_open" },
+			{ type: "inline", content: "No" },
+			{ type: "paragraph_close" },
+			{ type: "questionColumn_close" },
+			{ type: "questionAnswer_open", attrs: { answerId: "r1", correct: "no" } },
+			{ type: "paragraph_open" },
+			{ type: "inline", content: "Clear" },
+			{ type: "paragraph_close" },
+			{ type: "questionAnswer_close" },
+			{ type: "question_close" },
+		];
+		const transformer = {} as never;
+		const run = (id: number) => quizTokensTransformer({ token: tokens[id], tokens, id, transformer });
+
+		expect(run(0).attrs.columns).toEqual([{ id: "no", title: "No" }]);
+		expect([4, 5, 6, 7, 8].map(run)).toEqual([[], [], [], [], []]);
+		expect(run(9).attrs).toMatchObject({ type: "matrix", correctColumn: "no", correct: null });
 	});
 });

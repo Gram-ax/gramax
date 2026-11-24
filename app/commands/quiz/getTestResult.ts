@@ -6,11 +6,13 @@ import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
-import { getQuizToken } from "@ext/enterprise/utils/getQuizToken";
+import { getGesUserToken } from "@ext/enterprise/utils/getGesUserToken";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import NullRepository from "@ext/git/core/Repository/NullRepository";
 import { getTestId } from "@ext/quiz/logic/getIds";
 import { getQuizResult } from "@ext/quiz/logic/getQuizResult";
+import { restrictToVisible } from "@ext/quiz/logic/restrictToVisible";
+import { toReaderResult } from "@ext/quiz/logic/toReaderResult";
 import type { StoredQuizResult } from "@ext/quiz/models/types";
 
 const getTestResult: Command<{ ctx: Context; catalogName: string; articlePath: Path }, StoredQuizResult> =
@@ -42,7 +44,7 @@ const getTestResult: Command<{ ctx: Context; catalogName: string; articlePath: P
 
 			const gesUrl = config.enterprise?.gesUrl;
 			const sourceDatas = this._app.rp.getSourceDatas(ctx, workspace.path());
-			const token = getQuizToken(ctx, sourceDatas, gesUrl);
+			const token = getGesUserToken(ctx, sourceDatas, gesUrl);
 			if (!gesUrl || !token) return null;
 
 			const mail = ctx.user.info.mail;
@@ -54,15 +56,10 @@ const getTestResult: Command<{ ctx: Context; catalogName: string; articlePath: P
 			if (!answers?.length) return null;
 
 			const questions = await article.parsedContent.read((p) => p?.parsedContext?.questions);
-			const results = getQuizResult(questions, answers, article.props.quiz);
-			return {
-				passed: results.passed,
-				countOfCorrectAnswers: article.props.quiz?.countOfCorrectAnswers
-					? results.countOfCorrectAnswers
-					: undefined,
-				questions: article.props.quiz?.countOfCorrectAnswers ? results.questions : [],
-				selectedAnswers: answers,
-			};
+			if (!questions) return null;
+			const visible = restrictToVisible(questions, answers);
+			const results = getQuizResult(visible.questions, visible.answers, article.props.quiz);
+			return toReaderResult(results, article.props.quiz, answers);
 		},
 
 		params(ctx, q) {

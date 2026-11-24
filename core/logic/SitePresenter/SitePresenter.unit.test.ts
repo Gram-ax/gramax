@@ -1,9 +1,11 @@
 /**
  * @jest-environment node
  */
+import { buildState } from "@components/HomePage/utils/homeLayoutBuilders";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { ContentLanguage } from "@ext/localization/core/model/Language";
-import { WorkspaceView } from "@ext/workspace/WorkspaceConfig";
+import { mergeWorkspaceLayoutItems } from "@ext/workspace/layout/mergeSections";
+import { type WidgetLayoutItem, type WorkspaceConfig, WorkspaceView } from "@ext/workspace/WorkspaceConfig";
 import SitePresenter from "./SitePresenter";
 
 jest.mock("@core/SitePresenter/LastVisited", () =>
@@ -59,6 +61,7 @@ const makeHomePresenter = (catalogLinks: { name: string }[]): SitePresenter => {
 	const presenter = Object.create(SitePresenter.prototype) as SitePresenter;
 	Reflect.set(presenter, "_workspace", {
 		getAllCatalogs: () => new Map(catalogLinks.map((link) => [link.name, {}])),
+		getAssets: () => ({ widgets: { getMarkdown: async () => null } }),
 	});
 	Reflect.set(presenter, "_nav", { getCatalogsLink: async () => catalogLinks });
 	Reflect.set(presenter, "_context", { cookie: { get: () => undefined, set: jest.fn() } });
@@ -78,6 +81,34 @@ describe("SitePresenter.getArticleByPathOfCatalog", () => {
 });
 
 describe("SitePresenter.getHomePageData", () => {
+	test.each([
+		["local", {}, false],
+		["GES", { enterprise: { gesUrl: "https://ges.example.com" } }, true],
+		["cloud", { enterpriseCloud: { url: "https://cloud.example.com" } }, true],
+	] as const)("keeps the correct widget ownership across a %s workspace save", async (_name, backend, shared) => {
+		const widget: WidgetLayoutItem = {
+			type: "widget",
+			id: "12345678-1234-1234-1234-123456789abc",
+			widget: "content",
+			w: 1,
+			h: 2,
+			props: {
+				document: {
+					type: "doc",
+					content: [{ type: "paragraph", content: [{ type: "text", text: "Saved content" }] }],
+				},
+			},
+		};
+		const config: WorkspaceConfig = { name: "Workspace", ...backend, layout: { items: [widget] } };
+		const presenter = makeHomePresenter([]);
+		const data = await presenter.getHomePageData(config);
+		const sections = buildState(data.views.personal.section).sections;
+		const personalWidget = sections.flatMap((section) => section.items).find((item) => item.type === "widget");
+		expect(personalWidget?.type === "widget" && personalWidget.shared === true).toBe(shared);
+		const saved = mergeWorkspaceLayoutItems(config, sections, shared ? "personal" : "global");
+		expect(saved).toEqual(shared ? [{ type: "shared-widget", id: widget.id }] : [{ ...widget, props: {} }]);
+	});
+
 	test("resolves global and personal homepage views independently", async () => {
 		const catalogLinks = [
 			{ name: "global-catalog", group: "", title: "Global catalog" },

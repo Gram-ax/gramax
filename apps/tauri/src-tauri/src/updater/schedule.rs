@@ -150,7 +150,7 @@ async fn scheduled_check<R: Runtime>(app: &AppHandle<R>) {
 		return;
 	};
 
-	if let Err(e) = updater.check(false).await {
+	if let Err(e) = updater.check(super::CheckRequest::Background).await {
 		// The user did not ask for this check, so an unreachable server stays quiet — it is retried anyway.
 		if !e.is_unreachable() {
 			_ = super::emit_error(app.clone(), &e);

@@ -5,6 +5,7 @@ import type MountFileProvider from "@core/FileProvider/MountFileProvider/MountFi
 import type FileInfo from "@core/FileProvider/model/FileInfo";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import { serializeAliases } from "@core/FileStructue/Alias/serializeAliases";
 import { Article, type ArticleProps } from "@core/FileStructue/Article/Article";
 import { type FrontmatterFailure, frontmatterFailure } from "@core/FileStructue/Article/ArticleError";
 import type FileStructureBackend from "@core/FileStructue/backend/FileStructureBackend";
@@ -46,7 +47,7 @@ export type CollisionMovement = { oldPath: Path; newPath: Path };
 
 export type FSEvents = Event<
 	"before-catalog-entry-read",
-	{ path: Path; checkIsExists: boolean; initProps: CatalogProps }
+	{ path: Path; checkIsExists: boolean; initProps: CatalogProps; readError?: Error }
 > &
 	Event<"catalog-entry-read", { entry: CatalogEntry }> &
 	Event<"catalog-pathname-resolve", { pathnameData: PathnameData; mutable: { pathname: string } }> &
@@ -129,11 +130,15 @@ export default class FileStructure {
 		knownWorkspacePaths: string[] = [],
 		backend?: FileStructureBackend,
 	) {
-		this._backend = backend ?? resolveFileStructureBackend(_fp, knownWorkspacePaths);
+		this._backend = backend ?? resolveFileStructureBackend(_fp, knownWorkspacePaths, _isReadOnly);
 	}
 
 	get backend(): FileStructureBackend {
 		return this._backend;
+	}
+
+	get isReadOnly(): boolean {
+		return this._isReadOnly;
 	}
 
 	get catalogRegistry(): CatalogRegistry {
@@ -182,16 +187,20 @@ export default class FileStructure {
 		const dirPath = new Path(dto.relPath);
 		const initProps = gitPropsOf(dto);
 
-		// A bare repo has no working copy on disk — the scan only sees `.git/`, which it excludes, so
-		// the doc-root is invisible to it. Reread through the mount: emitting the entry event there
-		// mounts the git provider first, and the doc-root search then runs against the git tree.
-		if (dto.isBareRepo && !dto.docrootRel) return await this.getCatalogEntryByPath(dirPath, true, initProps);
+		const beforeRead: EventArgs<FSEvents, "before-catalog-entry-read"> = {
+			path: dirPath,
+			checkIsExists: true,
+			initProps,
+		};
+		await this._events.emit("before-catalog-entry-read", beforeRead);
+		// The workspace scan sees disk metadata before the Git mount is attached, including reader workdirs.
+		if (!beforeRead.readError && this._fp.at(dirPath).kind === "git")
+			return await this.getCatalogEntryByPath(dirPath, true, initProps);
 
-		await this._events.emit("before-catalog-entry-read", { path: dirPath, checkIsExists: true, initProps });
-
-		const docrootPath = dirPath.join(new Path(dto.docrootRel ?? DOC_ROOT_FILENAME));
-		const props: CatalogProps = dto.docrootRel ? dto.catalogProps : this._defaultProps(dirPath);
-		const entry = this._makeCatalogEntry(dirPath, docrootPath, { ...initProps, ...props });
+		const docrootRel = beforeRead.readError ? null : dto.docrootRel;
+		const docrootPath = dirPath.join(new Path(docrootRel ?? DOC_ROOT_FILENAME));
+		const props: CatalogProps = docrootRel ? dto.catalogProps : this._defaultProps(dirPath);
+		const entry = this._makeCatalogEntry(dirPath, docrootPath, { ...initProps, ...props }, beforeRead.readError);
 
 		await this._events.emit("catalog-entry-read", { entry });
 		return entry;
@@ -203,7 +212,9 @@ export default class FileStructure {
 		// Mount the git provider first (bare repos) so the scan below resolves `at(path)` to it and
 		// reads the doc-root straight from the tree — a bare repo has no working copy on disk, only
 		// `.git/`, so a pre-mount disk scan would find nothing.
-		await this._events.emit("before-catalog-entry-read", { path, checkIsExists, initProps });
+		const beforeRead: EventArgs<FSEvents, "before-catalog-entry-read"> = { path, checkIsExists, initProps };
+		await this._events.emit("before-catalog-entry-read", beforeRead);
+		if (beforeRead.readError) throw beforeRead.readError;
 
 		if (checkIsExists) await this._assertReadable(path);
 
@@ -216,21 +227,22 @@ export default class FileStructure {
 
 	@trace({ level: Level.Internal })
 	async getCatalogEntryByPath(path: Path, checkIsExists = true, initProps: CatalogProps = {}): Promise<CatalogEntry> {
-		await this._events.emit("before-catalog-entry-read", { path, checkIsExists, initProps });
+		const beforeRead: EventArgs<FSEvents, "before-catalog-entry-read"> = { path, checkIsExists, initProps };
+		await this._events.emit("before-catalog-entry-read", beforeRead);
 
-		const docroot = await findDocroot(this._fp, path);
+		const docroot = beforeRead.readError ? null : await findDocroot(this._fp, path);
 
 		if (checkIsExists && !(docroot || (await this.fp.exists(path)))) return;
 
 		const props: CatalogProps = docroot ? await this._parseYaml(docroot) : this._defaultProps(path);
 		const docrootPath = docroot ?? path.join(new Path(DOC_ROOT_FILENAME));
-		const entry = this._makeCatalogEntry(path, docrootPath, { ...initProps, ...props });
+		const entry = this._makeCatalogEntry(path, docrootPath, { ...initProps, ...props }, beforeRead.readError);
 
 		await this._events.emit("catalog-entry-read", { entry });
 		return entry;
 	}
 
-	private _makeCatalogEntry(basePath: Path, docrootPath: Path, props: CatalogProps): CatalogEntry {
+	private _makeCatalogEntry(basePath: Path, docrootPath: Path, props: CatalogProps, readError?: Error): CatalogEntry {
 		const registered = this._catalogRegistry.resolve(basePath);
 		return new CatalogEntry({
 			name: registered?.name ?? basePath.nameWithExtension,
@@ -238,7 +250,10 @@ export default class FileStructure {
 			basePath,
 			props: showCatalogTitle(registered?.behavior, normalizeCatalogProps({ ...props, ...registered?.props })),
 			behavior: registered?.behavior,
-			load: (entry) => this._getCatalogByEntry(entry),
+			load: async (entry) => {
+				if (readError) throw readError;
+				return await this._getCatalogByEntry(entry);
+			},
 			isReadOnly: this._isReadOnly,
 			fs: this,
 		});
@@ -892,8 +907,12 @@ export default class FileStructure {
 		// Drop only props that carry nothing. `false` and `0` are values, not absence: dropping them by
 		// truthiness lost `expanded: false`, `order: 0` (the top position) and `orderAsc: false` (a
 		// descending category), silently rewriting a file that carried one.
+		// An empty list is absence too — it reaches props from the editor's own model, and writing it
+		// turns every save into a frontmatter diff.
 		const p = Object.fromEntries(
-			Object.entries(props).filter(([, v]) => v !== undefined && v !== null && v !== ""),
+			Object.entries(props).filter(
+				([, v]) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0),
+			),
 		);
 		delete p.welcome;
 		if (p.lang === resolveLanguage()) delete p.lang;
@@ -902,6 +921,14 @@ export default class FileStructure {
 		// instead of showing up as a spurious diff (gram-ax/gramax#879). Placing a key that is new
 		// to the file is the job of whoever adds it — `setItemProp` seats a brand-new lead key in
 		// the lead group rather than letting JS append it under the author's own keys.
-		return yaml.dump(p, { quotingType: '"' });
+		if (!Array.isArray(p.aliases)) return yaml.dump(p, { quotingType: '"' });
+		// Each key is dumped on its own so `aliases` can be written one alias per line in its place.
+		return Object.entries(p)
+			.map(([key, value]) =>
+				key === "aliases" && Array.isArray(value)
+					? serializeAliases(value)
+					: yaml.dump({ [key]: value }, { quotingType: '"' }),
+			)
+			.join("");
 	}
 }

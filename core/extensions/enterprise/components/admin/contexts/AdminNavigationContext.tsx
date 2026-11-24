@@ -6,16 +6,22 @@ export interface PluginDetailParams {
 	selectedPluginId: string;
 }
 
+export interface QuizPageParams {
+	tests: string[];
+}
+
 export type PageParams = {
 	[Page.PLUGIN_DETAIL]: PluginDetailParams;
 	[Page.STYLEGUIDE]: undefined;
-	[Page.QUIZ]: undefined;
+	[Page.QUIZ]: QuizPageParams | undefined;
 	[Page.USERS]: undefined;
 	[Page.GROUPS]: undefined;
 	[Page.WORKSPACE]: undefined;
 	[Page.RESOURCES]: undefined;
 	[Page.MAIL]: undefined;
 	[Page.GUESTS]: undefined;
+	[Page.ERROR_CHECK]: undefined;
+	[Page.SEARCH]: undefined;
 	[Page.PLUGINS]: undefined;
 	[Page.METRICS]: undefined;
 	[Page.VIEW_METRICS]: undefined;

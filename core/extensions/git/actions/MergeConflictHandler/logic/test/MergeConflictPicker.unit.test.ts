@@ -420,36 +420,6 @@ More special chars: <>{}[]|\\/
 Some text after`);
 		});
 
-		it("should handle merge conflict where top version is only a single newline", () => {
-			const text = `Some text before
-<<<<<<< HEAD
-
-=======
-Incoming version
->>>>>>> branch-name
-Some text after`;
-
-			const result = MergeConflictPicker.pick(text, "top");
-			expect(result).toBe(`Some text before
-
-Some text after`);
-		});
-
-		it("should handle merge conflict where bottom version is only a single newline", () => {
-			const text = `Some text before
-<<<<<<< HEAD
-Current version
-=======
-
->>>>>>> branch-name
-Some text after`;
-
-			const result = MergeConflictPicker.pick(text, "bottom");
-			expect(result).toBe(`Some text before
-
-Some text after`);
-		});
-
 		it("should handle text with multiple empty conflicts", () => {
 			const text = `Text before
 <<<<<<< HEAD

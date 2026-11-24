@@ -1,13 +1,14 @@
 import type ApplicationCache from "@app/cache/ApplicationCache";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type Path from "@core/FileProvider/Path/Path";
-import type { GitMergeResultContent } from "@ext/git/actions/MergeConflictHandler/model/GitMergeResultContent";
 import type GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
 import type { GitStatus } from "@ext/git/core/GitWatcher/model/GitStatus";
 // biome-ignore lint/style/useImportType: out of scope
 import GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import Repository, {
+	type CheckoutIfMissingResult,
 	type CheckoutOptions,
+	type ConflictReport,
 	type SyncOptions,
 	type SyncResult,
 } from "@ext/git/core/Repository/Repository";
@@ -24,9 +25,9 @@ export default class BareRepository extends Repository {
 		gvc: GitVersionControl,
 		storage: Storage,
 		cache: ApplicationCache,
-		disableMergeRequests: boolean = true,
+		readOnly: boolean = true,
 	) {
-		super(repoPath, fp, gvc, storage, cache, disableMergeRequests);
+		super(repoPath, fp, gvc, storage, cache, readOnly);
 		this._state = new RepositoryStateProvider(this, this._repoPath, this._fp);
 	}
 
@@ -54,14 +55,14 @@ export default class BareRepository extends Repository {
 
 		await this.gvc.checkChanges(prevOid, oid);
 
-		return { mergeData: [], isVersionChanged, before: prevOid, after: oid };
+		return { conflicts: { files: [], paths: [] }, isVersionChanged, before: prevOid, after: oid };
 	}
 
 	status(): Promise<GitStatus[]> {
 		return Promise.resolve([]);
 	}
 
-	async checkout(opts: CheckoutOptions): Promise<GitMergeResultContent[]> {
+	async checkout(opts: CheckoutOptions): Promise<ConflictReport> {
 		const prev = await this.gvc.getCurrentVersion();
 		await this.gvc.checkoutToBranch(opts.data as GitSourceData, opts.branch, opts.force);
 		this.gvc.update();
@@ -71,7 +72,7 @@ export default class BareRepository extends Repository {
 			branch: opts.branch,
 		});
 		await this.gvc.checkChanges(prev, newVersion);
-		return [];
+		return { files: [], paths: [] };
 	}
 
 	validateMerge(): Promise<void> {
@@ -98,13 +99,14 @@ export default class BareRepository extends Repository {
 		return Promise.resolve(this._state);
 	}
 
-	async checkoutIfCurrentBranchNotExist(data: SourceData, force?: boolean): Promise<{ hasCheckout: boolean }> {
+	async checkoutIfCurrentBranchNotExist(data: SourceData, force?: boolean): Promise<CheckoutIfMissingResult> {
 		let existInRemote: boolean;
+		// Stays undefined when the head is detached or unreadable: better absent than «undefined».
+		let currentBranch: string | undefined;
 		try {
+			currentBranch = (await this._gvc.getCurrentBranch()).toString();
 			existInRemote = !!(
-				await this._gvc.getBranch(
-					`${await this._storage.getRemoteName()}/${(await this._gvc.getCurrentBranch()).toString()}`,
-				)
+				await this._gvc.getBranch(`${await this._storage.getRemoteName()}/${currentBranch}`)
 			).getData().remoteName;
 		} catch {
 			existInRemote = false;
@@ -115,6 +117,10 @@ export default class BareRepository extends Repository {
 
 		await this.checkoutToDefaultBranch(data, force);
 
-		return { hasCheckout: true };
+		return {
+			hasCheckout: true,
+			missingBranch: currentBranch,
+			checkedOutBranch: (await this._gvc.getCurrentBranch())?.toString(),
+		};
 	}
 }

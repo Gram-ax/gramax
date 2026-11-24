@@ -24,35 +24,45 @@ editorTest.describe("Diagrams", () => {
 	});
 
 	editorTest("clear mermaid content doesn't throw error", async ({ editor, basePage, sharedPage }) => {
-		await editor.clickToolbar("semiBlocks");
-		await sharedPage.getByRole("menuitemradio", { name: "PlantUML" }).click();
+		const pageErrors: string[] = [];
+		const onPageError = (error: Error) => pageErrors.push(error.message);
+		sharedPage.on("pageerror", onPageError);
+		try {
+			await editor.clickToolbar("semiBlocks");
+			await sharedPage.getByRole("menuitemradio", { name: "Mermaid" }).click();
 
-		const diagram = sharedPage.locator('[data-qa="qa-diagram-data"]');
+			const diagram = sharedPage.locator('[data-qa="qa-diagram-data"]');
 
-		await expect(diagram).toBeVisible();
-		await expect(basePage.modal).not.toBeVisible();
+			await expect(diagram).toBeVisible();
+			await expect(basePage.modal).not.toBeVisible();
 
-		const mermaidEditor = sharedPage.locator(".node-diagrams");
-		await expect(mermaidEditor).toBeVisible();
-		await mermaidEditor.click({ position: { x: 5, y: 5 } });
+			const mermaidEditor = sharedPage.locator(".node-diagrams");
+			await expect(mermaidEditor).toBeVisible();
+			await mermaidEditor.click({ position: { x: 5, y: 5 } });
 
-		const mermaidActions = sharedPage.locator('[role="article-inline-toolbar"]');
-		await expect(mermaidActions).toBeVisible();
+			const mermaidActions = sharedPage.locator('[role="article-inline-toolbar"]');
+			await expect(mermaidActions).toBeVisible();
 
-		const pencilIcon = mermaidActions.getByTestId("edit-diagram");
-		await expect(pencilIcon).toBeVisible();
-		await pencilIcon.click();
+			const pencilIcon = mermaidActions.getByTestId("edit-diagram");
+			await expect(pencilIcon).toBeVisible();
+			await pencilIcon.click();
 
-		await expect(basePage.modal).toBeVisible();
+			await expect(basePage.modal).toBeVisible();
 
-		const monacoEditor = basePage.modal.getByRole("code");
-		await expect(monacoEditor).toBeVisible();
+			const monacoEditor = basePage.modal.getByRole("code");
+			await expect(monacoEditor).toBeVisible();
 
-		const monacoTextarea = basePage.modal.locator(".inputarea.monaco-mouse-cursor-text");
-		await monacoEditor.click();
-		await monacoTextarea.press("ControlOrMeta+A");
-		await monacoTextarea.press("Backspace");
+			const monacoTextarea = basePage.modal.locator(".inputarea.monaco-mouse-cursor-text");
+			await monacoEditor.click();
+			// Monaco picks keybindings by user agent (Windows here): `ControlOrMeta` on Mac sends Cmd+A, which Monaco ignores.
+			await monacoTextarea.press("Control+A");
+			await monacoTextarea.press("Backspace");
 
-		await expect(monacoEditor).toBeVisible();
+			await expect(basePage.modal.getByText(/^The diagram was not rendered/)).toBeVisible();
+			await expect(monacoEditor).toBeVisible();
+			expect(pageErrors).toEqual([]);
+		} finally {
+			sharedPage.off("pageerror", onPageError);
+		}
 	});
 });

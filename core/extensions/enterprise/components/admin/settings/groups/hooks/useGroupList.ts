@@ -22,7 +22,7 @@ export const useGroupList = (args: UseGroupListArgs) => {
 	const { ssoGroupsEnabled: ssoEnabled, searchGroups } = useSettings();
 
 	const [query, setQuery] = useState("");
-	const [typeFilter, setTypeFilter] = useState<"owner" | null>(null);
+	const [typeFilter, setTypeFilter] = useState<"owner" | "archived" | null>(null);
 
 	const isTypeFilter = typeFilter != null;
 
@@ -38,7 +38,9 @@ export const useGroupList = (args: UseGroupListArgs) => {
 			const q = query.toLowerCase();
 			return (
 				(!query || x.id.toLowerCase().includes(q) || x.name?.toLowerCase().includes(q)) &&
-				(typeFilter == null || (typeFilter === "owner" && x.isWorkspaceOwner))
+				// Archived groups show only under their own filter: everywhere else they are out of sight.
+				(typeFilter === "archived" ? !!x.isArchived : !x.isArchived) &&
+				(typeFilter !== "owner" || x.isWorkspaceOwner)
 			);
 		},
 		[query, typeFilter],

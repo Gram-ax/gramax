@@ -1,7 +1,9 @@
 import { expect } from "@playwright/test";
 import { GIT_CALL } from "@utils/budgets";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { remoteCatalogUrl } from "../catalog-setup";
 import { readBranchHead, readRepoState, readWorkdirFile, waitForIndexed } from "./stash-helpers";
 import { prepareStashCatalog } from "./stash-setup";
@@ -22,11 +24,9 @@ const path = () => `${catalogName}/${ARTICLE}`;
 // A catalog of its own rather than a case appended to `checkout-stash-conflict`: aborting clears the
 // state and moves the repository back, which is not what the cases after it are set up for.
 test.describe("aborting a checkout whose stash cannot be replayed", () => {
-	test("links a fresh catalog and commits a change on a branch", async ({
-		catalogPage,
-		sharedPage,
-		tempRepoName,
-	}) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareStashCatalog(catalogPage, sharedPage, { name: catalogName });
 
@@ -60,22 +60,30 @@ test.describe("aborting a checkout whose stash cannot be replayed", () => {
 		const git = catalogPage.git();
 		await git.switchBranch(BRANCH);
 
-		// The branch label changes before the checkout handler has finished recording the conflict —
-		// wait for the operation's observable result rather than treating the label as its
-		// completion signal.
-		await expect.poll(async () => (await readRepoState(sharedPage, catalogName)).value).toBe("stashConflict");
+		// The conflict is in the article and the checkout stands; the way back is the stash the
+		// operation holds. The branch itself is read after the window is gone — it covers the panel
+		// that names it.
+		await expect(async () => {
+			expect(await readWorkdirFile(sharedPage, path())).toContain("<<<<<<<");
+		}).toPass({ timeout: GIT_CALL });
 
-		// Cancelling aborts: the repository is reset to `commitHeadBefore`, which is a commit on the
-		// branch the checkout started from. Resetting without going back there first would move the
-		// branch just checked out onto that commit and lose everything published on it.
-		await git.syncConflictAlert.getByRole("button", { name: "Cancel" }).click();
-		await expect(git.syncConflictAlert).toBeHidden({ timeout: GIT_CALL });
+		// Cancelling goes back to the commit the checkout started from, on the branch it started from.
+		// Resetting without going back there first would move the branch just checked out onto that
+		// commit and lose everything published on it.
+		await catalogPage.git().abortConflict();
 
+		// Both together: the article the window left open is saved on its own schedule, and a save that
+		// lands after the abort writes the conflict it was still holding back into the manifest.
 		await expect(async () => {
 			expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
+			expect(
+				JSON.parse(await readWorkdirFile(sharedPage, `${catalogName}/.git/gramax/conflicts.json`)).files,
+			).toEqual({});
 		}).toPass({ timeout: GIT_CALL });
 
 		expect(await readBranchHead(sharedPage, catalogName, BRANCH)).toBe(branchHead);
-		expect(await readWorkdirFile(sharedPage, path())).toContain(MASTER_TEXT);
+		const saved = await readWorkdirFile(sharedPage, path());
+		expect(saved).toContain(MASTER_TEXT);
+		expect(saved).not.toContain("<<<<<<<");
 	});
 });

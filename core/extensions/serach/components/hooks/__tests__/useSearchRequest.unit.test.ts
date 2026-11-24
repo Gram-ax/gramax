@@ -181,6 +181,55 @@ describe("useSearchRequest", () => {
 
 			await waitFor(() => expect(gateway.search).toHaveBeenCalledTimes(2));
 		});
+
+		it("keeps the last results when a background refresh fails", async () => {
+			const gateway = gatewayReturning(rows);
+			const { result, onError } = render({ gateway });
+			await waitFor(() => expect(result.current.data).not.toBeNull());
+			const previous = result.current.data;
+			gateway.search.mockRejectedValueOnce(new SearchRequestError(500));
+
+			await act(async () => result.current.reload());
+
+			expect(gateway.search).toHaveBeenLastCalledWith(expect.anything(), "q", expect.any(AbortSignal), {
+				background: true,
+			});
+			expect(result.current.data).toBe(previous);
+			expect(result.current.error).toBeNull();
+			expect(onError).not.toHaveBeenCalled();
+		});
+
+		it("drops a queued refresh and ignores a late response when the query changes", async () => {
+			const gateway = gatewayReturning(rows);
+			const { result, rerender, initialProps } = render({ gateway });
+			await waitFor(() => expect(result.current.data).not.toBeNull());
+			const pending = deferred<RowSearchResult[]>();
+			gateway.search.mockReturnValueOnce(pending.promise);
+			act(() => result.current.reload());
+			const signal = gateway.lastSignal();
+			act(() => result.current.reload());
+			const nextRows = makeRows([makeArticleResult("docs/b.md")]);
+			gateway.search.mockResolvedValueOnce(nextRows);
+
+			rerender({ ...initialProps, query: { value: "other", revision: 1 } });
+			await act(async () => pending.resolve(rows));
+
+			expect(signal.aborted).toBe(true);
+			expect(gateway.search.mock.calls.map(([, query]) => query)).toEqual(["q", "q", "other"]);
+			expect(result.current.data).toEqual({ kind: "search", rows: nextRows });
+		});
+
+		it("does not restart a streamed AI answer on an index update", async () => {
+			const { result, gateway } = render({ params: makeParams({ aiEnabled: true }) });
+			await act(() => gateway.emitChatChunk("partial answer"));
+			const answer = result.current.data;
+
+			act(() => result.current.reload());
+
+			expect(gateway.chat).toHaveBeenCalledTimes(1);
+			expect(gateway.lastSignal().aborted).toBe(false);
+			expect(result.current.data).toBe(answer);
+		});
 	});
 
 	describe("chat", () => {

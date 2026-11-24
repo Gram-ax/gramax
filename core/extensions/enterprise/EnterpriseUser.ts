@@ -28,6 +28,7 @@ interface UpdatePermissionsOptions {
 class EnterpriseUser extends User {
 	private _updateInterval = 1000 * 60 * 10; // 10 minutes
 	private _enterpriseInfo: EnterpriseInfo;
+	private _lastPermissionsFailure?: Error;
 	private _sessionExpired = false;
 
 	constructor(
@@ -61,6 +62,10 @@ class EnterpriseUser extends User {
 		return this._expiresAt;
 	}
 
+	get isGuest(): boolean {
+		return this._expiresAt !== undefined;
+	}
+
 	get sessionExpired(): boolean {
 		return this._sessionExpired;
 	}
@@ -80,6 +85,11 @@ class EnterpriseUser extends User {
 		return this._enterpriseInfo;
 	}
 
+	/** Why cached permissions are in use; the refresh cannot report it, so the publish healthcheck reads it here. */
+	get lastPermissionsFailure(): Error | undefined {
+		return this._lastPermissionsFailure;
+	}
+
 	async updatePermissions(force = false, options: UpdatePermissionsOptions = {}): Promise<EnterpriseUser> {
 		// if (!this._token) return; -- not needed because we get user data from null token (anonymous user)
 		if (!this._enterpriseConfig?.gesUrl) return;
@@ -92,10 +102,8 @@ class EnterpriseUser extends User {
 
 		try {
 			const data = await new EnterpriseApi(this._enterpriseConfig?.gesUrl).getUser(this._token);
-			if (!data) {
-				console.log(`User data not found. ${this._enterpriseConfig?.gesUrl}`);
-				return null;
-			}
+			if (!data) return null;
+			this._lastPermissionsFailure = undefined;
 
 			const catalogsPermissions: { [catalogName: string]: PermissionJSONData } = {};
 			for (const catalogName in data.catalogsPermissions) {
@@ -119,8 +127,8 @@ class EnterpriseUser extends User {
 
 			return this;
 		} catch (error) {
+			this._lastPermissionsFailure = error as Error;
 			if (options.throwOnUnauthorized && error instanceof GesError && error.code === "unauthorized") throw error;
-			console.warn("Failed to update enterprise permissions, using cached", error);
 			return this;
 		}
 	}

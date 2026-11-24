@@ -1,4 +1,3 @@
-import { UNIQUE_NAME_SEPARATOR } from "@app/config/const";
 import { ResponseKind } from "@app/types/ResponseKind";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
@@ -6,12 +5,13 @@ import type Context from "@core/Context/Context";
 import type CompressOptions from "@core/FileProvider/model/CompressOptions";
 import { compressOptionsFor, optimalCompressRules } from "@core/FileProvider/model/CompressOptions";
 import Path from "@core/FileProvider/Path/Path";
-import type { Article } from "@core/FileStructue/Article/Article";
-import parseContent from "@core/FileStructue/Article/parseContent";
-import { ensureLfsPatternForResource } from "@core/GitLfs/logic/ensureLfsPatternForResource";
 import HashResourceManager from "@core/Hash/HashItems/HashResourceManager";
-import { uniqueName } from "@core/utils/uniqueName";
-import ArticleProvider, { type ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import { isVideoSizeLimited } from "@core/Resource/assertMaxFileSize";
+import placeResource, { stageResource } from "@core/Resource/placeResource";
+import { trashedNamesOnce } from "@core/Resource/writeResource";
+import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import { isVideoPath } from "@ext/markdown/elements/video/logic/videoFormats";
+import openArticleFiles from "@ext/media/logic/openArticleFiles";
 import type SettingsResolver from "@ext/settings/logic/SettingsResolver";
 import { YamlSettingsStore } from "@ext/settings/logic/SettingsStore";
 import type { Workspace } from "@ext/workspace/Workspace";
@@ -32,20 +32,6 @@ const getCompressOptions = (
 	return compressOptionsFor(optimalCompressRules(), extension);
 };
 
-const removeIndex = (name: string): string => {
-	return name.replace(/-\d+$/, "");
-};
-
-const getUniqueName = (names: string[], baseFileName: string, extension: string): string => {
-	let name = baseFileName;
-	const normalizedExtension = extension ? extension.toLowerCase() : "";
-	const newExtension = normalizedExtension ? `.${normalizedExtension}` : "";
-	const normalizedNames = names.map((name) => name.toLowerCase());
-	name = normalizedNames.includes(`./${name}${newExtension}`.toLowerCase()) ? removeIndex(name) : name;
-
-	return uniqueName(`./${name}`, names, newExtension, UNIQUE_NAME_SEPARATOR, true);
-};
-
 const set: Command<
 	{
 		data: Buffer;
@@ -56,9 +42,12 @@ const set: Command<
 		providerType: ArticleProviderType;
 		force: boolean;
 		keepFormat: boolean;
+		signal?: AbortSignal;
 	},
 	{
 		path: string;
+		/** Whether `.gitattributes` routes the file into LFS; a file outside it is committed and served whole. */
+		lfs: boolean;
 	}
 > = Command.create({
 	path: "article/resource/set",
@@ -67,60 +56,56 @@ const set: Command<
 
 	middlewares: [new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
-	async do({ data, src, catalogName, articlePath, ctx, providerType, force, keepFormat }) {
-		const { hashes, wm, parser, parserContextFactory, settings: settingsResolver } = this._app;
-		const workspace = wm.current();
-
-		const catalog = await workspace.getCatalog(catalogName, ctx);
-		assert(catalog, `catalog not found: ${catalogName}`);
-
-		const fp = workspace.getFileProvider();
-		const itemRef = fp.getItemRef(articlePath);
-
-		const article = providerType
-			? ArticleProvider.getProvider(catalog, providerType).getArticle(articlePath.value)
-			: catalog.findItemByItemPath<Article>(itemRef.path);
-
-		assert(article, `article not found: ${articlePath}`);
+	async do({ data, src, catalogName, articlePath, ctx, providerType, force, keepFormat, signal }) {
+		const { hashes, settings: settingsResolver, appTrash } = this._app;
+		const opened = await openArticleFiles(this._app, ctx, { catalogName, articlePath, providerType });
+		assert(opened, `article not found: ${articlePath}`);
+		const { fp, workspace, catalog, article } = opened;
 
 		const settings = keepFormat ? null : getCompressOptions(settingsResolver, workspace, src.extension);
-		let outputPath =
+		const requested =
 			settings && settings.target !== src.extension ? new Path(`${src.stripExtension}.${settings.target}`) : src;
 
-		if (!force) {
-			const provider = providerType ? ArticleProvider.getProvider(catalog, providerType) : undefined;
-			const parentDir = provider
-				? provider.getArticle(articlePath.value).ref.path.parentDirectoryPath
-				: articlePath.parentDirectoryPath;
-			const items = await fp.getItems(parentDir);
-			const names = items.map((i) => `./${i.name}`);
+		if (!data) return { path: requested.value, lfs: false };
+		signal?.throwIfAborted();
+		// Out of the article's lock: a large file takes long to write, and every read and save of the article would wait.
+		const limitSize = !isVideoPath(requested) || isVideoSizeLimited();
+		const part = await stageResource(fp, data, settings, signal, { limitSize });
 
-			const baseFileName = outputPath.name ?? article.getFileName();
-			const extension = outputPath.extension?.toLowerCase() ?? "";
-			const newName = getUniqueName(names, baseFileName, extension);
-			outputPath =
-				outputPath.parentDirectoryPath.value === "."
-					? new Path(newName)
-					: new Path([outputPath.parentDirectoryPath.value, newName]);
+		let placed = false;
+		try {
+			const saved = await opened.write(async ({ resourceManager }) => {
+				signal?.throwIfAborted();
+				const put = async (to: Path) => {
+					await fp.move(part, to);
+					placed = true;
+					return true;
+				};
+				const baseFileName = requested.name ?? article.getFileName();
+				const placement = {
+					fp,
+					workspace,
+					catalog,
+					resourceManager,
+					wanted: requested,
+					baseFileName,
+					force,
+					alsoTaken: trashedNamesOnce(appTrash, catalog),
+					put,
+				};
+				const result = await placeResource(placement);
+				if (!result) return null;
+				hashes.deleteHash(new HashResourceManager(result.path, resourceManager, ctx));
+				return { path: result.path.value, lfs: result.lfs };
+			});
+			assert(saved, `the file was not saved into ${articlePath}`);
+			return saved;
+		} finally {
+			if (!placed) await fp.delete(part);
 		}
-
-		await parseContent(article, catalog, ctx, parser, parserContextFactory);
-
-		await article.parsedContent.write(async (p) => {
-			if (!p || !data) return;
-			const resourceManager = p.parsedContext.getResourceManager();
-			// Before the write: the mask must reach the index ahead of the file it covers.
-			await ensureLfsPatternForResource(workspace, catalog, resourceManager.getAbsolutePath(outputPath));
-			const hashItem = new HashResourceManager(outputPath, resourceManager, ctx);
-			await resourceManager.setContent(outputPath, data, settings);
-			hashes.deleteHash(hashItem);
-			return p;
-		});
-
-		return { path: outputPath.value };
 	},
 
-	params(ctx, q, body: { data: Buffer }) {
+	params(ctx, q, body: { data: Buffer }, signal) {
 		const data = body.data;
 		const src = new Path(q.src);
 		const catalogName = q.catalogName;
@@ -128,7 +113,7 @@ const set: Command<
 		const providerType = q.providerType as ArticleProviderType;
 		const force = q.force === "true";
 		const keepFormat = q.keepFormat === "true";
-		return { ctx, data, src, catalogName, articlePath, providerType, force, keepFormat };
+		return { ctx, data, src, catalogName, articlePath, providerType, force, keepFormat, signal };
 	},
 });
 

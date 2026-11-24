@@ -29,6 +29,10 @@ export const useGroupPickerDialogContent = (args: UseGroupPickerDialogContentArg
 	const [createdGroups, setCreatedGroups] = useState<GroupMember[]>([]);
 
 	const existingIds = useMemo(() => new Set(aggregate.groups.map((x) => x.id)), [aggregate.groups]);
+	const archivedIds = useMemo(
+		() => new Set(aggregate.groups.filter((x) => x.isArchived).flatMap((x) => [x.id, x.name])),
+		[aggregate.groups],
+	);
 
 	const onGroupsLoad = useCallback(
 		(xs: GroupMember[]) => {
@@ -90,7 +94,7 @@ export const useGroupPickerDialogContent = (args: UseGroupPickerDialogContentArg
 	const headerLeftControls = (
 		<TypeFilterDropdown<"owner">
 			onSelectType={groupList.filter.type.set}
-			selectedType={groupList.filter.type.selected}
+			selectedType={groupList.filter.type.selected === "owner" ? "owner" : null}
 			types={["owner"]}
 		/>
 	);
@@ -101,6 +105,7 @@ export const useGroupPickerDialogContent = (args: UseGroupPickerDialogContentArg
 				{t("enterprise.admin.groups.add")}
 			</Button>
 			<AddGroupSheet
+				archivedKeys={archivedIds}
 				existingKeys={existingIds}
 				onCreate={createNew}
 				onOpenChange={setAddNewOpen}

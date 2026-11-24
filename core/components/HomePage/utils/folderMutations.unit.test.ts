@@ -122,22 +122,45 @@ describe("renameFolder", () => {
 });
 
 describe("removeFromFolder", () => {
-	test("moves the catalog out of the folder and into the uncategorized section", () => {
-		const sections: HomeSections = [{ id: "docs", items: [folder("f", ["x", "y"])] }, uncategorized()];
+	test("keeps the catalog in the folder's section, right after the folder", () => {
+		const sections: HomeSections = [
+			{ id: "docs", items: [catalogItem("a"), folder("f", ["x", "y"]), catalogItem("b")] },
+			uncategorized(),
+		];
 
 		const next = removeFromFolder(sections, "docs", "f", "x");
 
-		expect(folderIn(next, "docs", "f")?.items).toEqual(["y"]);
-		expect(names(next, UNCATEGORIZED_ID)).toEqual(["x"]);
+		expect(next.find((section) => section.id === "docs")?.items).toEqual([
+			catalogItem("a"),
+			folder("f", ["y"]),
+			catalogItem("x"),
+			catalogItem("b"),
+		]);
+		expect(names(next, UNCATEGORIZED_ID)).toEqual([]);
 	});
 
-	test("drops the folder once its last catalog leaves", () => {
+	test("puts the catalog in the folder's place once its last catalog leaves", () => {
+		const sections: HomeSections = [
+			{ id: "docs", items: [catalogItem("a"), folder("f", ["x"]), catalogItem("b")] },
+			uncategorized(),
+		];
+
+		const next = removeFromFolder(sections, "docs", "f", "x");
+
+		expect(next.find((section) => section.id === "docs")?.items).toEqual([
+			catalogItem("a"),
+			catalogItem("x"),
+			catalogItem("b"),
+		]);
+		expect(names(next, UNCATEGORIZED_ID)).toEqual([]);
+	});
+
+	test("touches no other section", () => {
 		const sections: HomeSections = [{ id: "docs", items: [folder("f", ["x"])] }, uncategorized()];
 
 		const next = removeFromFolder(sections, "docs", "f", "x");
 
-		expect(names(next, "docs")).toEqual([]);
-		expect(names(next, UNCATEGORIZED_ID)).toEqual(["x"]);
+		expect(next.find((section) => section.id === UNCATEGORIZED_ID)).toBe(sections[1]);
 	});
 
 	test("edits the folder in the named section, not a same-named folder elsewhere", () => {
@@ -151,7 +174,16 @@ describe("removeFromFolder", () => {
 
 		expect(folderIn(next, "marketing", "archive")?.items).toEqual(["m"]);
 		expect(folderIn(next, "sales", "archive")).toBeUndefined();
-		expect(names(next, UNCATEGORIZED_ID)).toEqual(["s"]);
+		expect(next.find((section) => section.id === "sales")?.items).toEqual([catalogItem("s")]);
+		expect(names(next, UNCATEGORIZED_ID)).toEqual([]);
+	});
+
+	test("keeps the same reference when the catalog or the folder is missing", () => {
+		const sections: HomeSections = [{ id: "docs", items: [folder("f", ["x"])] }];
+
+		expect(removeFromFolder(sections, "docs", "f", "missing")).toBe(sections);
+		expect(removeFromFolder(sections, "docs", "missing", "x")).toBe(sections);
+		expect(removeFromFolder(sections, "missing", "f", "x")).toBe(sections);
 	});
 });
 

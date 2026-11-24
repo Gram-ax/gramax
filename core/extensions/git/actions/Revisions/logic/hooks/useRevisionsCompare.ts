@@ -1,6 +1,6 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import {
 	revisionCatalogStore,
 	useRevisionCatalogStore,
@@ -9,7 +9,7 @@ import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPres
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export const useRevisionsCompare = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	const abortControllerRef = useRef<AbortController>(null);
 

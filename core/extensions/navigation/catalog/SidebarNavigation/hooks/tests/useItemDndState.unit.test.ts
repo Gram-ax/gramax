@@ -21,7 +21,11 @@ jest.mock("@dnd-kit/core", () => ({
 const mockUseDraggable = useDraggable as jest.MockedFunction<typeof useDraggable>;
 const mockUseDroppable = useDroppable as jest.MockedFunction<typeof useDroppable>;
 
-const setDragTarget = (target: DragTarget) => act(() => navigationTreeStore.getState().setDragTarget(target));
+const setDragTarget = (target: DragTarget) =>
+	act(() => {
+		navigationTreeStore.getState().setDragging("root/a");
+		navigationTreeStore.getState().setDragTarget(target);
+	});
 
 beforeEach(() => {
 	jest.clearAllMocks();
@@ -134,5 +138,39 @@ describe("useItemDndState", () => {
 		setDragTarget({ anchorId: "root/a", parentId: "root", mode: DropMode.After });
 
 		expect(result.current.dropMode).toBe(false);
+	});
+
+	test("lineAnchorId routes dropMode and dropDepthDelta to the visual trailing row", () => {
+		const ancestor = renderHook(() => useItemDndState("root/a"));
+		const trailing = renderHook(() => useItemDndState("root/b"));
+
+		setDragTarget({
+			anchorId: "root/a",
+			parentId: "root",
+			mode: DropMode.After,
+			lineAnchorId: "root/b",
+			lineDepthDelta: 2,
+		});
+
+		expect(ancestor.result.current.dropMode).toBe(false);
+		expect(ancestor.result.current.dropDepthDelta).toBe(0);
+		expect(ancestor.result.current.isDragAnchor).toBe(true);
+		expect(trailing.result.current.dropMode).toBe(DropMode.After);
+		expect(trailing.result.current.dropDepthDelta).toBe(2);
+	});
+});
+
+describe("useItemDndState with a multi-row drag", () => {
+	test("isDragging marks every dragged row", () => {
+		const a = renderHook(() => useItemDndState("root/a"));
+		const b = renderHook(() => useItemDndState("root/b"));
+
+		act(() => {
+			navigationTreeStore.setState({ multiSelectedIds: new Set(["root/a", "root/b"]) });
+			navigationTreeStore.getState().setDragging("root/a");
+		});
+
+		expect(a.result.current.isDragging).toBe(true);
+		expect(b.result.current.isDragging).toBe(true);
 	});
 });

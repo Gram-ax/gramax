@@ -10,6 +10,7 @@ import DiagramsFormatter from "@ext/markdown/elements/diagrams/edit/logic/diagra
 import drawioFormatter from "@ext/markdown/elements/drawio/edit/logic/drawioFormatter";
 import FragmentFormatter from "@ext/markdown/elements/fragment/edit/logic/FragmentFormatter";
 import galleryFormatter from "@ext/markdown/elements/gallery/edit/logic/galleryFormatter";
+import gitConflictFormatter from "@ext/markdown/elements/gitConflict/edit/logic/gitConflictFormatter";
 import headingFormatter from "@ext/markdown/elements/heading/edit/logic/headingFormatter";
 import hrFormatter from "@ext/markdown/elements/hr/edit/logic/hrFormatter";
 import htmlNodeFormatter from "@ext/markdown/elements/html/edit/logic/htmlNodeFormatter";
@@ -27,7 +28,10 @@ import blockMdFormatter from "@ext/markdown/elements/md/edit/logic/blockMdFormat
 import inlineMdComponentFormatter from "@ext/markdown/elements/md/edit/logic/inlineMdComponentFormatter";
 import OpenApiFormatter from "@ext/markdown/elements/openApi/edit/logic/OpenApiFormatter";
 import paragraphFormatter from "@ext/markdown/elements/paragraph/edit/logic/paragraphFormatter";
+import { questionColumnFormatter } from "@ext/markdown/elements/question/edit/logic/questionColumnFormatter";
 import { questionFormatter } from "@ext/markdown/elements/question/edit/logic/questionFormatter";
+import ScenarioFormatter from "@ext/markdown/elements/scenario/edit/logic/ScenarioFormatter";
+import StepFormatter from "@ext/markdown/elements/scenario/edit/logic/StepFormatter";
 import secretFormatter from "@ext/markdown/elements/secret/edit/logic/secretFormatter";
 import {
 	inlineSourceCommentFormatter,
@@ -57,10 +61,13 @@ const getNodeFormatters = (
 		code_block: codeBlockFormatter,
 		diagrams: DiagramsFormatter(formatter),
 		fragment: FragmentFormatter(formatter),
+		gitConflict: gitConflictFormatter,
 		openapi: OpenApiFormatter(formatter),
 		icon: IconFormatter(formatter),
 		tabs: TabsFormatter(formatter),
 		tab: TabFormatter(formatter),
+		scenario: ScenarioFormatter(formatter),
+		step: StepFormatter(formatter),
 		alert: formatter.nodeFormatters.alert,
 		gallery: galleryFormatter(formatter),
 		note: formatter.nodeFormatters.note,
@@ -110,6 +117,7 @@ const getNodeFormatters = (
 		...htmlTagNodeFormatters,
 		questionAnswer: questionAnswerFormatter(formatter),
 		question: questionFormatter(formatter),
+		questionColumn: questionColumnFormatter(formatter),
 	};
 
 	if (modifiers) {

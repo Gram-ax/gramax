@@ -14,7 +14,8 @@ import { type FormEvent, memo, useCallback, useEffect, useState } from "react";
 import type { LinkMenuMode } from "../LinkMenu";
 
 interface EditLinkMenuProps {
-	catalogName: string;
+	/** The catalog the menu opens in; without it, the catalog of the open article, or the catalog list outside one. */
+	catalogName?: string;
 	defaultValue: string;
 	hasError: boolean;
 	setMode: (mode: LinkMenuMode) => void;
@@ -33,6 +34,7 @@ export const EditLinkMenu = memo((props: EditLinkMenuProps) => {
 	const [value, setValue] = useState(defaultValue);
 	const [isExternalLink, externalLink, updateLink] = useExternalLink(value);
 	const isCurrentCatalog = selectedCatalogName === catalogName;
+	const isEmbedded = !catalogName;
 	const [selectedCommand, setSelectedCommand] = useState("");
 
 	useEffect(() => {
@@ -52,6 +54,15 @@ export const EditLinkMenu = memo((props: EditLinkMenuProps) => {
 		if (isExternalLink) onUpdate(externalLink, externalLink);
 	}, [isExternalLink, externalLink, onUpdate]);
 
+	// The text typed to find a catalog would go on to filter its articles and flatten their tree.
+	const selectCatalog = useCallback(
+		(name: string | null) => {
+			setSelectedCatalogName(name);
+			if (isEmbedded) setValue("");
+		},
+		[isEmbedded],
+	);
+
 	const changeMode = useCallback(
 		(mode: LinkMenuMode) => {
 			setMode(mode);
@@ -70,7 +81,7 @@ export const EditLinkMenu = memo((props: EditLinkMenuProps) => {
 				value={selectedCommand}
 			>
 				<LinkMenuInput
-					isSearchCatalogs={!isCurrentCatalog}
+					isSearchCatalogs={isEmbedded ? !selectedCatalogName : !isCurrentCatalog}
 					onConfirm={handleConfirm}
 					onValueChange={onValueChange}
 					setMode={changeMode}
@@ -90,8 +101,9 @@ export const EditLinkMenu = memo((props: EditLinkMenuProps) => {
 					{!isExternalLink && !selectedCatalogName && (
 						<LinkMenuCatalogChooser
 							catalogName={selectedCatalogName}
+							preserveEmpty={!isEmbedded}
 							searchValue={value}
-							setCatalogName={setSelectedCatalogName}
+							setCatalogName={selectCatalog}
 						/>
 					)}
 					{!isExternalLink && selectedCatalogName && (
@@ -100,10 +112,7 @@ export const EditLinkMenu = memo((props: EditLinkMenuProps) => {
 							<div className="p-1">
 								<CommandItem
 									className="px-2 py-1 h-7"
-									onSelect={() => {
-										setSelectedCatalogName(null);
-										setValue("");
-									}}
+									onSelect={() => selectCatalog(null)}
 									value="other-catalogs"
 								>
 									<div className="flex items-center gap-2">

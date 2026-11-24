@@ -5,8 +5,9 @@ import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import { XxHash } from "@core/Hash/Hasher";
 import type { CommentBlock } from "@core-ui/CommentBlock";
-import Cache from "@ext/cache/Cache";
 import type CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
+import articleContentIfPresent from "@ext/markdown/elements/comment/edit/logic/caches/articleContentIfPresent";
+import { CommentCacheFile } from "./CommentCacheFile";
 
 interface SearchableAnswer {
 	content: string;
@@ -45,9 +46,7 @@ interface ArticleCacheData {
 type CacheData = Record<string, ArticleCacheData>;
 
 export class CommentsSearchCache {
-	private static _CACHE_KEY = "comments-search.json";
-
-	private _cache: Cache;
+	private _cache: CommentCacheFile;
 	private _load: Promise<void>;
 	private _searchCache: CatalogCache = new Map();
 
@@ -58,8 +57,7 @@ export class CommentsSearchCache {
 		private _commentProvider: CommentProvider,
 	) {
 		this._initCatalogEvents();
-		const cacheDirPath = Cache.getCacheDirPath(_catalog.name);
-		this._cache = new Cache(this._fp, cacheDirPath.value);
+		this._cache = new CommentCacheFile(this._fp, _catalog.name, "comments-search.json");
 	}
 
 	async getSearchCache() {
@@ -140,7 +138,7 @@ export class CommentsSearchCache {
 			};
 		}
 
-		await this._cache.set(CommentsSearchCache._CACHE_KEY, JSON.stringify(data));
+		await this._cache.write(JSON.stringify(data));
 	}
 
 	private _loadCaches() {
@@ -149,44 +147,45 @@ export class CommentsSearchCache {
 	}
 
 	private async _loadCachesFromDisk() {
+		const searchCache = this._searchCache;
 		try {
-			if (!(await this._cache.exists(CommentsSearchCache._CACHE_KEY))) return;
-
-			const raw = await this._cache.get(CommentsSearchCache._CACHE_KEY);
+			const raw = await this._cache.read();
+			if (raw === undefined || searchCache !== this._searchCache) return;
 			const parsed = JSON.parse(raw || "{}") as CacheData;
 
 			for (const [k, data] of Object.entries(parsed)) {
 				const comments: SearchableComments = new Map(data.comments);
-				this._searchCache.set(k, { comments, hash: data.hash });
+				searchCache.set(k, { comments, hash: data.hash });
 			}
 
-			await this._validateCache();
+			await this._validateCache(searchCache);
 		} catch (e) {
 			console.error("Error loading comment search cache:", e);
 		}
 	}
 
-	private async _validateCache() {
-		const entries = [...this._searchCache];
+	private async _validateCache(searchCache: CatalogCache) {
+		const entries = [...searchCache];
 		let needSave = false;
 
-		entries.forEachAsync(async ([articlePath, cache]) => {
+		await entries.forEachAsync(async ([articlePath, cache]) => {
 			const path = new Path(articlePath);
 			const currentHash = await this._hashCommentContentByPath(path);
 
-			if (currentHash !== cache.hash) {
-				this._searchCache.delete(articlePath);
+			if (currentHash !== cache.hash && searchCache.get(articlePath) === cache) {
+				searchCache.delete(articlePath);
 				needSave = true;
 			}
 		});
-		if (needSave) await this._saveCaches();
+		if (needSave && searchCache === this._searchCache) await this._saveCaches();
 	}
 
 	private async _hashCommentContentByPath(path: Path, commentContent?: string): Promise<number> {
 		const article = this._catalog.findItemByItemPath<Article>(path);
 
 		if (!article) return null;
-		const articleContent = await article.getContent();
+		const articleContent = await articleContentIfPresent(article);
+		if (articleContent === null) return null;
 		if (!articleContent) return 0;
 		const commentFileExist = await this._fp.exists(this._commentProvider.getFilePath(article.ref.path));
 
@@ -201,8 +200,9 @@ export class CommentsSearchCache {
 
 	async invalidate() {
 		this._searchCache.clear();
+		this._searchCache = new Map();
 		this._load = Promise.resolve();
-		await this._cache.delete(CommentsSearchCache._CACHE_KEY);
+		await this._cache.remove();
 	}
 
 	private _clearArticle(articlePath: string) {

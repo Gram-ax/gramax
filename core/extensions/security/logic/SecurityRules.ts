@@ -89,7 +89,7 @@ export default class SecurityRules implements RuleCollection, EventHandlerCollec
 }
 
 function canReadImpl(environment: Environment, user: User, catalogName: string, itemPermission: IPermission): boolean {
-	if (environment !== "next" && environment !== "test") return true;
+	if (environment !== "docportal" && environment !== "test") return true;
 	if (!user) return false;
 	if (user.type === "base") return true;
 	const baseCatalogName = BaseCatalog.parseName(catalogName).name;

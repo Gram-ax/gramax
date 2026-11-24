@@ -1,9 +1,9 @@
 import type { ReformatResult } from "@core/FileStructue/Catalog/reformatCatalog";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import GitIndexService from "@core-ui/ContextServices/GitIndexService";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import reformatPending from "@ext/catalog/actions/reformat/reformatPending";
 import { usePublishPanel } from "@ext/git/core/GitPublish/PublishPanel/usePublishPanel";
@@ -14,7 +14,7 @@ import type ReformatCatalogReport from "./ReformatCatalogReport";
 
 const useReformatCatalog = () => {
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const changed = GitIndexService.getStatus().size;
 	const { open: openPublishPanel } = usePublishPanel();
 	const [isRunning, setIsRunning] = useState(false);
@@ -40,6 +40,7 @@ const useReformatCatalog = () => {
 
 	// The confirmation stays open while the run goes: the report replaces it, a failure closes it.
 	const reformat = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		setIsRunning(true);
 
 		const response = await FetchService.fetch<ReformatResult>(apiUrlCreator.reformatCatalog());
@@ -54,7 +55,7 @@ const useReformatCatalog = () => {
 		if (result.written > 0) reformatPending.mark(catalogName);
 		showReport(result);
 		// apiUrlCreator is not in the list: it changes with the catalog, and catalogName already is.
-	}, [catalogName, showReport]);
+	}, [catalogName, showReport, getApiUrlCreator]);
 
 	const askToReformat = useCallback(() => {
 		ModalToOpenService.setValue<ComponentProps<typeof ReformatCatalogConfirm>>(ModalToOpen.ReformatCatalogConfirm, {

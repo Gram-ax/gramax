@@ -1,11 +1,13 @@
 import { span } from "@ext/loggers/opentelemetry";
 import type { PdfDestination } from "@ext/print/types";
 import type { UpdateCheckSchedule } from "@ext/settings/logic/updateCheckPolicy";
+import { getVersion } from "@tauri-apps/api/app";
 import { type InvokeArgs, type InvokeOptions, invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, once } from "@tauri-apps/api/event";
 import { getAllWebviews } from "@tauri-apps/api/webview";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import type { UpdateError } from "../update/useUpdateChecker";
 
 export type HttpListenOnceAction = { type: "redirect"; value: string } | { type: "tryClose" };
 
@@ -110,6 +112,8 @@ export const moveToTrash = (path: string) => invoke<void>("move_to_trash", { pat
 
 export const openInExplorer = (path: string) => invoke<void>("open_in_explorer", { path });
 
+export const showLogs = () => invoke<void>("show_logs");
+
 export const choosePdfDestination = (fileName: string) =>
 	invoke<PdfDestination>("choose_pdf_destination", { fileName });
 
@@ -136,9 +140,12 @@ export type UpdateCheckResult = "up-to-date" | "update-found" | "in-progress";
  * as soon as the update is found (download started or it was already cached); the download goes on in
  * the background and reports to the update toast through `update:*` events.
  */
-export const updateCheck = async (clearCache: boolean, resolveOnFound = false): Promise<UpdateCheckResult> => {
+export const updateCheck = async (
+	clearCache: boolean,
+	{ manual, resolveOnFound = false }: { manual: boolean; resolveOnFound?: boolean },
+): Promise<UpdateCheckResult> => {
 	if (clearCache) await invoke<void>("update_cache_clear");
-	if (!resolveOnFound) return invoke<UpdateCheckResult>("update_check");
+	if (!resolveOnFound) return invoke<UpdateCheckResult>("update_check", { manual });
 
 	let onFound!: () => void;
 	const found = new Promise<UpdateCheckResult>((resolve) => {
@@ -147,7 +154,7 @@ export const updateCheck = async (clearCache: boolean, resolveOnFound = false): 
 	// Subscribe before invoking, otherwise an early `update:incoming` could be missed.
 	const unlisten = await Promise.all([listen("update:incoming", onFound), listen("update:ready", onFound)]);
 
-	const check = invoke<UpdateCheckResult>("update_check");
+	const check = invoke<UpdateCheckResult>("update_check", { manual });
 	// A download failure after an early return reaches the user through the `update:error` toast.
 	check.catch(() => {});
 
@@ -160,7 +167,13 @@ export const updateCheck = async (clearCache: boolean, resolveOnFound = false): 
 
 export const updateInstall = () => invoke<void>("update_install");
 
+/** Version of the installed app bundle — the one the Rust updater compares against (`is_version_differs`). */
+export const getAppVersion = () => getVersion();
+
 export const updateIsReady = () => invoke<boolean>("update_is_ready");
+
+/** The error of an install that started on exit and failed again at launch; handed out once. */
+export const updateTakeStartupError = () => invoke<UpdateError | null>("update_take_startup_error");
 
 export const updateCacheClear = () => invoke<void>("update_cache_clear");
 

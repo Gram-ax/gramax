@@ -74,6 +74,7 @@ describe("The status the tools are read with", () => {
 		workspace = {
 			events,
 			getAllCatalogs: () => catalogs,
+			goingCloneAt: () => null,
 			getFileProvider: () => ({
 				exists: async () => true,
 				default: () => ({ rootPath: new Path("/status-cache") }),

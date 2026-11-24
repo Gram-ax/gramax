@@ -115,87 +115,81 @@ const measurePages = (page: Page) =>
 		};
 	});
 
-catalogTest.describe("A wide article table in the PDF export", () => {
-	catalogTest.beforeEach(async ({ sharedPage, basePage }) => {
-		await basePage.waitForLoad();
-		await exportCatalogToPdf(sharedPage);
+// Осколки одной таблицы обязаны быть одной вёрстки. Пагинатор клонирует оболочку и colgroup на каждую
+// страницу, и оболочка, оставленная в `min-content`, заставила бы каждый осколок вычислять ширину заново — по
+// тем строкам, что ему достались. Одна таблица напечаталась бы разной.
+const fragmentWidths = (page: Page) =>
+	page.locator(".print-body").evaluate((body: HTMLElement) => {
+		const byTable = new Map<string, number[]>();
+		for (const table of body.querySelectorAll<HTMLTableElement>("table")) {
+			const name = table.rows[1]?.cells[0]?.textContent?.trim() ?? "";
+			const widths = byTable.get(name) ?? [];
+			widths.push(Math.round(table.getBoundingClientRect().width));
+			byTable.set(name, widths);
+		}
+		return [...byTable].map(([name, widths]) => ({ name, fragments: widths.length, widths: [...new Set(widths)] }));
 	});
 
+catalogTest.describe("A wide article table in the PDF export", () => {
 	catalogTest.afterEach(async ({ sharedPage }) => {
-		// Без условия: кнопка есть, раз beforeEach её дождался. Условный клик молча пропускал закрытие, пока
+		// Без условия: кнопка есть, раз экспорт в тесте её дождался. Условный клик молча пропускал закрытие, пока
 		// пагинация шла, и тест ждал исчезновения `.print-body`, которое под `NO_PRINT` само не наступает.
 		await sharedPage.locator(".print-debug-close").click();
 		await expect(sharedPage.locator(".print-body")).toHaveCount(0, { timeout: 30_000 });
 	});
 
-	catalogTest("Scales the wide table instead of breaking its values apart", async ({ sharedPage }) => {
+	// One export, read every way the tables can come out wrong. Each step checks softly, so the report names
+	// every broken one of the same print.
+	catalogTest("prints the catalog with its wide and narrow tables", async ({ sharedPage, basePage }) => {
+		await basePage.waitForLoad();
+		await exportCatalogToPdf(sharedPage);
 		const tables = await measureTables(sharedPage);
-		const wide = tables.filter((table) => table.columns === 18);
 
-		expect(wide.length).toBeGreaterThan(0);
-		for (const table of wide) {
-			expect(table.zoom).toBeLessThan(1);
-			expect(table.brokenCells).toBe(0);
-			expect(table.sticksOutBy).toBe(0);
-		}
-	});
-
-	catalogTest("Scales a wide table short enough to be placed whole", async ({ sharedPage }) => {
-		const tables = await measureTables(sharedPage);
-		const short = tables.filter((table) => table.firstValue === "SHORT-000001");
-
-		// Одна строка данных — один осколок: страница положила таблицу целиком, и подгонка всё равно дошла до неё.
-		expect(short).toHaveLength(1);
-		expect(short[0]?.columns).toBe(18);
-		expect(short[0]?.zoom).toBeLessThan(1);
-		expect(short[0]?.brokenCells).toBe(0);
-	});
-
-	catalogTest("Leaves a table alone when wrapping is still enough", async ({ sharedPage }) => {
-		const tables = await measureTables(sharedPage);
-		const narrow = tables.filter((table) => table.columns <= 4);
-
-		expect(narrow.length).toBeGreaterThanOrEqual(3);
-		for (const table of narrow) {
-			expect(table.zoom).toBe(1);
-			expect(table.brokenCells).toBe(0);
-			expect(table.sticksOutBy).toBe(0);
-		}
-	});
-
-	catalogTest("Prints one layout for a table split across pages", async ({ sharedPage }) => {
-		// Осколки одной таблицы обязаны быть одной вёрстки. Пагинатор клонирует оболочку и colgroup на
-		// каждую страницу, и оболочка, оставленная в `min-content`, заставила бы каждый осколок вычислять
-		// ширину заново — по тем строкам, что ему достались. Одна таблица напечаталась бы разной.
-		const fragments = await sharedPage.locator(".print-body").evaluate((body: HTMLElement) => {
-			const byTable = new Map<string, number[]>();
-			for (const table of body.querySelectorAll<HTMLTableElement>("table")) {
-				const name = table.rows[1]?.cells[0]?.textContent?.trim() ?? "";
-				const widths = byTable.get(name) ?? [];
-				widths.push(Math.round(table.getBoundingClientRect().width));
-				byTable.set(name, widths);
+		await catalogTest.step("Scales the wide table instead of breaking its values apart", async () => {
+			const wide = tables.filter((table) => table.columns === 18);
+			expect.soft(wide.length).toBeGreaterThan(0);
+			for (const table of wide) {
+				expect.soft(table.zoom).toBeLessThan(1);
+				expect.soft(table.brokenCells).toBe(0);
+				expect.soft(table.sticksOutBy).toBe(0);
 			}
-			return [...byTable].map(([name, widths]) => ({
-				name,
-				fragments: widths.length,
-				widths: [...new Set(widths)],
-			}));
 		});
 
-		// Шесть строк в масштабе 0.41 умещались на одной странице, и проверять было нечего: сто строк режутся.
-		const wide = fragments.find((group) => group.name === "RULE-000142");
-		expect(wide?.fragments).toBeGreaterThanOrEqual(2);
-		for (const group of fragments) expect(group.widths).toHaveLength(1);
-	});
+		await catalogTest.step("Scales a wide table short enough to be placed whole", async () => {
+			const short = tables.filter((table) => table.firstValue === "SHORT-000001");
+			// Одна строка данных — один осколок: страница положила таблицу целиком, и подгонка всё равно дошла до неё.
+			expect.soft(short).toHaveLength(1);
+			expect.soft(short[0]?.columns).toBe(18);
+			expect.soft(short[0]?.zoom).toBeLessThan(1);
+			expect.soft(short[0]?.brokenCells).toBe(0);
+		});
 
-	catalogTest("Loses no row and clips no page", async ({ sharedPage }) => {
-		const pages = await measurePages(sharedPage);
+		await catalogTest.step("Leaves a table alone when wrapping is still enough", async () => {
+			const narrow = tables.filter((table) => table.columns <= 4);
+			expect.soft(narrow.length).toBeGreaterThanOrEqual(3);
+			for (const table of narrow) {
+				expect.soft(table.zoom).toBe(1);
+				expect.soft(table.brokenCells).toBe(0);
+				expect.soft(table.sticksOutBy).toBe(0);
+			}
+		});
 
-		expect(pages.clipped).toBe(0);
-		expect(pages.pages).toBeGreaterThan(0);
-		expect(pages.wideRows).toBe(100);
-		expect(pages.shortRows).toBe(1);
-		// Четыре в статье с широкими таблицами плюс одна в статье без них — экспорт идёт по всему каталогу.
-		expect(pages.narrowRows).toBe(5);
+		await catalogTest.step("Prints one layout for a table split across pages", async () => {
+			const fragments = await fragmentWidths(sharedPage);
+			// Шесть строк в масштабе 0.41 умещались на одной странице, и проверять было нечего: сто строк режутся.
+			const wide = fragments.find((group) => group.name === "RULE-000142");
+			expect.soft(wide?.fragments).toBeGreaterThanOrEqual(2);
+			for (const group of fragments) expect.soft(group.widths).toHaveLength(1);
+		});
+
+		await catalogTest.step("Loses no row and clips no page", async () => {
+			const pages = await measurePages(sharedPage);
+			expect.soft(pages.clipped).toBe(0);
+			expect.soft(pages.pages).toBeGreaterThan(0);
+			expect.soft(pages.wideRows).toBe(100);
+			expect.soft(pages.shortRows).toBe(1);
+			// Четыре в статье с широкими таблицами плюс одна в статье без них — экспорт идёт по всему каталогу.
+			expect.soft(pages.narrowRows).toBe(5);
+		});
 	});
 });

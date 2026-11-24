@@ -61,9 +61,9 @@ const TableComponent = (props: NodeViewProps) => {
 	// already written at the same position.
 	const storeOwner = useRef<object>({}).current;
 	useLayoutEffect(() => {
-		tablePropsStore.updateTableProps(pos, filterAndSortProps, storeOwner);
-		return () => tablePropsStore.removeTableProps(pos, storeOwner);
-	}, [filterAndSortProps, pos, storeOwner]);
+		tablePropsStore.updateTableProps(editor, pos, filterAndSortProps, storeOwner);
+		return () => tablePropsStore.removeTableProps(editor, pos, storeOwner);
+	}, [editor, filterAndSortProps, pos, storeOwner]);
 
 	const { active, aggregation, tableData, sorted } = filterAndSortProps;
 
@@ -79,21 +79,12 @@ const TableComponent = (props: NodeViewProps) => {
 					ref={setTableRef}
 					{...(filterAndSortProps.sorted ? { "data-sorted": "" } : {})}
 				>
-					<ColGroup content={node.firstChild} parentElement={parentElement} />
+					<ColGroup content={node.firstChild} />
 					<AggregationFooter aggregation={aggregation} />
 				</table>
 			</TableWrapper>
 		),
-		[
-			node.attrs.header,
-			node.firstChild,
-			setTableRef,
-			parentElement,
-			active,
-			aggregation,
-			tableData,
-			filterAndSortProps.sorted,
-		],
+		[node.attrs.header, node.firstChild, setTableRef, active, aggregation, tableData, filterAndSortProps.sorted],
 	);
 
 	if (!editor.isEditable) {

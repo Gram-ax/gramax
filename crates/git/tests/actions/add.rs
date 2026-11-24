@@ -72,18 +72,30 @@ pub fn add_resolve_rename(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCre
 		StatusInfoEntry {
 			path: PathBuf::from("dir/file"),
 			status: StatusEntry::Delete,
+			added: 0,
+			deleted: 0,
+			unresolved_count: None,
 		},
 		StatusInfoEntry {
 			path: PathBuf::from("dir/file2"),
 			status: StatusEntry::Delete,
+			added: 0,
+			deleted: 0,
+			unresolved_count: None,
 		},
 		StatusInfoEntry {
 			path: PathBuf::from("dir_2/file"),
 			status: StatusEntry::New,
+			added: 0,
+			deleted: 0,
+			unresolved_count: None,
 		},
 		StatusInfoEntry {
 			path: PathBuf::from("dir_2/file2"),
 			status: StatusEntry::New,
+			added: 0,
+			deleted: 0,
+			unresolved_count: None,
 		},
 	];
 
@@ -332,6 +344,81 @@ pub fn add_unstages_new_ignored_files(sandbox: TempDir, #[with(&sandbox)] repo: 
 		.entries()
 		.iter()
 		.all(|entry| entry.path.extension() != Some("png".as_ref()) || entry.path == Path::new("tracked.png")));
+
+	Ok(())
+}
+
+/// «й» written as «и» + U+0306 (NFD) — the form macOS hands over for files that came through
+/// Finder or a browser, and the form `std::fs::read_dir` returns on APFS, which keeps names as given.
+const NAME_NFD: &str = "\u{0438}\u{0306}.docx";
+/// The same «й» as one code point (NFC).
+const NAME_NFC: &str = "\u{0439}.docx";
+
+/// With `core.precomposeunicode` on (libgit2 sets it at init/clone on macOS), libgit2 composes the
+/// names it reads from the working copy into NFC — but only in the workdir iterator
+/// (`git_fs_path_diriter_next`, under `GIT_USE_ICONV`), not in `git_index_add_bypath`. A path that
+/// reaches `add_path` decomposed is stored decomposed, so the commit carries NFD while every Mac
+/// that checks it out then reads the file back as NFC: the NFD entry shows as deleted and the NFC
+/// name as new. Core git composes such paths before staging, so the index must hold NFC here.
+#[rstest]
+pub fn add_composes_decomposed_names_when_precomposeunicode(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let root = sandbox.path();
+	repo.repo().config()?.set_bool("core.precomposeunicode", true)?;
+
+	fs::create_dir(root.join("dir"))?;
+	fs::write(root.join("dir").join(NAME_NFD), "content")?;
+	fs::write(root.join(NAME_NFD), "content")?;
+
+	repo.add_glob(vec![PathBuf::from("dir"), PathBuf::from(NAME_NFD)])?;
+
+	let staged = index_snapshot(&repo)?;
+	let mut paths = staged.keys().cloned().collect::<Vec<_>>();
+	paths.sort();
+
+	assert_eq!(paths, vec![format!("dir/{NAME_NFC}"), NAME_NFC.to_string()], "index must hold NFC names");
+
+	Ok(())
+}
+
+#[rstest]
+pub fn add_glob_force_composes_decomposed_names_when_precomposeunicode(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	repo.repo().config()?.set_bool("core.precomposeunicode", true)?;
+	fs::write(sandbox.path().join(NAME_NFD), "content")?;
+
+	repo.add_glob_force(vec![PathBuf::from(NAME_NFD)])?;
+
+	assert_eq!(index_snapshot(&repo)?.into_keys().collect::<Vec<_>>(), vec![NAME_NFC.to_string()]);
+
+	Ok(())
+}
+
+/// A catalog committed before the fix holds the decomposed name: staging the file again leaves one entry,
+/// the composed one, not both.
+#[rstest]
+pub fn add_replaces_a_decomposed_entry_already_in_the_index(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	repo.repo().config()?.set_bool("core.precomposeunicode", false)?;
+	fs::write(sandbox.path().join(NAME_NFD), "content")?;
+	repo.add_glob(vec![PathBuf::from(NAME_NFD)])?;
+	repo.commit_debug()?;
+
+	repo.repo().config()?.set_bool("core.precomposeunicode", true)?;
+	fs::write(sandbox.path().join(NAME_NFD), "changed")?;
+	repo.add_glob(vec![PathBuf::from(NAME_NFD)])?;
+
+	assert_eq!(index_snapshot(&repo)?.into_keys().collect::<Vec<_>>(), vec![NAME_NFC.to_string()]);
+
+	Ok(())
+}
+
+/// Without the flag (Linux and Windows clones) names are staged as given, as before.
+#[rstest]
+pub fn add_keeps_decomposed_names_without_precomposeunicode(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	repo.repo().config()?.set_bool("core.precomposeunicode", false)?;
+	fs::write(sandbox.path().join(NAME_NFD), "content")?;
+
+	repo.add_glob(vec![PathBuf::from(NAME_NFD)])?;
+
+	assert_eq!(index_snapshot(&repo)?.into_keys().collect::<Vec<_>>(), vec![NAME_NFD.to_string()]);
 
 	Ok(())
 }

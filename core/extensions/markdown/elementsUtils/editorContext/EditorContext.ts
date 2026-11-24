@@ -10,6 +10,8 @@ import { type Editor, Extension } from "@tiptap/core";
 import type { MutableRefObject } from "react";
 
 export interface EditorContextValue {
+	/** Article pages have a title paragraph; embedded documents do not. */
+	hasTitle?: boolean;
 	theme?: Theme;
 	isMac?: boolean;
 	articleProps?: ClientArticleProps;
@@ -35,6 +37,9 @@ declare module "@tiptap/core" {
 export const EDITOR_CONTEXT_STORAGE_KEY = "editorContext";
 
 export const getEditorContext = (editor: Editor): EditorContextValue => editor?.storage?.editorContext ?? {};
+
+export const isEmbeddedEditor = (editor: Editor): boolean =>
+	Boolean(getEditorContext(editor).resourceService?.isEmbedded);
 
 export const setEditorContext = (editor: Editor, value: Partial<EditorContextValue>): void => {
 	if (!editor?.storage?.editorContext) return;

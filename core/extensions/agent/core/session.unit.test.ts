@@ -260,7 +260,7 @@ describe("AgentSession.closeInterruptedTurn", () => {
 
 	test("does nothing when the session is idle", () => {
 		const events: AgentEvent[] = [{ type: "user_message", turnId: "turn-1", ts: 1, content: "hi" }];
-		const session = createSession(events);
+		const session = createSession([...events]);
 
 		expect(session.closeInterruptedTurn()).toBe(false);
 		expect(session.events).toEqual(events);

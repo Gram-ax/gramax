@@ -32,7 +32,7 @@ const withActions: CardState[] = ["ready", "unpublished", "broken"];
 
 const CardView = (props: CardViewProps) => {
 	const { state, link, className, logo, footer, isReadOnly, onCardClick, onErrorClick } = props;
-	const { isNext, isStatic, isDocportal } = usePlatform();
+	const { isStatic, isDocportal } = usePlatform();
 	const isPlaceholder = isNotLoadedStatus(state);
 	const isFailed = state === "clone-error" || state === "clone-failed";
 	const renderLogo = !!logo && !isCloningStatus(state) && state !== "clone-error";
@@ -41,7 +41,7 @@ const CardView = (props: CardViewProps) => {
 	const onClick = () => {
 		if (isReadOnly) return;
 		if (state === "clone-error") return onErrorClick?.();
-		if (isNext || isStatic || isDocportal || isCloningStatus(state)) return;
+		if (isStatic || isDocportal || isCloningStatus(state)) return;
 		onCardClick();
 	};
 

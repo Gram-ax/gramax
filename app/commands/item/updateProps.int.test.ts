@@ -46,7 +46,7 @@ describe("item/updateProps", () => {
 		delete global.app;
 		delete global.commands;
 		delete global.config;
-		// Jest runs as "next", which AppConfig treats as read-only; the editor this covers is not.
+		// Jest runs as "docportal", which AppConfig treats as read-only; the editor this covers is not.
 		getConfig().isReadOnly = false;
 		app = await getApp();
 		commands = createCommands(app);

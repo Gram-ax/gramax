@@ -1,6 +1,6 @@
 import AppBusy, { type BusyHold, useBusy } from "@core-ui/AppBusy";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { useSyncCount } from "@core-ui/ContextServices/SyncCount/useSyncCount";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
 import SyncLayout from "@ext/git/actions/Sync/components/SyncLayout";
@@ -10,10 +10,11 @@ import t from "@ext/localization/locale/translate";
 import useSourceData from "@ext/storage/components/useSourceData";
 import { useOpenRestoreSourceTokenModal } from "@ext/storage/logic/SourceDataProvider/components/useOpenRestoreSourceTokenModal";
 import { useOpenStorageNotConnectedModal } from "@ext/storage/logic/SourceDataProvider/components/useOpenStorageNotConnectedModal";
+import { HintId, HintPopover } from "@ui-kit/HintPopover";
 import { useCallback, useEffect } from "react";
 
 const Sync = ({ disable }: { disable?: boolean }) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
 	const syncProcess = useBusy("sync");
 
@@ -25,11 +26,11 @@ const Sync = ({ disable }: { disable?: boolean }) => {
 	const openRestoreSourceModal = useOpenRestoreSourceTokenModal(source);
 	const openStorageNotConnectedModal = useOpenStorageNotConnectedModal();
 
-	const availableSync = useAvailableSync();
-	const disabled = disable || !availableSync;
+	const { available, isRevision } = useAvailableSync();
+	const disabled = disable || !available;
 	// Neither state is readable from the icon: it looks the same grey whether the app is offline or
 	// the user is looking at history.
-	const disabledReason = !availableSync
+	const disabledReason = isRevision
 		? t("git.sync.error.at-revision")
 		: disable
 			? t("disabled-reason.sync-offline")
@@ -48,12 +49,10 @@ const Sync = ({ disable }: { disable?: boolean }) => {
 		const handleSyncFinish = () => {
 			hold?.release();
 			hold = null;
-			updateSyncCount({
-				pull: 0,
-				push: 0,
-				changed: 0,
-				hasChanges: false,
-				errorMessage: null,
+			// Sync moves commits only: edits not yet published are still there.
+			updateSyncCount((current) => {
+				const changed = current?.changed ?? 0;
+				return { pull: 0, push: 0, changed, hasChanges: changed > 0, unlisted: current?.unlisted };
 			});
 		};
 
@@ -82,7 +81,6 @@ const Sync = ({ disable }: { disable?: boolean }) => {
 		};
 	}, []);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: apiUrlCreator is a reactive context value hidden behind a service getter
 	const handleSyncClick = useCallback(async () => {
 		if (source?.isInvalid) {
 			if (isEnterprise) {
@@ -96,16 +94,28 @@ const Sync = ({ disable }: { disable?: boolean }) => {
 		await SyncService.sync(apiUrlCreator);
 	}, [apiUrlCreator, source?.isInvalid, openRestoreSourceModal, openStorageNotConnectedModal, isEnterprise]);
 
+	const pullCounter = syncCount?.pull || 0;
+
 	return (
-		<SyncLayout
-			disabled={disabled}
-			disabledReason={disabledReason}
-			onClick={handleSyncClick}
-			pullCounter={syncCount?.pull || 0}
-			pushCounter={syncCount?.push || 0}
-			sourceInvalid={source?.isInvalid}
-			syncProccess={syncProcess}
-		/>
+		<HintPopover
+			description={t("git.sync.hint.description")}
+			id={HintId.SyncIncomingChanges}
+			title={t("git.sync.hint.title")}
+			when={pullCounter > 0 && !disabled && !source?.isInvalid && !syncProcess}
+		>
+			{(hintOpen) => (
+				<SyncLayout
+					disabled={disabled}
+					disabledReason={disabledReason}
+					onClick={handleSyncClick}
+					pullCounter={pullCounter}
+					pushCounter={syncCount?.push || 0}
+					sourceInvalid={source?.isInvalid}
+					syncProccess={syncProcess}
+					tooltipHidden={hintOpen}
+				/>
+			)}
+		</HintPopover>
 	);
 };
 

@@ -8,20 +8,14 @@ viewTest.use({
 });
 
 viewTest.describe("View query param", () => {
-	viewTest("adds ?view param to URL after applying view", async ({ sharedPage, applyView }) => {
-		await applyView();
-
-		const url = new URL(sharedPage.url());
-		expect(url.searchParams.get("view")).toBe(VIEW_ID);
-	});
-
 	viewTest("preserves ?view param when navigating between articles", async ({ sharedPage, applyView }) => {
 		await applyView();
 
 		await sharedPage.getByText("Second children category one").click();
 
-		const url = new URL(sharedPage.url());
-		expect(url.searchParams.get("view")).toBe(VIEW_ID);
+		await expect(sharedPage).toHaveURL(
+			(url) => url.pathname.endsWith("/second-children-category-one") && url.searchParams.get("view") === VIEW_ID,
+		);
 	});
 
 	viewTest(

@@ -1,6 +1,8 @@
 /** biome-ignore-all lint/style/useNamingConvention: __esModule is the jest default-export mock convention */
 jest.mock("@core-ui/ApiServices/FetchService", () => ({ __esModule: true, default: { fetch: jest.fn() } }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({ __esModule: true, default: { value: undefined } }));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => ({
+	useApiUrlCreator: () => ({ getAgentSessionStateUrl: () => ({}) }),
+}));
 jest.mock("@core-ui/ContextServices/GitIndexService", () => ({ __esModule: true, default: { refresh: jest.fn() } }));
 jest.mock("@ext/git/core/Diff/logic/live/liveDiffStore", () => ({ invalidateLiveDiff: jest.fn() }));
 jest.mock("@core-ui/utils/initGlobalFuncs", () => ({ refreshPage: jest.fn() }));

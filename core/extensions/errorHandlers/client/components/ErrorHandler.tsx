@@ -1,4 +1,4 @@
-import Error from "@components/Error";
+import AlertError from "@components/AlertError";
 import React, { type ReactNode } from "react";
 import sendBug from "../../../bugsnag/logic/sendBug";
 
@@ -33,7 +33,7 @@ class ErrorHandler<
 	}
 
 	renderError() {
-		return <Error error={this.state.error} />;
+		return <AlertError error={this.state.error} />;
 	}
 
 	override render() {

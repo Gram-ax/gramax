@@ -5,6 +5,7 @@
  */
 
 import holdArticleAnchor from "@core-ui/hooks/holdArticleAnchor";
+import { useArticleTabsStore } from "@ext/markdown/elements/tabs/logic/ArticleTabsStore";
 
 const ANCHOR = "operation-getpost";
 
@@ -87,5 +88,26 @@ describe("An article holds the anchor its address names", () => {
 		await settle();
 
 		expect(scrollIntoView).not.toHaveBeenCalled();
+	});
+
+	test("opens the tab of the anchor and scrolls once the tab is shown", async () => {
+		useArticleTabsStore.setState({ active: {} });
+		const host = article();
+		host.innerHTML = `<div data-component="tabs" data-tabs-key="a#0" data-active-tab="0">
+			<div class="tab" data-tab-index="0">first</div>
+			<div class="tab" data-tab-index="1"><div id="${ANCHOR}">Get a post</div></div>
+		</div>`;
+		const tabs = host.firstElementChild as HTMLElement;
+		const unsubscribe = useArticleTabsStore.subscribe((state) => {
+			tabs.dataset.activeTab = `${state.active["a#0"] ?? 0}`;
+		});
+
+		const release = holdArticleAnchor(host, ANCHOR);
+		await settle();
+		release();
+		unsubscribe();
+
+		expect(useArticleTabsStore.getState().active).toEqual({ "a#0": 1 });
+		expect(scrollIntoView).toHaveBeenCalledTimes(1);
 	});
 });

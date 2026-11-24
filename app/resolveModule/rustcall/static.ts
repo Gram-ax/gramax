@@ -4,13 +4,13 @@ import ZipFileProvider from "@ext/static/logic/ZipFileProvider";
 import PathUtils from "path";
 import { getSiteDirectoryName } from "../../../apps/cli/src/logic/initialDataUtils/getCatalogName";
 import { getVersionPrefix } from "../../../apps/cli/src/logic/initialDataUtils/getVersionPrefix";
+import { findTreeItem } from "../../../apps/cli/src/logic/initialDataUtils/shippedFiles";
 import {
 	type DirectoryInfoBasic,
 	type ExtendedWindow,
-	type FileInfoBasic,
 	InitialDataKeys,
 } from "../../../apps/cli/src/logic/initialDataUtils/types";
-import { parseCommand } from "./index";
+import { parseCommand, type RustCallOptions } from "./index";
 
 type DiskScope = { kind: "disk"; root: string };
 
@@ -49,17 +49,7 @@ const promisedArticleFiles = (async () => {
 	return fp;
 })();
 
-const findItemByPath = (path: string): FileInfoBasic | DirectoryInfoBasic => {
-	const segments = path.split("/").filter(Boolean);
-	let current: FileInfoBasic | DirectoryInfoBasic = directory;
-
-	for (const segment of segments) {
-		const next = (current as DirectoryInfoBasic).children?.find((child) => child.name === segment);
-		if (!next) return null;
-		current = next;
-	}
-	return current;
-};
+const findItemByPath = (path: string) => findTreeItem(directory, path);
 
 const fsCommands: Record<string, (args: any) => any> = {
 	read_dir: ({ scope, path }) => {
@@ -134,7 +124,7 @@ const fsCommands: Record<string, (args: any) => any> = {
 	},
 };
 
-export const staticCall = async <O>(command: string, args?: any): Promise<O> => {
+export const staticCall = async <O>(command: string, args?: any, _opts?: RustCallOptions): Promise<O> => {
 	const [namespace, cmd] = parseCommand(command);
 	if (namespace === "git") {
 		if (cmd === "is_init") return false as O;

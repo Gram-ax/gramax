@@ -19,7 +19,7 @@ const matchesPattern = (pattern: string, key: string, value: string): boolean =>
 	return patVal === "*" || patVal === value;
 };
 
-// The catalog a path or url points into, ignoring its query
+/** The catalog a router stands in: what `getStickyParams` compares the target with. */
 export const catalogOfPath = (pathname?: string): string | undefined =>
 	RouterPathProvider.parsePath((pathname ?? "").split("?", 1)[0])?.catalogName;
 

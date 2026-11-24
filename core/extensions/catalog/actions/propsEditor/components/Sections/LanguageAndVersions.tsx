@@ -6,7 +6,7 @@ import SectionHeader from "@ext/settings/components/SectionHeader";
 import { useSetting } from "@ext/settings/logic/hooks";
 import { FormDescription, FormField, FormSectionTitle, FormStack } from "@ui-kit/Form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
-import { TagInput } from "@ui-kit/TagInput";
+import { renderTruncatedTag, TagInput } from "@ui-kit/TagInput";
 import type { UseFormReturn } from "react-hook-form";
 import type { FormData } from "../../logic/createFormSchema";
 
@@ -93,6 +93,7 @@ export const EditLanguageAndVersionsProps = ({ form }: LanguageAndVersionsProps)
 						<TagInput
 							onChange={(values) => field.onChange(values)}
 							placeholder={t("forms.catalog-edit-props.props.versions.placeholder")}
+							renderOption={renderTruncatedTag}
 							value={field.value || []}
 						/>
 					)}

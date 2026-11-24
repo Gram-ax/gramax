@@ -1,17 +1,27 @@
 import Skeleton from "@components/Atoms/ImageSkeleton";
-import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import type { ResourceError } from "@core-ui/ContextServices/ResourceService/errors";
 import { useGetResource } from "@core-ui/ContextServices/ResourceService/hooks/useGetResource";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
-import { useAdjustedElementSize } from "@core-ui/hooks/useAdjustedElementSize";
 import useElementInViewport from "@core-ui/hooks/useElementInViewport";
+import { cn } from "@core-ui/utils/cn";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { GanttEditHandler } from "@ext/markdown/elements/diagrams/diagrams/mermaid/gantt/useGanttDrag";
+import { reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
+import getDiagramDefaultScale from "@ext/markdown/elements/diagrams/logic/getDiagramDefaultScale";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import Diagrams from "../../../../../logic/components/Diagram/Diagrams";
-import type DiagramType from "../../../../../logic/components/Diagram/DiagramType";
+import DiagramType from "../../../../../logic/components/Diagram/DiagramType";
+import isSaltSource from "../diagrams/salt/isSaltSource";
+import SaltDiagram from "../diagrams/salt/SaltDiagram";
 import DiagramRender from "./DiagramRender";
+import keepsDiagramTextSize from "./keepsDiagramTextSize";
+import { useDiagramSkeletonSize } from "./useDiagramSkeletonSize";
+import useOwnWidthInColumn from "./useOwnWidthInColumn";
+
+// A diagram taller than the page goes on to the next pages at full size: ImagePaginator would shrink it to fit.
+const KEEP_TEXT_SIZE_IN_PRINT = { "--pdf-min-scale": 1 } as CSSProperties;
 
 const DIAGRAM_SKELETON_MIN_HEIGHT = "12rem";
 
@@ -28,32 +38,50 @@ interface DiagramDataProps {
 	isPrint?: boolean;
 	scale?: number;
 	openEditor?: () => void;
+	onGanttEdit?: GanttEditHandler;
+	/** Told the diagram's own width when it fits the column: the editor sizes the handle to it. */
+	onOwnWidth?: (width: number | undefined) => void;
 }
 
-const DiagramData = (props: DiagramDataProps) => {
-	const { src, title, content, diagramName, openEditor, width, height, noEm, commentId, float, isPrint, scale } =
-		props;
+const ResourceDiagram = (props: DiagramDataProps) => {
+	const {
+		src,
+		title,
+		content,
+		diagramName,
+		openEditor,
+		width,
+		height,
+		noEm,
+		commentId,
+		float,
+		isPrint,
+		scale,
+		onGanttEdit,
+		onOwnWidth,
+	} = props;
 	const diagramsServiceUrl = PageDataContextService.value.settings?.services?.["diagram-renderer"]?.endpoint;
 	const { getBuffer } = ResourceService.value;
 
-	const articleRef = ArticleRefService.value;
 	const ref = useRef<HTMLDivElement | HTMLImageElement>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const [data, setData] = useState(null);
 	const [isLoaded, setIsLoaded] = useState(false);
 	const [error, setError] = useState<ResourceError>(null);
+	const [saltSource, setSaltSource] = useState<string>(null);
 
 	const isInViewport = useElementInViewport(containerRef, {
 		rootMargin: "600px 0px",
 		enabled: !isPrint,
 	});
 
-	const getParentWidth = useCallback(
-		() => articleRef?.current?.firstElementChild?.firstElementChild?.clientWidth ?? 0,
-		[],
-	);
-
-	const size = useAdjustedElementSize({ width, height, scale, getParentWidth });
+	const size = useDiagramSkeletonSize({
+		width,
+		height,
+		scale,
+		fillsColumn: !!getDiagramDefaultScale(diagramName, float),
+		containerRef,
+	});
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
@@ -68,13 +96,18 @@ const DiagramData = (props: DiagramDataProps) => {
 			ErrorConfirmService.stop();
 			try {
 				if (resourceError) {
+					reportDiagramError(resourceError, { type: diagramName, phase: "resource" });
+					setSaltSource(null);
 					setError(resourceError);
 					setIsLoaded(true);
 					ErrorConfirmService.start();
 					return;
 				}
 				setError(null);
-				setData(await new Diagrams(diagramsServiceUrl).getDiagram(diagramName, buffer?.toString()));
+				const source = buffer?.toString();
+				const isSalt = diagramName === DiagramType["plant-uml"] && isSaltSource(source);
+				setSaltSource(isSalt ? source : null);
+				if (!isSalt) setData(await new Diagrams(diagramsServiceUrl).getDiagram(diagramName, source));
 			} catch (err) {
 				setError(err);
 			}
@@ -89,6 +122,14 @@ const DiagramData = (props: DiagramDataProps) => {
 		!isInViewport,
 	);
 
+	const ownWidth = useOwnWidthInColumn(data, containerRef);
+	useEffect(() => {
+		onOwnWidth?.(ownWidth);
+	}, [ownWidth, onOwnWidth]);
+	const keepsTextSize = keepsDiagramTextSize(data, { scale, ownWidth, float });
+
+	if (saltSource !== null) return <SaltDiagram {...props} content={saltSource} />;
+
 	return (
 		<div
 			data-component="diagram"
@@ -97,12 +138,28 @@ const DiagramData = (props: DiagramDataProps) => {
 			data-resize-container={float && !openEditor ? true : undefined}
 			data-testid={diagramName}
 			ref={containerRef}
+			style={isPrint && keepsTextSize ? KEEP_TEXT_SIZE_IN_PRINT : undefined}
 		>
-			<BlockCommentView className="rounded-lg" commentId={commentId}>
+			{/* The reader's resizer row keeps the card margins inside; hold the skeleton's margins the same way. */}
+			<BlockCommentView
+				className={cn(
+					"rounded-lg",
+					!openEditor && !isLoaded && "flow-root",
+					keepsTextSize && !isPrint && "wide-diagram-comment",
+				)}
+				commentId={commentId}
+			>
 				<Skeleton
 					height={size?.height}
 					isLoaded={isLoaded}
-					style={!isLoaded && !size?.height ? { minHeight: DIAGRAM_SKELETON_MIN_HEIGHT } : undefined}
+					style={
+						isLoaded
+							? undefined
+							: {
+									margin: "0.5em auto",
+									minHeight: size?.height ? undefined : DIAGRAM_SKELETON_MIN_HEIGHT,
+								}
+					}
 					width={size?.width}
 				>
 					<DiagramRender
@@ -110,8 +167,11 @@ const DiagramData = (props: DiagramDataProps) => {
 						diagramName={diagramName}
 						downloadSrc={src}
 						error={error}
+						float={float}
 						isPrint={isPrint}
+						onGanttEdit={onGanttEdit}
 						openEditor={openEditor}
+						ownWidth={ownWidth}
 						ref={ref}
 						scale={scale}
 						title={title}
@@ -122,5 +182,8 @@ const DiagramData = (props: DiagramDataProps) => {
 		</div>
 	);
 };
+
+const DiagramData = (props: DiagramDataProps) =>
+	props.diagramName === DiagramType.salt ? <SaltDiagram {...props} /> : <ResourceDiagram {...props} />;
 
 export default DiagramData;

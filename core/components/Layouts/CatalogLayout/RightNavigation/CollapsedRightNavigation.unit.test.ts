@@ -1,4 +1,5 @@
 import t from "@ext/localization/locale/translate";
+import { useArticleTocStore } from "@ext/navigation/article/logic/ArticleTocStore";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { GlassToolbar } from "@ui-kit/GlassToolbar";
 import { TooltipProvider } from "@ui-kit/Tooltip";
@@ -10,8 +11,8 @@ let mockHasLinksSectionContent = false;
 let mockHasPropertiesSectionContent = true;
 
 jest.mock("@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider", () => ({
-	useArticlePropsStore: (selector: (state: { data: { errorCode?: number; tocItems: unknown[] } }) => unknown) =>
-		selector({ data: { errorCode: undefined, tocItems: [{ id: "intro" }] } }),
+	useArticlePropsStore: (selector: (state: { data: { errorCode?: number } }) => unknown) =>
+		selector({ data: { errorCode: undefined } }),
 }));
 
 // A real Popover trigger: the collapsed trigger is handed to it through a TooltipTrigger, and that
@@ -84,6 +85,26 @@ describe("CollapsedRightNavigation", () => {
 	beforeEach(() => {
 		mockHasLinksSectionContent = false;
 		mockHasPropertiesSectionContent = true;
+		useArticleTocStore.setState({ items: [{ url: "#intro", title: "Intro", items: [] }] });
+	});
+
+	const renderNavigation = () =>
+		render(createElement(TooltipProvider, null, createElement(GlassToolbar, null, createElement(Navigation))));
+
+	it("hides the table of contents of an article without headings", () => {
+		useArticleTocStore.setState({ items: [] });
+
+		renderNavigation();
+
+		expect(screen.queryByRole("button", { name: t("in-article") })).toBeNull();
+	});
+
+	it("keeps the table of contents while the article is not scanned yet", () => {
+		useArticleTocStore.setState({ items: null });
+
+		renderNavigation();
+
+		expect(screen.getByRole("button", { name: t("in-article") })).toBeTruthy();
 	});
 
 	it("does not render links when their section is empty", () => {

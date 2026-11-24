@@ -14,8 +14,16 @@ import { WorkspaceStyling } from "./components/WorkspaceStyling";
 const useWorkspaceComponentCommon = () => {
 	const { settings, ensureLoaded, getTabError, isInitialLoading, isRefreshing } = useSettings();
 
-	const { savedSettings, localSettings, setLocalSettings, isSaving, handleInputChange, handleSave, saveError } =
-		useWorkspaceSettings();
+	const {
+		savedSettings,
+		localSettings,
+		setLocalSettings,
+		isSaving,
+		handleInputChange,
+		handleDefaultGroupChange,
+		handleSave,
+		saveError,
+	} = useWorkspaceSettings();
 
 	const isEqual = useCheck(savedSettings, localSettings);
 
@@ -48,6 +56,7 @@ const useWorkspaceComponentCommon = () => {
 		settings,
 		tabError: getTabError("workspace"),
 		handleInputChange,
+		handleDefaultGroupChange,
 		handleSave,
 		isSaveDisabled,
 	};
@@ -57,6 +66,7 @@ const WorkspaceComponent = () => {
 	const {
 		ensureLoaded,
 		handleInputChange,
+		handleDefaultGroupChange,
 		handleSave,
 		isSaving,
 		isWorkspaceInitialLoading,
@@ -87,7 +97,11 @@ const WorkspaceComponent = () => {
 			saveError={saveError}
 			tabError={tabError}
 		>
-			<WorkspaceInfoDefault localSettings={localSettings} onInputChange={handleInputChange} />
+			<WorkspaceInfoDefault
+				localSettings={localSettings}
+				onDefaultGroupChange={handleDefaultGroupChange}
+				onInputChange={handleInputChange}
+			/>
 			<WorkspaceRepositories
 				localSettings={localSettings}
 				selectResources={selectResources ?? []}

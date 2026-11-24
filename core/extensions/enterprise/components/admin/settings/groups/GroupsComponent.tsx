@@ -1,5 +1,9 @@
 import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
 import { BulkGroupsCard } from "@ext/enterprise/components/admin/settings/groups/BulkGroupsCard";
+import {
+	ArchiveDropdownItem,
+	RestoreDropdownItem,
+} from "@ext/enterprise/components/admin/settings/groups/components/ArchiveDropdownItems";
 import { GroupCard } from "@ext/enterprise/components/admin/settings/groups/GroupCard";
 import { useGroupsViewModel } from "@ext/enterprise/components/admin/settings/groups/hooks/useGroupsViewModel";
 import { TypeFilterDropdown } from "@ext/enterprise/components/admin/settings/users/components/TypeFilterDropdown";
@@ -50,8 +54,24 @@ const GroupsComponent = () => {
 				searchPlaceholder={t("enterprise.admin.groups.find")}
 				toolbarActions={
 					<>
-						<SelectionDropdown isLoading={data.delete.isDeleting} selectedCount={data.selected.length}>
-							<EditDropdownItem onSelect={card.bulk.openSelected} />
+						<SelectionDropdown
+							isLoading={data.delete.isDeleting || data.archive.isArchiving}
+							selectedCount={data.selected.length}
+						>
+							{data.showsArchived ? (
+								<RestoreDropdownItem onSelect={() => void data.archive.restoreSelected()} />
+							) : (
+								<>
+									<EditDropdownItem onSelect={card.bulk.openSelected} />
+									<WithTooltip tooltip={data.archive.disabledReason}>
+										<ArchiveDropdownItem
+											disabled={Boolean(data.archive.disabledReason)}
+											onConfirm={() => void data.archive.archiveSelected()}
+											selectedCount={data.selected.length}
+										/>
+									</WithTooltip>
+								</>
+							)}
 							<WithTooltip
 								tooltip={
 									data.delete.disabled
@@ -70,10 +90,10 @@ const GroupsComponent = () => {
 					</>
 				}
 				toolbarLeftActions={
-					<TypeFilterDropdown<"owner">
+					<TypeFilterDropdown<"owner" | "archived">
 						onSelectType={data.filter.type.set}
 						selectedType={data.filter.type.selected}
-						types={["owner"]}
+						types={["owner", "archived"]}
 					/>
 				}
 			/>

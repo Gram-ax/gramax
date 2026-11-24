@@ -1,4 +1,4 @@
-import { MAX_PANEL_Z_INDEX, PANEL_DEFAULT_HEIGHT, PANEL_DEFAULT_WIDTH } from "../constants";
+import { MAX_PANEL_Z_INDEX, PANEL_DEFAULT_HEIGHT, PANEL_DEFAULT_WIDTH, SIDE_ZONE_MIN_WIDTH } from "../constants";
 import { useFloatingPanelStore } from "./useFloatingPanelStore";
 
 describe("useFloatingPanelStore z-index ordering", () => {
@@ -64,6 +64,26 @@ describe("useFloatingPanelStore z-index ordering", () => {
 			position: { x: 100, y: 120 },
 			size: { width: 400, height: 560 },
 		});
+	});
+
+	it("does not store a side zone width below its minimum", () => {
+		useFloatingPanelStore.getState().setSideZoneWidth("right", 92);
+
+		expect(useFloatingPanelStore.getState().sideZoneWidths.right).toBe(SIDE_ZONE_MIN_WIDTH);
+	});
+
+	it("normalizes a persisted side zone width below its minimum", async () => {
+		localStorage.setItem(
+			"floating-panel-state",
+			JSON.stringify({
+				state: { panels: {}, sideZoneWidths: { right: 92 } },
+				version: 0,
+			}),
+		);
+
+		await useFloatingPanelStore.persist.rehydrate();
+
+		expect(useFloatingPanelStore.getState().sideZoneWidths.right).toBe(SIDE_ZONE_MIN_WIDTH);
 	});
 
 	it("does not update the store for an unchanged transient placement", () => {

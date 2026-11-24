@@ -1,11 +1,10 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { moveArticleProperty, saveArticleProperty } from "@ext/properties/logic/saveArticleProperties";
 import { useCallback } from "react";
 
 export const useUpdateViewArticle = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: apiUrlCreator is context
 	return useCallback(
 		(articlePath: string, property: string, value: string, isDelete?: boolean, moveFrom?: string | null) => {
 			if (moveFrom !== undefined) {

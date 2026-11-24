@@ -3,7 +3,7 @@ import type YamlFileConfig from "@core/utils/YamlFileConfig";
 import type { AppConfigWithGesCloud } from "@ext/enterprise-cloud/config/AppConfigWithGesCloud";
 import { Level, trace } from "@ext/loggers/opentelemetry";
 import { getExecutingEnvironment } from "../../../app/resolveModule/env";
-import { GesCloudApi, type GesCloudUserWithPermissions } from "./GesCloudApi";
+import { GesCloudApi } from "./GesCloudApi";
 import { updateGesCloudUrl } from "./logic/GesCloudUrl/GesCloudUrlUtils";
 
 const CLOUD_INSTANCE_URL_TIMEOUT_MS = 10_000;
@@ -48,18 +48,6 @@ export class GesCloudManager {
 	@trace({ level: Level.Important })
 	setGesCloudUrl(gesCloudUrl: string) {
 		return this._updateConfig({ url: gesCloudUrl });
-	}
-
-	/** Who the app opens as while Gramax Cloud cannot be reached: the user it described last time. */
-	getLastUser(): GesCloudUserWithPermissions | undefined {
-		return this._config?.inner?.()?.cloudUser;
-	}
-
-	async saveLastUser(user: GesCloudUserWithPermissions | undefined) {
-		if (!this._config || JSON.stringify(user) === JSON.stringify(this.getLastUser())) return;
-		if (user) this._config.set("cloudUser", user);
-		else this._config.delete("cloudUser");
-		await this._config.save();
 	}
 
 	private _getConfig(): EnterpriseCloudConfig {

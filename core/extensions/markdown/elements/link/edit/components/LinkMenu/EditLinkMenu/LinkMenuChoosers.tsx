@@ -18,6 +18,7 @@ import { CommandGroup, CommandItem } from "@ui-kit/Command";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 interface LinkMenuCatalogChooserProps {
+	preserveEmpty?: boolean;
 	searchValue: string;
 	catalogName: string;
 	setCatalogName: (catalogName: string) => void;
@@ -44,7 +45,8 @@ export const LinkMenuArticleChooser = (props: LinkMenuArticleChooserProps) => {
 	const [isLoading, setIsLoading] = useState(false);
 	const id = useId();
 	const scrollRef = useRef<HTMLDivElement>(null);
-	const currentPathname = useArticlePropsStore((s) => `/${s.data?.pathname}`);
+	// The menu also opens on the home page, where there is no article and the store hands the selector null.
+	const currentPathname = useArticlePropsStore((s) => (s ? `/${s.data.pathname}` : ""));
 
 	const { call: getItemLinks } = useApi<LinkItem[]>({
 		url: (api) => api.getLinkItems(catalogName),
@@ -165,7 +167,7 @@ export const LinkMenuArticleChooser = (props: LinkMenuArticleChooserProps) => {
 	);
 };
 
-export const LinkMenuCatalogChooser = ({ searchValue, setCatalogName }: LinkMenuCatalogChooserProps) => {
+export const LinkMenuCatalogChooser = ({ searchValue, setCatalogName, preserveEmpty }: LinkMenuCatalogChooserProps) => {
 	const [options, setOptions] = useState<CatalogSummary[]>([]);
 	const [isLoading, setIsLoading] = useState(false);
 	const id = useId();
@@ -205,6 +207,9 @@ export const LinkMenuCatalogChooser = ({ searchValue, setCatalogName }: LinkMenu
 				</CommandItem>
 			));
 	}, [options, searchValue, setCatalogName, id]);
+
+	// The menu turns cmdk filtering off, so cmdk keeps an empty group's heading next to the menu's "no results".
+	if (!preserveEmpty && !isLoading && allOptions.length === 0) return null;
 
 	return (
 		<CommandGroup

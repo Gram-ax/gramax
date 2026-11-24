@@ -53,6 +53,22 @@
 	outline-offset: -2px;
 }
 
+/* The selected block's frame already shows where the focus is: the picture's own ring would be a second one. */
+[data-iseditable="true"] .ProseMirror-selectednode [data-media-player] video:focus-visible {
+	outline: none;
+}
+
+/* A player in full screen is the whole screen, not a block of the article. */
+[data-iseditable="true"] .ProseMirror-selectednode [data-media-player][data-fullscreen] {
+	outline: none;
+}
+
+/* A player paints its picture and controls over the inner edge of its box. */
+[data-iseditable="true"] .ProseMirror-selectednode video[data-focusable="true"],
+[data-iseditable="true"] .ProseMirror-selectednode [data-media-player][data-focusable="true"] {
+	outline-offset: 0;
+}
+
 .ProseMirror[contentEditable="true"] a {
 	cursor: text !important;
 }
@@ -112,6 +128,20 @@
 .ProseMirror .active [data-comment-block="true"] {
 	outline: 2px solid var(--color-comment-block-hover-border);
 	background: unset;
+}
+
+/* A diagram wider than the column scrolls in the article's width: the outline goes round what is seen, not the column. */
+.ProseMirror .has-comment .wide-diagram-comment[data-comment="true"] {
+	outline: none;
+}
+
+.ProseMirror .has-comment .wide-diagram-comment[data-comment="true"] .width-wrapper {
+	outline: 2px solid var(--color-comment-block-border);
+	border-radius: var(--radius-large);
+}
+
+.ProseMirror .active .wide-diagram-comment[data-comment-block="true"] .width-wrapper {
+	outline-color: var(--color-comment-block-hover-border);
 }
 
 .ProseMirror [data-gallery-items] > * > * :is([data-focusable="true"], [data-comment-block="true"]) {
@@ -263,6 +293,15 @@
 	line-height: 1.3 !important;
 	color: var(--color-article-heading-text);
 	caret-color: var(--color-article-heading-text) !important;
+}
+
+[data-whole-article] > .ProseMirror > p:first-of-type {
+	margin-top: 0;
+	margin-bottom: 0.5rem;
+	font-size: 1.3em;
+	font-weight: 700;
+	line-height: 1.3;
+	color: var(--color-article-heading-text);
 }
 
 .ProseMirror gr-file {

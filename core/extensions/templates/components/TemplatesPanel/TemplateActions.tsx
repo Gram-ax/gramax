@@ -1,5 +1,5 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import EditMarkdownTrigger from "@ext/article/actions/EditMarkdownTrigger";
 import DeleteItem from "@ext/item/actions/DeleteItem";
 import t from "@ext/localization/locale/translate";
@@ -14,7 +14,7 @@ type TemplateActionsProps = {
 };
 
 export const TemplateActions = ({ template, onRefresh }: TemplateActionsProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { selectedID } = TemplateService.value;
 
 	const loadContent = async () => {

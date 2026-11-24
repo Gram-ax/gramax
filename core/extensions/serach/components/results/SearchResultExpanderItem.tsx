@@ -8,5 +8,5 @@ export interface SearchResultExpanderItemProps {
 export const SearchResultExpanderItem = (props: SearchResultExpanderItemProps) => {
 	const { count } = props;
 
-	return <SearchResultRow>{t("search.hidden-results").replace("{{count}}", String(count))}</SearchResultRow>;
+	return <SearchResultRow>{t("search.hidden-results", { count })}</SearchResultRow>;
 };

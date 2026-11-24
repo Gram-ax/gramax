@@ -1,4 +1,5 @@
 import Date from "@components/Atoms/Date";
+import ConflictIndicator from "@ext/git/core/GitConflict/components/ConflictIndicator";
 import type { InboxArticle } from "@ext/inbox/models/types";
 import t from "@ext/localization/locale/translate";
 import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
@@ -19,11 +20,16 @@ export const InboxNoteHeader = ({ note, onDelete, onEdit }: InboxNoteHeaderProps
 			<TextOverflowTooltip className="min-w-0 font-medium text-sm">
 				{note.title || t("article.no-name")}
 			</TextOverflowTooltip>
+			{note.hasConflict && (
+				<span className="flex shrink-0 self-center">
+					<ConflictIndicator />
+				</span>
+			)}
 			<Date className="shrink-0 text-xs text-muted font-normal" date={note.props.date ?? ""} />
 		</div>
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<MenuItemIconButton icon="ellipsis" />
+				<MenuItemIconButton aria-label={t("actions")} icon="ellipsis" />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">
 				<DropdownMenuItem onSelect={() => onEdit(note)}>

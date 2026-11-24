@@ -13,6 +13,7 @@ import type ConfluenceConverter from "@ext/confluence/core/model/ConfluenceConve
 import type ConfluenceImportData from "@ext/confluence/core/model/ConfluenceImportData";
 import type ConfluenceSourceData from "@ext/confluence/core/model/ConfluenceSourceData";
 import type ConfluenceStorageData from "@ext/confluence/core/model/ConfluenceStorageData";
+import { resolveConfluenceServerUrl } from "@ext/confluence/core/server/logic/confluenceServerUrl";
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
 import t from "@ext/localization/locale/translate";
 import MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
@@ -133,7 +134,7 @@ export default class ConfluenceStorage {
 				stack: error.stack,
 				json: jsonString,
 			});
-			const pageUrl = article.domain + article.linkUi;
+			const pageUrl = resolveConfluenceServerUrl(article.domain, article.linkUi);
 
 			return generateUnsupportedMd("Confluence", pageUrl, "page", error.stack, jsonString);
 		}

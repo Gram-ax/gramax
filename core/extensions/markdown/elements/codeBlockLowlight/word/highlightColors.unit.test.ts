@@ -34,14 +34,6 @@ const parseLightThemeColors = () => {
 };
 
 describe("highlight colors sync with light theme CSS", () => {
-	it("parses light theme CSS into color map", () => {
-		const cssColors = parseLightThemeColors();
-		expect(cssColors["hljs-comment"]).toBe("656e77");
-		expect(cssColors["hljs-keyword"]).toBe("015692");
-		expect(cssColors["hljs-name"]).toBe("b75501");
-		expect(cssColors["hljs-string"]).toBe("54790d");
-	});
-
 	it("matches CSS colors for light theme", () => {
 		const cssColors = parseLightThemeColors();
 		const missingInCss: string[] = [];

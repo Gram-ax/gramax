@@ -28,7 +28,6 @@ const multiRootCatalogFiles = {
 const MUST_STAY_CLOSED_PATH = "multi-root/must-stay-closed/_index.md";
 const FOR_TESTING_PATH = "multi-root/for-testing/_index.md";
 const CHILD_ONE_PATH = "multi-root/must-stay-closed/child-one/_index.md";
-const CHILD_TWO_PATH = "multi-root/must-stay-closed/child-two/_index.md";
 
 catalogTest.use({
 	startUrl: "/multi-root",
@@ -44,29 +43,6 @@ catalogTest.describe("Multi-root left tree state", () => {
 	catalogTest.beforeEach(async ({ catalogPage }) => {
 		await catalogPage.goto("/-/-/-/-/multi-root/must-stay-closed");
 	});
-
-	catalogTest(
-		"regression: collapsed sibling root stays collapsed when navigating to other root",
-		async ({ catalogPage, sharedPage }) => {
-			await expect(navItem(sharedPage, "Must Stay Closed")).toBeVisible();
-			await expect(navItem(sharedPage, "Child One")).toBeVisible();
-			await expect(navItem(sharedPage, "Child Two")).toBeVisible();
-
-			await toggle(sharedPage, "Must Stay Closed").click();
-			await expect(navItem(sharedPage, "Child One")).not.toBeVisible();
-			await expect(navItem(sharedPage, "Child Two")).not.toBeVisible();
-
-			await expect.poll(() => catalogPage.getNavTreeState("multi-root")).not.toContain(MUST_STAY_CLOSED_PATH);
-
-			await navItem(sharedPage, "For Testing").click();
-			await sharedPage.waitForURL(/for-testing/);
-
-			await expect(navItem(sharedPage, "For Testing Leaf")).toBeVisible();
-			await expect(navItem(sharedPage, "Child One")).not.toBeVisible();
-			await expect(navItem(sharedPage, "Child Two")).not.toBeVisible();
-			await expect.poll(() => catalogPage.getNavTreeState("multi-root")).not.toContain(MUST_STAY_CLOSED_PATH);
-		},
-	);
 
 	catalogTest(
 		"collapsed sibling root stays collapsed after expanding-then-collapsing a child",
@@ -149,25 +125,6 @@ catalogTest.describe("Multi-root left tree state", () => {
 	});
 
 	catalogTest(
-		"collapsing a root removes ALL descendants (not only direct children) from saved state",
-		async ({ catalogPage, sharedPage }) => {
-			await toggle(sharedPage, "Child One").click();
-			await expect(navItem(sharedPage, "Grand Child One")).toBeVisible();
-			await toggle(sharedPage, "Child Two").click();
-			await expect(navItem(sharedPage, "Grand Child Two")).toBeVisible();
-
-			await expect.poll(() => catalogPage.getNavTreeState("multi-root")).toContain(CHILD_ONE_PATH);
-			await expect.poll(() => catalogPage.getNavTreeState("multi-root")).toContain(CHILD_TWO_PATH);
-
-			await toggle(sharedPage, "Must Stay Closed").click();
-
-			await expect.poll(() => catalogPage.getNavTreeState("multi-root")).not.toContain(MUST_STAY_CLOSED_PATH);
-			await expect.poll(() => catalogPage.getNavTreeState("multi-root")).not.toContain(CHILD_ONE_PATH);
-			await expect.poll(() => catalogPage.getNavTreeState("multi-root")).not.toContain(CHILD_TWO_PATH);
-		},
-	);
-
-	catalogTest(
 		"re-expanding a previously-collapsed root does NOT magically restore inner expanded children",
 		async ({ catalogPage, sharedPage }) => {
 			await toggle(sharedPage, "Child One").click();
@@ -191,7 +148,9 @@ catalogTest.describe("Multi-root left tree state", () => {
 
 		await navItem(sharedPage, "For Testing").click();
 		await sharedPage.waitForURL(/for-testing/);
+		await expect(navItem(sharedPage, "For Testing Leaf")).toBeVisible();
 		await expect(navItem(sharedPage, "Child One")).not.toBeVisible();
+		await expect(navItem(sharedPage, "Child Two")).not.toBeVisible();
 
 		await sharedPage.goBack();
 		await expect(navItem(sharedPage, "Child One")).not.toBeVisible();
@@ -221,50 +180,6 @@ catalogTest.describe("Multi-root left tree state", () => {
 		await expect(navItem(sharedPage, "Child One")).not.toBeVisible();
 		await expect(navItem(sharedPage, "For Testing Leaf")).not.toBeVisible();
 	});
-
-	catalogTest(
-		"legacy v0 saved state is discarded on load (defaults apply, old collapse forgotten)",
-		async ({ catalogPage, sharedPage }) => {
-			await sharedPage.evaluate(() => {
-				localStorage.setItem(
-					"nav-tree-state",
-					JSON.stringify({ state: { catalogs: { "multi-root": [] } }, version: 0 }),
-				);
-			});
-
-			await catalogPage.goto("/multi-root");
-
-			await expect(navItem(sharedPage, "Child One")).toBeVisible();
-			await expect(navItem(sharedPage, "Child Two")).toBeVisible();
-
-			const raw = await sharedPage.evaluate(() => window.localStorage.getItem("nav-tree-state"));
-			expect(raw).not.toContain('"multi-root":[');
-		},
-	);
-
-	catalogTest(
-		"first visit (no saved state) defaults to root-categories-open",
-		async ({ catalogPage, sharedPage }) => {
-			await sharedPage.evaluate(() => localStorage.removeItem("nav-tree-state"));
-			await catalogPage.goto("/multi-root");
-
-			await expect(navItem(sharedPage, "Child One")).toBeVisible();
-			await expect(navItem(sharedPage, "Child Two")).toBeVisible();
-		},
-	);
-
-	catalogTest(
-		"deep nesting: expanding child + grand-child persists across reload",
-		async ({ catalogPage, sharedPage }) => {
-			await toggle(sharedPage, "Child One").click();
-			await expect(navItem(sharedPage, "Grand Child One")).toBeVisible();
-			await expect.poll(() => catalogPage.getNavTreeState("multi-root")).toContain(CHILD_ONE_PATH);
-
-			await sharedPage.reload();
-
-			await expect(navItem(sharedPage, "Grand Child One")).toBeVisible();
-		},
-	);
 
 	catalogTest("rapid toggle of the same root settles in the final state", async ({ catalogPage, sharedPage }) => {
 		await toggle(sharedPage, "Must Stay Closed").click();

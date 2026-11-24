@@ -1,13 +1,23 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ESM mock markers */
 import { ArticleMarkdownRenderer } from "@components/Article/ArticleMarkdownRenderer";
+import { parseBody } from "@core/Api/middleware/utils";
 import { awaitPendingArticleWrite } from "@core/FileStructue/Article/pendingArticleWrite";
 import type { MarkdownArticlePageData } from "@core/SitePresenter/types/ArticlePage";
+import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 
 jest.mock("@ext/git/core/Diff/logic/live/useLiveDiffBinding", () => ({
 	useLiveDiffBinding: () => ({ session: null, on: false }),
 }));
+
+jest.mock("@ext/git/core/Diff/components/ArticleDiffViewWrapper", () => {
+	const { createElement } = jest.requireActual<typeof import("react")>("react");
+	return {
+		__esModule: true,
+		default: () => createElement("div", { "data-testid": "markdown-diff-editor" }),
+	};
+});
 
 const mockFetch = jest.fn();
 const mockSetArticleContent = jest.fn((path: string) => path);
@@ -21,12 +31,11 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	default: { fetch: (...args: unknown[]) => mockFetch(...args) },
 }));
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	__esModule: true,
-	default: {
-		value: { catalogName: "catalog", setArticleContent: (path: string) => mockSetArticleContent(path) },
-	},
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { catalogName: "catalog", setArticleContent: (path: string) => mockSetArticleContent(path) };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 jest.mock("@core/Api/useRouter", () => ({
 	useRouter: () => ({ query: {}, pushQuery: jest.fn() }),
@@ -82,6 +91,9 @@ jest.mock("@components/Atoms/FileInput/FileInput", () => {
 	};
 });
 
+/** The posted text as a command reads it: the API parses every request body that is valid JSON. */
+const writtenText = (call: unknown[]) => [call[0], parseBody(call[1])];
+
 const createArticle = (path: string, content: string) =>
 	({
 		mode: "markdown",
@@ -122,6 +134,35 @@ describe("ArticleMarkdownRenderer", () => {
 		expect(mockFetch).not.toHaveBeenCalled();
 	});
 
+	test("renders a non-live diff inside the markdown article", () => {
+		render(
+			createElement(ArticleMarkdownRenderer, {
+				data: {
+					...createArticle("conflict.md", "<<<<<<< mine\n=======\n>>>>>>> incoming"),
+					diff: {
+						sideBarData: {
+							pathname: "/conflict",
+							isResource: false,
+							data: {
+								title: "Conflict",
+								isChanged: true,
+								resources: [],
+								isChecked: true,
+								status: FileStatus.conflict,
+								filePath: { path: "conflict.md" },
+							},
+						},
+						scope: null,
+						oldScope: "HEAD",
+					},
+				},
+				isReadOnly: false,
+			}),
+		);
+
+		expect(screen.getByTestId("markdown-diff-editor")).toBeTruthy();
+	});
+
 	test("leaving the article writes the text the debounce has not written yet", async () => {
 		mockFetch.mockResolvedValue({ ok: true });
 		const view = render(
@@ -141,7 +182,7 @@ describe("ArticleMarkdownRenderer", () => {
 
 		expect(calledBeforeLeaving).toBe(0);
 		expect(mockFetch).toHaveBeenCalledTimes(1);
-		expect(mockFetch.mock.calls[0].slice(0, 2)).toEqual(["first.md", "first content, edited just before leaving"]);
+		expect(writtenText(mockFetch.mock.calls[0])).toEqual(["first.md", "first content, edited just before leaving"]);
 	});
 
 	test("a read of the article waits until the markdown write lands", async () => {
@@ -206,8 +247,30 @@ describe("ArticleMarkdownRenderer", () => {
 
 		expect(calledBeforeSaving).toBe(0);
 		expect(mockFetch).toHaveBeenCalledTimes(1);
-		expect(mockFetch.mock.calls[0].slice(0, 2)).toEqual(["first.md", "---\ntitle: Fixed\n---\n"]);
+		expect(writtenText(mockFetch.mock.calls[0])).toEqual(["first.md", "---\ntitle: Fixed\n---\n"]);
 		expect(settledWhileWriting).toBe(false);
 		expect(settled).toBe(true);
 	});
+
+	test.each(["123", "true", "null", '"quoted"', "[1, 2]"])(
+		"article text that is also valid JSON (%s) reaches the command unchanged",
+		async (text) => {
+			mockFetch.mockResolvedValue({ ok: true });
+			render(
+				createElement(ArticleMarkdownRenderer, {
+					data: createArticle("first.md", "first content"),
+					isReadOnly: false,
+				}),
+			);
+
+			act(() => typeInEditor(text));
+			act(() => jest.advanceTimersByTime(500));
+			await act(async () => {
+				await Promise.resolve();
+			});
+
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+			expect(writtenText(mockFetch.mock.calls[0])).toEqual(["first.md", text]);
+		},
+	);
 });

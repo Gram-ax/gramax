@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
@@ -34,6 +35,64 @@ unsafe impl Sync for SafeRepository {}
 static GLOBAL_CACHE: Mutex<GlobalCache> = Mutex::new(None);
 
 static CACHE_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+// An opening policy for this process only. It survives cache resets and never changes core.bare on disk.
+static BARE_REPOSITORIES: RwLock<Option<HashSet<PathBuf>>> = RwLock::new(None);
+
+pub(crate) fn opens_as_bare(git_dir: &Path) -> bool {
+	BARE_REPOSITORIES
+		.read()
+		.unwrap_or_else(|e| e.into_inner())
+		.as_ref()
+		.is_some_and(|paths| paths.contains(&canonical_path(git_dir)))
+}
+
+pub fn set_bare(repo_path: &Path, bare: bool) -> Result<bool> {
+	let remote = remote_lock(repo_path);
+	let _remote = remote.lock().unwrap_or_else(|e| e.into_inner());
+	let lock = repo_lock(repo_path);
+	let _exclusive = lock.write().unwrap_or_else(|e| e.into_inner());
+	let opened = git2::Repository::open(repo_path).and_then(|repo| {
+		if bare {
+			repo.head()?.peel_to_tree()?;
+		}
+		Ok(repo)
+	});
+	let repo = match opened {
+		Ok(repo) => repo,
+		Err(error)
+			if matches!(
+				error.class(),
+				git2::ErrorClass::Repository
+					| git2::ErrorClass::Config
+					| git2::ErrorClass::Reference
+					| git2::ErrorClass::Odb
+					| git2::ErrorClass::Object
+					| git2::ErrorClass::Tree
+			) =>
+		{
+			return Ok(false);
+		}
+		Err(error) => return Err(error.into()),
+	};
+	if repo.is_bare() {
+		return Ok(true);
+	}
+	let git_dir = canonical_path(repo.path());
+	let changed = {
+		let mut paths = BARE_REPOSITORIES.write().unwrap_or_else(|e| e.into_inner());
+		let paths = paths.get_or_insert_with(HashSet::new);
+		if bare {
+			paths.insert(git_dir)
+		} else {
+			paths.remove(&git_dir)
+		}
+	};
+	if changed {
+		reset_repo();
+	}
+	Ok(true)
+}
 
 type GlobalCache = Option<HashMap<PathBuf, SafeRepository>>;
 
@@ -373,6 +432,51 @@ mod tests {
 
 	fn global_cache_is_empty() -> bool {
 		lock_global_cache().is_none()
+	}
+
+	#[test]
+	fn bare_open_policy_invalidates_handles_and_survives_reset() {
+		let _guard = exclusive();
+		let tmp = tempdir().unwrap();
+		let disk = git2::Repository::init(tmp.path()).unwrap();
+		let tree_id = disk.treebuilder(None).unwrap().write().unwrap();
+		let tree = disk.find_tree(tree_id).unwrap();
+		let signature = git2::Signature::now("Test", "test@example.com").unwrap();
+		disk.commit(Some("HEAD"), &signature, &signature, "initial", &tree, &[]).unwrap();
+		let git_dir = disk.path().to_path_buf();
+		std::fs::write(tmp.path().join("staged.txt"), "staged").unwrap();
+		let mut disk_index = disk.index().unwrap();
+		disk_index.add_path(Path::new("staged.txt")).unwrap();
+		disk_index.write().unwrap();
+		let index_path = git_dir.join("index");
+		let index_bytes = std::fs::read(&index_path).unwrap();
+		assert!(!Repo::run_read(tmp.path(), DummyCreds, |repo| Ok(repo.repo().is_bare())).unwrap());
+		assert!(!Repo::run_write(tmp.path(), DummyCreds, "test", |repo| Ok(repo.repo().is_bare())).unwrap());
+
+		set_bare(tmp.path(), true).unwrap();
+		assert!(Repo::run_read(tmp.path(), DummyCreds, |repo| Ok(repo.repo().is_bare())).unwrap());
+		assert!(Repo::run_write(tmp.path(), DummyCreds, "test", |repo| Ok(repo.repo().is_bare())).unwrap());
+		reset_repo();
+		let mut repo = Repo::open(&git_dir, DummyCreds).unwrap();
+		repo.reopen().unwrap();
+		assert!(repo.repo().is_bare());
+		assert!(repo.repo().workdir().is_none());
+		let mut memory_index = repo.repo().index().unwrap();
+		assert!(memory_index.path().is_none());
+		assert!(memory_index.is_empty());
+		assert!(memory_index.write().is_err());
+		assert_eq!(std::fs::read(&index_path).unwrap(), index_bytes);
+		std::fs::write(&index_path, "damaged index").unwrap();
+		repo.reopen().unwrap();
+		assert!(repo.repo().index().unwrap().is_empty());
+		assert_eq!(std::fs::read(&index_path).unwrap(), b"damaged index");
+		std::fs::write(&index_path, &index_bytes).unwrap();
+		assert!(!git2::Repository::open(tmp.path()).unwrap().is_bare());
+		assert!(!disk.config().unwrap().get_bool("core.bare").unwrap());
+
+		set_bare(tmp.path(), false).unwrap();
+		assert!(!Repo::run_read(tmp.path(), DummyCreds, |repo| Ok(repo.repo().is_bare())).unwrap());
+		assert_eq!(Repo::run_read(tmp.path(), DummyCreds, |repo| Ok(repo.repo().index()?.len())).unwrap(), 1);
 	}
 
 	#[test]

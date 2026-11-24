@@ -8,6 +8,8 @@ import type { Item } from "@core/FileStructue/Item/Item";
 import { type Property, SystemProperties } from "@ext/properties/models";
 import { agentConfig } from "../core/agentConfig";
 import { getAgentMode } from "../core/agentMode";
+import AgentResourcesProvider from "../core/agentResourcesProvider";
+import { getWorkspaceSkills } from "../core/agentSkills";
 import type { ChatAttachment } from "../core/attachmentStore";
 import type { AgentEvent, AgentQuote } from "../core/events";
 import { AgentFileHandler } from "../mcp/parser/agentFileHandler";
@@ -48,11 +50,18 @@ export async function getAgentSkills(
 ): Promise<AgentSkill[]> {
 	if (!catalogName || getAgentMode() === "readOnly") return [];
 
+	const workspaceSkills = await getWorkspaceSkills(app, ctx, commands);
 	const catalog = await app.wm.current().getCatalog(catalogName, ctx);
-	if (!catalog) return [];
+	if (!catalog) return workspaceSkills;
 
-	return catalog.customProviders.agentResourcesProvider.getSkills(app, ctx, commands);
+	const catalogSkills = await catalog.customProviders.agentResourcesProvider.getSkills(app, ctx, commands);
+	return [...workspaceSkills, ...catalogSkills];
 }
+
+const isWorkspaceSkill = (skill: AgentSkill) => AgentResourcesProvider.isWorkspaceCatalog(skill.catalogName);
+
+const skillLines = (catalogName: string, skills: AgentSkill[]) =>
+	skills.map((skill) => `- ${catalogName}/${skill.itemPath}: ${skill.description}`).join("\n");
 
 async function findReadableItem(app: Application, ctx: Context, catalogName?: string, itemPath?: string) {
 	if (!catalogName || !itemPath) return null;
@@ -218,22 +227,33 @@ export function getAttachmentsDescription(attachments: ChatAttachment[] = []): s
 }
 
 function getSystemSkillsDescriptions(): string {
-	const skillsList = systemSkills
-		.map((skill) => `- ${agentConfig.systemPrefix}/${skill.itemPath}: ${skill.description}`)
-		.join("\n");
+	const skillsList = skillLines(agentConfig.systemPrefix, systemSkills);
 	if (!skillsList) return "";
 	return `${SKILL_PROMPT_MAP.systemSkillsPreamble}\n${skillsList}`;
 }
 
+function getWorkspaceSkillsDescriptions(skills: AgentSkill[] | undefined): string {
+	const skillsList = skillLines(agentConfig.workspacePrefix, (skills ?? []).filter(isWorkspaceSkill));
+	if (!skillsList) return "";
+	return `${SKILL_PROMPT_MAP.workspaceSkillsPreamble}\n${skillsList}`;
+}
+
 function getCatalogSkillsDescriptions(catalogName: string | undefined, skills: AgentSkill[] | undefined): string {
 	if (!catalogName || !skills) return "";
-	const skillsList = skills.map((skill) => `- ${catalogName}/${skill.itemPath}: ${skill.description}`).join("\n");
+	const skillsList = skillLines(
+		catalogName,
+		skills.filter((skill) => !isWorkspaceSkill(skill)),
+	);
 	if (!skillsList) return "";
 	return `${SKILL_PROMPT_MAP.catalogSkillsPreamble}\n${skillsList}`;
 }
 
 export function getAgentSkillsDescriptions(catalogName: string | undefined, skills: AgentSkill[] | undefined): string {
-	const sections = [getSystemSkillsDescriptions(), getCatalogSkillsDescriptions(catalogName, skills)].filter(Boolean);
+	const sections = [
+		getSystemSkillsDescriptions(),
+		getWorkspaceSkillsDescriptions(skills),
+		getCatalogSkillsDescriptions(catalogName, skills),
+	].filter(Boolean);
 
 	if (!sections.length) return "";
 	return `${SKILL_PROMPT_MAP.skillsPreamble}\n\n${sections.join("\n\n")}`;
@@ -243,9 +263,16 @@ export function getForcedSkillDescription(
 	catalogName: string | undefined,
 	forcedSkill: string | undefined,
 	skills: AgentSkill[] | undefined,
+	forcedSkillWorkspaceId?: string,
 ): string {
 	if (!forcedSkill || !catalogName) return "";
-	const skill = skills?.find((item) => item.name === forcedSkill) ?? null;
+	const fromWorkspace = !!forcedSkillWorkspaceId;
+	const offered = (skills ?? []).filter((item) => isWorkspaceSkill(item) === fromWorkspace);
+	const named = offered.filter((item) => item.name === forcedSkill);
+	const skill =
+		named.find((item) => item.id === forcedSkillWorkspaceId) ??
+		(fromWorkspace ? offered.find((item) => item.id === forcedSkillWorkspaceId) : undefined) ??
+		named[0];
 	if (!skill) {
 		console.warn(`getForcedSkillDescription: unknown skill "${forcedSkill}" in catalog "${catalogName}"`);
 		return "";
@@ -290,7 +317,12 @@ export async function getUserMessage(
 ): Promise<string> {
 	const dateDescription = getDateDescription(event.ts, previousUserTs);
 	const currentContextDescription = event.contextDescription ?? (await getCurrentContextDescription(app, ctx, event));
-	const forcedSkillDescription = getForcedSkillDescription(event.openCatalogName, event.useSkill, skills);
+	const forcedSkillDescription = getForcedSkillDescription(
+		event.openCatalogName,
+		event.useSkill,
+		skills,
+		event.useSkillWorkspaceId,
+	);
 	const attachmentsDescription = getAttachmentsDescription(event.attachments ?? []);
 	return [dateDescription, currentContextDescription, forcedSkillDescription, attachmentsDescription, event.content]
 		.filter(Boolean)

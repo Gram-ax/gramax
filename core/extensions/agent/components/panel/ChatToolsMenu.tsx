@@ -1,6 +1,7 @@
 import InputFile from "@components/Atoms/InputFile";
 import { RequestStatus, useApi } from "@core-ui/hooks/useApi";
 import { useAgentChatIsOpen } from "@ext/agent/components/store/AgentChatIsOpenStore";
+import type { SelectedSkill } from "@ext/agent/components/types/chat";
 import { useOpenAgentSecretsSettings } from "@ext/agent/components/utils/openAgentSecretsSettings";
 import type { AgentSkill, UserAgentSkill } from "@ext/agent/core/agentResourcesProvider";
 import t from "@ext/localization/locale/translate";
@@ -17,12 +18,12 @@ type SkillsListResponse = { skills: ListedSkill[] };
 
 type Props = {
 	catalogName: string | null;
-	selectedSkillName: string | null;
-	onSkillChange: (name: string | null) => void;
+	selectedSkill: SelectedSkill | null;
+	onSkillChange: (skill: SelectedSkill | null) => void;
 	onFileChange: ChangeEventHandler<HTMLInputElement>;
 };
 
-const ChatToolsMenu = ({ catalogName, selectedSkillName, onSkillChange, onFileChange }: Props) => {
+const ChatToolsMenu = ({ catalogName, selectedSkill, onSkillChange, onFileChange }: Props) => {
 	const isPanelOpen = useAgentChatIsOpen();
 	const openSecretsSettings = useOpenAgentSecretsSettings();
 	const [open, setOpen] = useState(false);
@@ -41,7 +42,7 @@ const ChatToolsMenu = ({ catalogName, selectedSkillName, onSkillChange, onFileCh
 	const isLoading = status === RequestStatus.Init || status === RequestStatus.Loading;
 
 	const handleSkillDeleted = (skill: UserAgentSkill) => {
-		if (selectedSkillName === skill.name) onSkillChange(null);
+		if (selectedSkill && !selectedSkill.workspaceId && selectedSkill.name === skill.name) onSkillChange(null);
 		void refetchSkills();
 	};
 
@@ -86,7 +87,7 @@ const ChatToolsMenu = ({ catalogName, selectedSkillName, onSkillChange, onFileCh
 					onClose={() => setOpen(false)}
 					onSkillChange={onSkillChange}
 					onSkillDeleted={handleSkillDeleted}
-					selectedSkillName={selectedSkillName}
+					selectedSkill={selectedSkill}
 					skills={skillList}
 				/>
 				<DropdownMenuItem onSelect={openSecretsSettings}>

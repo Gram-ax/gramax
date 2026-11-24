@@ -1,11 +1,12 @@
-import Input from "@components/Atoms/Input";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import { useSearch } from "@ext/serach/components/SearchContext";
 import { useSearchQueryInputRef } from "@ext/serach/components/SearchKeyboard";
+import { SUGGESTIONS_LIST_ID, suggestionId } from "@ext/serach/components/suggestions/SearchSuggestionsList";
 import { WithTooltip } from "@ext/serach/components/WithTooltip";
 import { Button } from "@ui-kit/Button";
 import { Icon } from "@ui-kit/Icon";
+import { Input } from "@ui-kit/Input";
 
 export const SearchInput = () => {
 	const state = useSearch();
@@ -20,13 +21,21 @@ export const SearchInput = () => {
 				<Icon icon={"search"} size="lg" />
 			</div>
 			<Input
-				className="flex-1 min-w-0"
+				aria-activedescendant={
+					state.suggestions.active >= 0 ? suggestionId(state.suggestions.active) : undefined
+				}
+				aria-autocomplete="list"
+				aria-controls={state.suggestions.open ? SUGGESTIONS_LIST_ID : undefined}
+				aria-expanded={state.suggestions.open}
+				// The field is the dialog's header: no frame, and the regular weight over the global light one of `input`.
+				className="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-normal text-base shadow-none hover:shadow-none focus:border-0 focus:bg-transparent focus:shadow-none"
 				data-qa={t("search.placeholder")}
 				onChange={(e) => {
 					query.set(e.target.value);
 				}}
 				placeholder={t("search.placeholder")}
 				ref={inputRef}
+				role="combobox"
 				type="text"
 				value={query.value}
 			/>

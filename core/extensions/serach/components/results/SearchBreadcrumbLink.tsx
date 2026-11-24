@@ -24,7 +24,7 @@ export const SearchBreadcrumbLink = (props: SearchBreadcrumbLinkProps) => {
 					</Link>
 				</BreadcrumbLink>
 			</TooltipTrigger>
-			<TooltipContent arrow={false} focus="default">
+			<TooltipContent arrow={false} className="break-words" focus="default">
 				<SearchMarkedText marks={title} />
 			</TooltipContent>
 		</Tooltip>

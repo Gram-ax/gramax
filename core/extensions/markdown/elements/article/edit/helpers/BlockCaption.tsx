@@ -6,7 +6,7 @@ import { type RefObject, useEffect } from "react";
 interface BlockCaptionProps {
 	editor: Editor;
 	getPos: () => number;
-	signatureRef: RefObject<HTMLInputElement>;
+	signatureRef: RefObject<HTMLTextAreaElement>;
 	text: string;
 	visible: boolean;
 	setVisible: (visible: boolean) => void;
@@ -27,10 +27,12 @@ export const BlockCaption = ({
 	}, [text, setVisible]);
 	return (
 		<Caption
+			// Hidden, the caption has no height, but its negative margin would still eat the space under the block.
+			className={visible ? undefined : "!mt-0"}
 			editor={editor}
 			getPos={getPos}
 			onLoseFocus={(event) => {
-				if (visible || (event.target as HTMLInputElement).value.length) return;
+				if (visible || (event.target as HTMLTextAreaElement).value.length) return;
 				updateAttributes({ title: "" });
 				setVisible(false);
 			}}

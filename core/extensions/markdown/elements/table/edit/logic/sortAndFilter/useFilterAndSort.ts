@@ -75,23 +75,15 @@ const useFilterAndSort = (node: Node, editor: Editor, pos: number): FilterAndSor
 
 	const onSortChange = useCallback(
 		(colIndex: number, sortState: SortState) => {
-			const next = { ...activeSort };
-			let newSortingOrder = [...sortingOrder];
-			if (sortState) {
-				next[colIndex] = sortState;
-
-				if (!newSortingOrder.includes(colIndex)) newSortingOrder.push(colIndex);
-			} else {
-				delete next[colIndex];
-				newSortingOrder = newSortingOrder.filter((order) => order !== colIndex);
-			}
+			const next: SortRecord = sortState ? { [colIndex]: sortState } : {};
+			const newSortingOrder = sortState ? [colIndex] : [];
 			setActiveSort(next);
 			setSortingOrder(newSortingOrder);
 
 			const newSortFilter = { sort: next, sortingOrder: newSortingOrder } as FilterAndSort;
 			saveSortAndFilterCallback(newSortFilter);
 		},
-		[saveSortAndFilterCallback, activeSort, sortingOrder],
+		[saveSortAndFilterCallback],
 	);
 
 	const sortRowsCallback = useCallback(

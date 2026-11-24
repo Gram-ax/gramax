@@ -10,10 +10,8 @@ import {
 	DropdownMenuTrigger,
 	useDropdownMenuOpen,
 } from "@ui-kit/Dropdown";
-import { FloatingTriggerButton } from "@ui-kit/FloatingPanel";
+import { PanelHeaderMenu } from "@ui-kit/FloatingPanel";
 import { GlassToolbarIcon, GlassToolbarTriggerChevron } from "@ui-kit/GlassToolbar";
-import { Icon } from "@ui-kit/Icon";
-import { Indicator } from "@ui-kit/Indicator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { forwardRef, type ReactNode } from "react";
 
@@ -36,24 +34,7 @@ type ViewButtonTriggerProps = {
 
 const ViewButtonTrigger = forwardRef<HTMLButtonElement, ViewButtonTriggerProps>(
 	({ icon, tooltipText, disabled, active, ...otherProps }, ref) => {
-		const variant = useViewSurfaceVariant();
 		const isOpen = useDropdownMenuOpen();
-		const dataState = isOpen ? "open" : "closed";
-
-		if (variant === "panel")
-			return (
-				<FloatingTriggerButton
-					{...otherProps}
-					aria-label={tooltipText}
-					className="relative"
-					data-state={dataState}
-					disabled={disabled}
-					ref={ref}
-				>
-					<Icon className="h-3.5 w-3.5" icon={icon as IconCode} />
-					{active && <Indicator className="absolute right-1 top-1 rounded-full bg-status-info" size="sm" />}
-				</FloatingTriggerButton>
-			);
 
 		return (
 			<GlassToolbarTriggerChevron
@@ -61,7 +42,7 @@ const ViewButtonTrigger = forwardRef<HTMLButtonElement, ViewButtonTriggerProps>(
 				active={active}
 				aria-label={tooltipText}
 				className="disabled:pointer-events-auto disabled:cursor-not-allowed"
-				data-state={dataState}
+				data-state={isOpen ? "open" : "closed"}
 				disabled={disabled}
 				ref={ref}
 			>
@@ -82,6 +63,24 @@ const ViewButton = ({
 	active = false,
 	trigger,
 }: ViewButtonProps) => {
+	const variant = useViewSurfaceVariant();
+
+	const content = (
+		<>
+			<DropdownMenuLabel>{tooltipText}</DropdownMenuLabel>
+			<DropdownMenuSeparator />
+			{empty && <DropdownMenuItem disabled>{t("properties.no-values")}</DropdownMenuItem>}
+			{children}
+		</>
+	);
+
+	if (variant === "panel" && !trigger)
+		return (
+			<PanelHeaderMenu disabled={disabled} icon={icon as IconCode} indicator={active} label={tooltipText}>
+				{content}
+			</PanelHeaderMenu>
+		);
+
 	return (
 		<DropdownMenu modal={false}>
 			{trigger ? (
@@ -103,12 +102,7 @@ const ViewButton = ({
 					<TooltipContent sideOffset={2}>{tooltipText}</TooltipContent>
 				</Tooltip>
 			)}
-			<DropdownMenuContent align="start">
-				<DropdownMenuLabel>{tooltipText}</DropdownMenuLabel>
-				<DropdownMenuSeparator />
-				{empty && <DropdownMenuItem disabled>{t("properties.no-values")}</DropdownMenuItem>}
-				{children}
-			</DropdownMenuContent>
+			<DropdownMenuContent align="start">{content}</DropdownMenuContent>
 		</DropdownMenu>
 	);
 };

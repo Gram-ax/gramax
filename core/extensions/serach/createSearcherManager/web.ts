@@ -3,7 +3,14 @@ import resolveBackendModule from "@app/resolveModule/backend";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { span, traced } from "@ext/loggers/opentelemetry";
 import type { CreateSearcherManagerArgs } from "@ext/serach/createSearcherManager";
-import { createModulithFileProviders, createModulithService } from "@ext/serach/modulith/createModulithService";
+import {
+	buildIdentity,
+	cacheVerifyShare,
+	createModulithFileProviders,
+	createModulithService,
+	removeOldSearchFolder,
+	searchDataBase,
+} from "@ext/serach/modulith/createModulithService";
 import ModulithChatBotSearcher from "@ext/serach/modulith/ModulithChatBotSearcher";
 import { ModulithSearcher } from "@ext/serach/modulith/ModulithSearcher";
 import { RemoteModulithSearchClient } from "@ext/serach/modulith/search/RemoteModulithSearchClient";
@@ -22,9 +29,10 @@ export const createSearcherManager = async ({
 
 	return await traced("web-search-create", async () => {
 		try {
-			const localClient = await resolveBackendModule("getModulithSearchClient")(
-				createModulithFileProviders(config.paths.data),
-			);
+			const published = getExecutingEnvironment() === "static";
+			const fileProviders = createModulithFileProviders(config.paths.data, searchDataBase(published));
+			if (!published) await removeOldSearchFolder(config.paths.data);
+			const localClient = await resolveBackendModule("getModulithSearchClient")(fileProviders);
 			const resourceParseClient = await resolveBackendModule("getResourceParseClient")();
 			const modulithService = await createModulithService({
 				wm,
@@ -32,6 +40,10 @@ export const createSearcherManager = async ({
 				parserContextFactory,
 				resourceParseClient,
 				localClient,
+				builtCatalogsStorage: fileProviders.articleStorageFileProvider,
+				parseCacheStorage: published ? undefined : fileProviders.articleStorageFileProvider,
+				buildIdentity: buildIdentity(config),
+				cacheVerifyShare: cacheVerifyShare(),
 				tablesManager,
 				resourceSearchEnabled: config.search.resourceSearchEnabled,
 				// The index lives in memory, and each commit serializes it whole

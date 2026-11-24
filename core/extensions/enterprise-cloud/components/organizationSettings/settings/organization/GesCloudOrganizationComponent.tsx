@@ -1,7 +1,9 @@
 import UnsavedChangesModal from "@components/UnsavedChangesModal";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import { FloatingAlert } from "@ext/enterprise/components/admin/ui-kit/FloatingAlert";
+import { GesErrorAlert } from "@ext/enterprise/components/admin/ui-kit/GesErrorAlert";
+import { GesErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
+import { type GesErrorCode, toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { useOrganizationSettingsNavigation } from "@ext/enterprise-cloud/components/organizationSettings/OrganizationSettingsNavigationContext";
 import { GesCloudApi, type Organization } from "@ext/enterprise-cloud/GesCloudApi";
 import { useGesCloudOrganizationStore } from "@ext/enterprise-cloud/ui-logic/stores/GesCloudOrganizationStore/GesCloudOrganizationStore.provider";
@@ -30,7 +32,8 @@ const GesCloudOrganizationComponent = () => {
 	const [organization, setOrganization] = useState<Organization | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
 	const [isSaving, setIsSaving] = useState(false);
-	const [saveError, setSaveError] = useState<string | null>(null);
+	const [loadError, setLoadError] = useState<GesErrorCode | null>(null);
+	const [saveError, setSaveError] = useState<GesErrorCode | null>(null);
 
 	const fetchOrganizationsFromApi = useGesCloudOrganizationStore((state) => state.fetchOrganizationsFromApi);
 
@@ -42,21 +45,23 @@ const GesCloudOrganizationComponent = () => {
 		},
 	});
 
-	useEffect(() => {
-		const loadOrganization = async () => {
-			try {
-				const orgData = await gesCloudApi.getOrganization();
-				setOrganization(orgData);
-				form.setValue("name", orgData.name);
-			} catch (error) {
-				setSaveError(error instanceof Error ? error.message : "Failed to load organization");
-			} finally {
-				setIsLoading(false);
-			}
-		};
-
-		void loadOrganization();
+	const loadOrganization = useCallback(async () => {
+		setIsLoading(true);
+		setLoadError(null);
+		try {
+			const orgData = await gesCloudApi.getOrganization();
+			setOrganization(orgData);
+			form.setValue("name", orgData.name);
+		} catch (error) {
+			setLoadError(toGesErrorCode(error));
+		} finally {
+			setIsLoading(false);
+		}
 	}, [gesCloudApi, form]);
+
+	useEffect(() => {
+		void loadOrganization();
+	}, [loadOrganization]);
 
 	const [pendingAction, setPendingAction] = useState<(() => void) | undefined>(undefined);
 
@@ -73,7 +78,7 @@ const GesCloudOrganizationComponent = () => {
 				form.reset(undefined, { keepValues: true });
 				fetchOrganizationsFromApi(gesCloudApi);
 			} catch (error) {
-				setSaveError(error instanceof Error ? error.message : "Failed to update organization");
+				setSaveError(toGesErrorCode(error));
 			} finally {
 				setIsSaving(false);
 				pendingAction?.();
@@ -151,31 +156,34 @@ const GesCloudOrganizationComponent = () => {
 				}
 				title={t("enterprise-cloud.org-settings.pages.organization")}
 			/>
-			<FloatingAlert message={saveError} show={Boolean(saveError)} />
-			<div className="space-y-6">
-				<Form {...form} className="border-0">
-					<form onSubmit={form.handleSubmit(handleSave)}>
-						<FormBody>
-							<FormStack>
-								<FormField
-									control={({ field }) => (
-										<Input
-											placeholder={t(
-												"enterprise-cloud.org-settings.organization.name.placeholder",
-											)}
-											{...field}
-										/>
-									)}
-									layout="horizontal"
-									name="name"
-									required
-									title={t("enterprise-cloud.org-settings.organization.name.label")}
-								/>
-							</FormStack>
-						</FormBody>
-					</form>
-				</Form>
-			</div>
+			<GesErrorAlert code={saveError} serverUrl={gesCloudUrl} />
+			{loadError && <GesErrorBlock code={loadError} onRetry={loadOrganization} serverUrl={gesCloudUrl} />}
+			{!loadError && (
+				<div className="space-y-6">
+					<Form {...form} className="border-0">
+						<form onSubmit={form.handleSubmit(handleSave)}>
+							<FormBody>
+								<FormStack>
+									<FormField
+										control={({ field }) => (
+											<Input
+												placeholder={t(
+													"enterprise-cloud.org-settings.organization.name.placeholder",
+												)}
+												{...field}
+											/>
+										)}
+										layout="horizontal"
+										name="name"
+										required
+										title={t("enterprise-cloud.org-settings.organization.name.label")}
+									/>
+								</FormStack>
+							</FormBody>
+						</form>
+					</Form>
+				</div>
+			)}
 			<UnsavedChangesModal
 				isOpen={showUnsavedModal}
 				onDontSave={handleDontSaveAndProceed}

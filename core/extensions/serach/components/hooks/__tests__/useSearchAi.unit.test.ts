@@ -31,9 +31,15 @@ describe("useSearchAi", () => {
 	});
 
 	it("stays unavailable when the probe says no", async () => {
-		const { result } = render({ probe: true, checkAvailable: jest.fn(async () => false) });
+		const checkAvailable = jest.fn(async () => false);
+		const { result } = render({ probe: true, checkAvailable });
 
-		await waitFor(() => expect(result.current.available).toBe(false));
+		await act(async () => {
+			await checkAvailable.mock.results[0].value;
+		});
+
+		expect(checkAvailable).toHaveBeenCalledTimes(1);
+		expect(result.current.available).toBe(false);
 	});
 
 	it("toggles while available", () => {

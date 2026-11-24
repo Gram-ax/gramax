@@ -21,6 +21,9 @@ jest.mock("@ext/properties/components/PropertyService", () => ({
 jest.mock("@ext/properties/logic/hooks/useUpdateArticleProperty", () => ({
 	useUpdateArticleProperty: () => ({ onSubmit: () => {}, onDelete: () => {} }),
 }));
+jest.mock("@ext/properties/logic/hooks/usePropertyEditor", () => ({
+	usePropertyEditor: () => () => {},
+}));
 
 import { useArticlePropertiesSectionData } from "./ArticlePropertiesSection";
 

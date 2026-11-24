@@ -14,8 +14,7 @@ import {
 	type MemberAggregate,
 	type RepoGroupAccess,
 } from "@ext/enterprise/components/admin/settings/members/model/Member";
-import { getGroupRules, useGroupRoleRules } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
-import { isSsoGroupRoleRestricted } from "@ext/enterprise/components/admin/settings/members/model/ssoGroupRoleRestrictions";
+import { useGroupRoleRules } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
 import { TypeFilterDropdown } from "@ext/enterprise/components/admin/settings/users/components/TypeFilterDropdown";
 import { GroupSource } from "@ext/enterprise/components/admin/settings/workspace/components/access/components/group/types/GroupTypes";
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
@@ -43,6 +42,10 @@ export const useGroupAccessPickerDialogContent = (args: UseGroupAccessPickerDial
 	const { roleRules } = useGroupRoleRules();
 
 	const existingIds = useMemo(() => new Set(aggregate.groups.map((x) => x.id)), [aggregate.groups]);
+	const archivedIds = useMemo(
+		() => new Set(aggregate.groups.filter((x) => x.isArchived).flatMap((x) => [x.id, x.name])),
+		[aggregate.groups],
+	);
 
 	const onGroupsLoad = useCallback(
 		(xs: GroupMember[]) => {
@@ -87,17 +90,18 @@ export const useGroupAccessPickerDialogContent = (args: UseGroupAccessPickerDial
 			groupBadgesColumn({
 				getId: (row) => row.group.id,
 				getSource: (row) => row.group.source,
+				getRole: (row) => (selection[row.group.id] ? row.role : "reader"),
 				isWorkspaceOwner: (row) => row.group.isWorkspaceOwner,
 			}),
 			roleColumn({
-				getRules: (row) => getGroupRules(row.group.source),
+				getRules: () => roleRules,
 				getValue: (row) => row.role,
 				onChange: (row, role) => access.setRole([row.group.id], role),
 				isDisabled: (row) => !selection[row.group.id],
 			}),
 			branchesColumn({}),
 		],
-		[access.setRole, selection],
+		[access.setRole, roleRules, selection],
 	);
 
 	const createNew = useCallback(
@@ -124,33 +128,29 @@ export const useGroupAccessPickerDialogContent = (args: UseGroupAccessPickerDial
 		[setSelection, access.add, setRowsMap],
 	);
 
-	const selectedEditableGroupIds = useMemo(
-		() => selectedIds.filter((id) => !isSsoGroupRoleRestricted(rowsMap.get(id)?.group.source)),
-		[rowsMap, selectedIds],
-	);
-
 	const bulkRoleChange = useCallback(
 		(role: RoleId) => {
-			access.setRole(selectedEditableGroupIds, role);
+			access.setRole(selectedIds, role);
 		},
-		[access.setRole, selectedEditableGroupIds],
+		[access.setRole, selectedIds],
 	);
 
 	const headerLeftControls = (
 		<TypeFilterDropdown<"owner">
 			onSelectType={groupList.filter.type.set}
-			selectedType={groupList.filter.type.selected}
+			selectedType={groupList.filter.type.selected === "owner" ? "owner" : null}
 			types={["owner"]}
 		/>
 	);
 
 	const headerControls = (
 		<>
-			<ChangeRoleButton count={selectedEditableGroupIds.length} onChange={bulkRoleChange} rules={roleRules} />
+			<ChangeRoleButton count={selectedIds.length} onChange={bulkRoleChange} rules={roleRules} />
 			<Button className="pl-2.5 pr-3" onClick={() => setAddNewOpen(true)} startIcon="plus" variant="outline">
 				{t("enterprise.admin.groups.add")}
 			</Button>
 			<AddGroupSheet
+				archivedKeys={archivedIds}
 				existingKeys={existingIds}
 				onCreate={createNew}
 				onOpenChange={setAddNewOpen}

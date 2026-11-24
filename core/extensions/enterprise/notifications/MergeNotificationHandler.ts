@@ -18,6 +18,8 @@ import { FileStatus } from "@ext/Watchers/model/FileStatus";
 interface ArticleNotificationInfo {
 	title: string;
 	logicPath: string;
+	/** Repository-relative, as `read-by-object` sends it when the article is opened. */
+	filePath: string;
 	previewText?: string;
 	state: string;
 	groups: string[];
@@ -145,6 +147,7 @@ export default class MergeNotificationHandler implements EventHandlerCollection 
 			result.push({
 				title: article.props?.title,
 				logicPath: `/${pathname}`,
+				filePath,
 				previewText,
 				state: notifications.state,
 				groups: notifications.groups,
@@ -188,6 +191,7 @@ export default class MergeNotificationHandler implements EventHandlerCollection 
 						notification: {
 							articleTitle: articleInfo.title,
 							articlePath: articleInfo.logicPath,
+							filePath: articleInfo.filePath,
 							catalogName,
 							previewText: articleInfo.previewText,
 						},

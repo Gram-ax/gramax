@@ -1,6 +1,12 @@
 import t from "@ext/localization/locale/translate";
 
-const SIGN_IN_ERROR_CODES = ["email-missing", "email-missing-yandex", "access-denied", "failed"] as const;
+const SIGN_IN_ERROR_CODES = [
+	"email-missing",
+	"email-missing-yandex",
+	"access-denied",
+	"git-maintenance",
+	"failed",
+] as const;
 
 export type SignInErrorCode = (typeof SIGN_IN_ERROR_CODES)[number];
 
@@ -13,6 +19,7 @@ const getSignInErrorMessage = (code: SignInErrorCode) => {
 	if (code === "email-missing") return t("enterprise-cloud-guest.sign-in-errors.emailMissing");
 	if (code === "email-missing-yandex") return t("enterprise-cloud-guest.sign-in-errors.emailMissingYandex");
 	if (code === "access-denied") return t("enterprise-cloud-guest.sign-in-errors.accessDenied");
+	if (code === "git-maintenance") return t("enterprise-cloud-guest.sign-in-errors.gitMaintenance");
 	return t("enterprise-cloud-guest.sign-in-errors.failed");
 };
 

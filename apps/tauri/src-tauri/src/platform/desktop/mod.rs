@@ -58,6 +58,9 @@ pub fn make_on_page_load_callback<R: Runtime>() -> Box<dyn Fn(WebviewWindow<R>, 
 
 		let url = payload.url();
 
+		#[cfg(target_os = "windows")]
+		frame_foreign_pages(&wv, url);
+
 		info_span!("on_page_load", url = url.as_str()).in_scope(|| {
 			let ok = matches!(url.scheme(), "blob" | "about" | "tauri") || url.domain().is_some_and(|domain| ALLOWED_DOMAINS.contains(&domain));
 
@@ -86,6 +89,30 @@ pub fn make_on_page_load_callback<R: Runtime>() -> Box<dyn Fn(WebviewWindow<R>, 
 			}
 		})
 	})
+}
+
+// The title bar of an undecorated window is drawn by Gramax's own page; any other page gets the system frame back.
+#[cfg(target_os = "windows")]
+fn frame_foreign_pages<R: Runtime>(wv: &WebviewWindow<R>, url: &Url) {
+	if crate::shared::native_titlebar_requested() || matches!(url.scheme(), "blob" | "about") {
+		return;
+	}
+
+	let is_app_page = is_app_origin(wv.app_handle(), url);
+	if wv.is_decorated().is_ok_and(|decorated| decorated == is_app_page) {
+		if let Err(err) = wv.set_decorations(!is_app_page) {
+			error!("failed to switch window decorations: {err}");
+		}
+	}
+}
+
+// Mirrors tauri's own app URL: devUrl in dev builds, the tauri.localhost custom protocol otherwise.
+#[cfg(target_os = "windows")]
+fn is_app_origin<R: Runtime>(app: &AppHandle<R>, url: &Url) -> bool {
+	match app.config().build.dev_url.as_ref().filter(|_| tauri::is_dev()) {
+		Some(dev_url) => dev_url.origin() == url.origin(),
+		None => url.domain() == Some("tauri.localhost"),
+	}
 }
 
 pub fn make_on_navigate_callback<R: Runtime>(_: String, _: AppHandle<R>) -> Box<dyn Fn(&url::Url) -> bool + Send + Sync> {
@@ -125,6 +152,8 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, ev: RunEvent) {
 		}
 		RunEvent::Exit => {
 			_ = app.save_windows().or_show();
+			install_update_on_exit(app);
+			crate::logging::flush_log_writer();
 		}
 		RunEvent::WindowEvent { label, event, .. } => on_window_event(app, label, event),
 		_ => (),
@@ -146,9 +175,21 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, ev: RunEvent) {
 			event: WindowEvent::Destroyed { .. },
 			..
 		} => _ = app.save_windows().or_show(),
-		RunEvent::Exit => _ = app.save_windows().or_show(),
+		RunEvent::Exit => {
+			_ = app.save_windows().or_show();
+			install_update_on_exit(app);
+			crate::logging::flush_log_writer();
+		}
 		RunEvent::WindowEvent { label, event, .. } => on_window_event(app, label, event),
 		_ => (),
+	}
+}
+
+fn install_update_on_exit<R: Runtime>(app: &AppHandle<R>) {
+	use crate::updater::UpdaterExt as _;
+
+	if let Ok(updater) = app.updater() {
+		updater.install_on_exit();
 	}
 }
 

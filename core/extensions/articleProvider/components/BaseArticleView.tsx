@@ -1,8 +1,8 @@
 import ArticleExtensions from "@components/Article/ArticleExtensions";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BaseArticleBreadcrumb from "@ext/articleProvider/components/BaseArticleBreadcrumb";
 import CustomArticleEditor from "@ext/articleProvider/components/CustomArticleEditor";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
@@ -23,13 +23,14 @@ interface BaseArticleViewProps {
 	menuOptions?: ToolbarMenuProps;
 }
 
-const BaseArticleView = (props: BaseArticleViewProps) => {
+const ProviderArticleView = (props: BaseArticleViewProps) => {
 	const { providerType, item, onUpdate, onCloseClick, extensions = [], extensionsOptions, menuOptions } = props;
 	const [content, setContent] = useState<JSONContent>(null);
 	const [isLoading, setIsLoading] = useState(true);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 
 	const fetchContent = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		setIsLoading(true);
 		const res = await FetchService.fetch(apiUrlCreator.getEditTreeInGramaxDir(item.id, providerType));
 		if (!res.ok) return setIsLoading(false);
@@ -38,14 +39,14 @@ const BaseArticleView = (props: BaseArticleViewProps) => {
 		const article = getArticleWithTitle(item.title, json);
 		setContent(article);
 		setIsLoading(false);
-	}, [apiUrlCreator, item, providerType]);
+	}, [item, providerType, getApiUrlCreator]);
 
 	useWatch(() => {
 		void fetchContent();
 	}, [item.id]);
 
 	return (
-		<div className="flex flex-col h-full">
+		<section aria-label={item.title} className="flex flex-col h-full">
 			<div className="flex gap-1 flex-row h-full [&>div:first-of-type]:w-full">
 				<div>
 					{isLoading ? (
@@ -55,6 +56,7 @@ const BaseArticleView = (props: BaseArticleViewProps) => {
 							<BaseArticleBreadcrumb onCloseClick={onCloseClick} />
 							<CustomArticleEditor
 								content={content}
+								diffPath={item.hasConflict ? undefined : item.path}
 								extensions={extensions}
 								extensionsOptions={extensionsOptions}
 								id={item.id}
@@ -68,8 +70,8 @@ const BaseArticleView = (props: BaseArticleViewProps) => {
 				</div>
 			</div>
 			<ArticleExtensions />
-		</div>
+		</section>
 	);
 };
 
-export default BaseArticleView;
+export default ProviderArticleView;

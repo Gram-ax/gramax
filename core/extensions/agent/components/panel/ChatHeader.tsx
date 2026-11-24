@@ -5,9 +5,7 @@ import { useAgentChatVisibility } from "@ext/agent/components/hooks/useAgentChat
 import { ChatDropdown } from "@ext/agent/components/panel/ChatDropdown";
 import { useActiveSessionBrowser } from "@ext/agent/components/store/AgentStore";
 import t from "@ext/localization/locale/translate";
-import { Button } from "@ui-kit/Button";
-import { FloatingIconButton } from "@ui-kit/FloatingPanel";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { PanelHeaderButton } from "@ui-kit/FloatingPanel";
 import { memo, useCallback } from "react";
 import { useChatHeaderActions } from "../store/ChatStore";
 
@@ -34,22 +32,18 @@ export const ChatHeader = memo(() => {
 	return (
 		<>
 			{showBrowserReveal && browser?.active && (
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<FloatingIconButton icon="globe" onClick={() => void handleReveal()} />
-					</TooltipTrigger>
-					<TooltipContent>{t("agent.browser.tooltip")}</TooltipContent>
-				</Tooltip>
+				<PanelHeaderButton
+					icon="globe"
+					label={t("agent.browser.tooltip")}
+					onClick={() => void handleReveal()}
+				/>
 			)}
-			<Button
-				className="text-muted font-normal"
+			<PanelHeaderButton
+				icon="square-pen"
+				label={t("agent.tooltips.new-chat")}
 				onClick={onNewSession}
-				size="xs"
-				startIcon="square-pen"
-				variant="ghost"
-			>
-				{t("agent.tooltips.new-chat")}
-			</Button>
+				showLabel
+			/>
 			<ChatDropdown
 				activeId={activeSessionId}
 				onClose={onCloseTab}

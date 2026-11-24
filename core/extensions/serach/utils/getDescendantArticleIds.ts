@@ -3,10 +3,10 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Catalog, ItemFilter } from "@core/FileStructue/Catalog/Catalog";
 import type { Category } from "@core/FileStructue/Category/Category";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
-import RuleProvider from "@ext/rules/RuleProvider";
+import { getSearchItemFilters } from "@ext/serach/utils/getSearchItemFilters";
 
 export const getDescendantAccessibleArticleIds = async (ctx: Context, catalog: Catalog, articleRefPath: string) => {
-	const filters = new RuleProvider(ctx).getItemFilters();
+	const filters = getSearchItemFilters(ctx);
 	return await getDescendantArticleIds(catalog, articleRefPath, filters);
 };
 

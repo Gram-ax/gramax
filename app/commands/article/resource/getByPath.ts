@@ -8,6 +8,7 @@ import { pullLfsResourceIfPointer } from "@core/GitLfs/logic/pullLfsResourceIfPo
 import HashResourceByPathManager from "@core/Hash/HashItems/HashResourceByPathManager";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
+import { isVideoPath } from "@ext/markdown/elements/video/logic/videoFormats";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 
 /**
@@ -15,7 +16,7 @@ import SecurityRules from "@ext/security/logic/SecurityRules";
  * the catalog and outside the folders the catalog keeps for itself (`.git`, `.gramax`).
  */
 const servesToReader = (catalog: ContextualCatalog, ctx: Context, fullResourcePath: Path) => {
-	if (getExecutingEnvironment() !== "next") return true;
+	if (getExecutingEnvironment() !== "docportal") return true;
 	if (!SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)) return false;
 	const inside = catalog.basePath.subDirectory(catalog.basePath.join(fullResourcePath));
 	return !!inside?.value && !inside.value.split("/").some((part) => part.startsWith("."));
@@ -46,6 +47,12 @@ const get: Command<
 		}
 		if (!servesToReader(catalog, ctx, fullResourcePath)) {
 			addEvent("resource-not-served", Level.Internal, { catalogName, path: fullResourcePath.value });
+			return;
+		}
+
+		// As in `article/resource/get`: a portal serves videos by byte ranges, and this read would pull and hold one whole.
+		if (this._app.portalMedia && isVideoPath(fullResourcePath)) {
+			addEvent("video-refused", Level.Internal, { catalogName, path: fullResourcePath.value });
 			return;
 		}
 

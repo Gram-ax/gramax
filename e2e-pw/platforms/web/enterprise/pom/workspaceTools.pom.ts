@@ -1,9 +1,22 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { HOVER_REVEAL } from "@utils/budgets";
-import { navItem } from "@utils/catalogTree";
 import type { ArticleEditorPom } from "@web/pom/editor.pom";
 
-export type ToolsType = "fragment" | "template";
+export type ToolsType = "fragment" | "template" | "skill";
+
+const PANEL_TITLE: Record<ToolsType, string> = { fragment: "Fragments", template: "Templates", skill: "Skills" };
+
+const CREATE_BUTTON: Record<ToolsType, string> = {
+	fragment: "create-fragment",
+	template: "create-template",
+	skill: "create-agent-skill",
+};
+
+/** The item under the list that opens the panel of the same kind; the skills menu names it, the others carry an id. */
+const manageItem = (scope: Page | Locator, type: ToolsType): Locator =>
+	type === "skill"
+		? scope.getByRole("menuitem", { name: "Manage skills" })
+		: scope.getByTestId(type === "fragment" ? "manage-fragments" : "manage-templates");
 
 /** One attempt inside a `toPass` loop: a property of the loop, not of the operation. */
 const ONE_ATTEMPT = 2_000;
@@ -21,13 +34,13 @@ class ToolsTree {
 	}
 }
 
-/** The Fragments / Templates floating panel with its Catalog | Workspace switch (seam 6). */
+/** The Fragments / Templates / Skills floating panel with its Catalog | Workspace switch (seam 6). */
 export class ToolsPanelPom extends ToolsTree {
 	constructor(
 		page: Page,
 		readonly type: ToolsType,
 	) {
-		super(page.getByRole("dialog", { name: type === "fragment" ? "Fragments" : "Templates" }));
+		super(page.getByRole("dialog", { name: PANEL_TITLE[type] }));
 	}
 
 	get panel(): Locator {
@@ -47,7 +60,7 @@ export class ToolsPanelPom extends ToolsTree {
 	}
 
 	get createButton(): Locator {
-		return this._root.getByTestId(this.type === "fragment" ? "create-fragment" : "create-template");
+		return this._root.getByTestId(CREATE_BUTTON[this.type]);
 	}
 
 	async switchTo(scope: "catalog" | "workspace"): Promise<void> {
@@ -71,17 +84,16 @@ export class ToolsPanelPom extends ToolsTree {
 	}
 }
 
-/** The insert-fragment submenu and "Choose template": Catalog list, Workspace tree, one manage item (seam 7, 8). */
+/**
+ * The insert-fragment submenu, the breadcrumb's template dropdown and the chat's skills submenu: Catalog list,
+ * Workspace tree, one manage item (seam 7, 8).
+ */
 export class ToolsPickerPom extends ToolsTree {
 	constructor(
 		page: Page,
 		readonly type: ToolsType,
 	) {
-		super(
-			page
-				.getByTestId("sub-content")
-				.filter({ has: page.getByTestId(type === "fragment" ? "manage-fragments" : "manage-templates") }),
-		);
+		super(page.getByTestId(/^(sub-content|dropdown-content)$/).filter({ has: manageItem(page, type) }));
 	}
 
 	get menu(): Locator {
@@ -101,7 +113,7 @@ export class ToolsPickerPom extends ToolsTree {
 	}
 
 	get manage(): Locator {
-		return this._root.getByTestId(this.type === "fragment" ? "manage-fragments" : "manage-templates");
+		return manageItem(this._root, this.type);
 	}
 
 	/** The menu item around a tool's row: it, not the row, says whether the tool can be chosen. */
@@ -190,6 +202,20 @@ export class ToolsPickerPom extends ToolsTree {
 		return this._root.getByRole("menuitem", { name: title, exact: true });
 	}
 
+	/**
+	 * The catalog's own item, where a workspace tool may carry the same title. Found by its title text: a catalog
+	 * skill's row is also named by its actions button.
+	 */
+	catalogGroupItem(title: string): Locator {
+		const titled = this._root.page().getByText(title, { exact: true });
+		return this.groupCatalog.getByRole("menuitem").filter({ has: titled });
+	}
+
+	/** A workspace tool's row, looked for in the Workspace group alone. */
+	workspaceGroupNode(id: string): Locator {
+		return this.groupWorkspace.getByTestId(`workspace-tools-node-${id}`);
+	}
+
 	/** Opens the insert-fragment submenu from the editor's block menu. */
 	static async openFragments(page: Page, editor: ArticleEditorPom): Promise<ToolsPickerPom> {
 		const picker = new ToolsPickerPom(page, "fragment");
@@ -202,20 +228,11 @@ export class ToolsPickerPom extends ToolsTree {
 		return picker;
 	}
 
-	/** Opens "Choose template" from the action menu of the open article's navigation row. */
-	static async openTemplates(page: Page, articleTitle: string): Promise<ToolsPickerPom> {
+	/** Opens the template picker from the open article's breadcrumb. */
+	static async openTemplates(page: Page): Promise<ToolsPickerPom> {
 		const picker = new ToolsPickerPom(page, "template");
-		const row = navItem(page, articleTitle);
-		const templatesMenu = page.getByTestId("templates-menu");
-		// The row reveals its menu button on hover, and the menu fills itself in after it opens.
-		await expect(async () => {
-			if (!(await templatesMenu.isVisible())) {
-				await row.hover({ timeout: ONE_ATTEMPT });
-				await row.getByRole("button", { name: "Article actions" }).click({ timeout: ONE_ATTEMPT });
-			}
-			await templatesMenu.hover({ timeout: ONE_ATTEMPT });
-			await expect(picker.manage).toBeVisible({ timeout: ONE_ATTEMPT });
-		}).toPass({ timeout: HOVER_REVEAL });
+		await page.getByTestId("article-templates").click();
+		await expect(picker.manage).toBeVisible();
 		await picker.assertDrawn();
 		return picker;
 	}
@@ -227,11 +244,13 @@ export class WorkspaceToolsPom {
 
 	/** The spinner of the home page status icon: it shows once a load outlasts a second. */
 	get loadingIndicator(): Locator {
+		// biome-ignore lint/plugin: the icon exposes its state only as data-status; its name is the status text
 		return this._page.locator('[data-testid="home-status"][data-status="loading"]');
 	}
 
 	/** A failed update of the tools on disk stays as the status icon in its warning state, whatever its reason, and raises no dialog. */
 	get updateFailedIcon(): Locator {
+		// biome-ignore lint/plugin: the icon exposes its state only as data-status; its name is the status text
 		return this._page.locator('[data-testid="home-status"][data-status="warning"]');
 	}
 

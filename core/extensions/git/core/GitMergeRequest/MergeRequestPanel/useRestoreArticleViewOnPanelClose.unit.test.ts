@@ -1,9 +1,11 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ESM mock markers */
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	__esModule: true,
-	default: { value: { articlePath: "article.md" } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { articlePath: "article.md" };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ContextServices/views/articleView/ArticleViewService", () => ({
 	__esModule: true,
 	default: { isDefaultView: jest.fn(), setDefaultView: jest.fn() },
@@ -14,14 +16,13 @@ jest.mock("@components/Article/ArticleUpdater/ArticleUpdaterService", () => ({
 }));
 
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import { MERGE_REQUEST_PANEL_ID } from "@ext/git/core/GitMergeRequest/constants";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useFloatingPanelStore } from "@ui-kit/FloatingPanel";
 import { useRestoreArticleViewOnPanelClose } from "./useRestoreArticleViewOnPanelClose";
 
-const mockApiUrlCreator = ApiUrlCreatorService.value;
+const mockApiUrlCreator = useApiUrlCreator();
 const mockIsDefaultView = ArticleViewService.isDefaultView as jest.Mock;
 const mockSetDefaultView = ArticleViewService.setDefaultView as jest.Mock;
 const mockUpdate = ArticleUpdaterService.update as jest.Mock;

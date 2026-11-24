@@ -1,12 +1,6 @@
 type CommandHandler = (args: unknown, ctx: unknown) => Promise<unknown>;
 
-export interface PluginCommandRegistryInterface {
-	register(pluginId: string, path: string, handler: CommandHandler): void;
-	find(path: string): CommandHandler | undefined;
-	remove(pluginId: string): void;
-}
-
-export class PluginCommandRegistry implements PluginCommandRegistryInterface {
+export class PluginCommandRegistry {
 	private _handlers = new Map<string, { pluginId: string; handler: CommandHandler }>();
 
 	register(pluginId: string, path: string, handler: CommandHandler): void {

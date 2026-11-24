@@ -1,0 +1,12 @@
+{
+	"note": "Insertions at the two ends of the document. The gaps are different, so neither disputes the other.",
+	"merged": [
+		"Opening line.",
+		"Release notes",
+		"First paragraph.",
+		"Second paragraph.",
+		"Third paragraph.",
+		"Closing line."
+	],
+	"conflicts": []
+}

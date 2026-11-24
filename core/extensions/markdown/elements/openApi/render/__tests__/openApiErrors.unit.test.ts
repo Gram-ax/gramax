@@ -41,6 +41,11 @@ describe("OpenAPI error classification (U1-U3)", () => {
 		expect(classifyResourceError(undefined, Buffer.from("openapi: '3.0.0'"), "./api.yaml")).toBeUndefined();
 	});
 
+	test("an unknown resource-loading bug is not classified as a missing user file", () => {
+		const error = new ResourceLoadError("./api.yaml", new TypeError("resource cache is corrupt"));
+		expect(() => classifyResourceError(error, undefined, "./api.yaml")).toThrow(error);
+	});
+
 	test("blank text is an empty file (U1), not a syntax error", () => {
 		expect(parseOpenApiText("   \n", "./api.yaml").error).toEqual({ kind: "empty", path: "./api.yaml" });
 	});
@@ -123,7 +128,7 @@ describe("presentOpenApiError", () => {
 			details: "bad indentation of a mapping entry (12:7)",
 		});
 		expect(presented.title).toContain("OpenAPI specification");
-		expect(presented.message).toContain("invalid format");
+		expect(presented.message).toContain("must be YAML or JSON");
 		expect(presented.details).toContain("YAML syntax error: line 12, column 7");
 		expect(presented.details).toContain("bad indentation of a mapping entry (12:7)");
 		expect(presented.details).not.toMatch(/\{format\}|\{line\}|\{column\}/);

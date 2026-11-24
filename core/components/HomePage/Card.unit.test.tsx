@@ -16,7 +16,7 @@ const progress = { type: "started", cancellable: true, percentage: 40 } as unkno
 const error = { message: "clone failed" } as DefaultError;
 
 jest.mock("@core-ui/hooks/usePlatform", () => ({
-	usePlatform: () => ({ isNext: true, isDocportal: true, isStatic: false, isWeb: false }),
+	usePlatform: () => ({ isDocportal: true, isStatic: false, isWeb: false }),
 }));
 jest.mock("@core-ui/hooks/useApi", () => ({ useApi: () => ({ call: mockCancelClone }) }));
 jest.mock("@ext/localization/locale/translate", () => ({
@@ -31,7 +31,14 @@ jest.mock("@components/HomePage/CardParts/useCanManageClone", () => ({
 jest.mock("@components/HomePage/CardParts/useCardState", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
-	default: () => ({ ...mockCardState, progress, isCancel: false, setIsCancel: jest.fn(), markOpening: jest.fn() }),
+	default: () => ({
+		...mockCardState,
+		progress,
+		operationId: "clone-operation",
+		isCancel: false,
+		setIsCancel: jest.fn(),
+		markOpening: jest.fn(),
+	}),
 }));
 jest.mock("@components/HomePage/CardParts/CardError", () => {
 	const { createElement } = require("react");
@@ -184,5 +191,13 @@ describe("A catalog card on DocPortal", () => {
 			// The click also bubbles to the card, which drops the clone too, so the count is not pinned.
 			expect(mockRemoveFailedClone).toHaveBeenCalled();
 		});
+	});
+});
+
+describe("A catalog card while it clones", () => {
+	test.each<CardState>(["cloning", "space-cloning"])("carries the catalog marker in the %s state", (state) => {
+		const { container } = renderCard(state, false);
+
+		expect(container.querySelector('[data-catalog-card="docs"]')).not.toBeNull();
 	});
 });

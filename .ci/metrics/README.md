@@ -27,7 +27,6 @@ tests:
 | `biome` | [`.ci/tests.yml`](../tests.yml) | 180 |
 | `tests` | [`.ci/tests.yml`](../tests.yml) | 600 |
 | `static-e2e-pw` | [`.ci/tests.yml`](../tests.yml) | 180 |
-| `next-e2e-pw` | [`.ci/tests.yml`](../tests.yml) | 600 |
 | `legacy-e2e` | [`.ci/e2e-legacy.yml`](../e2e-legacy.yml) | 600 |
 
 > **Если у задачи свой `after_script`.** Хук подключён глобально через `default.after_script`.

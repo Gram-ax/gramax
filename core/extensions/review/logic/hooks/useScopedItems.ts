@@ -1,6 +1,6 @@
 import DateUtils from "@core-ui/utils/dateUtils";
 import { useReviewNotificationsStore } from "@ext/review/logic/store/ReviewNotificationsStore";
-import { useReviewStore } from "@ext/review/logic/store/ReviewStore";
+import { resolveGrouping, useReviewStore } from "@ext/review/logic/store/ReviewStore";
 import type { ReviewListItem, ReviewScope } from "@ext/review/models/ReviewList";
 import { useMemo } from "react";
 
@@ -21,7 +21,7 @@ export const useScopedItems = (scope: ReviewScope): ScopedItemList => {
 	const { items, sorting, grouping, pathnameToTitle } = useReviewStore((s) => ({
 		items: scope === "catalog" ? s.catalogItems : s.articleItems,
 		sorting: s.sorting,
-		grouping: s.grouping,
+		grouping: resolveGrouping(s.grouping, scope),
 		pathnameToTitle: s.pathnameToTitle,
 	}));
 
@@ -40,10 +40,6 @@ export const useScopedItems = (scope: ReviewScope): ScopedItemList => {
 		const sorted = withTime.map((x) => x.item);
 
 		if (grouping !== "none") {
-			if (scope === "article" && grouping === "article") {
-				return { groupedItems: sorted, count: sorted.length, isGrouped: false };
-			}
-
 			const map = new Map<string, ReviewListItem[]>();
 			for (const item of sorted) {
 				const key =
@@ -64,7 +60,7 @@ export const useScopedItems = (scope: ReviewScope): ScopedItemList => {
 		}
 
 		return { groupedItems: sorted, count: sorted.length, isGrouped: false };
-	}, [items, sorting, scope, grouping, pathnameToTitle]);
+	}, [items, sorting, grouping, pathnameToTitle]);
 
 	const unreadCount = useMemo(() => {
 		if (!Array.isArray(groupedItems) || groupedItems.length === 0) return 0;

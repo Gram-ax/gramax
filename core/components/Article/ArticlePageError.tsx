@@ -1,15 +1,23 @@
-import LucideIcon from "@components/Atoms/Icon/LucideIcon";
 import { useRouter } from "@core/Api/useRouter";
 import type { PageError, UnreadableArticle } from "@core/SitePresenter/types/ArticlePage";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { cn } from "@core-ui/utils/cn";
 import { defaultRefreshPage } from "@core-ui/utils/initGlobalFuncs";
-import t from "@ext/localization/locale/translate";
+import ErrorDetails from "@ext/errorHandlers/client/components/ErrorDetails";
+import SyncService from "@ext/git/actions/Sync/logic/SyncService";
+import {
+	type PathnamePullStatus,
+	usePathnamePullStatus,
+} from "@ext/git/core/GitPathnameHandler/pull/logic/pathnamePull";
+import t, { type TranslationKey } from "@ext/localization/locale/translate";
+import { tCode, translateTemplate } from "@ext/localization/locale/translateTemplate";
 import { Button } from "@ui-kit/Button";
 import { Collapsible, CollapsibleButtonTrigger, CollapsibleContent } from "@ui-kit/Collapsible";
+import { InlineCode } from "@ui-kit/InlineCode";
+import { Loader } from "@ui-kit/Loader";
 import {
 	PageState,
 	PageStateButtonGroup,
@@ -17,25 +25,7 @@ import {
 	PageStateFeatureIcon,
 	PageStateTitle,
 } from "@ui-kit/PageState";
-import { type ComponentProps, type ReactNode, useState } from "react";
-
-/** Renders `{{name}}` placeholders as code, keeping the sentence one translatable string. */
-const withCode = (template: string, values: Record<string, string>) =>
-	template.split(/\{\{(\w+)\}\}/).map((part, index) =>
-		index % 2 ? (
-			// Not `<code>`: inside `.article` it takes the code-block margins, and WebKit lifts it above the line.
-			<span
-				className="rounded bg-[var(--color-code-bg)] px-1 font-mono text-[0.813em]"
-				data-testid="page-error-value"
-				// biome-ignore lint/suspicious/noArrayIndexKey: split output is positional by nature
-				key={index}
-			>
-				{values[part]}
-			</span>
-		) : (
-			part
-		),
-	);
+import { type ComponentType, type ReactNode, useState } from "react";
 
 /** The file around the failure. The line is marked by contrast, not colour: the claim is «look here». */
 const Source = ({ source, line }: { source: UnreadableArticle["source"]; line: number }) => {
@@ -78,28 +68,21 @@ const Details = ({ unreadable }: { unreadable: UnreadableArticle }) => {
 		<Collapsible className="mt-3 w-full min-w-0 max-w-3xl text-left" onOpenChange={setOpen} open={open}>
 			<CollapsibleButtonTrigger open={open}>{t("technical-details")}</CollapsibleButtonTrigger>
 			<CollapsibleContent>
-				{path && (
-					<div className="mt-2 text-xs text-muted">
-						{t("article.unreadable.file").replace("{{path}}", path)}
-					</div>
-				)}
+				{path && <div className="mt-2 text-xs text-muted">{t("article.unreadable.file", { path })}</div>}
 				{source && <Source line={line} source={source} />}
 				<div className="mt-3 space-y-2 text-xs text-muted">
 					{mismatch && (
 						<div>
-							{withCode(
-								t(isPlainText ? "article.unreadable.mismatch-text" : "article.unreadable.mismatch"),
-								{
-									node: mismatch.node,
-									expected: mismatch.expected.join(", "),
-									got: mismatch.got,
-								},
-							)}
+							{tCode(isPlainText ? "article.unreadable.mismatch-text" : "article.unreadable.mismatch", {
+								node: mismatch.node,
+								expected: mismatch.expected.join(", "),
+								got: mismatch.got,
+							})}
 							{/* The schema breaks at the first thing that does not fit, which can sit far below
 							    the tag that never closed — so where the construct opened is often where the
 							    mistake actually is. */}
 							{mismatch.nodeLine && mismatch.nodeLine !== line
-								? ` ${t("article.unreadable.opened-at").replace("{{line}}", String(mismatch.nodeLine))}`
+								? ` ${t("article.unreadable.opened-at", { line: String(mismatch.nodeLine) })}`
 								: ""}
 						</div>
 					)}
@@ -116,40 +99,83 @@ const Details = ({ unreadable }: { unreadable: UnreadableArticle }) => {
 
 /** The unknown failure keeps a fold too — its own words are all it has to offer. */
 const UnknownDetails = ({ path, reason }: { path?: string; reason?: string }) => {
-	const [open, setOpen] = useState(false);
 	if (!reason) return null;
+	const record = path ? `${t("article.unreadable.file", { path })}\n\n${reason}` : reason;
+	return <ErrorDetails className="mt-3 w-full min-w-0 max-w-3xl text-left" content={record} />;
+};
+
+/** The article may be in the changes being downloaded, so «not found» would be premature. */
+const ArticlePulling = () => (
+	<PageState className="my-8">
+		<Loader size="3xl" />
+		<PageStateTitle className="text-center">
+			{t("article.page-error.article-not-found.pulling.title")}
+		</PageStateTitle>
+		<PageStateDescription className="max-w-md text-balance">
+			{t("article.page-error.article-not-found.pulling.desc")}
+		</PageStateDescription>
+	</PageState>
+);
+
+/** The reader's own changes keep the pull out, so the page cannot tell yet whether the article exists. */
+const ArticleNeedsSync = ({ path }: { path: string }) => {
+	const apiUrlCreator = useApiUrlCreator();
 
 	return (
-		<Collapsible className="mt-3 w-full min-w-0 max-w-3xl text-left" onOpenChange={setOpen} open={open}>
-			<CollapsibleButtonTrigger open={open}>{t("technical-details")}</CollapsibleButtonTrigger>
-			<CollapsibleContent>
-				{path && (
-					<div className="mt-2 text-xs text-muted">
-						{t("article.unreadable.file").replace("{{path}}", path)}
-					</div>
-				)}
-				<pre className="mt-2 max-w-full overflow-x-auto rounded-md bg-secondary-bg p-3 text-left text-xs">
-					{reason}
-				</pre>
-			</CollapsibleContent>
-		</Collapsible>
+		<PageState className="my-8">
+			<PageStateFeatureIcon icon="circle-alert" />
+			<PageStateTitle className="text-center">
+				{t("article.page-error.article-not-found.needs-sync.title")}
+			</PageStateTitle>
+			<PageStateDescription className="max-w-md text-balance">
+				{translateTemplate("article.page-error.article-not-found.needs-sync.desc", {
+					path: <InlineCode>{path}</InlineCode>,
+				})}
+			</PageStateDescription>
+			<PageStateDescription className="max-w-md text-balance">
+				{t("article.page-error.article-not-found.needs-sync.remedy")}
+			</PageStateDescription>
+			<PageStateButtonGroup>
+				<Button onClick={() => void SyncService.sync(apiUrlCreator)} startIcon="refresh-cw" variant="primary">
+					{t("sync")}
+				</Button>
+			</PageStateButtonGroup>
+		</PageState>
 	);
+};
+
+/** Statuses in which the missing article gets a page of its own instead of «not found». */
+const missingArticlePages: Partial<Record<PathnamePullStatus, ComponentType<{ path: string }>>> = {
+	pulling: ArticlePulling,
+	"needs-sync": ArticleNeedsSync,
+};
+
+const missingArticleRemedies: Record<PathnamePullStatus, TranslationKey> = {
+	idle: "article.page-error.article-not-found.remedy",
+	pulling: "article.page-error.article-not-found.remedy",
+	"needs-sync": "article.page-error.article-not-found.remedy",
+	synced: "article.page-error.article-not-found.remedy-synced",
+	failed: "article.page-error.article-not-found.remedy-failed",
 };
 
 type PageText = { title: string; diagnosis: ReactNode; remedy: ReactNode };
 
 /** Diagnosis and remedy as separate paragraphs; values the reader must carry are set as code. */
-const useText = (error: PageError, canRepair: boolean, catalogTitle?: string): PageText => {
+const useText = (
+	error: PageError,
+	canRepair: boolean,
+	pullStatus: PathnamePullStatus,
+	catalogTitle?: string,
+): PageText => {
 	if (error.kind === "article-not-found") {
+		const path = <InlineCode>{error.path}</InlineCode>;
 		// A catalog with no title of its own is left out rather than named as empty quotes.
-		const template = catalogTitle
-			? t("article.page-error.article-not-found.desc").replace("{{catalog}}", catalogTitle)
-			: t("article.page-error.article-not-found.desc-no-catalog");
-
 		return {
 			title: t("article.page-error.article-not-found.title"),
-			diagnosis: withCode(template, { path: error.path }),
-			remedy: t("article.page-error.article-not-found.remedy"),
+			diagnosis: catalogTitle
+				? translateTemplate("article.page-error.article-not-found.desc", { catalog: catalogTitle, path })
+				: translateTemplate("article.page-error.article-not-found.desc-no-catalog", { path }),
+			remedy: t(missingArticleRemedies[pullStatus]),
 		};
 	}
 
@@ -158,7 +184,7 @@ const useText = (error: PageError, canRepair: boolean, catalogTitle?: string): P
 			title: t("article.page-error.catalog-not-found.title"),
 			// Nothing to quote back when the request named no catalog at all.
 			diagnosis: error.path
-				? withCode(t("article.page-error.catalog-not-found.desc"), { path: error.path })
+				? tCode("article.page-error.catalog-not-found.desc", { path: error.path })
 				: t("article.page-error.catalog-not-found.desc-no-path"),
 			remedy: t("article.page-error.catalog-not-found.remedy"),
 		};
@@ -195,7 +221,7 @@ const useText = (error: PageError, canRepair: boolean, catalogTitle?: string): P
 	return {
 		title: t("article.unreadable.markup.title"),
 		diagnosis: error.line
-			? withCode(t("article.unreadable.markup.at-line"), { line: String(error.line) })
+			? tCode("article.unreadable.markup.at-line", { line: String(error.line) })
 			: t("article.unreadable.markup.somewhere"),
 		remedy: t("article.unreadable.markup.remedy"),
 	};
@@ -206,7 +232,7 @@ const useActions = (error: PageError, canRepair: boolean): ReactNode => {
 	const router = useRouter();
 	const { isWeb } = usePlatform();
 	const { isLogged } = PageDataContextService.value;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const catalogPathname = useCatalogPropsStore((state) => state.data?.link?.pathname);
 
 	if (error.kind === "article-not-found") {
@@ -253,31 +279,30 @@ const useActions = (error: PageError, canRepair: boolean): ReactNode => {
 			</Button>
 		);
 
-	if (error.kind === "unknown")
-		return (
-			<Button onClick={() => defaultRefreshPage()} variant="primary">
-				{t("article.page-error.unknown.action")}
-			</Button>
-		);
-
-	// Properties are always placed — they are the top of the file. Markup only when the parser said where.
-	if (!canRepair || (error.kind === "markup" && !error.line)) return null;
-
-	return (
+	const openMarkup = (line?: number, variant: "primary" | "outline" = "primary") => (
 		<Button
+			key="markup"
 			onClick={() =>
-				router.pushQuery({
-					...(router.query || {}),
-					mode: "markdown",
-					...(error.line && { line: String(error.line) }),
-				})
+				router.pushQuery({ ...(router.query || {}), mode: "markdown", ...(line && { line: String(line) }) })
 			}
 			startIcon="markdown"
-			variant="primary"
+			variant={variant}
 		>
 			{t("article.unreadable.open-markup")}
 		</Button>
 	);
+
+	if (error.kind === "unknown")
+		return [
+			<Button key="refresh" onClick={() => defaultRefreshPage()} variant="primary">
+				{t("article.page-error.unknown.action")}
+			</Button>,
+			canRepair && openMarkup(undefined, "outline"),
+		];
+
+	if (!canRepair) return null;
+
+	return openMarkup(error.line);
 };
 
 /** One page for every reason there is no article to show. */
@@ -285,19 +310,20 @@ const ArticlePageError = ({ error }: { error: PageError }) => {
 	// A reader who cannot edit here cannot repair the article either.
 	const canRepair = !PageDataContextService.value.conf.isReadOnly;
 	const catalogTitle = useCatalogPropsStore((state) => state.data?.title);
-	const text = useText(error, canRepair, catalogTitle);
+	const pullStatus = usePathnamePullStatus();
+	const text = useText(error, canRepair, pullStatus, catalogTitle);
 	const actions = useActions(error, canRepair);
+
+	const MissingArticlePage = error.kind === "article-not-found" && missingArticlePages[pullStatus];
+	if (MissingArticlePage) return <MissingArticlePage path={error.path} />;
 
 	return (
 		<PageState className="my-8">
-			{/* `PageStateFeatureIcon` sizes the icon from the page-state context; the icon set is
-			    resolved by name, and its custom-icon branch is wider than the type here allows. */}
-			<PageStateFeatureIcon
-				icon={LucideIcon("circle-alert") as ComponentProps<typeof PageStateFeatureIcon>["icon"]}
-			/>
+			<PageStateFeatureIcon icon="circle-alert" />
 			<PageStateTitle className="text-center">{text.title}</PageStateTitle>
-			<PageStateDescription>{text.diagnosis}</PageStateDescription>
-			<PageStateDescription>{text.remedy}</PageStateDescription>
+			{/* Centred lines start where their length puts them: narrow and balanced, they share a left edge. */}
+			<PageStateDescription className="max-w-md text-balance">{text.diagnosis}</PageStateDescription>
+			<PageStateDescription className="max-w-md text-balance">{text.remedy}</PageStateDescription>
 			{actions && <PageStateButtonGroup>{actions}</PageStateButtonGroup>}
 			{canRepair && (error.kind === "markup" || error.kind === "properties") && <Details unreadable={error} />}
 			{error.kind === "unknown" && <UnknownDetails path={error.path} reason={error.reason} />}

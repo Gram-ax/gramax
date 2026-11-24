@@ -22,7 +22,7 @@ const SidebarInsertionLineComponent = forwardRef<HTMLDivElement, SidebarInsertio
 	({ className, minDepth, maxDepth, level, onAdd, onParentHover }, ref) => {
 		const [isHovered, setIsHovered] = useState(false);
 		const wasDndActiveRef = useRef(false);
-		const isDndActive = useNavigationTreeStore((state) => state.draggingId !== null);
+		const isDndActive = useNavigationTreeStore((state) => state.draggedIds.length > 0);
 		const isGrouped = useNavigationTreeStore((state) => state.isGrouped);
 		const {
 			isPresent: areVisualsMounted,

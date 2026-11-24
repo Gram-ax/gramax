@@ -11,6 +11,7 @@ export enum unSupportedElements {
 	mermaid = "Mermaid",
 	"db-diagram" = "Db-diagram",
 	"plant-uml" = "PlantUml",
+	salt = "Salt",
 }
 
 class HTMLComponents {

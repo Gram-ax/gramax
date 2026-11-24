@@ -165,7 +165,7 @@ test.describe("The manage item", () => {
 		templatesPanel,
 	}) => {
 		await openArticle("blank");
-		const picker = await ToolsPickerPom.openTemplates(sharedPage, "Blank");
+		const picker = await ToolsPickerPom.openTemplates(sharedPage);
 		await expect(picker.menu.getByRole("menuitem", { name: /^Manage/ })).toHaveCount(1);
 		await picker.manage.click();
 		await expect(templatesPanel.panel).toBeVisible();

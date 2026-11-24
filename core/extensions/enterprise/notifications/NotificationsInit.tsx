@@ -2,6 +2,8 @@ import type { PageProps } from "@components/Pages/models/Pages";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import { TruncatedText } from "@ext/enterprise/components/admin/settings/metrics/view/table/TableHelpers";
 import EnterpriseService from "@ext/enterprise/EnterpriseService";
+import { isNotificationCenterOn } from "@ext/enterprise/notifications/center/isNotificationCenterOn";
+import { NotificationCenter } from "@ext/enterprise/notifications/center/NotificationCenter";
 import { addNotification, markNotificationAsRead } from "@ext/enterprise/notifications/NotificationStore";
 import { useNotificationWebSocketStore } from "@ext/enterprise/notifications/NotificationWebSocketStore";
 import type { NotificationMessage } from "@ext/enterprise/notifications/WebSocketService/NotificationWebSocketService";
@@ -79,7 +81,7 @@ const useNotifications = ({ userEmail, gesUrl, token }: UseNotificationsParams) 
 	}, [onNotification, handleRead]);
 };
 
-export const NotificationsInit = ({ pageProps }: { pageProps: PageProps }) => {
+const FirstVersionNotifications = ({ pageProps }: { pageProps: PageProps }) => {
 	const userEmail = pageProps.context?.user?.info?.mail;
 	const gesUrl = pageProps.context?.conf?.enterprise?.gesUrl;
 	const sourceDatas = SourceDataService.value;
@@ -92,3 +94,10 @@ export const NotificationsInit = ({ pageProps }: { pageProps: PageProps }) => {
 	useNotifications({ userEmail, gesUrl, token });
 	return null;
 };
+
+export const NotificationsInit = ({ pageProps }: { pageProps: PageProps }) =>
+	isNotificationCenterOn(pageProps.context) ? (
+		<NotificationCenter />
+	) : (
+		<FirstVersionNotifications pageProps={pageProps} />
+	);

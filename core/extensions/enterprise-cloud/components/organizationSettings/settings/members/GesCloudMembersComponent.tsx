@@ -1,8 +1,11 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAccessSnapshot } from "@ext/enterprise/components/admin/settings/members/hooks/useAccessSnapshot";
-import { FloatingAlert } from "@ext/enterprise/components/admin/ui-kit/FloatingAlert";
+import { emailKey } from "@ext/enterprise/components/admin/settings/members/model/Member";
+import { GesErrorAlert } from "@ext/enterprise/components/admin/ui-kit/GesErrorAlert";
+import { GesErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { TableToolbarTextInput } from "@ext/enterprise/components/admin/ui-kit/table/TableToolbarTextInput";
+import { type GesErrorCode, toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { GesCloudWsSettingsProvider } from "@ext/enterprise-cloud/components/organizationSettings/contexts/GesCloudWsSettingsProvider";
 import {
 	type BillingModeCode,
@@ -22,11 +25,14 @@ import { useOpenState } from "../../../../../enterprise/components/admin/hooks/u
 import { useSheetSlot } from "../../../../../enterprise/components/admin/hooks/useSheetSlot";
 import { DeleteSelectedConfirm } from "../../../../../enterprise/components/admin/ui-kit/DeleteSelectedConfirm";
 import { sectionTitleClass } from "../../../../../enterprise/components/admin/ui-kit/SettingsSection";
+import { Spinner } from "../../../../../enterprise/components/admin/ui-kit/Spinner";
 import { TableComponent } from "../../../../../enterprise/components/admin/ui-kit/table/TableComponent";
 import { TableToolbar } from "../../../../../enterprise/components/admin/ui-kit/table/TableToolbar";
 import type { PurchaseSeatPayModal } from "../../../payModals/PurchaseSeatPayModal";
 import { SubscriptionInactiveAlert } from "../../../SubscriptionInactiveAlert/SubscriptionInactiveAlert";
+import { OrganizationSettingsEmptyState } from "../../components/OrganizationSettingsEmptyState";
 import { RefreshDataButton } from "../../components/RefreshDataButton";
+import { StickyHeader } from "../../components/StickyHeader";
 import { EditMemberCard } from "../components/EditMemberCard";
 import { InviteMemberCard } from "../components/InviteMemberCard";
 import type { PayerTypeChooseModal } from "../components/PayerTypeChooseModal";
@@ -54,12 +60,21 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 
 	const [members, setMembers] = useState<GesCloudMember[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
+	const [isLoaded, setIsLoaded] = useState(false);
 	const [rowSelection, setRowSelection] = useState({});
-	const [saveError, setSaveError] = useState<string | null>(null);
+	const [loadError, setLoadError] = useState<GesErrorCode | null>(null);
+	const [actionError, setActionError] = useState<GesErrorCode | null>(null);
 	const singleSlot = useSheetSlot<GesCloudMember | null>({ keyBase: "single" });
 	const inviteSheet = useOpenState({ keyBase: "invite" });
 
+	const isInitialLoading = isLoading && !isLoaded;
 	const currentUserMail = PageDataContextService.value.user.info?.mail;
+	const isOnlyCurrentUser =
+		!isLoading &&
+		Boolean(currentUserMail) &&
+		members.length === 1 &&
+		members[0].type === "user" &&
+		emailKey(members[0].email) === emailKey(currentUserMail);
 	const isCurrentUserOwner = useMemo(() => isOrganizationOwner(members, currentUserMail), [members, currentUserMail]);
 	const isCurrentUserAdmin = useMemo(
 		() => members.some((member) => member.type === "user" && member.isAdmin && member.email === currentUserMail),
@@ -75,12 +90,14 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 	const refreshData = useCallback(async () => {
 		try {
 			setIsLoading(true);
+			setLoadError(null);
 			const [membersData] = await Promise.all([gesCloudApi.getMembers(), refreshSubscription()]);
 			setMembers(membersData);
 		} catch (error) {
-			setSaveError(error instanceof Error ? error.message : "Failed to load members or subscription");
+			setLoadError(toGesErrorCode(error));
 		} finally {
 			setIsLoading(false);
+			setIsLoaded(true);
 		}
 	}, [gesCloudApi, refreshSubscription]);
 
@@ -106,6 +123,8 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 		},
 		defaultColumn: { size: 0 },
 	});
+	const searchQuery = (table.getColumn("email")?.getFilterValue() as string) ?? "";
+	const isEmptySearch = !isLoading && Boolean(searchQuery) && table.getRowModel().rows.length === 0;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: delete button wont appear without this
 	const selectedCount = useMemo(() => table.getFilteredSelectedRowModel().rows.length, [table, rowSelection]);
@@ -122,7 +141,7 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 			setRowSelection({});
 			await ensureLoaded("editors", true);
 		} catch (error) {
-			setSaveError(error instanceof Error ? error.message : "Failed to exclude members");
+			setActionError(toGesErrorCode(error));
 		}
 	}, [members, table, gesCloudApi, isCurrentUserAdmin, ensureLoaded]);
 
@@ -137,7 +156,7 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 			await Promise.all([membersRefresh, ensureEditorsLoaded, ensureResourcesLoaded]);
 
 			showPopover(t("enterprise-cloud.org-settings.users.invite-toast"));
-			setSaveError(null);
+			setActionError(null);
 		},
 		[gesCloudApi, getChangedResources, refreshMembers, ensureLoaded],
 	);
@@ -234,8 +253,8 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 				}
 
 				openPayerTypeChooseModal(minAddedSeatsCount, currentSeatsCount, billingPeriod);
-			} catch {
-				setSaveError(t("enterprise-cloud.org-settings.subscription.payment.payment-methods-load-error"));
+			} catch (error) {
+				setActionError(toGesErrorCode(error));
 			}
 		},
 		[gesCloudApi, openPurchaseSeatPayModal, openPayerTypeChooseModal],
@@ -262,75 +281,139 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 			{subscription && (
 				<SubscriptionInactiveAlert onRecovered={refreshSubscription} subscriptionInfo={subscription} />
 			)}
-			<FloatingAlert message={saveError} show={Boolean(saveError)} />
+			<GesErrorAlert code={actionError} serverUrl={gesCloudUrl} />
+			{loadError && (
+				<>
+					<StickyHeader title={t("enterprise-cloud.org-settings.pages.users")} />
+					<GesErrorBlock code={loadError} onRetry={refreshData} serverUrl={gesCloudUrl} />
+				</>
+			)}
 
-			<div className="flex items-baseline gap-2">
-				<h2 className={`${sectionTitleClass} flex items-center gap-1 whitespace-nowrap`}>
-					<span>{t("enterprise-cloud.org-settings.pages.users")}</span>
-					<CounterValue isLoading={isLoading} value={members.length} />
-				</h2>
-
-				<span className="text-muted">/</span>
-
-				<h2 className={`${sectionTitleClass} flex items-center gap-1 whitespace-nowrap`}>
-					<span>{t("enterprise-cloud.org-settings.users.editor-seats")}</span>
-					<CounterValue isLoading={isLoading} value={`${aggregate.editors.length}/${maxSeats}`} wide />
-				</h2>
-			</div>
-
-			<div>
-				<TableToolbar
-					input={
-						<TableToolbarTextInput
-							onChange={handleFilterChange}
-							placeholder={t("enterprise-cloud.org-settings.users.placeholder")}
-							value={(table.getColumn("email")?.getFilterValue() as string) ?? ""}
-						/>
-					}
-				>
-					<DeleteSelectedConfirm onConfirm={deleteSelected} selectedCount={selectedCount} />
-
-					<RefreshDataButton handleRefresh={refreshData} />
-
-					<Button className="ml-auto" onClick={handleBuySeatsClick} startIcon="credit-card" variant="outline">
-						{t("enterprise-cloud.org-settings.users.buy-seats")}
-					</Button>
-
-					<Button onClick={inviteSheet.open} startIcon="user-plus" variant="outline">
-						{t("enterprise-cloud.org-settings.users.invite")}
-					</Button>
-				</TableToolbar>
-
-				<TableComponent<GesCloudMember>
-					columns={columns}
-					isLoading={isLoading}
-					onRowClick={(row: Row<GesCloudMember>) => singleSlot.openWith(row.original)}
-					table={table}
-				/>
-
-				{canEditMembers && (
-					<EditMemberCard
-						aggregate={aggregate}
-						canManageAdmins={isCurrentUserOwner}
-						key={singleSlot.session}
-						onApply={applyMemberChanges}
-						onClose={singleSlot.close}
-						open={singleSlot.isOpen}
-						user={singleSlot.data}
+			{isOnlyCurrentUser && !loadError ? (
+				<>
+					<StickyHeader title={t("enterprise-cloud.org-settings.pages.users")} />
+					<OrganizationSettingsEmptyState
+						action={{
+							label: t("enterprise-cloud.org-settings.users.invite-colleagues"),
+							onClick: inviteSheet.open,
+						}}
+						description={t("enterprise-cloud.org-settings.users.empty-state.description")}
+						icon="users"
+						title={t("enterprise-cloud.org-settings.users.empty-state.title")}
 					/>
-				)}
+				</>
+			) : (
+				<>
+					{!loadError &&
+						(isInitialLoading ? (
+							<StickyHeader
+								className="items-baseline"
+								title={
+									<>
+										{t("enterprise-cloud.org-settings.pages.users")}
+										<Spinner className="self-center" size="small" />
+									</>
+								}
+							/>
+						) : (
+							<>
+								<div className="flex items-baseline gap-2">
+									<h2 className={`${sectionTitleClass} flex items-center gap-1 whitespace-nowrap`}>
+										<span>{t("enterprise-cloud.org-settings.pages.users")}</span>
+										<CounterValue isLoading={isLoading} value={members.length} />
+									</h2>
 
-				<InviteMemberCard
+									<span className="text-muted">/</span>
+
+									<h2 className={`${sectionTitleClass} flex items-center gap-1 whitespace-nowrap`}>
+										<span>{t("enterprise-cloud.org-settings.users.editor-seats")}</span>
+										<CounterValue
+											isLoading={isLoading}
+											value={`${aggregate.editors.length}/${maxSeats}`}
+											wide
+										/>
+									</h2>
+								</div>
+
+								<div className="flex flex-1 flex-col">
+									<TableToolbar
+										input={
+											<TableToolbarTextInput
+												onChange={handleFilterChange}
+												placeholder={t("enterprise-cloud.org-settings.users.placeholder")}
+												value={searchQuery}
+											/>
+										}
+									>
+										<DeleteSelectedConfirm
+											onConfirm={deleteSelected}
+											selectedCount={selectedCount}
+										/>
+
+										<RefreshDataButton handleRefresh={refreshData} />
+
+										<Button
+											className="ml-auto"
+											onClick={handleBuySeatsClick}
+											startIcon="credit-card"
+											variant="outline"
+										>
+											{t("enterprise-cloud.org-settings.users.buy-seats")}
+										</Button>
+
+										<Button onClick={inviteSheet.open} startIcon="user-plus" variant="outline">
+											{t("enterprise-cloud.org-settings.users.invite")}
+										</Button>
+									</TableToolbar>
+
+									<TableComponent<GesCloudMember>
+										columns={columns}
+										emptyState={
+											isEmptySearch ? (
+												<OrganizationSettingsEmptyState
+													description={t(
+														"enterprise-cloud.org-settings.users.empty-search.description",
+														{
+															query: searchQuery,
+														},
+													)}
+													icon="search-x"
+													title={t("enterprise-cloud.org-settings.users.empty-search.title")}
+												/>
+											) : undefined
+										}
+										isLoading={isLoading}
+										onRowClick={(row: Row<GesCloudMember>) => singleSlot.openWith(row.original)}
+										table={table}
+									/>
+								</div>
+							</>
+						))}
+				</>
+			)}
+
+			{canEditMembers && (
+				<EditMemberCard
 					aggregate={aggregate}
 					canManageAdmins={isCurrentUserOwner}
-					existingUsers={existingUsers}
-					key={inviteSheet.key}
-					onClose={inviteSheet.close}
-					onInvite={handleInviteMember}
-					open={inviteSheet.isOpen}
-					showAccesses
+					key={singleSlot.session}
+					onApply={applyMemberChanges}
+					onClose={singleSlot.close}
+					open={singleSlot.isOpen}
+					user={singleSlot.data}
 				/>
-			</div>
+			)}
+
+			<InviteMemberCard
+				aggregate={aggregate}
+				canManageAdmins={isCurrentUserOwner}
+				existingUsers={existingUsers}
+				key={inviteSheet.key}
+				onClose={inviteSheet.close}
+				onInvite={handleInviteMember}
+				open={inviteSheet.isOpen}
+				showAccesses
+			/>
 		</>
 	);
 };

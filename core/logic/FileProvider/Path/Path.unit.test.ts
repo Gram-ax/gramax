@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import Path from "./Path";
 
 describe("Path правильно", () => {
@@ -267,6 +268,52 @@ describe("Path правильно", () => {
 	});
 
 	describe("соединяет", () => {
+		describe("joins without a Windows process environment", () => {
+			const simulateWindowsWebview = () => {
+				Reflect.set(window, "process", { env: { OS: "windows" } });
+			};
+
+			beforeEach(() => {
+				jest.replaceProperty(process, "env", { ...process.env, OS: undefined });
+			});
+
+			afterEach(() => {
+				Reflect.deleteProperty(window, "process");
+				jest.restoreAllMocks();
+			});
+
+			test.each(["//server/share/Documents/Gramax/default", "\\\\server\\share\\Documents\\Gramax\\default"])(
+				"keeps the network root when choosing a sibling of %s",
+				(defaultPath) => {
+					simulateWindowsWebview();
+					const workspacePath = new Path(defaultPath).parentDirectoryPath.join(new Path("workspace"));
+					expect(workspacePath.value).toBe("//server/share/Documents/Gramax/workspace");
+				},
+			);
+
+			test("keeps the share when resolving parent segments", () => {
+				simulateWindowsWebview();
+				expect(Path.join("//server/share/folder", "../../article.md")).toBe("//server/share/article.md");
+			});
+
+			test("keeps a joined path rooted at the local slash in the Windows webview", () => {
+				simulateWindowsWebview();
+				expect(Path.join("/", "catalog/article.md")).toBe("/catalog/article.md");
+			});
+
+			test("normalizes a double slash as a POSIX root outside the Windows webview", () => {
+				expect(Path.join("//mnt/share/folder", "../../article.md")).toBe("/mnt/article.md");
+			});
+
+			test.each(["//server/../folder", "//../folder"])(
+				"does not treat dot segments in %s as a network root",
+				(base) => {
+					simulateWindowsWebview();
+					expect(Path.join(base, "article.md")).toBe("/folder/article.md");
+				},
+			);
+		});
+
 		const rootPaths = [
 			new Path("rootFolder"),
 			new Path("/rootFolder"),
@@ -442,6 +489,16 @@ describe("Path правильно", () => {
 			const path = new Path(".../rootFolder/folder/file.ext");
 			const comparePaths = new Path(".../rootFolder/folder/file.ext");
 			expect(comparePaths.compare(path)).toEqual(true);
+		});
+
+		test.each([
+			["к другому файлу", "rootFolder/folder/other.ext"],
+			["в другом регистре", "RootFolder/folder/file.ext"],
+			["без расширения", "rootFolder/folder/file"],
+			["к родительской папке", "rootFolder/folder"],
+			["из родительской директории", "../rootFolder/folder/file.ext"],
+		])("отличает от пути %s", (_, other) => {
+			expect(new Path("rootFolder/folder/file.ext").compare(new Path(other))).toEqual(false);
 		});
 	});
 	describe("отрезает путь", () => {

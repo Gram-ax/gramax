@@ -5,6 +5,7 @@ import type { Section } from "@core/SitePresenter/SitePresenter";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import Style from "../Cards/model/Style";
 import { buildLinkIndex, catalogItem, dropDuplicateCatalogs, sectionToFolder } from "./homeLayoutBuilders";
+import type { HomeItem } from "./homeLayoutTypes";
 
 const catalogLink = (name: string): CatalogLink => ({
 	name,
@@ -110,6 +111,14 @@ describe("dropDuplicateCatalogs", () => {
 		expect(sections).toEqual([
 			{ id: "a", items: [catalogItem("x"), { type: "folder", id: "f", title: "F", items: ["y"] }] },
 			{ id: "b", items: [catalogItem("z")] },
+		]);
+	});
+
+	test("leaves widgets as they are", () => {
+		const widget: HomeItem = { type: "widget", id: "w", widget: "html", w: 2, h: 2, props: { html: "" } };
+
+		expect(dropDuplicateCatalogs([{ id: "a", items: [widget, catalogItem("x")] }])).toEqual([
+			{ id: "a", items: [widget, catalogItem("x")] },
 		]);
 	});
 });

@@ -1,4 +1,6 @@
 import type { PageProps } from "@components/Pages/models/Pages";
+import UiLanguage from "@ext/localization/core/model/UiLanguage";
+import { cachedSettingsStore, getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 import { act, renderHook } from "@testing-library/react";
 import { fetchPageData, usePortalPageData } from "./usePortalPageData";
 
@@ -26,14 +28,20 @@ const holdPageRequests = () => {
 };
 
 describe("docportal page data", () => {
-	test("sends the content language from the target path", async () => {
+	test("sends the target content language and the current interface language", async () => {
 		const fetchMock = jest.fn(async () => ({ ok: true, json: async () => ({}) }));
 		global.fetch = fetchMock as never;
+		const previousLanguage = getCachedSetting("general.language");
+		cachedSettingsStore.getState().set("general.language", UiLanguage.ru);
 
-		await fetchPageData("/docs/en/whats-new");
+		try {
+			await fetchPageData("/docs/en/whats-new");
+		} finally {
+			cachedSettingsStore.getState().set("general.language", previousLanguage);
+		}
 
 		expect(fetchMock).toHaveBeenCalledWith("/api/page/getPageData?path=%2Fdocs%2Fen%2Fwhats-new&mode=read", {
-			headers: { "x-gramax-language": "en" },
+			headers: { "x-gramax-language": "en", "x-gramax-ui-language": "ru" },
 		});
 	});
 

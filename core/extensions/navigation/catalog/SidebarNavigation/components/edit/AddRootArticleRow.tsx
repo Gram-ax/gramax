@@ -1,3 +1,4 @@
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import { useCreateArticle } from "@ext/navigation/catalog/SidebarNavigation/hooks/useCreateArticle";
@@ -8,10 +9,11 @@ import { Icon } from "@ui-kit/Icon";
 export const AddRootArticleRow = () => {
 	const lastGroupId = useNavigationTreeStore((s) => s.rootIds.at(-1));
 	const noRootArticles = useNavigationTreeStore((s) => s.catalogBehavior.noRootArticles);
+	const catalogNotFound = useCatalogPropsStore((state) => state.data?.notFound);
 	const createArticle = useCreateArticle();
 	const onClick = () => createArticle(undefined, lastGroupId);
 
-	if (noRootArticles) return null;
+	if (noRootArticles || catalogNotFound) return null;
 
 	return (
 		<button

@@ -10,6 +10,8 @@ export interface SearchResultMetric {
 	url: string;
 	title: string;
 	catalog: string | undefined;
+	/** Identifier of the catalog (its name); `catalog` is its title. */
+	catalogId: string | undefined;
 	type: RowSearchResult["type"];
 	position: number;
 	isRecommended: boolean;
@@ -20,6 +22,7 @@ export const buildSearchResultsPayload = (rows: RowSearchResult[]): SearchResult
 		url: row.rawResult.url,
 		title: row.rawResult.title.map((mark) => mark.text).join(""),
 		catalog: row.type === "article" ? row.rawResult.catalog?.title : undefined,
+		catalogId: row.type === "article" ? row.rawResult.catalog?.name : undefined,
 		type: row.type,
 		position: index + 1,
 		isRecommended: row.type === "article" ? row.rawResult.isRecommended : false,

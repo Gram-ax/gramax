@@ -1,9 +1,18 @@
+/**
+ * @jest-environment node
+ */
+
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import { CatalogItemSearcher } from "@core/FileStructue/Catalog/CatalogItemSearcher";
 import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+
+setFlagsFromString("--expose-gc");
+const collectGarbage = runInNewContext("gc") as () => void;
 
 type TestCategory = Category & { items: Item[] };
 
@@ -84,21 +93,17 @@ describe("CatalogItemSearcher", () => {
 		expect(itemReads).toBe(1);
 	});
 
-	test("indexes items without retaining strong references", () => {
-		const page = article("catalog/page.md", "page");
-		const root = category("catalog/_index.md", "", [page]);
+	test("lets an item that left the catalog be collected", async () => {
+		const root = category("catalog/_index.md", "", [article("catalog/page.md", "page")]);
 		const searcher = createSearcher(root);
+		const page = new WeakRef(searcher.findItemByPath(new Path("catalog/page.md")));
 
-		searcher.findItemByPath(page.ref.path);
+		root.items.length = 0;
+		await new Promise((done) => setImmediate(done));
+		collectGarbage();
 
-		const indexes = searcher as unknown as {
-			// biome-ignore lint/style/useNamingConvention: accesses a private index to verify its reference type
-			_itemPathIndex: Map<string, WeakRef<Item>>;
-			// biome-ignore lint/style/useNamingConvention: accesses a private index to verify its reference type
-			_logicPathIndex: Map<string, WeakRef<Item>[]>;
-		};
-		expect(indexes._itemPathIndex.get("catalog/page.md")).toBeInstanceOf(WeakRef);
-		expect(indexes._logicPathIndex.get("page")?.[0]).toBeInstanceOf(WeakRef);
+		expect(page.deref()).toBeUndefined();
+		expect(searcher.findItemByPath(new Path("catalog/page.md"))).toBeNull();
 	});
 
 	test("applies filters and returns their error article", () => {

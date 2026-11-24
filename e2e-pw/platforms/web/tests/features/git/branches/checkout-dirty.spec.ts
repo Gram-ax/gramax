@@ -1,7 +1,9 @@
 import { expect } from "@playwright/test";
 import { GIT_CALL } from "@utils/budgets";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { ARTICLE_TITLE, catalogFiles, prepareLinkedCatalog, remoteCatalogUrl } from "../catalog-setup";
 import { listRepoStashes, readRepoState } from "../stash/stash-helpers";
 
@@ -28,7 +30,9 @@ test.describe("checkout with local changes", () => {
 		await sharedPage.evaluate(() => window.localStorage.removeItem("branch-checkout-settings"));
 	});
 
-	test("links a fresh catalog and branches off master", async ({ catalogPage, sharedPage, tempRepoName }) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareLinkedCatalog(catalogPage, sharedPage, {
 			name: catalogName,
@@ -41,138 +45,130 @@ test.describe("checkout with local changes", () => {
 		await git.assertCurrentBranch("master");
 	});
 
-	test("unpublished changes follow the checkout", async ({ catalogPage, sharedPage }) => {
+	test("unpublished changes follow the checkout and are published on the branch they landed on", async ({
+		catalogPage,
+		sharedPage,
+	}) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
+		const git = catalogPage.git();
 
+		await test.step("unpublished changes follow the checkout", async () => {
+			const editor = new ArticleEditorPom(catalogPage);
+			await editor.setMarkdown(EDITED_TEXT);
+			await editor.assertMarkdownContains(EDITED_TEXT);
+
+			await git.switchBranch(BRANCH);
+			await git.assertCurrentBranch(BRANCH);
+
+			const content = await catalogPage.currentArticleContent();
+			expect(content.md).toContain(EDITED_TEXT);
+
+			// The change arriving is only half of it: the stash that carried it has to be gone and the
+			// repository back in its default state, or the next load applies the same stash a second time.
+			expect.soft((await readRepoState(sharedPage, catalogName)).value).toBe("default");
+			expect.soft(await listRepoStashes(sharedPage, catalogName)).toEqual([]);
+		});
+
+		await test.step("the carried-over change is published on the branch it landed on", async () => {
+			await git.openPublish();
+			await expect(git.publishTab.getByText(ARTICLE_TITLE, { exact: true })).toBeVisible({ timeout: GIT_CALL });
+
+			await git.publish("e2e: publish the carried-over change");
+			await git.assertNothingToPublish();
+			await git.closePublish();
+		});
+
+		await test.step("a clean checkout switches without asking", async () => {
+			await git.startCheckout("master");
+
+			await git.assertCurrentBranch("master");
+			await expect.soft(git.transferDialog).toHaveCount(0);
+			await expect.soft(git.blockedDialog).toHaveCount(0);
+		});
+	});
+
+	test("the transfer dialog can be cancelled, hidden for good, or replaced by a refusal", async ({
+		catalogPage,
+		sharedPage,
+	}) => {
+		await catalogPage.goto(remoteCatalogUrl(catalogName, NOTES));
+		const git = catalogPage.git();
 		const editor = new ArticleEditorPom(catalogPage);
-		await editor.setMarkdown(EDITED_TEXT);
-		await editor.assertMarkdownContains(EDITED_TEXT);
 
-		const git = catalogPage.git();
-		await git.switchBranch(BRANCH);
-		await git.assertCurrentBranch(BRANCH);
+		await test.step("cancelling the transfer dialog keeps the branch and the changes", async () => {
+			await editor.setMarkdown(DRAFT_TEXT);
+			await editor.assertMarkdownContains(DRAFT_TEXT);
 
-		const content = await catalogPage.currentArticleContent();
-		expect(content.md).toContain(EDITED_TEXT);
+			await git.startCheckout(BRANCH);
 
-		// The change arriving is only half of it: the stash that carried it has to be gone and the
-		// repository back in its default state, or the next load applies the same stash a second time.
-		expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
-		expect(await listRepoStashes(sharedPage, catalogName)).toEqual([]);
-	});
+			const dialog = git.transferDialog;
+			await expect(dialog).toBeVisible();
+			await expect.soft(dialog.getByRole("button", { name: "Transfer", exact: true })).toBeVisible();
+			await expect.soft(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+			await expect.soft(dialog.getByRole("switch")).toHaveCount(0);
+			await dialog.getByRole("button", { name: "Cancel" }).click();
 
-	test("the carried-over change is published on the branch it landed on", async ({ catalogPage }) => {
-		await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
+			await expect(dialog).toBeHidden();
+			await git.assertCurrentBranch("master");
+			await editor.assertMarkdownContains(DRAFT_TEXT);
+		});
 
-		const git = catalogPage.git();
-		await git.assertCurrentBranch(BRANCH);
+		await test.step("hiding the dialog is remembered for the next dirty checkout", async () => {
+			await git.startCheckout(BRANCH);
 
-		await git.openPublish();
-		await expect(git.publishTab.getByText(ARTICLE_TITLE, { exact: true })).toBeVisible({ timeout: GIT_CALL });
+			const dialog = git.transferDialog;
+			await expect(dialog.getByText("We'll remember your choice")).toBeVisible();
+			await dialog.getByRole("checkbox").click();
+			await dialog.getByRole("button", { name: "Transfer", exact: true }).click();
+			await git.assertCurrentBranch(BRANCH);
 
-		await git.publish("e2e: publish the carried-over change");
-		await git.assertNothingToPublish();
-	});
+			expect.soft((await readRepoState(sharedPage, catalogName)).value).toBe("default");
+			expect.soft(await listRepoStashes(sharedPage, catalogName)).toEqual([]);
 
-	test("a clean checkout switches without asking", async ({ catalogPage }) => {
-		await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
+			// A checkout leaves the app on the first article of the catalog, so the draft is read where it lives.
+			await catalogPage.goto(remoteCatalogUrl(catalogName, NOTES, BRANCH));
+			await editor.assertMarkdownContains(DRAFT_TEXT);
 
-		const git = catalogPage.git();
-		await git.assertCurrentBranch(BRANCH);
-		await git.startCheckout("master");
+			await git.startCheckout("master");
 
-		await git.assertCurrentBranch("master");
-		await expect(git.transferDialog).toHaveCount(0);
-		await expect(git.blockedDialog).toHaveCount(0);
-	});
+			await git.assertCurrentBranch("master");
+			await expect.soft(git.transferDialog).toHaveCount(0);
+			expect.soft((await readRepoState(sharedPage, catalogName)).value).toBe("default");
+			expect.soft(await listRepoStashes(sharedPage, catalogName)).toEqual([]);
 
-	test("cancelling the transfer dialog keeps the branch and the changes", async ({ catalogPage }) => {
-		await catalogPage.goto(remoteCatalogUrl(catalogName, NOTES));
+			await catalogPage.goto(remoteCatalogUrl(catalogName, NOTES));
+			await editor.assertMarkdownContains(DRAFT_TEXT);
+		});
 
-		const editor = new ArticleEditorPom(catalogPage);
-		await editor.setMarkdown(DRAFT_TEXT);
-		await editor.assertMarkdownContains(DRAFT_TEXT);
+		await test.step("with transferring switched off a dirty checkout is refused", async () => {
+			await git.setTransferChanges(false);
 
-		const git = catalogPage.git();
-		await git.startCheckout(BRANCH);
+			await git.startCheckout(BRANCH);
 
-		const dialog = git.transferDialog;
-		await expect(dialog).toBeVisible();
-		await expect(dialog.getByRole("button", { name: "Transfer", exact: true })).toBeVisible();
-		await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
-		await expect(dialog.getByRole("switch")).toHaveCount(0);
-		await dialog.getByRole("button", { name: "Cancel" }).click();
+			const dialog = git.blockedDialog;
+			await expect(dialog).toBeVisible();
+			await expect.soft(dialog.getByRole("button", { name: "Transfer", exact: true })).toHaveCount(0);
+			await expect.soft(dialog.getByRole("checkbox")).toHaveCount(0);
+			await dialog.getByRole("button", { name: "Close" }).click();
 
-		await expect(dialog).toBeHidden();
-		await git.assertCurrentBranch("master");
-		await editor.assertMarkdownContains(DRAFT_TEXT);
-	});
+			await expect(dialog).toBeHidden();
+			await git.assertCurrentBranch("master");
+			await editor.assertMarkdownContains(DRAFT_TEXT);
+		});
 
-	test("hiding the dialog is remembered for the next dirty checkout", async ({ catalogPage, sharedPage }) => {
-		await catalogPage.goto(remoteCatalogUrl(catalogName, NOTES));
+		await test.step("with transferring switched off a clean checkout still works", async () => {
+			await git.openPublish();
+			await expect(git.publishTab.getByText(NOTES_TITLE, { exact: true })).toBeVisible({ timeout: GIT_CALL });
+			await git.publish("e2e: publish before a clean checkout");
+			await git.assertNothingToPublish();
+			await git.closePublish();
 
-		const git = catalogPage.git();
-		await git.startCheckout(BRANCH);
+			await git.startCheckout(BRANCH);
 
-		const dialog = git.transferDialog;
-		await expect(dialog.getByText("We'll remember your choice")).toBeVisible();
-		await dialog.getByRole("checkbox").click();
-		await dialog.getByRole("button", { name: "Transfer", exact: true }).click();
-		await git.assertCurrentBranch(BRANCH);
+			await git.assertCurrentBranch(BRANCH);
+			await expect.soft(git.blockedDialog).toHaveCount(0);
 
-		expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
-		expect(await listRepoStashes(sharedPage, catalogName)).toEqual([]);
-
-		// A checkout leaves the app on the first article of the catalog, so the draft is read where it lives.
-		const editor = new ArticleEditorPom(catalogPage);
-		await catalogPage.goto(remoteCatalogUrl(catalogName, NOTES, BRANCH));
-		await editor.assertMarkdownContains(DRAFT_TEXT);
-
-		await git.startCheckout("master");
-
-		await git.assertCurrentBranch("master");
-		await expect(git.transferDialog).toHaveCount(0);
-		expect((await readRepoState(sharedPage, catalogName)).value).toBe("default");
-		expect(await listRepoStashes(sharedPage, catalogName)).toEqual([]);
-
-		await catalogPage.goto(remoteCatalogUrl(catalogName, NOTES));
-		await editor.assertMarkdownContains(DRAFT_TEXT);
-	});
-
-	test("with transferring switched off a dirty checkout is refused", async ({ catalogPage }) => {
-		await catalogPage.goto(remoteCatalogUrl(catalogName, NOTES));
-
-		const git = catalogPage.git();
-		await git.setTransferChanges(false);
-
-		await git.startCheckout(BRANCH);
-
-		const dialog = git.blockedDialog;
-		await expect(dialog).toBeVisible();
-		await expect(dialog.getByRole("button", { name: "Transfer", exact: true })).toHaveCount(0);
-		await expect(dialog.getByRole("checkbox")).toHaveCount(0);
-		await dialog.getByRole("button", { name: "Close" }).click();
-
-		await expect(dialog).toBeHidden();
-		await git.assertCurrentBranch("master");
-		await new ArticleEditorPom(catalogPage).assertMarkdownContains(DRAFT_TEXT);
-	});
-
-	test("with transferring switched off a clean checkout still works", async ({ catalogPage }) => {
-		await catalogPage.goto(remoteCatalogUrl(catalogName, NOTES));
-
-		const git = catalogPage.git();
-		await git.openPublish();
-		await expect(git.publishTab.getByText(NOTES_TITLE, { exact: true })).toBeVisible({ timeout: GIT_CALL });
-		await git.publish("e2e: publish before a clean checkout");
-		await git.assertNothingToPublish();
-		await git.closePublish();
-
-		await git.startCheckout(BRANCH);
-
-		await git.assertCurrentBranch(BRANCH);
-		await expect(git.blockedDialog).toHaveCount(0);
-
-		await git.setTransferChanges(true);
+			await git.setTransferChanges(true);
+		});
 	});
 });

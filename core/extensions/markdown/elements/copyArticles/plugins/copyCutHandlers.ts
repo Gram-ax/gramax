@@ -1,4 +1,5 @@
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
+import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
 import type { CommentBodies } from "@ext/markdown/elements/comment/edit/logic/clipboardComments";
 import type { ClipboardSource } from "@ext/markdown/elements/copyArticles/handlers/copy";
@@ -12,9 +13,10 @@ export const handleCopy = (
 	resourceService: ResourceServiceType,
 	comments?: CommentBodies,
 	source?: ClipboardSource,
+	apiUrlCreator?: ApiUrlCreator,
 ) => {
 	event.preventDefault();
-	copy(view, event, articleProps, resourceService, { comments, source });
+	copy(view, event, articleProps, resourceService, { comments, source, apiUrlCreator });
 };
 
 export const handleCut = (
@@ -24,7 +26,8 @@ export const handleCut = (
 	resourceService: ResourceServiceType,
 	comments?: CommentBodies,
 	source?: ClipboardSource,
+	apiUrlCreator?: ApiUrlCreator,
 ) => {
 	event.preventDefault();
-	copy(view, event, articleProps, resourceService, { cut: view.editable, comments, source });
+	copy(view, event, articleProps, resourceService, { cut: view.editable, comments, source, apiUrlCreator });
 };

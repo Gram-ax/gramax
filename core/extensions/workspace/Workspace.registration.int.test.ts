@@ -5,6 +5,7 @@ import ApplicationCache from "@app/cache/ApplicationCache";
 import create from "@app/commands/catalog/create";
 import getBrotherFileNames from "@app/commands/catalog/getBrotherFileNames";
 import startClone from "@app/commands/storage/startClone";
+import { getConfig } from "@app/config/AppConfig";
 import getApp from "@app/node/app";
 import type Application from "@app/types/Application";
 import type Context from "@core/Context/Context";
@@ -112,7 +113,7 @@ describe("A catalog registered at a known folder", () => {
 		write(".workspace/kit/fragments/f1.md", "---\ntitle: First\n---\n\nfirst fragment\n");
 		await commitKit();
 
-		app = await getApp();
+		app = await getApp({ ...getConfig(), isReadOnly: false });
 		// A base user reads everything: CI sets GES_URL, whose anonymous user would read nothing.
 		ctx = { ...(await app.contextFactory.fromWeb({ language: "ru" })), user: new User() };
 	});

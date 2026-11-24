@@ -2,113 +2,103 @@ import { md } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
 editorTest.describe("Ordered List", () => {
-	editorTest("create via hotkey Ctrl+Shift+7", async ({ editor }) => {
-		await editor.press("ControlOrMeta+Shift+7");
-		await editor.type("test");
-		await editor.assertMarkdown("1. test");
-	});
+	editorTest("ordered lists are created, converted, split and lifted", async ({ editor, sharedPage }) => {
+		await editorTest.step("create via hotkey Ctrl+Shift+7", async () => {
+			await editor.setMarkdown("(*)");
+			await editor.press("ControlOrMeta+Shift+7");
+			await editor.type("test");
+			await editor.assertMarkdown("1. test");
+		});
 
-	editorTest("create via 1. prefix", async ({ editor }) => {
-		await editor.type("1.");
-		await editor.press("Space");
-		await editor.type("text");
-		await editor.assertMarkdown("1. text");
-	});
+		await editorTest.step("create via 1. prefix", async () => {
+			await editor.setMarkdown("(*)");
+			await editor.type("1.");
+			await editor.press("Space");
+			await editor.type("text");
+			await editor.assertMarkdown("1. text");
+		});
 
-	editorTest("create via toolbar", async ({ editor, sharedPage }) => {
-		await editor.clickToolbar("lists");
-		await sharedPage.locator('[data-list-type="ordered"]').click();
-		await editor.type("text");
-		await editor.assertMarkdown("1. text");
-	});
+		await editorTest.step("create via toolbar", async () => {
+			await editor.setMarkdown("(*)");
+			await editor.clickToolbar("lists");
+			await sharedPage.getByRole("menuitemradio", { name: /Numbered/ }).click();
+			await editor.type("text");
+			await editor.assertMarkdown("1. text");
+		});
 
-	editorTest("add items after empty line", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			1. text
+		await editorTest.step("convert bullet list to ordered list", async () => {
+			await editor.setMarkdown(md`
+				-  text
 
-			(*)
-		`);
-		await editor.type("2.");
-		await editor.press("Space");
-		await editor.type("text");
-		await editor.assertMarkdown(md`
-			1. text
-			2. text
-		`);
-	});
+				-  text(*)
 
-	editorTest("convert bullet list to ordered list", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			-  text
+				    -  text
+			`);
+			await editor.press("ControlOrMeta+Shift+7");
+			await editor.assertMarkdown(md`
+				1. text
+				2. text
+				   - text
+			`);
+		});
 
-			-  text(*)
+		await editorTest.step("split ordered list via hotkey", async () => {
+			await editor.setMarkdown(md`
+				1. apple
 
-			    -  text
-		`);
-		await editor.press("ControlOrMeta+Shift+7");
-		await editor.assertMarkdown(md`
-			1. text
-			2. text
-			   - text
-		`);
-	});
+				2. test(*)
 
-	editorTest("split ordered list via hotkey", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			1. apple
+				   1. text
+			`);
+			await editor.press("ControlOrMeta+Shift+7");
+			await editor.assertMarkdown(md`
+				1. apple
 
-			2. test(*)
+				test
 
-			   1. text
-		`);
-		await editor.press("ControlOrMeta+Shift+7");
-		await editor.assertMarkdown(md`
-			1. apple
+				1. text
+			`);
+		});
 
-			test
+		await editorTest.step("split ordered list via toolbar", async () => {
+			await editor.setMarkdown(md`
+				1. text
 
-			1. text
-		`);
-	});
+				2. orange(*)
 
-	editorTest("split ordered list via toolbar", async ({ editor, sharedPage }) => {
-		await editor.setMarkdown(md`
-			1. text
+				   1. text
+			`);
+			await editor.clickToolbar("lists");
+			await sharedPage.getByRole("menuitemradio", { name: /Numbered/ }).click();
+			await editor.assertMarkdown(md`
+				1. text
 
-			2. orange(*)
+				orange
 
-			   1. text
-		`);
-		await editor.clickToolbar("lists");
-		await sharedPage.locator('[data-list-type="ordered"]').click();
-		await editor.assertMarkdown(md`
-			1. text
+				1. text
+			`);
+		});
 
-			orange
+		await editorTest.step("lift nested ordered list via hotkey", async () => {
+			await editor.setMarkdown(md`
+				1. parsley
 
-			1. text
-		`);
-	});
+				   1. cucumber(*)
 
-	editorTest("lift nested ordered list via hotkey", async ({ editor }) => {
-		await editor.setMarkdown(md`
-			1. parsley
+				      1. orange
 
-			   1. cucumber(*)
+				      2. tangerine
 
-			      1. orange
-
-			      2. tangerine
-
-			      3. grape
-		`);
-		await editor.press("ControlOrMeta+Shift+7");
-		await editor.assertMarkdown(md`
-			1. parsley
-			2. cucumber
-			   1. orange
-			   2. tangerine
-			   3. grape
-		`);
+				      3. grape
+			`);
+			await editor.press("ControlOrMeta+Shift+7");
+			await editor.assertMarkdown(md`
+				1. parsley
+				2. cucumber
+				   1. orange
+				   2. tangerine
+				   3. grape
+			`);
+		});
 	});
 });

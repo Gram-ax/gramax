@@ -1,6 +1,8 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ESM mock markers */
 import type { ArticleDiffData } from "@core/SitePresenter/types/ArticlePage";
+import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import { DiffStoreProvider, useDiff } from "@core-ui/stores/DiffStore/DiffStore.provider";
+import { useResetArticleView } from "@ext/git/core/Diff/logic/hooks/useResetArticleView";
 import { type LiveDiffSession, useLiveDiffStore } from "@ext/git/core/Diff/logic/live/liveDiffStore";
 import { useLiveDiffBinding } from "@ext/git/core/Diff/logic/live/useLiveDiffBinding";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -19,10 +21,11 @@ jest.mock("@core/Api/useRouter", () => ({
 	useRouter: () => ({ path: mockRoute.path, basePath: "", query: {}, pushQuery: jest.fn() }),
 }));
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	__esModule: true,
-	default: { value: {} },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (selector: (state: unknown) => unknown) => selector({ data: { name: "gramax" } }),
@@ -127,5 +130,28 @@ describe("useLiveDiffBinding and the diff store", () => {
 
 		act(() => view.rerender(tree(undefined, null)));
 		expect(view.getByTestId("stored").textContent).toBe("none");
+	});
+
+	it("keeps a file view that replaced the article while the article's live diff was on", () => {
+		const FileView = () => {
+			useResetArticleView();
+			return null;
+		};
+		const view = render(tree(undefined, "gramax/docs/a.md"));
+		act(() => useLiveDiffStore.setState({ session: onSession() }));
+		expect(view.getByTestId("stored").textContent).toBe("diff");
+		jest.mocked(ArticleViewService.setDefaultView).mockClear();
+
+		act(() =>
+			view.rerender(
+				<DiffStoreProvider diff={undefined}>
+					<StoredDiff />
+					<FileView />
+				</DiffStoreProvider>,
+			),
+		);
+
+		expect(view.getByTestId("stored").textContent).toBe("none");
+		expect(ArticleViewService.setDefaultView).not.toHaveBeenCalled();
 	});
 });

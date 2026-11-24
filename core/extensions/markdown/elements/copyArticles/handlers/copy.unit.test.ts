@@ -1,9 +1,15 @@
+import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import FetchService from "@core-ui/ApiServices/FetchService";
 import type { CommentBlock } from "@core-ui/CommentBlock";
 import type { ClipboardSource } from "@ext/markdown/elements/copyArticles/handlers/copy";
 import { copy, createCodeBlockFragment } from "@ext/markdown/elements/copyArticles/handlers/copy";
+import { readGramaxClipboard } from "@ext/markdown/elements/copyArticles/handlers/loneImage";
 import { Fragment, Schema } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+
+// biome-ignore lint/style/useNamingConvention: expected
+jest.mock("@core-ui/ApiServices/FetchService", () => ({ __esModule: true, default: { fetch: jest.fn() } }));
 
 const schema = new Schema({
 	nodes: {
@@ -104,15 +110,17 @@ const imageSchema = new Schema({
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-const runImageCopy = (srcs: string[], source?: ClipboardSource) => {
+/** As the browser does: waits for every value of the item, a picture jsdom cannot draw included. */
+const settleItems = async (items: { items: Record<string, unknown> }[]) => {
+	await Promise.allSettled(items.flatMap((item) => Object.values(item.items)));
+};
+
+const runImageCopy = (srcs: string[], source?: ClipboardSource, apiUrlCreator?: ApiUrlCreator) => {
 	// The single-image short-circuit writes a real image to the OS clipboard; jsdom ships neither API.
 	(globalThis as { ClipboardItem?: unknown }).ClipboardItem ??= class {
 		constructor(readonly items: unknown) {}
 	};
-	Object.defineProperty(globalThis.navigator, "clipboard", {
-		value: { write: () => Promise.resolve() },
-		configurable: true,
-	});
+	Object.defineProperty(globalThis.navigator, "clipboard", { value: { write: settleItems }, configurable: true });
 
 	const clipboard = new Map<string, string>();
 	const doc = imageSchema.nodes.doc.create(null, [
@@ -137,7 +145,7 @@ const runImageCopy = (srcs: string[], source?: ClipboardSource) => {
 		} as unknown as ClipboardEvent,
 		{ logicPath: "images/local" } as never,
 		{ getBuffer: () => Buffer.from(PNG_SIGNATURE) } as never,
-		{ source },
+		{ source, apiUrlCreator },
 	);
 
 	return clipboard;
@@ -151,11 +159,10 @@ test("copying several images keeps every image in the internal clipboard payload
 	expect(JSON.parse(payload!).data).toHaveLength(3);
 });
 
-test("copying a single image still defers to the OS clipboard, not the internal payload", () => {
+test("copying a single image keeps the internal payload for Gramax", () => {
 	const clipboard = runImageCopy(["only.png"]);
 
-	// A lone image is handed to the OS clipboard as a real image; no internal payload is produced.
-	expect(clipboard.get("text/gramax")).toBeUndefined();
+	expect(JSON.parse(clipboard.get("text/gramax")!).data).toHaveLength(1);
 });
 
 test("the payload names the article it was copied from, so paste can re-read resources it lacks", () => {
@@ -164,6 +171,29 @@ test("the payload names the article it was copied from, so paste can re-read res
 	const clipboard = runImageCopy(["a.png", "b.png"], source);
 
 	expect(JSON.parse(clipboard.get("text/gramax")!).source).toEqual(source);
+});
+
+test("the payload carries the bytes of the files loaded on screen, for a paste in another workspace", () => {
+	const clipboard = runImageCopy(["a.png", "b.png"]);
+
+	const bytes = Buffer.from(PNG_SIGNATURE).toString("base64");
+	expect(JSON.parse(clipboard.get("text/gramax")!).loadedFiles).toEqual({ "a.png": bytes, "b.png": bytes });
+});
+
+test("files of the copy are remembered in the background under the id the payload carries", () => {
+	const source: ClipboardSource = { catalogName: "docs", articlePath: "guides/source.md" };
+	const apiUrlCreator = { rememberCopiedResources: () => "remember-url" } as unknown as ApiUrlCreator;
+
+	const clipboard = runImageCopy(["a.png", "b.png", "a.png"], source, apiUrlCreator);
+
+	const { copyId } = JSON.parse(clipboard.get("text/gramax")!);
+	expect(FetchService.fetch).toHaveBeenCalledTimes(1);
+	expect(JSON.parse((FetchService.fetch as jest.Mock).mock.calls[0][1])).toEqual({
+		copyId,
+		source,
+		paths: ["a.png", "b.png"],
+		openApi: [],
+	});
 });
 
 describe("copying a lone image", () => {
@@ -209,23 +239,26 @@ describe("copying a lone image", () => {
 	let write: jest.Mock;
 
 	beforeEach(() => {
-		write = jest.fn().mockResolvedValue(undefined);
+		write = jest.fn(settleItems);
 		Object.defineProperty(navigator, "clipboard", { value: { write }, configurable: true });
 		(global as unknown as { ClipboardItem: unknown }).ClipboardItem = class {
 			constructor(readonly items: Record<string, Blob>) {}
 		};
 	});
 
-	test("a png goes to the clipboard as the image itself", () => {
-		const clipboard = copyImage([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+	test.each([
+		["a png", [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+		["a gif, drawn into a png", [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]],
+	])("%s goes to other apps as the picture, with the fragment for Gramax in its HTML", (_, bytes) => {
+		const clipboard = copyImage(bytes);
 
 		expect(write).toHaveBeenCalledTimes(1);
-		expect(Object.keys(write.mock.calls[0][0][0].items)).toEqual(["image/png"]);
-		expect(clipboard.size).toBe(0);
+		expect(Object.keys(write.mock.calls[0][0][0].items)).toEqual(["image/png", "text/html", "text/plain"]);
+		expect(clipboard.get("text/gramax")).toContain("./cat");
 	});
 
-	test("a gif, which the async clipboard cannot write, goes the regular way and keeps its file", () => {
-		const clipboard = copyImage([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+	test("an image not loaded yet goes the regular way only", () => {
+		const clipboard = copyImage([]);
 
 		expect(write).not.toHaveBeenCalled();
 		expect(clipboard.get("text/gramax")).toContain("./cat");
@@ -234,16 +267,21 @@ describe("copying a lone image", () => {
 	test("a captioned png goes to the clipboard as the image, with the caption in a figure", async () => {
 		const clipboard = copyImage([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], "A <cat>");
 
-		const items: Record<string, Blob> = write.mock.calls[0][0][0].items;
-		expect(Object.keys(items)).toEqual(["image/png", "text/html"]);
+		const items: Record<string, Promise<Blob>> = write.mock.calls[0][0][0].items;
+		const blob = await items["text/html"];
 		const html = await new Promise<string>((resolve) => {
 			const reader = new FileReader();
 			reader.onload = () => resolve(reader.result as string);
-			reader.readAsText(items["text/html"]);
+			reader.readAsText(blob);
 		});
 		const figure = new DOMParser().parseFromString(html, "text/html").body;
 		expect(figure.querySelector("figcaption").textContent).toBe("A <cat>");
 		expect(figure.querySelector("img").getAttribute("src")).toMatch(/^data:image\/png;base64,/);
-		expect(clipboard.size).toBe(0);
+		const pasted = { getData: (type: string) => (type === "text/html" ? html : "") } as DataTransfer;
+		const { loadedFiles, ...fragment } = JSON.parse(clipboard.get("text/gramax"));
+		expect(loadedFiles).toEqual({
+			"./cat": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64"),
+		});
+		expect(JSON.parse(readGramaxClipboard(pasted))).toEqual(fragment);
 	});
 });

@@ -1,8 +1,8 @@
 import InputFile from "@components/Atoms/InputFile";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import ResourceService, { type ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
 import type { Editor } from "@tiptap/core";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@ui-kit/Dropdown";
@@ -52,7 +52,7 @@ const FileInput = ({ editor, onSave, apiUrlCreator, resourceService, children }:
 };
 
 export const FileMenuButton = ({ editor, onStart, onSave }: FileMenuButtonProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const rs = ResourceService.value;
 
 	const { disabled, isActive } = ButtonStateService.useCurrentAction({ mark: "file" });
@@ -77,7 +77,7 @@ export const FileMenuButton = ({ editor, onStart, onSave }: FileMenuButtonProps)
 };
 
 export const FileMenuButtonDropdown = ({ editor, onStart, onSave }: FileMenuButtonProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const rs = ResourceService.value;
 
 	const { disabled: actionDisabled, isActive } = ButtonStateService.useCurrentAction({ mark: "file" });

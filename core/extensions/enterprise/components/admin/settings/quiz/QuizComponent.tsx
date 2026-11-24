@@ -1,3 +1,4 @@
+import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/ConfigStorageStatusContext";
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
 import { useAlertMessage } from "@ext/enterprise/components/admin/hooks/useAlertMessage";
@@ -7,6 +8,7 @@ import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
+import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { getGesErrorBadgeText, getGesErrorTitle, getSaveErrorText } from "@ext/enterprise/errors/getGesErrorText";
 import { Page } from "@ext/enterprise/types/Page";
@@ -61,6 +63,7 @@ const QuizComponent = () => {
 	const tabError = getTabError("quiz");
 	const isContentUnavailable = isInitialLoading("quiz") || Boolean(tabError) || Boolean(healthCheckLoader);
 
+	const { locked, hint } = useSettingsWriteLock();
 	useAdminHeader({
 		alert: saveError,
 		title: (
@@ -85,16 +88,20 @@ const QuizComponent = () => {
 			</>
 		),
 		actions: isContentUnavailable ? undefined : (
-			<SwitchField
-				alignment="right"
-				checked={localSettings.enabled}
-				className="gap-2"
-				disabled={isSaving || isHealthy === false}
-				label={
-					localSettings.enabled ? t("enterprise.admin.quiz.switch.on") : t("enterprise.admin.quiz.switch.off")
-				}
-				onCheckedChange={handleSave}
-			/>
+			<WithTooltip tooltip={hint}>
+				<SwitchField
+					alignment="right"
+					checked={localSettings.enabled}
+					className="gap-2"
+					disabled={isSaving || isHealthy === false || locked}
+					label={
+						localSettings.enabled
+							? t("enterprise.admin.quiz.switch.on")
+							: t("enterprise.admin.quiz.switch.off")
+					}
+					onCheckedChange={handleSave}
+				/>
+			</WithTooltip>
 		),
 	});
 

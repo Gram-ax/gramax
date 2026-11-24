@@ -49,6 +49,18 @@ export type GlobalFormatter = (
 	index?: number,
 ) => void;
 
+const lastMarkedChild = (parent: Node, index: number, mark: Mark) => {
+	let last = index;
+	while (last + 1 < parent.childCount && mark.isInSet(parent.child(last + 1).marks)) last++;
+	return last;
+};
+
+// Markdown delimiter scanning uses Unicode space separators and the ASCII whitespace range.
+const hasUnderscoreBoundary = (text: string) => /[\p{Zs}\t-\r\p{P}\p{S}]/u.test(text[0]);
+
+const canWriteLeadingCharacterReference = (text: string) =>
+	!(/^[\p{Cc}\p{Cs}\uFDD0-\uFDEF]/u.test(text) || text.codePointAt(0) % 0x10000 >= 0xfffe);
+
 /// A specification for serializing a ProseMirror document as
 /// Markdown/CommonMark text.
 export class MarkdownSerializer {
@@ -257,6 +269,7 @@ export class MarkdownSerializerState {
 	async renderInline(parent: Node) {
 		this.atBlockStart = true;
 		const active: Mark[] = [];
+		const alternateEmphasis = new Map<Mark, string>();
 		let trailing = "";
 		const progress = async (node: Node | null, _: number, index: number) => {
 			let curNode = node;
@@ -302,6 +315,7 @@ export class MarkdownSerializerState {
 			const len = marks.length - (noEsc ? 1 : 0);
 
 			marks = this.nestAroundLink(marks, len, active, parent, index);
+			marks = this._nestEmphasis(marks, active, parent, index);
 
 			// Try to reorder 'mixable' marks, such as em and strong, which
 			// in Markdown may be opened and closed in different order, so
@@ -336,17 +350,56 @@ export class MarkdownSerializerState {
 			while (keep < Math.min(active.length, len) && marks[keep].eq(active[keep])) ++keep;
 
 			// Close the marks that need to be closed
-			while (keep < active.length) this.text(await this.markString(active.pop(), false, parent, index), false);
+			let adjacentClose = "";
+			while (keep < active.length) {
+				const mark = active.pop();
+				const closing = alternateEmphasis.get(mark) ?? (await this.markString(mark, false, parent, index));
+				alternateEmphasis.delete(mark);
+				if (closing) adjacentClose = closing;
+				this.text(closing, false);
+			}
 
 			// Output any previously expelled trailing whitespace outside the marks
-			if (leading) this.text(leading);
+			if (leading) {
+				this.text(leading);
+				adjacentClose = "";
+			}
 
 			// Open the marks that need to be opened
 			if (curNode) {
 				while (active.length < len) {
 					const add = marks[active.length];
 					active.push(add);
-					this.text(await this.markString(add, true, parent, index), false);
+					let opening = await this.markString(add, true, parent, index);
+					// A closing and an opening run of asterisks must stay distinct.
+					if ((adjacentClose === "*" || adjacentClose === "**") && (opening === "*" || opening === "**")) {
+						const next = parent.maybeChild(lastMarkedChild(parent, index, add) + 1);
+						if (
+							!next?.isText ||
+							hasUnderscoreBoundary(next.text) ||
+							canWriteLeadingCharacterReference(next.text)
+						) {
+							opening = opening.replaceAll("*", "_");
+							alternateEmphasis.set(add, opening);
+						}
+					}
+					if (opening) adjacentClose = "";
+					this.text(opening, false);
+				}
+
+				// An underscore close next to another word character needs a punctuation boundary.
+				if (
+					!noEsc &&
+					curNode.isText &&
+					(adjacentClose === "_" || adjacentClose === "__") &&
+					!hasUnderscoreBoundary(curNode.text) &&
+					canWriteLeadingCharacterReference(curNode.text)
+				) {
+					const first = curNode.text.codePointAt(0);
+					const length = first > 0xffff ? 2 : 1;
+					this.text(`&#${first};`, false);
+					if (length === curNode.text.length) return;
+					curNode = curNode.cut(length);
 				}
 
 				// Render the node. Special case code marks, since their content
@@ -371,6 +424,21 @@ export class MarkdownSerializerState {
 		this.atBlockStart = false;
 	}
 
+	// Closing and reopening adjacent emphasis marks can merge their asterisk delimiters.
+	private _nestEmphasis(marks: readonly Mark[], active: readonly Mark[], parent: Node, index: number) {
+		const italicIndex = marks.findIndex((mark) => mark.type.name === "em");
+		if (italicIndex < 0) return marks;
+		const italic = marks[italicIndex];
+		const bold = marks[italicIndex + 1];
+		if (bold?.type.name !== "strong" || italic.isInSet(active) || bold.isInSet(active)) return marks;
+		if (lastMarkedChild(parent, index, bold) <= lastMarkedChild(parent, index, italic)) return marks;
+
+		const nested = marks.slice();
+		nested[italicIndex] = bold;
+		nested[italicIndex + 1] = italic;
+		return nested;
+	}
+
 	/// A link closed and reopened becomes two links, a mixable mark stays one. So a mark that outlasts the link, or
 	/// is already open around it, is written outside it; one that ends inside it is written inside.
 	nestAroundLink(marks: readonly Mark[], len: number, active: readonly Mark[], parent: Node, index: number) {
@@ -380,17 +448,12 @@ export class MarkdownSerializerState {
 		if (linkAt < 0) return marks;
 		const link = marks[linkAt];
 
-		const lastIndex = (mark: Mark) => {
-			let last = index;
-			while (last + 1 < parent.childCount && mark.isInSet(parent.child(last + 1).marks)) last++;
-			return last;
-		};
 		const activeAt = (mark: Mark) => active.findIndex((other) => other.eq(mark));
-		const linkEnd = lastIndex(link);
+		const linkEnd = lastMarkedChild(parent, index, link);
 		const isOutside = (mark: Mark, at: number) => {
 			if (!this.marks[mark.type.name].mixable) return at < linkAt;
 			if (activeAt(link) >= 0) return activeAt(mark) >= 0 && activeAt(mark) < activeAt(link);
-			const end = lastIndex(mark);
+			const end = lastMarkedChild(parent, index, mark);
 			if (activeAt(mark) >= 0) return end >= linkEnd;
 			if (end !== linkEnd) return end > linkEnd;
 			return at < linkAt || (this.marks[link.type.name].holdsNoMarks?.(this, link, parent, index) ?? false);
@@ -457,8 +520,9 @@ export class MarkdownSerializerState {
 
 	esc(str: string, startOfLine = false, typography = false) {
 		let newStr = MarkdownSerializerState.escape(str);
-		// `MdParser` reads `->`, `-->` and `--` in text as `→` and `—`: a literal one is written escaped.
-		if (typography) newStr = newStr.replace(/(?<!-)--(?![->])|->/g, "\\$&");
+		// `MdParser` reads `->` and `--` in text as `→` and `—`: a literal one is written escaped. A run of hyphens
+		// (`-->`, `--->`, `---`) is not typography and stays as written.
+		if (typography) newStr = newStr.replace(/(?<!-)--(?![->])|(?<!-)->/g, "\\$&");
 		if (startOfLine) newStr = newStr.replace(/^[#\-*+>]/, "\\$&").replace(/^(\s*\d+)([.)])/, "$1\\$2");
 		if (this.options.escapeExtraCharacters) newStr = newStr.replace(this.options.escapeExtraCharacters, "\\$&");
 		return newStr;
@@ -495,15 +559,10 @@ export class MarkdownSerializerState {
 	}
 
 	static escape(str: string) {
-		// `_` inside a word isn't emphasis (CommonMark/markdown-it treat intra-word
-		// `_` as literal for any Unicode letter), so it must stay unescaped. The
-		// intra-word test uses a Unicode class, not `\w` (ASCII-only), otherwise
-		// Cyrillic words like `сло_во` get a spurious `\_` on save.
-		const isWordChar = (ch: string) => /[\p{L}\p{N}_]/u.test(ch);
-		const newStr = str.replace(/[`*\\~[\]_${<]/g, (m, i) =>
-			m === "_" && i > 0 && i + 1 < str.length && isWordChar(str[i - 1]) && isWordChar(str[i + 1]) ? m : `\\${m}`,
+		return str.replace(
+			/(?<=[\p{L}\p{N}])(_+)(?=[\p{L}\p{N}])|[`*\\~[\]_${<]/gu,
+			(character, underscoresInsideWord) => underscoresInsideWord ?? `\\${character}`,
 		);
-		return newStr;
 	}
 }
 

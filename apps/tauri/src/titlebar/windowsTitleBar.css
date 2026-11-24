@@ -1,0 +1,46 @@
+/* Windows windows are undecorated (shared/window.rs); the height comes from WINDOWS_TITLEBAR_HEIGHT. */
+.windows-titlebar-controls {
+	position: fixed;
+	top: 0;
+	right: 0;
+	z-index: var(--z-index-header-navigation);
+	display: flex;
+	user-select: none;
+}
+
+.windows-titlebar-button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 46px;
+	height: 100%;
+	font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets", sans-serif;
+	font-size: 10px;
+	color: hsl(var(--primary-fg));
+	background: transparent;
+	border: none;
+}
+
+.windows-titlebar-button:hover {
+	background: hsl(var(--primary-fg) / 0.08);
+}
+
+.windows-titlebar-button:active {
+	background: hsl(var(--primary-fg) / 0.16);
+}
+
+.windows-titlebar-button.close:hover {
+	color: #ffffff;
+	background: #c42b1c;
+}
+
+.windows-titlebar-button.close:active {
+	color: #ffffff;
+	background: #c42b1c99;
+}
+
+@media print {
+	.windows-titlebar-controls {
+		display: none;
+	}
+}

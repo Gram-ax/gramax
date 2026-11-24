@@ -57,7 +57,6 @@ jest.mock("../enterprise/components/ArticleFavoriteSettingsButton", () => ({
 }));
 jest.mock("../enterprise/components/EnterpriseCheckStyleGuide", () => ({ __esModule: true, default: () => null }));
 jest.mock("../properties/components/Helpers/ArticleLinks", () => ({ __esModule: true, default: () => null }));
-jest.mock("../templates/components/TemplateItemList", () => ({ __esModule: true, default: () => null }));
 jest.mock("./actions/propsEditor/components/PropsEditorTrigger", () => ({ __esModule: true, default: () => null }));
 
 const article = (path: string): ItemLink => ({ ...link(path), type: ItemType.article });

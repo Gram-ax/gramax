@@ -1,4 +1,6 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ESM mock markers */
+
+import { parseBody } from "@core/Api/middleware/utils";
 import type { ArticleDiffData } from "@core/SitePresenter/types/ArticlePage";
 import type SideBarData from "@ext/git/actions/Publish/model/SideBarData";
 import ArticleDiffViewWrapper from "@ext/git/core/Diff/components/ArticleDiffViewWrapper";
@@ -8,11 +10,24 @@ import { createElement } from "react";
 
 let mockCurrentSideBarData: SideBarData;
 const mockFetchDiffData = jest.fn();
+const mockFetch = jest.fn();
+let mockOnMonacoUpdate: ((content: string) => void) | undefined;
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
+jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	__esModule: true,
-	default: { value: { setArticleContent: () => "" } },
+	default: { fetch: (...args: unknown[]) => mockFetch(...args) },
 }));
+
+jest.mock("@core-ui/debounceFunction", () => ({
+	__esModule: true,
+	default: (_key: symbol, fn: () => void) => fn(),
+}));
+
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { setArticleContent: () => "" };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (selector: (state: unknown) => unknown) => selector({ data: { name: "catalog" } }),
@@ -66,10 +81,19 @@ jest.mock("@ext/git/core/Diff/components/ArticleDiffModeView", () => {
 		default: ({
 			articlePath,
 			newEditTree,
+			onMonacoUpdate,
 		}: {
 			articlePath: string;
 			newEditTree: { attrs?: { source?: string } };
-		}) => createElement("div", { "data-testid": "diff-article" }, `${articlePath}:${newEditTree.attrs?.source}`),
+			onMonacoUpdate?: (content: string) => void;
+		}) => {
+			mockOnMonacoUpdate = onMonacoUpdate;
+			return createElement(
+				"div",
+				{ "data-testid": "diff-article" },
+				`${articlePath}:${newEditTree.attrs?.source}`,
+			);
+		},
 	};
 });
 
@@ -130,5 +154,16 @@ describe("ArticleDiffViewWrapper", () => {
 		await act(async () => resolveFirstArticle(createFetchedData("first.md")));
 
 		expect(screen.getByTestId("diff-article").textContent).toBe("second.md:second.md");
+	});
+
+	test("source text typed in the diff view that is also valid JSON reaches the command unchanged", async () => {
+		mockFetch.mockResolvedValue({ ok: true });
+		render(createElement(ArticleDiffViewWrapper, { data: createDiffData("first.md"), isReadOnly: false }));
+		await screen.findByTestId("diff-article");
+
+		await act(async () => mockOnMonacoUpdate?.("123"));
+
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+		expect(parseBody(mockFetch.mock.calls[0][1])).toBe("123");
 	});
 });

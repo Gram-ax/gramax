@@ -1,10 +1,13 @@
 import getApp from "@app/node/app";
 import getCommands from "@app/node/commands";
+import { validateCookieSecret } from "@ext/cookie/validateCookieSecret";
+import { MEDIA_IDLE_SECONDS } from "@ext/media/stream";
 import isProduction from "../../../scripts/isProduction.mjs";
-import api from "./handlers/api";
+import api, { isVideoDownloadRequest, isVideoTicketRequest } from "./handlers/api";
 import auth from "./handlers/auth";
 import clientAssets from "./handlers/clientAssets";
 import health from "./handlers/health";
+import media, { isMediaRequest } from "./handlers/media";
 import metrics from "./handlers/metrics";
 import page from "./handlers/page";
 import publicApi from "./handlers/publicApi";
@@ -16,6 +19,11 @@ import { applyBasePath } from "./utils/basePath";
 import gzip from "./utils/gzip";
 import parseRequestBody from "./utils/parseRequestBody";
 
+validateCookieSecret(process.env.COOKIE_SECRET);
+
+// A download of a video waits silent while the portal's git pulls it; the longest idle timeout Bun takes.
+const VIDEO_DOWNLOAD_IDLE_SECONDS = 255;
+
 const server = Bun.serve({
 	port: Number(process.env.PORT ?? 3000),
 	idleTimeout: 30,
@@ -25,6 +33,8 @@ const server = Bun.serve({
 		const url = new URL(req.url);
 		const redirect = applyBasePath(url);
 		if (redirect) return redirect;
+		if (isVideoDownloadRequest(url)) server.timeout(req, VIDEO_DOWNLOAD_IDLE_SECONDS);
+		else if (isMediaRequest(url) || isVideoTicketRequest(url)) server.timeout(req, MEDIA_IDLE_SECONDS);
 		const ctx = new ServerContext(
 			url,
 			new DocportalApiRequest(req, await parseRequestBody(req), server.requestIP(req)?.address ?? null),
@@ -33,7 +43,7 @@ const server = Bun.serve({
 			getCommands(app),
 		);
 
-		for (const handler of [seo, metrics, publicApi, auth, health, clientAssets, api, page]) {
+		for (const handler of [seo, metrics, publicApi, auth, health, media, clientAssets, api, page]) {
 			const response = await handler(ctx);
 			if (response) return gzip(req, response);
 		}

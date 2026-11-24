@@ -1,5 +1,7 @@
+/** biome-ignore-all lint/suspicious/noExplicitAny: docx and xml-js leave the OMML tree untyped, and docx keeps rootKey protected */
 import docx from "@dynamicImports/docx";
 import mathjaxOmml from "@dynamicImports/mathjaxOmml";
+import { LRUCache } from "lru-cache";
 import { STATE } from "mathjax-full/js/core/MathItem.js";
 import { xml2js } from "xml-js";
 
@@ -13,7 +15,8 @@ type MathJaxEnvironment = {
 export type OmmlResult = { component: any; omml: string };
 
 let mathJaxEnvironment: MathJaxEnvironment | null = null;
-const conversionCache = new Map<string, OmmlResult>();
+// 500 formulas cover the export of a large document, so exporting it again is served from the cache.
+const conversionCache = new LRUCache<string, OmmlResult>({ max: 500 });
 let cachedMathJaxOmmlBundle: MathJaxOmmlLoaded | null = null;
 let cachedTexPackages: string[] | null = null;
 

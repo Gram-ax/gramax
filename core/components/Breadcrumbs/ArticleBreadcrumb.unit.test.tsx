@@ -49,7 +49,7 @@ jest.mock("@ext/item/actions/DeleteArticleTrigger", () => ({
 	useDeleteItem: () => ({ confirmation: () => null, remove: mockDeleteItem }),
 }));
 jest.mock("@ext/templates/components/TemplatePicker/ArticleTemplatesDropdown", () => ({
-	ArticleTemplatesDropdown: () => null,
+	ArticleTemplatesDropdown: () => <div data-testid="article-templates" />,
 }));
 jest.mock("@components/Layouts/CatalogLayout/ArticleLayout/ArticleWidthResizer", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -79,6 +79,7 @@ describe("the actions of the article in its header", () => {
 		mockDeleteOnly.value = true;
 		await renderHeader();
 
+		expect(screen.queryByTestId("article-templates")).toBeNull();
 		expect(screen.queryByRole("button", { name: "article.actions.title" })).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "delete" }));
 		expect(mockDeleteItem).toHaveBeenCalledTimes(1);
@@ -111,6 +112,14 @@ describe("the actions of the article in its header", () => {
 	});
 });
 
+describe("the article template in its header", () => {
+	test("is offered for an editable article", async () => {
+		await renderHeader();
+
+		expect(screen.getByTestId("article-templates")).toBeTruthy();
+	});
+});
+
 describe("the article width in its header", () => {
 	afterEach(() => {
 		mockPageData.conf.isReadOnly = false;
@@ -120,6 +129,7 @@ describe("the article width in its header", () => {
 		mockPageData.conf.isReadOnly = true;
 		await renderHeader();
 
+		expect(screen.queryByTestId("article-templates")).toBeNull();
 		expect(screen.queryByRole("button", { name: "article.actions.title" })).toBeNull();
 		expect(screen.getByTestId("article-width-resizer")).toBeTruthy();
 	});

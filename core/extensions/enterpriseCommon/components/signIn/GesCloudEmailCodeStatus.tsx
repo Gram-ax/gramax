@@ -8,6 +8,7 @@ export type EmailCodeStatus =
 	| { name: "verifying" }
 	| { name: "invalidCode"; attemptsLeft: number }
 	| { name: "codeExpired" }
+	| { name: "gitMaintenance" }
 	| { name: "verifyFailed" }
 	| { name: "loginNotCompleted" }
 	| { name: "resendFailed" };
@@ -20,7 +21,18 @@ interface GesCloudEmailCodeStatusProps {
 	onStartOver: () => void;
 }
 
-const SpamHint = () => <p className="text-sm text-muted">{t("enterprise-cloud-guest.email-code.spamHint")}</p>;
+const getCodeRejectedText = (status: EmailCodeStatus): string | null => {
+	switch (status.name) {
+		case "codeExpired":
+			return t("enterprise-cloud-guest.email-code.errors.expiredCode");
+		case "gitMaintenance":
+			return t("enterprise-cloud-guest.email-code.errors.gitMaintenance");
+		case "verifyFailed":
+			return t("enterprise-cloud-guest.email-code.errors.verifyFailed");
+		default:
+			return null;
+	}
+};
 
 const ErrorText = ({ children }: { children: string }) => <p className="text-sm text-status-error">{children}</p>;
 
@@ -47,20 +59,16 @@ export const GesCloudEmailCodeStatus = (props: GesCloudEmailCodeStatusProps) => 
 			</>
 		);
 
-	if (status.name === "codeExpired" || status.name === "verifyFailed")
+	const codeRejectedText = getCodeRejectedText(status);
+	if (codeRejectedText)
 		return (
 			<>
-				<ErrorText>
-					{status.name === "codeExpired"
-						? t("enterprise-cloud-guest.email-code.errors.expiredCode")
-						: t("enterprise-cloud-guest.email-code.errors.verifyFailed")}
-				</ErrorText>
+				<ErrorText>{codeRejectedText}</ErrorText>
 				<Button className="w-full" disabled={isResendBlocked} onClick={onResend} type="button">
 					{cooldownSeconds > 0
 						? t("enterprise-cloud-guest.email-code.sendNewCodeIn").replace("{time}", countdown)
 						: t("enterprise-cloud-guest.email-code.sendNewCode")}
 				</Button>
-				<SpamHint />
 			</>
 		);
 
@@ -82,7 +90,6 @@ export const GesCloudEmailCodeStatus = (props: GesCloudEmailCodeStatusProps) => 
 					? t("enterprise-cloud-guest.email-code.resendCodeIn").replace("{time}", countdown)
 					: t("enterprise-cloud-guest.email-code.resendCode")}
 			</Button>
-			<SpamHint />
 		</>
 	);
 };

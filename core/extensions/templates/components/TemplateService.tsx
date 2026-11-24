@@ -1,12 +1,14 @@
+import { deepEqual } from "@core/utils/deepEqual";
 import generateUniqueID from "@core/utils/generateUniqueID";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import type { ProviderContextService, ProviderItemProps } from "@ext/articleProvider/models/types";
+import { providerItemOf, registerPublishEntryOpener } from "@ext/git/core/GitPublish/logic/publishEntryOpeners";
 import ArticleTemplate from "@ext/templates/components/ArticleTemplate";
 import type { TemplateItemProps } from "@ext/templates/components/TemplatesPanel/types/constants";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 
 export type TemplateContextType = {
 	templates: Map<string, TemplateItemProps>;
@@ -22,18 +24,19 @@ class TemplateService implements ProviderContextService {
 	private _setTemplates: (templates: Map<string, TemplateItemProps>) => void = () => {};
 	private _setSelectedID: (selectedID: string) => void = () => {};
 	private _templates = new Map<string, TemplateItemProps>();
-	private _isNext: boolean;
+	private _isDocportal: boolean;
 
 	Init = ({ children }: { children: JSX.Element }): JSX.Element => {
 		const [templates, setTemplates] = useState<Map<string, TemplateItemProps>>(new Map());
 		const [selectedID, setSelectedID] = useState<string>(null);
-		const { isNext } = usePlatform();
+		const { isDocportal } = usePlatform();
 
-		this._isNext = isNext;
+		this._isDocportal = isDocportal;
 		this._templates = templates;
 		this._setTemplates = setTemplates;
 		this._setSelectedID = setSelectedID;
-		return <TemplateContext.Provider value={{ templates, selectedID }}>{children}</TemplateContext.Provider>;
+		const value = useMemo(() => ({ templates, selectedID }), [templates, selectedID]);
+		return <TemplateContext.Provider value={value}>{children}</TemplateContext.Provider>;
 	};
 
 	get value(): TemplateContextType {
@@ -51,13 +54,14 @@ class TemplateService implements ProviderContextService {
 	}
 
 	setItems(templates: TemplateItemProps[]) {
+		if (deepEqual([...this._templates.values()], templates)) return;
 		this._templates = new Map(templates.map((template) => [template.id, template]));
 		this._setTemplates(this._templates);
 	}
 
-	closeItem() {
+	closeItem({ refresh = true } = {}) {
 		ArticleViewService.setDefaultView();
-		if (!this._isNext) refreshPage();
+		if (refresh && !this._isDocportal) refreshPage();
 		this._setSelectedID(null);
 	}
 
@@ -86,4 +90,12 @@ class TemplateService implements ProviderContextService {
 	}
 }
 
-export default new TemplateService();
+const service = new TemplateService();
+registerPublishEntryOpener((entry) => {
+	const item = providerItemOf(entry, "template");
+	if (!item) return false;
+	service.openItem(item);
+	return true;
+});
+
+export default service;

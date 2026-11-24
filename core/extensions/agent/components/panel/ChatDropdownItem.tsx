@@ -1,8 +1,10 @@
 import { cn } from "@core-ui/utils/cn";
-import { DropdownMenuItem } from "@ui-kit/Dropdown";
+import t from "@ext/localization/locale/translate";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
+import { MenuItemIconButton } from "@ui-kit/MenuItem";
 import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { SessionTabItem } from "../types/chat";
-import { ChatSessionActions } from "./ChatSessionActions";
 import { ChatSessionLabel } from "./ChatSessionLabel";
 import { PlainTextInput } from "./PlainTextInput";
 
@@ -30,6 +32,7 @@ export const ChatDropdownItem = ({
 	const editing = id === editingSessionId;
 	const renameActive = editingSessionId !== null;
 	const [draftTitle, setDraftTitle] = useState(title);
+	const [actionsOpen, setActionsOpen] = useState(false);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const cancelledRef = useRef(false);
 
@@ -55,7 +58,8 @@ export const ChatDropdownItem = ({
 
 	// radix focuses a row on hover and hands focus back to the menu when the pointer leaves it, which
 	// would blur the rename input being edited on another row, so rows stop that while a rename is
-	// open
+	// open. the actions popup doesn't need this: it's a second modal layer, so the browser blocks
+	// pointer events on every row underneath it while it's open — hover can't reach them at all
 	const suppressPointerFocus = useCallback((e: PointerEvent<HTMLDivElement>) => e.preventDefault(), []);
 
 	const handleBlur = useCallback(() => {
@@ -93,7 +97,46 @@ export const ChatDropdownItem = ({
 			) : (
 				<>
 					<ChatSessionLabel createdAt={createdAt} title={title} />
-					<ChatSessionActions onDelete={() => onClose(id)} onRename={startEditing} />
+					<DropdownMenu onOpenChange={setActionsOpen} open={actionsOpen}>
+						<DropdownMenuTrigger asChild>
+							<MenuItemIconButton
+								aria-label={t("actions")}
+								className="size-5 p-1"
+								icon="ellipsis"
+								onClick={(event) => {
+									event.stopPropagation();
+									setActionsOpen(true);
+								}}
+							/>
+						</DropdownMenuTrigger>
+						{/* a click inside this portal still bubbles through the React tree into the row's
+						own onSelect, so it needs its own stop here in addition to each item's */}
+						<DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+							<DropdownMenuItem
+								onSelect={(e) => {
+									e.preventDefault();
+									e.stopPropagation();
+									setActionsOpen(false);
+									startEditing();
+								}}
+							>
+								<Icon icon="pencil" />
+								{t("agent.tooltips.rename-session")}
+							</DropdownMenuItem>
+							<DropdownMenuItem
+								onSelect={(e) => {
+									e.preventDefault();
+									e.stopPropagation();
+									setActionsOpen(false);
+									onClose(id);
+								}}
+								type="danger"
+							>
+								<Icon icon="trash-2" />
+								{t("agent.tooltips.delete-session")}
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</>
 			)}
 		</DropdownMenuItem>

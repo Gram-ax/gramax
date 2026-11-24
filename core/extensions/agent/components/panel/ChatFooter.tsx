@@ -8,6 +8,7 @@ import {
 import { setSessionSelectedModel, useActiveSessionId } from "@ext/agent/components/store/AgentStore";
 import type { AiAgentModel } from "@ext/agent/llm";
 import t from "@ext/localization/locale/translate";
+import { useOpenTool } from "@ext/workspaceTools/components"; // workspace-tools seam
 import { memo, useCallback } from "react";
 import { AgentErrorAlert } from "../message/AgentErrorAlert";
 import { ChatSessionError } from "../message/ChatSessionError";
@@ -20,7 +21,7 @@ export const ChatFooter = memo(({ attach }: { attach: AttachFiles }) => {
 		attachments,
 		isSending,
 		catalogName,
-		selectedSkillName,
+		selectedSkill,
 		browserAllowed,
 		onSubmit,
 		onCancel,
@@ -43,9 +44,13 @@ export const ChatFooter = memo(({ attach }: { attach: AttachFiles }) => {
 		[activeSessionId],
 	);
 
+	const openWorkspaceSkill = useOpenTool("skill"); // workspace-tools seam
+
 	const handleSkillTagClick = useCallback(async () => {
-		if (selectedSkillName) await openSkill(selectedSkillName);
-	}, [selectedSkillName, openSkill]);
+		if (!selectedSkill) return;
+		if (selectedSkill.workspaceId) return openWorkspaceSkill(selectedSkill.workspaceId);
+		await openSkill(selectedSkill.name);
+	}, [selectedSkill, openSkill, openWorkspaceSkill]);
 
 	return (
 		<div className="shrink-0 pb-2 px-2">
@@ -77,7 +82,7 @@ export const ChatFooter = memo(({ attach }: { attach: AttachFiles }) => {
 				onSkillChange={onSkillChange}
 				onSkillTagClick={handleSkillTagClick}
 				onSubmit={onSubmit}
-				selectedSkillName={selectedSkillName}
+				selectedSkill={selectedSkill}
 				sending={isSending}
 			/>
 		</div>

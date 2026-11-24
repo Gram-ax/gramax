@@ -14,7 +14,7 @@ const publishList = async (catalogName: string) => {
 describe("Publish panel of the tools catalog", () => {
 	beforeAll(async () => {
 		fixture = new ToolsFixture(SKELETON, DOCS);
-		const app = await fixture.start();
+		const app = await fixture.start(undefined, {}, "editor");
 		Reflect.set(getDiffTree, "_app", app);
 	});
 

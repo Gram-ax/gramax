@@ -4,8 +4,15 @@ use git2_lfs::ext::RepoLfsExt;
 use git2_lfs::Pointer;
 use url::Url;
 
+use std::collections::HashSet;
+use std::ffi::OsStr;
+use std::path::Path;
 use std::path::PathBuf;
+use std::sync::PoisonError;
+use std::sync::RwLock;
 use std::time::Duration;
+
+use serde::Serialize;
 
 use crate::cancel_token::CancelToken;
 use crate::prelude::Branch;
@@ -22,7 +29,26 @@ const CONCURRENCY_LIMIT: usize = 2;
 
 type OnProgress<'a> = Option<Box<git2_lfs::remote::OnProgress<'a>>>;
 
-const CHUNK_TIME_SPAN: Duration = Duration::from_secs(1);
+const CHUNK_TIME_SPAN: Duration = Duration::from_millis(500);
+
+static EAGER_PULL_SKIPPED_EXTENSIONS: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
+/// File extensions (no dot, any case) whose LFS objects the eager pull of a whole tree leaves on the
+/// remote, process-wide. A pull of an exact path still downloads them. Empty by default.
+pub fn set_eager_lfs_pull_skipped_extensions(extensions: Vec<String>) {
+	*EAGER_PULL_SKIPPED_EXTENSIONS.write().unwrap_or_else(PoisonError::into_inner) = extensions;
+}
+
+fn eager_lfs_pull_skipped_extensions() -> Vec<String> {
+	EAGER_PULL_SKIPPED_EXTENSIONS.read().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+fn has_extension(name: &str, extensions: &[String]) -> bool {
+	Path::new(name)
+		.extension()
+		.and_then(OsStr::to_str)
+		.is_some_and(|extension| extensions.iter().any(|skipped| skipped.eq_ignore_ascii_case(extension)))
+}
 
 /// Where the LFS pointers of the requested paths are read from.
 #[derive(Clone, Copy)]
@@ -31,6 +57,24 @@ pub enum PointerSource<'t> {
 	Workdir,
 	/// Tree of a specific commit, e.g. a historical version. The working copy is never touched.
 	Tree(&'t Tree<'t>),
+}
+
+/// An LFS object available on the local disk.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LfsObjectFile {
+	pub oid: String,
+	pub size: usize,
+	pub path: PathBuf,
+}
+
+/// Reads the blob only when it has the size of a pointer: a plain blob may be the whole video.
+pub(crate) fn pointer_of_blob(repo: &Repository, id: Oid) -> Result<Option<Pointer>> {
+	let (size, kind) = repo.odb()?.read_header(id)?;
+	if kind != ObjectType::Blob || !git2_lfs::POINTER_ROUGH_LEN.contains(&size) {
+		return Ok(None);
+	}
+	Ok(Pointer::from_str_short(repo.find_blob(id)?.content()))
 }
 
 pub trait Lfs {
@@ -43,11 +87,17 @@ pub trait Lfs {
 	/// Pulls the objects of exactly `paths`. Paths without a pointer in `source` are skipped.
 	fn pull_lfs_objects_exact(&self, paths: &[PathBuf], source: PointerSource, callback: OnProgress, cancel: CancelToken) -> Result<()>;
 
+	/// LFS objects absent locally that the files of `tree` need, files with `skipped_extensions` aside.
+	fn find_eager_pull_lfs_objects(&self, tree: &Tree, skipped_extensions: &[String]) -> Result<Vec<Pointer>>;
+
 	fn pull_lfs_objects_by_tree(&self, tree: &Tree, callback: OnProgress, cancel: CancelToken) -> Result<()>;
 
 	fn pull_lfs_objects_by_head(&self, callback: OnProgress, cancel: CancelToken) -> Result<()>;
 
 	fn pull_lfs_objects(&self, objects: &[Pointer], callback: OnProgress, cancel: CancelToken) -> Result<()>;
+
+	/// The local file of the LFS object of `pointer`, the one at `path`, pulled first when it is absent.
+	fn lfs_object_file(&self, pointer: &Pointer, path: &Path, cancel: CancelToken) -> Result<LfsObjectFile>;
 
 	/// Re-checks `paths` out of HEAD so the pulled objects replace their pointers in the working copy.
 	/// Rewrites the index for those paths: a write, to run after the pull that read the repository.
@@ -115,20 +165,30 @@ impl<C: ActualCreds> Repo<'_, C> {
 	}
 
 	fn missing_lfs_pointers_in_tree(&self, tree: &Tree, paths: &[PathBuf]) -> Vec<Pointer> {
-		self.retain_missing(paths.iter().filter_map(|path| {
-			let Ok(entry) = tree.get_path(path) else {
-				info!(target: TAG, "path {} not found in tree; skip", path.display());
-				return None;
-			};
-
-			let blob = entry.to_object(&self.0).ok()?.into_blob().ok()?;
-			Pointer::from_str_short(blob.content())
+		self.retain_missing(paths.iter().filter_map(|path| match self.pointer_at(tree, path) {
+			Ok(pointer) => pointer,
+			Err(err) => {
+				info!(target: TAG, "no pointer at {} in tree: {err}; skip", path.display());
+				None
+			}
 		}))
 	}
 
 	fn retain_missing(&self, pointers: impl Iterator<Item = Pointer>) -> Vec<Pointer> {
-		let lfs_objects_path = self.0.path().join("lfs/objects");
-		pointers.filter(|pointer| !pointer.is_object_present(&lfs_objects_path)).collect()
+		let lfs_objects_dir = self.lfs_objects_dir();
+		pointers.filter(|pointer| !pointer.is_object_present(&lfs_objects_dir)).collect()
+	}
+
+	fn lfs_objects_dir(&self) -> PathBuf {
+		self.0.path().join("lfs/objects")
+	}
+
+	pub(crate) fn pointer_at(&self, tree: &Tree, path: &Path) -> Result<Option<Pointer>> {
+		self.pointer_by_id(tree.get_path(path)?.id())
+	}
+
+	fn pointer_by_id(&self, id: Oid) -> Result<Option<Pointer>> {
+		pointer_of_blob(&self.0, id)
 	}
 }
 
@@ -243,6 +303,23 @@ impl<C: ActualCreds> Lfs for Repo<'_, C> {
 		self.pull_lfs_objects(&missing, callback, cancel)
 	}
 
+	fn lfs_object_file(&self, pointer: &Pointer, path: &Path, cancel: CancelToken) -> Result<LfsObjectFile> {
+		let lfs_objects_dir = self.lfs_objects_dir();
+		if !pointer.is_object_present(&lfs_objects_dir) {
+			self.pull_lfs_objects(std::slice::from_ref(pointer), None, cancel)?;
+		}
+		if !pointer.is_object_present(&lfs_objects_dir) {
+			let message = format!("lfs object {} of {} was not pulled", pointer.hex(), path.display());
+			return Err(git2::Error::new(ErrorCode::NotFound, ErrorClass::Odb, message).into());
+		}
+
+		Ok(LfsObjectFile {
+			oid: pointer.hex(),
+			size: pointer.size(),
+			path: lfs_objects_dir.join(pointer.path()),
+		})
+	}
+
 	fn pull_lfs_objects_by_head(&self, callback: OnProgress, cancel: CancelToken) -> Result<()> {
 		let head = self.0.head()?;
 		let upstream = self
@@ -258,8 +335,28 @@ impl<C: ActualCreds> Lfs for Repo<'_, C> {
 		}
 	}
 
+	fn find_eager_pull_lfs_objects(&self, tree: &Tree, skipped_extensions: &[String]) -> Result<Vec<Pointer>> {
+		let lfs_objects_dir = self.lfs_objects_dir();
+		let mut missing = HashSet::new();
+
+		tree.walk(TreeWalkMode::PreOrder, |dir, entry| {
+			let name = entry.name().unwrap_or_default();
+			if entry.kind() != Some(ObjectType::Blob) || has_extension(name, skipped_extensions) {
+				return TreeWalkResult::Ok;
+			}
+			match self.pointer_by_id(entry.id()) {
+				Ok(Some(pointer)) if !pointer.is_object_present(&lfs_objects_dir) => _ = missing.insert(pointer),
+				Ok(_) => (),
+				Err(err) => warn!(target: TAG, "blob {} ({dir}{name}) is unreadable: {err}", entry.id()),
+			}
+			TreeWalkResult::Ok
+		})?;
+
+		Ok(missing.into_iter().collect())
+	}
+
 	fn pull_lfs_objects_by_tree(&self, tree: &Tree, callback: OnProgress, cancel: CancelToken) -> Result<()> {
-		let missing = self.0.find_tree_missing_lfs_objects(tree)?;
+		let missing = self.find_eager_pull_lfs_objects(tree, &eager_lfs_pull_skipped_extensions())?;
 
 		if missing.is_empty() {
 			return Ok(());
@@ -425,6 +522,7 @@ pub mod wasm {
 
 	use git2_lfs::remote::ObjectAction;
 	use git2_lfs::remote::RemoteError;
+	use git2_lfs::remote::UploadProgress;
 	use git2_lfs::remote::Write;
 
 	use git2_lfs::sha2::Digest;
@@ -440,9 +538,22 @@ pub mod wasm {
 	extern "C" {
 		fn em_lfs_http_init(url: *const c_char, buf_size: usize, method: *const c_char, access_token: *const c_char) -> i32;
 		fn em_lfs_http_set_header(id: i32, header: *const c_char, value: *const c_char);
-		fn em_lfs_http_send(id: i32, body: *const c_char, len: usize) -> i32;
+		fn em_lfs_http_upload_start(id: i32, body: *const c_char, len: usize);
+		fn em_lfs_http_upload_wait(id: i32) -> i32;
+		fn em_lfs_http_upload_sent(id: i32) -> f64;
 		fn em_http_read(id: i32, ptr: *const u8, len: usize) -> i32;
 		fn em_http_free(id: i32);
+	}
+
+	/// Sends the request and waits for its end without reporting progress: connId on success, a negative code otherwise.
+	fn send(conn_id: i32, body: &[u8]) -> i32 {
+		unsafe { em_lfs_http_upload_start(conn_id, body.as_ptr().cast(), body.len()) };
+		loop {
+			let res = unsafe { em_lfs_http_upload_wait(conn_id) };
+			if res != 0 {
+				return res;
+			}
+		}
 	}
 
 	pub struct WasmLfsClient {
@@ -498,8 +609,6 @@ pub mod wasm {
 
 			let body = serde_json::to_string(&req).map_err(|e| RemoteError::Custom(Box::new(e)))?;
 
-			let body_cstr = std::ffi::CString::new(body.as_str()).unwrap();
-
 			let conn_id = unsafe { em_lfs_http_init(batch_url_cstr.as_ptr(), BUF_SIZE, method_cstr.as_ptr(), access_token_cstr.as_ptr()) };
 
 			if conn_id <= 0 {
@@ -509,8 +618,7 @@ pub mod wasm {
 
 			*self.active_conn_id.lock().unwrap() = conn_id;
 
-			let res = unsafe { em_lfs_http_send(conn_id, body_cstr.as_ptr(), 0) };
-			handle_http_error(res)?;
+			handle_http_error(send(conn_id, body.as_bytes()))?;
 
 			let mut total = Vec::new();
 			let mut buf = [0; BUF_SIZE];
@@ -551,7 +659,7 @@ pub mod wasm {
 				unsafe { em_lfs_http_set_header(conn_id, header_cstr.as_ptr(), value_cstr.as_ptr()) };
 			}
 
-			unsafe { em_lfs_http_send(conn_id, std::ptr::null(), 0) };
+			send(conn_id, &[]);
 			handle_http_error(conn_id)?;
 
 			let mut buf = [0u8; BUF_SIZE];
@@ -575,7 +683,7 @@ pub mod wasm {
 			Ok(Pointer::from_parts(&checksum, size as usize))
 		}
 
-		async fn upload(&self, action: &ObjectAction, blob: &[u8]) -> Result<(), RemoteError> {
+		async fn upload(&self, action: &ObjectAction, blob: &[u8], progress: UploadProgress) -> Result<(), RemoteError> {
 			const BUF_SIZE: usize = 1024;
 
 			let url_cstr = std::ffi::CString::from_str(&action.href).unwrap();
@@ -589,20 +697,26 @@ pub mod wasm {
 				return Err(RemoteError::Custom(Box::new(err)));
 			}
 
-			*self.active_conn_id.lock().unwrap() = conn_id;
-
 			for (header, value) in action.header.iter() {
 				let header_cstr = std::ffi::CString::from_str(header).unwrap();
 				let value_cstr = std::ffi::CString::from_str(value).unwrap();
 				unsafe { em_lfs_http_set_header(conn_id, header_cstr.as_ptr(), value_cstr.as_ptr()) };
 			}
 
-			let res = unsafe { em_lfs_http_send(conn_id, blob.as_ptr().cast(), blob.len()) };
-			handle_http_error(res)?;
+			unsafe { em_lfs_http_upload_start(conn_id, blob.as_ptr().cast(), blob.len()) };
 
-			self.free_current_conn();
+			// The wait is synchronous to Rust: yielding after each report lets the push pass it on, and lets
+			// the other upload run, so this one frees its own connection rather than `active_conn_id`.
+			let res = loop {
+				let res = unsafe { em_lfs_http_upload_wait(conn_id) };
+				if res != 0 {
+					break res;
+				}
+				progress.sent_and_yield(unsafe { em_lfs_http_upload_sent(conn_id) } as usize).await;
+			};
 
-			Ok(())
+			unsafe { em_http_free(conn_id) };
+			handle_http_error(res)
 		}
 
 		async fn verify(&self, action: &ObjectAction, pointer: &Pointer) -> Result<(), RemoteError> {
@@ -640,10 +754,8 @@ pub mod wasm {
 				size: pointer.size() as u64,
 			})
 			.map_err(|e| RemoteError::Custom(Box::new(e)))?;
-			let body_cstr = std::ffi::CString::new(body.as_str()).unwrap();
 
-			let res = unsafe { em_lfs_http_send(conn_id, body_cstr.as_ptr(), 0) };
-			handle_http_error(res)?;
+			handle_http_error(send(conn_id, body.as_bytes()))?;
 
 			self.free_current_conn();
 
@@ -692,14 +804,19 @@ pub mod wasm {
 		access_token: Option<String>,
 		objects: &[Pointer],
 		callback: OnProgress,
-		_cancel: CancelToken,
+		cancel: CancelToken,
 	) -> crate::Result<()> {
 		let client = WasmLfsClient::new(url, access_token);
 		let lfs_remote = LfsClient::new(repo, client)
 			.concurrency_limit(super::CONCURRENCY_LIMIT)
 			.on_progress(callback);
 
-		futures::executor::block_on(lfs_remote.push(objects)).map_err(git2_lfs::Error::from)?;
+		let result = futures::executor::block_on(lfs_remote.push(objects));
+		// As on the native side: the git push after it reports the cancel, not the aborted upload.
+		if cancel.is_cancelled() {
+			return Ok(());
+		}
+		result.map_err(git2_lfs::Error::from)?;
 
 		Ok(())
 	}

@@ -30,13 +30,12 @@ export const buildGroupChanges = (args: BuildGroupChangesArgs): AccessChange[] =
 	if (changedList(args.isAdd, args.users, args.originalUsers))
 		changes.push({ kind: "setGroupUsers", groupId: args.id, emails: args.users });
 
-	const isWorkspaceOwner = args.source === GroupSource.SSO_GROUPS ? false : args.isWorkspaceOwner;
-	if (isWorkspaceOwner !== args.wasWorkspaceOwner)
+	if (args.isWorkspaceOwner !== args.wasWorkspaceOwner)
 		changes.push({
 			kind: "setGroupWorkspaceOwner",
 			groupId: args.id,
 			source: args.source,
-			owner: isWorkspaceOwner,
+			owner: args.isWorkspaceOwner,
 		});
 
 	return changes;

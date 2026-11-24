@@ -7,10 +7,13 @@ import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevis
 import { MERGE_REQUEST_PANEL_ID } from "@ext/git/core/GitMergeRequest/constants";
 import getMrStatus from "@ext/git/core/GitMergeRequest/logic/getMrStatus";
 import { useMergeRequestStore } from "@ext/git/core/GitMergeRequest/logic/store/MergeRequestStore";
+import { publishStageTooltip } from "@ext/git/core/GitPublish/logic/describePublishProgress";
 import { usePublishPanel } from "@ext/git/core/GitPublish/PublishPanel/usePublishPanel";
+import usePublishProgress from "@ext/git/core/GitPublish/usePublishProgress";
 import t from "@ext/localization/locale/translate";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import { editCatalogContentPermission } from "@ext/security/logic/Permission/Permissions";
+import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import { Badge } from "@ui-kit/Badge";
 import { usePanelToggle } from "@ui-kit/FloatingPanel";
 import { GlassToolbarIcon, GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
@@ -41,7 +44,10 @@ const PublishButton = ({ disable, disabledReason, iconOnly, onToggle }: PublishB
 
 	const isRevision = useIsRevision();
 	const overview = GitIndexService.getOverview();
+	const index = GitIndexService.getStatus();
+	const hasConflict = Array.from(index.values()).some((status) => status === FileStatus.conflict);
 	const total = overview.added + overview.deleted + overview.modified;
+	const conflictLabel = t("git.publish.catalog-has-conflicts");
 
 	const initiationChange = useRef(true);
 	const mrTooltipHasBeenShown = useRef(false);
@@ -58,6 +64,7 @@ const PublishButton = ({ disable, disabledReason, iconOnly, onToggle }: PublishB
 		workspacePath,
 		catalogName,
 	);
+	const { isRunning: isPublishing, progress: publishProgress } = usePublishProgress(catalogName);
 
 	useWatch(() => {
 		if (!canEditCatalogContent) return;
@@ -95,7 +102,8 @@ const PublishButton = ({ disable, disabledReason, iconOnly, onToggle }: PublishB
 	return (
 		<GlassToolbarToggleButton
 			active={isShow}
-			aria-label={t("publish-changes")}
+			aria-busy={isPublishing}
+			aria-label={hasConflict ? `${t("publish-changes")}. ${conflictLabel}` : t("publish-changes")}
 			className="h-8"
 			data-qa="qa-publish-trigger"
 			data-testid="publish-trigger"
@@ -103,12 +111,22 @@ const PublishButton = ({ disable, disabledReason, iconOnly, onToggle }: PublishB
 			disabledReason={disabledReason}
 			onClick={handleClick}
 			ref={triggerRef}
+			status={hasConflict ? "warning" : "default"}
 			tooltipText={
+				[
+					hasConflict ? conflictLabel : null,
+					publishProgress ? publishStageTooltip(publishProgress, { standalone: true }) : null,
+				]
+					.filter(Boolean)
+					.join("\n") ||
 				(showMrStatusTooltipText && t("git.merge-requests.approval.publish-tooltip")) ||
 				(iconOnly ? t("publish-changes") : undefined)
 			}
 		>
-			<GlassToolbarIcon icon="cloud-upload" />
+			<GlassToolbarIcon
+				className={isPublishing ? "animate-spin" : undefined}
+				icon={isPublishing ? "loader-circle" : "cloud-upload"}
+			/>
 			{!iconOnly && (
 				<span className="text-xs font-sans font-medium leading-4">{t("git.publish.to-publish")}</span>
 			)}

@@ -15,7 +15,7 @@ interface GalleryActionsProps {
 	getPos: () => number;
 	hasSignature: boolean;
 	setHasSignature: Dispatch<SetStateAction<boolean>>;
-	signatureRef: RefObject<HTMLInputElement>;
+	signatureRef: RefObject<HTMLTextAreaElement>;
 	updateAttributes: (attrs: Record<string, unknown>) => void;
 }
 

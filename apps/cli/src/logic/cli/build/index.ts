@@ -15,6 +15,8 @@ import { fileURLToPath } from "url";
 import ChalkLogger from "../../../utils/ChalkLogger";
 import CliLfsPointerPuller from "../../CliLfsPointerPuller";
 import CliUserError from "../../CliUserError";
+import CliVideoFiles from "../../CliVideoFiles";
+import dropStaticSrcOfMissingVideo from "../../dropStaticSrcOfMissingVideo";
 import type { DirectoryInfoBasic } from "../../initialDataUtils/types";
 import StaticSiteBuilder, { type StaticSite } from "../../StaticSiteBuilder";
 import { check } from "../check";
@@ -272,6 +274,9 @@ const buildCommandFunction = async (options: BuildOptions) => {
 	const appConfig = getConfig();
 	appConfig.versioning.enabled = versions;
 	const app = await getApp(appConfig);
+	app.parser.events.on("get-edit-transformers", ({ mutable, context }) => {
+		if (context) mutable.nodeTransformers.push(dropStaticSrcOfMissingVideo(context));
+	});
 	const wm = app.wm.current();
 	const catalog = await wm.getContextlessCatalog(baseName);
 	if (!catalog?.getItems().length) throw new CliUserError("This is an empty catalog");
@@ -297,6 +302,7 @@ const buildCommandFunction = async (options: BuildOptions) => {
 		wm.getFileProvider(),
 		new GitCommands(wm.getFileProvider().default(), catalog.basePath),
 	);
+	const videos = new CliVideoFiles(wm.getFileProvider(), lfs);
 
 	/**
 	 * The catalog to render for a version: its own git tree, mounted where the site will be written and
@@ -332,25 +338,29 @@ const buildCommandFunction = async (options: BuildOptions) => {
 			tree: getStorageTree(sitePath, targetDir, fp),
 		};
 
-		await new StaticSiteBuilder({ fp, app, html: templateHtml, getCache, lfs }).generate(siteCatalog, targetDir, {
-			site,
-			customStyles,
-			copyTemplate: {
-				copyWordTemplatesFunction: copyWordTemplatesInCli({
-					fp,
-					catalogName: site.name,
-					sourcePath: docxTemplates,
-				}),
-				copyPdfTemplatesFunction: copyPdfTemplatesInCli({
-					fp,
-					catalogName: site.name,
-					sourcePath: pdfTemplates,
-				}),
+		await new StaticSiteBuilder({ fp, app, html: templateHtml, getCache, videos, lfs }).generate(
+			siteCatalog,
+			targetDir,
+			{
+				site,
+				customStyles,
+				copyTemplate: {
+					copyWordTemplatesFunction: copyWordTemplatesInCli({
+						fp,
+						catalogName: site.name,
+						sourcePath: docxTemplates,
+					}),
+					copyPdfTemplatesFunction: copyPdfTemplatesInCli({
+						fp,
+						catalogName: site.name,
+						sourcePath: pdfTemplates,
+					}),
+				},
+				baseUrl,
+				aiPublicToken: process.env[EnvVariables.AI_PUBLIC_TOKEN],
+				advertiseVersions: versions,
 			},
-			baseUrl,
-			aiPublicToken: process.env[EnvVariables.AI_PUBLIC_TOKEN],
-			advertiseVersions: versions,
-		});
+		);
 	};
 
 	// One site per resolved version (`versions/<ref>/docs`) plus one for HEAD (`docs`), the latter

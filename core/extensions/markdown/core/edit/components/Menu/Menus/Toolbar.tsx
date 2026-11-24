@@ -5,7 +5,7 @@ import { cn } from "@core-ui/utils/cn";
 import { cssMedia } from "@core-ui/utils/cssUtils";
 import TranscribeButton from "@ext/ai/components/Audio/Buttons/TranscribeMenuButton";
 import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevision";
-import { ToolbarDiffToggle } from "@ext/git/core/Diff/components/ToolbarDiffToggle";
+import { ToolbarDiffToggle, type ToolbarDiffToggleProps } from "@ext/git/core/Diff/components/ToolbarDiffToggle";
 import { ToolbarMarkdownModeToggle } from "@ext/git/core/Diff/components/ToolbarMarkdownModeToggle";
 import { useIsDiffView } from "@ext/git/core/Diff/logic/hooks/useIsDiffView";
 import t from "@ext/localization/locale/translate";
@@ -35,6 +35,7 @@ export interface ToolbarMenuProps {
 	fileName?: string;
 	isSmallEditor?: boolean;
 	isMobile?: boolean;
+	diffToggle?: ToolbarDiffToggleProps;
 }
 
 interface MainToolbarMenuProps extends ToolbarMenuProps {
@@ -52,6 +53,7 @@ const MainToolbarButtons = (props: MainToolbarMenuProps) => {
 		isGramaxAiEnabled,
 		isDefaultMode,
 		isTemplate,
+		diffToggle,
 	} = props;
 
 	return (
@@ -91,16 +93,12 @@ const MainToolbarButtons = (props: MainToolbarMenuProps) => {
 						</>
 					)}
 				</div>
-				{!isSmallEditor && (
-					<>
-						<GlassToolbarSeparator />
-						<GlassToolbarGroup>
-							<ToolbarMarkdownModeToggle />
-							<ToolbarDiffToggle />
-							<ToolbarToggleReview />
-						</GlassToolbarGroup>
-					</>
-				)}
+				<GlassToolbarSeparator />
+				<GlassToolbarGroup>
+					{!isSmallEditor && <ToolbarMarkdownModeToggle />}
+					<ToolbarDiffToggle {...diffToggle} />
+					{!isSmallEditor && <ToolbarToggleReview />}
+				</GlassToolbarGroup>
 			</MainToolbarScrollViewport>
 		</GlassToolbar>
 	);
@@ -146,7 +144,15 @@ const InlineToolbarButtons = (props: MainToolbarMenuProps) => {
 };
 
 const ToolbarMenu = (props: MainToolbarMenuProps) => {
-	const { editor, includeResources = true, isGramaxAiEnabled, isTemplate, fileName, isSmallEditor = false } = props;
+	const {
+		editor,
+		includeResources = true,
+		isGramaxAiEnabled,
+		isTemplate,
+		fileName,
+		isSmallEditor = false,
+		diffToggle,
+	} = props;
 	const isMobile = useMediaQuery(cssMedia.JSnarrow);
 	const isDefaultMode = useToolbarMode();
 	const isReadOnly = PageDataContext?.value?.conf?.isReadOnly;
@@ -178,6 +184,7 @@ const ToolbarMenu = (props: MainToolbarMenuProps) => {
 	const EditorContent = (
 		<>
 			<Component
+				diffToggle={diffToggle}
 				editor={editor}
 				fileName={fileName}
 				includeResources={includeResources}

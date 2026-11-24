@@ -1,16 +1,17 @@
 import type { UpdateCheckResult } from "@app/resolveModule";
 import resolveModule from "@app/resolveModule/frontend";
-import Divider from "@components/Atoms/Divider";
+// import Divider from "@components/Atoms/Divider";
 import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import t from "@ext/localization/locale/translate";
 import SectionHeader from "@ext/settings/components/SectionHeader";
-import { useSetting } from "@ext/settings/logic/hooks";
-import { markUpdateCheck, UpdateCheckFrequency } from "@ext/settings/logic/updateCheckPolicy";
+// import { useSetting } from "@ext/settings/logic/hooks";
+// import { markUpdateCheck, UpdateCheckFrequency } from "@ext/settings/logic/updateCheckPolicy";
+import { markUpdateCheck } from "@ext/settings/logic/updateCheckPolicy";
 import { Button } from "@ui-kit/Button";
-import { Field } from "@ui-kit/Field";
+// import { Field } from "@ui-kit/Field";
 import { Icon } from "@ui-kit/Icon";
 import { Loader } from "@ui-kit/Loader";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
+// import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
 import { useCallback, useState } from "react";
 
 type CheckStatus = "idle" | "checking" | "check-error" | UpdateCheckResult;
@@ -46,23 +47,24 @@ const checkStatusText = (status: CheckStatus): string | null => {
 };
 
 const UpdatesSection = ({ onClose }: { onClose?: () => void }) => {
-	const [frequency, setFrequency] = useSetting("updates.check-frequency");
+	// The check frequency and the install from the update cache are hidden: checks always run every 12 hours.
+	// const [frequency, setFrequency] = useSetting("updates.check-frequency");
 	const [checkStatus, setCheckStatus] = useState<CheckStatus>("idle");
 	const [checkErrorDetails, setCheckErrorDetails] = useState<string | null>(null);
-	const [installing, setInstalling] = useState(false);
-	const [installError, setInstallError] = useState(false);
+	// const [installing, setInstalling] = useState(false);
+	// const [installError, setInstallError] = useState(false);
 
-	const onFrequencyChange = useCallback(
-		(value: string) => setFrequency(value as UpdateCheckFrequency),
-		[setFrequency],
-	);
+	// const onFrequencyChange = useCallback(
+	// 	(value: string) => setFrequency(value as UpdateCheckFrequency),
+	// 	[setFrequency],
+	// );
 
 	const check = useCallback(async () => {
 		setCheckStatus("checking");
 		setCheckErrorDetails(null);
 		try {
 			// Settles as soon as an update is found; the download continues in the background.
-			const result = await resolveModule("updateCheck")(false, true);
+			const result = await resolveModule("updateCheck")(false, { manual: true, resolveOnFound: true });
 			markUpdateCheck();
 			setCheckStatus(result);
 			// The update toast lets the user decide when to install; close the settings so it is not hidden behind the modal.
@@ -73,18 +75,18 @@ const UpdatesSection = ({ onClose }: { onClose?: () => void }) => {
 		}
 	}, [onClose]);
 
-	const installFromCache = useCallback(async () => {
-		setInstallError(false);
-		setInstalling(true);
-		try {
-			// Opens a file picker in the update cache directory; on success the app restarts.
-			await resolveModule("updateInstallFromCache")();
-		} catch {
-			setInstallError(true);
-		} finally {
-			setInstalling(false);
-		}
-	}, []);
+	// const installFromCache = useCallback(async () => {
+	// 	setInstallError(false);
+	// 	setInstalling(true);
+	// 	try {
+	// 		// Opens a file picker in the update cache directory; on success the app restarts.
+	// 		await resolveModule("updateInstallFromCache")();
+	// 	} catch {
+	// 		setInstallError(true);
+	// 	} finally {
+	// 		setInstalling(false);
+	// 	}
+	// }, []);
 
 	const statusText = checkStatusText(checkStatus);
 
@@ -98,6 +100,7 @@ const UpdatesSection = ({ onClose }: { onClose?: () => void }) => {
 			}
 			stackClassName="space-y-6"
 		>
+			{/*
 			<Field
 				control={() => (
 					<Select onValueChange={onFrequencyChange} value={frequency}>
@@ -149,6 +152,7 @@ const UpdatesSection = ({ onClose }: { onClose?: () => void }) => {
 				)}
 			</div>
 			<Divider />
+			*/}
 			<div className="flex flex-col gap-2">
 				<div className="flex items-center w-full gap-3">
 					<Button

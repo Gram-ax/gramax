@@ -3,21 +3,27 @@ import { type IconCode, LucideIcon } from "@components/Atoms/Icon/LucideIcon";
 import type Context from "@core/Context/Context";
 import type { AliasDiagnostic } from "@core/FileStructue/Alias/AliasIndex";
 import type { Article } from "@core/FileStructue/Article/Article";
-import type { CatalogErrorGroups } from "@core/FileStructue/Catalog/CatalogErrorGroups";
+import { type CatalogErrorGroupKey, CatalogErrorGroups } from "@core/FileStructue/Catalog/CatalogErrorGroups";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import type { ReadonlyBaseCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import safeDecode from "@core/utils/safeDecode";
+import articleHealthchecks from "@ext/healthcheck/logic/articleHealthchecks";
+import { isMissingTitle } from "@ext/healthcheck/logic/healthcheckTargets";
 import t from "@ext/localization/locale/translate";
 import type { RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
-import { collapseTocItems } from "@ext/navigation/article/logic/createTocItems";
+import getTocItems, {
+	collapseTocItems,
+	getLevelTocItemsByRenderableTree,
+} from "@ext/navigation/article/logic/createTocItems";
 import RuleProvider from "@ext/rules/RuleProvider";
+import type { JSONContent } from "@tiptap/core";
 import type FileProvider from "../../../logic/FileProvider/model/FileProvider";
 import Path from "../../../logic/FileProvider/Path/Path";
 import type { Item } from "../../../logic/FileStructue/Item/Item";
 import ResourceExtensions from "../../../logic/Resource/ResourceExtensions";
 
-export type CatalogErrors = Record<keyof typeof CatalogErrorGroups, CatalogError[]>;
+export type CatalogErrors = Record<CatalogErrorGroupKey, CatalogError[]>;
 
 export interface CatalogError {
 	code: string;
@@ -33,42 +39,56 @@ export interface CatalogErrorArgs {
 	/** Short explanation shown next to the value; the value itself stays a bare identifier. */
 	hint?: string;
 	isText?: boolean;
+	/** The file path the caller asked about; set only when the check runs over a list of files. */
+	filePath?: string;
+}
+
+/** One article of a list check, with the file path the caller sent for it. */
+export interface HealthcheckTarget {
+	item: Article;
+	filePath: string;
 }
 
 class Healthcheck {
 	private _catalogContentItems: Article[] = [];
+	/** logicPath → file path the caller sent; empty when the whole catalog is checked. */
+	private _filePaths = new Map<string, string>();
+	private _listMode = false;
+	/** One on-demand parse per article: links checked in parallel wait for it, and a failed parse is not retried. */
+	private _parsing = new Map<Article, Promise<void>>();
 	constructor(
 		private _fp: FileProvider,
 		private _catalog: ContextualCatalog,
 		private _editorUrl: string,
+		/** Parses an article that a list check reaches without having parsed it, e.g. the target of an anchor link. */
+		private _parse?: (article: Article) => Promise<void>,
 	) {}
 
 	private _errors: CatalogErrors;
 
-	async checkCatalog(): Promise<CatalogErrors> {
-		if (!this._catalog) return {};
-		this._errors = {
-			icons: [],
-			links: [],
-			images: [],
-			diagrams: [],
-			unsupported: [],
-			content: [],
-			comments: [],
-			aliases: [],
-		};
+	/**
+	 * Checks the whole catalog, or only `targets` when they are given. A list check ignores the
+	 * item filters: a hidden article or one outside the current view is published all the same.
+	 */
+	async checkCatalog(targets?: HealthcheckTarget[]): Promise<CatalogErrors> {
+		if (!this._catalog) return {} as CatalogErrors;
+		this._listMode = targets !== undefined;
+		this._filePaths = new Map(targets?.map(({ item, filePath }) => [item.logicPath, filePath]));
+		this._parsing = new Map();
+		this._errors = Object.fromEntries(Object.keys(CatalogErrorGroups).map((group) => [group, []])) as CatalogErrors;
 		const rp = new RuleProvider(this._catalog.ctx);
 		const ctx = this._catalog.ctx;
 		const filters = rp.getItemFilters();
 
-		this._catalogContentItems = this._catalog.getContentItems();
+		this._catalogContentItems = targets ? this._catalog.deref.getContentItems() : this._catalog.getContentItems();
+		const items = targets?.map(({ item }) => item) ?? this._catalogContentItems;
 
-		for (const item of this._catalogContentItems) {
-			if (!filters.every((f) => f(item, this._catalog))) continue;
+		for (const item of items) {
+			if (!targets && !filters.every((f) => f(item, this._catalog))) continue;
 
 			await item.parsedContent.read(async (p) => {
 				if (!p) {
-					this._errors.content.push(
+					this._errors.markup.push(
 						this._getRefCatalogError({
 							value: t("markdown-error"),
 							logicPath: item.logicPath,
@@ -100,6 +120,8 @@ class Healthcheck {
 				}
 
 				await this._checkUnsupported(item, p.renderTree);
+				await this._checkTitle(item);
+				await this._checkByArticleHealthchecks(item, p.editTree);
 			});
 		}
 
@@ -107,7 +129,12 @@ class Healthcheck {
 
 		const categories = this._catalog.getCategories();
 		for (const category of categories) {
-			if (!filters.every((f) => f(category, this._catalog))) continue;
+			if (
+				this._listMode
+					? !this._filePaths.has(category.logicPath)
+					: !filters.every((f) => f(category, this._catalog))
+			)
+				continue;
 
 			const refs = category?.props?.refs;
 
@@ -145,6 +172,7 @@ class Healthcheck {
 		const deref = this._catalog.deref;
 		for (const diagnostic of deref?.aliases?.diagnostics() ?? []) {
 			const ownerLogicPath = diagnostic.kind === "duplicate" ? diagnostic.loser : diagnostic.owner;
+			if (this._listMode && !this._filePaths.has(ownerLogicPath)) continue;
 			const owner = this._catalog.findArticle(ownerLogicPath, []);
 			this._errors.aliases.push(
 				this._getRefCatalogError({
@@ -174,11 +202,27 @@ class Healthcheck {
 		}
 	}
 
-	private _getRefCatalogError = (args?: CatalogErrorArgs) => ({
-		code: "InvalidRef",
-		message: "Invalid reference detected!",
-		args,
-	});
+	private _getRefCatalogError = (args?: CatalogErrorArgs) => {
+		const filePath = this._filePaths.get(args?.logicPath);
+		return {
+			code: "InvalidRef",
+			message: "Invalid reference detected!",
+			args: filePath ? { ...args, filePath } : args,
+		};
+	};
+
+	private async _checkTitle(item: Article) {
+		if (!isMissingTitle(this._catalog, item)) return;
+		this._errors.title.push(
+			this._getRefCatalogError({
+				value: t("missing-title-hint"),
+				logicPath: item.logicPath,
+				title: item.getTitle(),
+				editorLink: await this._getErrorLink(this._catalog, item),
+				isText: true,
+			}),
+		);
+	}
 
 	private _getLinksToCheck(
 		resource: Path,
@@ -230,10 +274,48 @@ class Healthcheck {
 		if (hash) {
 			const article = await this._getArticleByResourcePath(item, resource);
 			if (!article) return pushError();
+			if (this._parse) await this._parseOnce(article);
 
-			const tocItems = collapseTocItems(await article.parsedContent.read((p) => p?.tocItems ?? []));
-			if (!tocItems.length || !tocItems.some(({ url }) => url === safeDecode(hash))) return pushError();
+			const anchor = safeDecode(hash);
+			const headings = await article.parsedContent.read((p) => {
+				const renderTree = p?.renderTree;
+				if (!renderTree || typeof renderTree === "string") return [];
+				return collapseTocItems(getTocItems(getLevelTocItemsByRenderableTree(renderTree.children)));
+			});
+			if (headings.some(({ url }) => url === anchor)) return;
+			const anchors = await article.parsedContent.read((p) =>
+				articleHealthchecks.flatMap(({ anchors }) => anchors?.(p?.editTree) ?? []),
+			);
+			if (!anchors.includes(anchor.replace(/^#/, ""))) return pushError();
 		}
+	}
+
+	private async _checkByArticleHealthchecks(item: Article, editTree: JSONContent) {
+		if (!editTree) return;
+		for (const { group, check } of articleHealthchecks) {
+			for (const { value, hint } of check(editTree)) {
+				this._errors[group.type].push(
+					this._getRefCatalogError({
+						value,
+						hint,
+						logicPath: item.logicPath,
+						title: item.getTitle() ?? new Path(item.logicPath).name,
+						editorLink: await this._getErrorLink(this._catalog, item),
+					}),
+				);
+			}
+		}
+	}
+
+	private _parseOnce(article: Article): Promise<void> {
+		let parsing = this._parsing.get(article);
+		if (!parsing) {
+			parsing = (async () => {
+				if (!(await article.parsedContent.read((p) => !!p))) await this._parse(article);
+			})();
+			this._parsing.set(article, parsing);
+		}
+		return parsing;
 	}
 
 	private _checkResource = async (item: Article, resource: Path) => {

@@ -76,7 +76,7 @@ fn conflict(sandbox: TempDir, #[with(&sandbox)] mut repo: Repo<TestCreds>) -> Re
 		panic!("conflict was expected")
 	};
 
-	assert_eq!(conflicts.first().unwrap().ours, Some(PathBuf::from("file")));
+	assert_eq!(conflicts.first().unwrap().incoming.as_ref().unwrap().path, PathBuf::from("file"));
 	assert_eq!(
 		fs::read_to_string(file)?,
 		"<<<<<<< Updated upstream\n444\n=======\n222\n>>>>>>> Stashed changes\n"
@@ -223,21 +223,57 @@ fn add_same_file(sandbox: TempDir, #[with(&sandbox)] mut repo: Repo<TestCreds>) 
 
 	fs::write(path.join("file"), "fff\nfff\nfff\nttt\nttt")?;
 	repo.add("file")?;
-	repo.commit_debug()?;
+	let (incoming_commit, _) = repo.commit_debug()?;
 
 	let res = repo.stash_apply(oid)?;
-	let expected = MergeResult::Conflicts(Vec::from([MergeConflictInfo {
-		ours: Some("file".into()),
-		theirs: Some("file".into()),
-		ancestor: None,
-	}]));
+	let MergeResult::Conflicts(conflicts) = res else {
+		panic!("conflict was expected")
+	};
+	let conflict = conflicts.first().unwrap();
+	assert!(conflict.base.is_none());
+	let mine = conflict.mine.as_ref().unwrap();
+	let incoming = conflict.incoming.as_ref().unwrap();
+	let frozen_mine = repo.repo().path().join("gramax/blobs").join(&mine.oid);
+	assert_eq!(mine.path, PathBuf::from("file"));
+	assert_eq!(incoming.path, PathBuf::from("file"));
+	assert_eq!(
+		fs::read(repo.repo().path().join("gramax/blobs").join(&mine.oid))?,
+		b"test\ntest\ntest\ntest\ntest"
+	);
+	assert_eq!(
+		fs::read(repo.repo().path().join("gramax/blobs").join(&incoming.oid))?,
+		b"fff\nfff\nfff\nttt\nttt"
+	);
 
-	assert!(matches!(res, expected));
+	let (incoming_oid, author_name, author_email, timestamp) = {
+		let incoming_commit = repo.repo().find_commit(incoming_commit)?;
+		let incoming_signature = incoming_commit.author();
+		(
+			incoming_commit.id().to_string(),
+			incoming_signature.name().unwrap().to_string(),
+			incoming_signature.email().unwrap().to_string(),
+			incoming_signature.when().seconds(),
+		)
+	};
+	assert_eq!(conflict.incoming_commit.oid, incoming_oid);
+	assert_eq!(conflict.incoming_commit.author_name, author_name);
+	assert_eq!(conflict.incoming_commit.author_email, author_email);
+	assert_eq!(conflict.incoming_commit.timestamp, timestamp);
 
 	assert_eq!(
 		fs::read_to_string(path.join("file"))?,
 		"<<<<<<< Updated upstream\nfff\nfff\nfff\nttt\nttt\n=======\ntest\ntest\ntest\ntest\ntest\n>>>>>>> Stashed changes\n"
 	);
+
+	let head = repo.repo().head()?.peel_to_commit()?.into_object();
+	repo.repo().reset(&head, git2::ResetType::Hard, None)?;
+	drop(head);
+	repo.stash_delete(oid)?;
+	repo.gc(GcOptions {
+		loose_objects_limit: Some(1),
+		..Default::default()
+	})?;
+	assert_eq!(fs::read(frozen_mine)?, b"test\ntest\ntest\ntest\ntest");
 
 	Ok(())
 }
@@ -549,6 +585,62 @@ fn an_apply_refuses_rather_than_reporting_a_success_it_did_not_have(sandbox: Tem
 
 	assert!(repo.stash_apply(stash).is_err(), "reporting success without writing loses the stash");
 	assert_eq!(fs::read_to_string(path.join("file"))?, "written while the operation ran");
+
+	Ok(())
+}
+
+/// An article both sides moved, mine still unknown to the index when the stash took it.
+///
+/// The move leaves the new path with no ancestor of its own and my version in the stash's third
+/// parent, so the replay reported only the incoming side there: restoring the untracked file then
+/// replaced it without a trace, and nothing was left to decide.
+#[rstest]
+fn an_article_both_sides_moved_keeps_every_side(sandbox: TempDir, #[with(&sandbox)] mut repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+	let body = "# AI\n\nIntro line.\n\n- first ability\n- second ability\n\n## Setup\n\nNothing to deploy.\n";
+
+	fs::create_dir_all(path.join("space/ai-old"))?;
+	fs::write(path.join("space/ai-old/_index.md"), body)?;
+	repo.add("space/ai-old/_index.md")?;
+	repo.commit_debug()?;
+
+	fs::remove_file(path.join("space/ai-old/_index.md"))?;
+	repo.add_all()?;
+	fs::create_dir_all(path.join("space/ai"))?;
+	let mine = body.replace("- first ability", "- first ability, mine");
+	fs::write(path.join("space/ai/_index.md"), &mine)?;
+
+	let signature = git2::Signature::now("test", "test@test.test")?;
+	let oid = repo
+		.repo_mut()
+		.stash_save(&signature, "gx-stash", Some(git2::StashFlags::INCLUDE_UNTRACKED))?;
+
+	fs::create_dir_all(path.join("space/ai"))?;
+	let incoming = body.replace("- second ability", "- second ability, theirs");
+	fs::write(path.join("space/ai/_index.md"), &incoming)?;
+	fs::remove_file(path.join("space/ai-old/_index.md"))?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	let MergeResult::Conflicts(conflicts) = repo.stash_apply(oid)? else {
+		panic!("conflict was expected")
+	};
+	let moved = conflicts
+		.iter()
+		.find(|conflict| {
+			conflict
+				.incoming
+				.as_ref()
+				.is_some_and(|side| side.path == PathBuf::from("space/ai/_index.md"))
+		})
+		.expect("a conflict at the new path");
+	let blob = |oid: &str| fs::read_to_string(repo.repo().path().join("gramax/blobs").join(oid));
+
+	assert_eq!(blob(&moved.mine.as_ref().expect("my side").oid)?, mine);
+	assert_eq!(blob(&moved.incoming.as_ref().unwrap().oid)?, incoming);
+	let base = moved.base.as_ref().expect("the base, found under the old path");
+	assert_eq!(base.path, PathBuf::from("space/ai-old/_index.md"));
+	assert_eq!(blob(&base.oid)?, body);
 
 	Ok(())
 }

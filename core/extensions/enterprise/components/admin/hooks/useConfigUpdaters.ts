@@ -1,7 +1,6 @@
 import WorkspaceAssetsService from "@core-ui/ContextServices/WorkspaceAssetsService";
 import { useApi } from "@core-ui/hooks/useApi";
-import type { GroupValue } from "@ext/enterprise/components/admin/settings/components/roles/Access";
-import type { ResourcesSettings } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
+import type { AccessSave } from "@ext/enterprise/components/admin/settings/members/model/AccessSave";
 import type EnterpriseService from "@ext/enterprise/EnterpriseService";
 import type { Settings } from "@ext/enterprise/types/EnterpriseAdmin";
 import { setStateObjectValue } from "@ext/enterprise/utils/setStateObjectValue";
@@ -12,6 +11,8 @@ export type UpdatePayloads = {
 	editors: Settings["editors"];
 	mail: Settings["mail"];
 	guests: Settings["guests"];
+	errorCheck: Settings["errorCheck"];
+	search: Settings["search"];
 	styleGuide: Settings["styleGuide"];
 	plugins: Settings["plugins"];
 	quiz: Settings["quiz"];
@@ -33,39 +34,23 @@ export const useConfigUpdaters = (args: UseConfigUpdatersArgs) => {
 		url: (api) => api.refreshEnterpriseWorkspace(),
 	});
 
-	const addGroup = useCallback(
-		async (group: { groupId: string; groupValue: GroupValue[]; groupName?: string }) => {
-			await enterpriseService.addGroup(token, group);
+	const showSavedWorkspace = useCallback(
+		async (workspace: Settings["workspace"]) => {
+			setStateObjectValue(setSettings, "workspace", workspace);
+			await refreshWorkspace?.();
+			refreshStyle?.();
+			await refreshHomeLogo?.();
 		},
-		[enterpriseService, token],
+		[setSettings, refreshWorkspace, refreshStyle, refreshHomeLogo],
 	);
 
-	const deleteGroups = useCallback(
-		async (groupIds: string[]) => {
-			await enterpriseService.deleteGroups(token, groupIds);
+	const saveAccess = useCallback(
+		async (save: AccessSave) => {
+			await enterpriseService.saveAccess(token, save);
+			if (save.editors) setStateObjectValue(setSettings, "editors", save.editors);
+			if (save.workspace) await showSavedWorkspace(save.workspace);
 		},
-		[enterpriseService, token],
-	);
-
-	const renameGroup = useCallback(
-		async (groupId: string, newName: string) => {
-			await enterpriseService.renameGroup(token, groupId, newName);
-		},
-		[enterpriseService, token],
-	);
-
-	const addResource = useCallback(
-		async (resource: ResourcesSettings) => {
-			await enterpriseService.addResource(token, resource);
-		},
-		[enterpriseService, token],
-	);
-
-	const deleteResources = useCallback(
-		async (resourceIds: string[]) => {
-			await enterpriseService.deleteResources(token, resourceIds);
-		},
-		[enterpriseService, token],
+		[enterpriseService, token, setSettings, showSavedWorkspace],
 	);
 
 	const updateHandlers: { [K in keyof UpdatePayloads]: (value: UpdatePayloads[K]) => Promise<void> } = useMemo(
@@ -76,10 +61,7 @@ export const useConfigUpdaters = (args: UseConfigUpdatersArgs) => {
 			},
 			workspace: async (workspace) => {
 				await enterpriseService.setWorkspace(token, workspace);
-				setStateObjectValue(setSettings, "workspace", workspace);
-				await refreshWorkspace?.();
-				refreshStyle?.();
-				await refreshHomeLogo?.();
+				await showSavedWorkspace(workspace);
 			},
 			mail: async (mail) => {
 				await enterpriseService.setMail(token, mail);
@@ -87,6 +69,15 @@ export const useConfigUpdaters = (args: UseConfigUpdatersArgs) => {
 			guests: async (guests) => {
 				await enterpriseService.setGuests(token, guests);
 				setStateObjectValue(setSettings, "guests", guests);
+			},
+			errorCheck: async (errorCheck) => {
+				await enterpriseService.setErrorCheck(token, errorCheck);
+				setStateObjectValue(setSettings, "errorCheck", errorCheck);
+				await refreshWorkspace?.();
+			},
+			search: async (search) => {
+				await enterpriseService.setSearch(token, search);
+				setStateObjectValue(setSettings, "search", search);
 			},
 			styleGuide: async (styleGuide) => {
 				await enterpriseService.setStyleGuide(token, styleGuide);
@@ -110,7 +101,7 @@ export const useConfigUpdaters = (args: UseConfigUpdatersArgs) => {
 				} as Settings["metrics"]);
 			},
 		}),
-		[enterpriseService, settings?.metrics, token, refreshHomeLogo, refreshStyle, refreshWorkspace, setSettings],
+		[enterpriseService, settings?.metrics, token, refreshWorkspace, setSettings, showSavedWorkspace],
 	);
 
 	const update = useCallback(
@@ -120,5 +111,5 @@ export const useConfigUpdaters = (args: UseConfigUpdatersArgs) => {
 		[updateHandlers],
 	);
 
-	return { update, addGroup, deleteGroups, renameGroup, addResource, deleteResources };
+	return { update, saveAccess };
 };

@@ -1,6 +1,6 @@
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import useGetCatalogContextData from "@core-ui/ScopedContextWrapper/useGetCatalogContextData";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import {
 	CatalogStoreProvider,
 	useCatalogPropsStore,
@@ -28,11 +28,11 @@ const CatalogContextWrapper = (props: CatalogContextWrapperProps) => {
 	if (isLoading) return loader;
 
 	return (
-		<ApiUrlCreator.Provider value={apiUrlCreator}>
+		<ApiUrlCreatorStoreProvider value={apiUrlCreator}>
 			<CatalogStoreProvider data={catalogProps}>
 				<ResourceService.Provider>{children}</ResourceService.Provider>
 			</CatalogStoreProvider>
-		</ApiUrlCreator.Provider>
+		</ApiUrlCreatorStoreProvider>
 	);
 };
 

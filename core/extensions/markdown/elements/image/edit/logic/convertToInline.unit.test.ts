@@ -53,7 +53,7 @@ const open = (...blocks: JSONContent[]) => {
 const convert = (...blocks: JSONContent[]) => {
 	const { doc, pos } = open(...blocks);
 	let state = EditorState.create({ doc, selection: NodeSelection.create(doc, pos), plugins: [history()] });
-	const converted = convertImageToInline(state, (tr) => {
+	const converted = convertImageToInline()(state, (tr) => {
 		state = state.apply(tr);
 	});
 	return { converted, blocker: getInlineBlocker(doc, pos), state };

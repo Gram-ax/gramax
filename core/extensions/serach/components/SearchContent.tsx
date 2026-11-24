@@ -14,7 +14,7 @@ export const SearchContent = () => {
 	const containerRef = useRef<HTMLDivElement>(null);
 
 	return (
-		<ScrollShadowContainer className="p-2.5" ref={containerRef}>
+		<ScrollShadowContainer className={cn("p-2.5", state.suggestions.open && "min-h-[11rem]")} ref={containerRef}>
 			{state.status === "results" ? (
 				state.aiEnabled === true ? (
 					<SearchContentChat nodes={state.data} onLinkOpen={state.onLinkOpen} />

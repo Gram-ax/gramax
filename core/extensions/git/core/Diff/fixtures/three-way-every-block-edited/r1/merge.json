@@ -1,0 +1,16 @@
+{
+	"note": "One side rewrote every block, so no block is left to align the two documents by. A reader would expect the dispute to be about the second paragraph alone.",
+	"merged": ["Release notes", "First paragraph.", "Second paragraph.", "Third paragraph."],
+	"conflicts": [
+		{
+			"base": ["Second paragraph."],
+			"mine": ["Second paragraph, mine."],
+			"incoming": ["Second paragraph, incoming."]
+		}
+	],
+	"known": {
+		"kind": "model",
+		"task": "alignment has no anchors when a side touches every block",
+		"actual": "one conflict over the whole document"
+	}
+}

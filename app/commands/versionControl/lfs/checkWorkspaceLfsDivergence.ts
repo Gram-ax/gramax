@@ -7,7 +7,9 @@ import isCatalogReadOnly from "@ext/workspace/utils/isCatalogReadOnly";
 
 const NONE: WorkspaceLfsDivergence = { added: [], removed: [], legacyStaged: false };
 
-const checkWorkspaceLfsDivergence: Command<{ ctx: Context; catalogName: string }, WorkspaceLfsDivergence> =
+export type CheckWorkspaceLfsDivergenceResult = WorkspaceLfsDivergence & { autoMigrate?: boolean };
+
+const checkWorkspaceLfsDivergence: Command<{ ctx: Context; catalogName: string }, CheckWorkspaceLfsDivergenceResult> =
 	Command.create({
 		path: "versionControl/lfs/checkWorkspaceLfsDivergence",
 		kind: ResponseKind.json,
@@ -23,7 +25,10 @@ const checkWorkspaceLfsDivergence: Command<{ ctx: Context; catalogName: string }
 			const data = rp.getSourceData(ctx, await catalog.repo.storage.getSourceName());
 			if (!data) return NONE;
 
-			return await getWorkspaceLfsDivergence(workspace, catalog);
+			const divergence = await getWorkspaceLfsDivergence(workspace, catalog);
+			const cloudConfig = await this._app.enterpriseCloudManager.getConfig();
+			const autoMigrate = Boolean(cloudConfig.url && cloudConfig.enabled);
+			return { ...divergence, autoMigrate };
 		},
 
 		params(ctx, q) {

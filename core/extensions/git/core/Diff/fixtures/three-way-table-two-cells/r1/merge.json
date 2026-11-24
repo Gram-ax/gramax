@@ -1,0 +1,10 @@
+{
+	"note": "Two cells of one table, edited by different sides. A reader would expect both edits; the merge works on top-level blocks, and the table is one block.",
+	"merged": ["Release notes", "First paragraph.", "HeadOtherCell A, mineCell B, incoming", "Third paragraph."],
+	"conflicts": [],
+	"known": {
+		"kind": "model",
+		"task": "block-level regions cannot split a table",
+		"actual": "one conflict over the whole table"
+	}
+}

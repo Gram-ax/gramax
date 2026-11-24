@@ -11,19 +11,24 @@ import { toolsState } from "../testUtils/toolsState";
 const mockTree = { nodes: [] as ToolsTreeNode[] };
 const mockApi = { getTree: jest.fn(async () => ({ ok: true as const, value: mockTree.nodes })) };
 
-jest.mock("@ext/localization/locale/translate", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: (key: string) => key,
-	getCurrentLanguage: () => "ru",
-}));
+jest.mock("@ext/localization/locale/translate", () => {
+	const actual = jest.requireActual("@ext/localization/locale/translate");
+	return {
+		...actual,
+		// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+		__esModule: true,
+		default: (key: string, values?: Record<string, string | number>) =>
+			key.startsWith("workspace-tools.") ? actual.default(key, values, "ru") : key,
+		getCurrentLanguage: () => "ru",
+	};
+});
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: jest.fn() }) }));
 jest.mock("@ext/security/logic/Permission/components/PermissionService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
 	default: { useCheckPermission: () => false },
 }));
-jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isNext: false, isWeb: true }) }));
+jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isDocportal: false, isWeb: true }) }));
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
@@ -157,5 +162,40 @@ describe("a search in the workspace tab of the panel", () => {
 		});
 
 		expect(screen.getByTestId("fragments-empty-state").textContent).toBe("fragments-panel-empty");
+	});
+});
+
+describe("the workspace tab of the skills panel", () => {
+	const showSkills = async (query = "") => {
+		act(() => {
+			useWorkspaceToolsStore.setState({ workspace: null, loadingCount: 0 });
+			useWorkspaceToolsStore.getState().setState(null, toolsState());
+		});
+		await act(async () => {
+			render(
+				<TooltipProvider>
+					<WorkspaceToolsPanelContent onQueryChange={jest.fn()} query={query} type="skill" />
+				</TooltipProvider>,
+			);
+		});
+	};
+
+	test("says the workspace has no skills yet, and how they get there", async () => {
+		mockTree.nodes = [];
+		await showSkills();
+
+		const empty = screen.getByTestId("agent-skills-empty-state");
+		expect(empty.textContent).toContain("В пространстве пока нет скиллов");
+		expect(empty.textContent).toContain(
+			"Добавьте скиллы в общие материалы, и они появятся во всех каталогах пространства",
+		);
+	});
+
+	test("searches with the placeholder of the skills panel, and says when nothing is found", async () => {
+		mockTree.nodes = [{ id: "style", title: "Стиль компании", description: "", selectable: true, children: [] }];
+		await showSkills("qqqq");
+
+		expect(screen.getByPlaceholderText("agent.skills.search-placeholder")).toBeTruthy();
+		expect(screen.getByTestId("agent-skills-empty-state").textContent).toBe("list.no-results-found");
 	});
 });

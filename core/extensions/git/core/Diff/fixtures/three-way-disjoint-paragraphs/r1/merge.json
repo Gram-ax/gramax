@@ -1,0 +1,5 @@
+{
+	"note": "Each side rewrote a paragraph the other did not touch, so both edits apply and there is nothing to ask about.",
+	"merged": ["Release notes", "First paragraph, mine.", "Second paragraph.", "Third paragraph, incoming."],
+	"conflicts": []
+}

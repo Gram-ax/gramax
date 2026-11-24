@@ -1,31 +1,16 @@
 import { span } from "@ext/loggers/opentelemetry";
-import type { PluginProps, Plugin as PluginSdk } from "@gramax/sdk";
+import type { PluginContext, PluginProps, Plugin as PluginSdk } from "@gramax/sdk";
 import type { Extension as ExtensionSDK } from "@gramax/sdk/editor";
 import type { PluginEventMap, PluginEventName } from "@gramax/sdk/events";
 import type { MenuModifier } from "@gramax/sdk/ui";
-import { getDeps, type HttpCommandExecutor } from "./core";
-
-interface PluginCommandsApi extends HttpCommandExecutor {
-	register(path: string, handler: (args: unknown, ctx: unknown) => Promise<unknown>): void;
-}
-
-interface PluginEventsApi {
-	on<E extends PluginEventName>(event: E, handler: PluginEventMap[E]): void;
-}
-
-interface PluginUiApi {
-	menus: { registerModifier(modifier: MenuModifier): void };
-}
-
-interface PluginContext {
-	commands: PluginCommandsApi;
-	events: PluginEventsApi;
-	ui: PluginUiApi;
-}
+import type { PluginContainer } from "@plugins/core/PluginContainer";
+import { ServiceKey } from "@plugins/core/ServiceKey";
+import { getDeps } from "./core";
 
 export abstract class Plugin implements PluginSdk {
 	pluginId: string = "";
 	private _ctx?: PluginContext;
+	private _container: PluginContainer;
 
 	// biome-ignore lint/complexity/noUselessConstructor: matches @gramax/sdk Plugin interface signature
 	constructor(_options?: PluginProps) {}
@@ -44,14 +29,15 @@ export abstract class Plugin implements PluginSdk {
 			this._ctx = {
 				commands: {
 					execute: <TResult = unknown>(path: string, args?: unknown): Promise<TResult> => {
-						const localHandler = getDeps().pluginCommands.find(path);
+						const localHandler = this._container.get(ServiceKey.Commands).find(path);
 						if (localHandler) {
 							const ctx = { commands: getDeps().commands, app: getDeps().app };
 							return localHandler(args, ctx) as Promise<TResult>;
 						}
 						return getDeps().commands.execute<TResult>(path, args);
 					},
-					register: (path, handler) => getDeps().pluginCommands.register(this.pluginId, path, handler),
+					register: (path, handler) =>
+						this._container.get(ServiceKey.Commands).register(this.pluginId, path, handler),
 				},
 				events: {
 					on: (event, handler) => this.addEvent(event, handler),
@@ -68,8 +54,9 @@ export abstract class Plugin implements PluginSdk {
 	}
 
 	// biome-ignore lint/style/useNamingConvention: runtime loader expects this method name
-	_setContainer(pluginId: string): void {
+	_setContainer(pluginId: string, container: PluginContainer): void {
 		this.pluginId = pluginId;
+		this._container = container;
 	}
 
 	// biome-ignore lint/style/useNamingConvention: runtime loader calls this instead of onunload() directly
@@ -85,16 +72,16 @@ export abstract class Plugin implements PluginSdk {
 
 	/** @deprecated Use this.ctx.* instead */
 	registerExtension(extension: ExtensionSDK): void {
-		getDeps().extensions.registerExtension(this.pluginId, extension);
+		this._container.get(ServiceKey.Extensions).registerExtension(this.pluginId, extension);
 	}
 
 	/** @deprecated Use this.ctx.ui.menus.registerModifier() instead */
 	registerMenuModifier(modifier: MenuModifier): void {
-		getDeps().menus.registerModifier(this.pluginId, modifier);
+		this._container.get(ServiceKey.Menus).registerModifier(this.pluginId, modifier);
 	}
 
 	/** @deprecated Use this.ctx.events.on() instead */
 	addEvent<E extends PluginEventName>(event: E, handler: PluginEventMap[E]): void {
-		getDeps().events.registerEvent(this.pluginId, event, handler);
+		this._container.get(ServiceKey.Events).registerEvent(this.pluginId, event, handler);
 	}
 }

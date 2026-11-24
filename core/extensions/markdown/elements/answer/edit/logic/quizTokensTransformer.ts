@@ -1,7 +1,15 @@
 import type TokenTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror/TokenTransformerFunc";
 import type { Token } from "@ext/markdown/core/render/logic/Markdoc";
-import { answerTypeByQuestionType } from "@ext/markdown/elements/question/edit/logic/answerTypeByQuestionType";
-import type { QuestionType } from "@ext/markdown/elements/question/types";
+import type { FieldFormat, FieldWidth } from "@ext/markdown/elements/answer/types";
+import { parseSettingAttrs } from "@ext/markdown/elements/question/logic/questionAttrs";
+import {
+	getAnswerType,
+	hasEditableAnswers,
+	hasOptions,
+} from "@ext/markdown/elements/question/logic/questionTypeTraits";
+import type { MatrixColumn, QuestionType } from "@ext/markdown/elements/question/types";
+import { parseShowIf } from "@ext/quiz/logic/showIf";
+import { decodePatternAttr } from "./patternAttr";
 
 const getAttrs = (token) => {
 	if (!token.attrs) return {};
@@ -16,6 +24,8 @@ interface QuizTokenIndex {
 	answerIndexesByQuestion: Map<number, number[]>;
 	questionIndexByAnswer: Map<number, number>;
 	uniqueIdByToken: Map<number, string>;
+	columnsByQuestion: Map<number, MatrixColumn[]>;
+	columnTokens: Set<number>;
 }
 
 // A copied question or answer keeps its id in the markdown, and old answers may have none.
@@ -61,11 +71,25 @@ const getQuizTokenIndex = (tokens: Token[]): QuizTokenIndex => {
 
 	const answerIndexesByQuestion = new Map<number, number[]>();
 	const questionIndexByAnswer = new Map<number, number>();
+	const columnsByQuestion = new Map<number, MatrixColumn[]>();
+	const columnTokens = new Set<number>();
 	const questionStack: number[] = [];
 
 	for (let index = 0; index < tokens.length; index++) {
 		const token = tokens[index];
-		if (token.type === "question_open") {
+		if (token.type === "questionColumn_open") {
+			const questionIndex = questionStack.at(-1);
+			const open = index;
+			let title = "";
+			while (index < tokens.length && tokens[index].type !== "questionColumn_close") {
+				if (tokens[index].type === "inline") title += tokens[index].content ?? "";
+				columnTokens.add(index++);
+			}
+			columnTokens.add(index);
+			if (questionIndex === undefined) continue;
+			const column = { id: String(getAttrs(tokens[open]).columnId ?? `column-${open}`), title: title.trim() };
+			columnsByQuestion.set(questionIndex, [...(columnsByQuestion.get(questionIndex) ?? []), column]);
+		} else if (token.type === "question_open") {
 			questionStack.push(index);
 			answerIndexesByQuestion.set(index, []);
 		} else if (token.type === "question_close") {
@@ -83,12 +107,52 @@ const getQuizTokenIndex = (tokens: Token[]): QuizTokenIndex => {
 		answerIndexesByQuestion,
 		questionIndexByAnswer,
 		uniqueIdByToken: getUniqueIds(tokens, answerIndexesByQuestion),
+		columnsByQuestion,
+		columnTokens,
 	};
 	quizTokenIndexes.set(tokens, index);
 	return index;
 };
 
+const parseNumberAttr = (value: unknown): number | null => {
+	if (typeof value === "number") return Number.isFinite(value) ? value : null;
+	if (typeof value !== "string" || !value.trim()) return null;
+	const parsed = Number(value);
+	return Number.isFinite(parsed) ? parsed : null;
+};
+
+const FIELD_WIDTHS = new Set<FieldWidth>(["full", "1/2", "1/3", "1/4"]);
+const FIELD_FORMATS = new Set<FieldFormat>(["any", "email", "phone", "url"]);
+
+const parseFieldAttrs = (questionType: QuestionType, attrs: Record<string, unknown>) => {
+	const required = attrs.required === "false" || attrs.required === false ? false : null;
+	if (questionType !== "text") {
+		return {
+			label: null,
+			width: null,
+			format: null,
+			required,
+			placeholder: null,
+			pattern: null,
+			minLength: null,
+			maxLength: null,
+		};
+	}
+	return {
+		label: typeof attrs.label === "string" && attrs.label ? attrs.label : null,
+		width: FIELD_WIDTHS.has(attrs.width as FieldWidth) ? attrs.width : null,
+		format: FIELD_FORMATS.has(attrs.format as FieldFormat) ? attrs.format : null,
+		required,
+		placeholder: typeof attrs.placeholder === "string" && attrs.placeholder ? attrs.placeholder : null,
+		pattern: typeof attrs.pattern === "string" && attrs.pattern ? decodePatternAttr(attrs.pattern) : null,
+		minLength: parseNumberAttr(attrs.minLength),
+		maxLength: parseNumberAttr(attrs.maxLength),
+	};
+};
+
 const quizTokensTransformer: TokenTransformerFunc = ({ token, tokens, id }) => {
+	if (token.type.startsWith("questionColumn_") || getQuizTokenIndex(tokens).columnTokens.has(id)) return [];
+
 	if (token.type === "questionAnswer_open") {
 		const attrs = getAttrs(token);
 		const quizTokenIndex = getQuizTokenIndex(tokens);
@@ -98,20 +162,29 @@ const quizTokensTransformer: TokenTransformerFunc = ({ token, tokens, id }) => {
 		const parent = tokens[questionIndex];
 		const parentAttrs = getAttrs(parent);
 		const textToken = tokens[id + 2];
-		const type = answerTypeByQuestionType[parentAttrs.type as QuestionType];
+		const questionType = parentAttrs.type as QuestionType;
+		const type = getAnswerType(questionType, parentAttrs.multiple === "true");
+		const withOptions = hasOptions(questionType);
 		const isNullAnswers = parentAttrs.isNullAnswers;
 
-		const correctValue = type !== "text" ? (isNullAnswers ? null : attrs.correct === "true") : null;
+		const correctValue = withOptions ? (isNullAnswers ? null : attrs.correct === "true") : null;
 
 		return {
 			...token,
 			attrs: {
 				...attrs,
 				answerId: quizTokenIndex.uniqueIdByToken.get(id),
-				title: type !== "text" ? textToken?.content : "",
+				title: hasEditableAnswers(questionType) ? textToken?.content : "",
 				type,
 				questionId: quizTokenIndex.uniqueIdByToken.get(questionIndex),
 				correct: correctValue,
+				showIf: parseShowIf(attrs.showIf) ?? null,
+				correctPosition: questionType === "ranking" ? parseNumberAttr(attrs.correctPosition) : null,
+				correctColumn:
+					questionType === "matrix" && typeof attrs.correct === "string" && attrs.correct
+						? attrs.correct
+						: null,
+				...parseFieldAttrs(questionType, attrs),
 			},
 		};
 	}
@@ -151,6 +224,11 @@ const quizTokensTransformer: TokenTransformerFunc = ({ token, tokens, id }) => {
 				title: textToken?.content,
 				isNullAnswers: !hasCorrectAnswers,
 				required: attrs.required === "true",
+				multiple: attrs.multiple === "true",
+				range: attrs.range === "true",
+				showIf: parseShowIf(attrs.showIf) ?? null,
+				...parseSettingAttrs(attrs),
+				columns: quizTokenIndex.columnsByQuestion.get(id) ?? attrs.columns ?? null,
 			},
 		};
 	}

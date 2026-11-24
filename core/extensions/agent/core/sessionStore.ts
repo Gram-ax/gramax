@@ -107,6 +107,7 @@ export class AgentSessionStore {
 		await this.saveDraft(id, {
 			text: "",
 			selectedSkillName: draft?.selectedSkillName ?? null,
+			selectedSkillWorkspaceId: draft?.selectedSkillWorkspaceId,
 			updatedAt: Date.now(),
 		});
 	}

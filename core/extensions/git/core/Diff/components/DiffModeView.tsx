@@ -4,7 +4,6 @@ import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
@@ -13,8 +12,9 @@ import Workspace from "@core-ui/ContextServices/Workspace";
 import { useDebounce } from "@core-ui/hooks/useDebounce";
 import ArticleContextWrapper from "@core-ui/ScopedContextWrapper/ArticleContextWrapper";
 import useGetArticleContextData from "@core-ui/ScopedContextWrapper/useGetArticleContextData";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import { bindEditor } from "@core-ui/stores/EditorStore";
+import { bindEditor, getEditorStore, setEditorStore } from "@core-ui/stores/EditorStore";
 import { timing } from "@core-ui/timings";
 import {
 	createHandlePasteCallback,
@@ -39,7 +39,10 @@ import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
 import ArticleMat from "@ext/markdown/core/edit/components/ArticleMat";
 import useContentEditorHooks from "@ext/markdown/core/edit/components/UseContentEditorHooks";
 import getExtensions, { getTemplateExtensions } from "@ext/markdown/core/edit/logic/getExtensions";
-import { useShouldShowInlineToolbar } from "@ext/markdown/core/edit/logic/hooks/useShouldShowInlineToolbar";
+import {
+	subscribeToInlineToolbarChanges,
+	useShouldShowInlineToolbar,
+} from "@ext/markdown/core/edit/logic/hooks/useShouldShowInlineToolbar";
 import ElementGroups from "@ext/markdown/core/element/ElementGroups";
 import ArticleTitleHelpers from "@ext/markdown/elements/article/edit/ArticleTitleHelpers";
 import { InlineToolbar } from "@ext/markdown/elements/article/edit/helpers/InlineToolbar";
@@ -55,6 +58,7 @@ import OnAddMark from "@ext/markdown/elements/onAdd/OnAddMark";
 import OnDeleteMark from "@ext/markdown/elements/onDocChange/OnDeleteMark";
 import OnDeleteNode from "@ext/markdown/elements/onDocChange/OnDeleteNode";
 import Placeholder from "@ext/markdown/elements/placeholder/placeholder";
+import VideoFiles, { VIDEO_FILES } from "@ext/markdown/elements/video/edit/model/videoFiles";
 import useEditorContext from "@ext/markdown/elementsUtils/editorContext/useEditorContext";
 import PropertyService from "@ext/properties/components/PropertyService";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -65,7 +69,7 @@ import { EditorContent, EditorContext, type JSONContent, useEditor } from "@tipt
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 const getReadOnlyExtensions = (exts: Extensions) => {
-	const excludeExtensions = ["selectionMenu", "ArticleTitleHelpers"];
+	const excludeExtensions = ["selectionMenu", "ArticleTitleHelpers", VIDEO_FILES];
 	return exts.filter((e) => !excludeExtensions.includes(e.name));
 };
 
@@ -91,6 +95,7 @@ interface DiffModeViewProps {
 	oldScope?: TreeReadScope;
 	newScope?: TreeReadScope;
 	readOnly?: boolean;
+	onContextLoadError?: () => void;
 	onUpdate?: (props: { editor: Editor; apiUrlCreator: ApiUrlCreator; articleProps: ClientArticleProps }) => void;
 }
 
@@ -104,6 +109,7 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 		oldScope,
 		newScope,
 		readOnly = false,
+		onContextLoadError,
 		onUpdate: currentOnUpdate,
 	} = props;
 
@@ -138,7 +144,7 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 
 	const isTemplateInstance = articleProps.template?.length > 0;
 	const contextArticlePath = Path.join(catalogProps?.basePath, articlePath);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	apiUrlCreatorRef.current = apiUrlCreator;
 
@@ -152,6 +158,7 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 		articleProps: editorArticleProps,
 		apiUrlCreator: editorApiUrlCreator,
 	}) => {
+		if (readOnly) return;
 		if (!matchesDiffArticle(catalogProps?.basePath, editorArticleProps?.ref?.path, contextArticlePath)) return;
 		return editorTitleOnUpdateRef.current(
 			{
@@ -166,6 +173,7 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 
 	const onUpdateFlush = (editor: Editor) =>
 		traced("diff-editor-save", { level: Level.Commands, omitArgs: true, omitResult: true }, async () => {
+			if (readOnly) return;
 			const currentArticleProps = articlePropsRef.current;
 			// The document in the editor belongs to `articlePath`; every write URL is built from
 			// `currentArticleProps.ref.path`. If they drifted apart, drop the save instead of
@@ -209,11 +217,16 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 		apiUrlCreator: oldDiffArticleApiUrlCreator,
 		catalogProps: oldDiffArticleCatalogProps,
 		isLoading: isOldArticleContextDataLoading,
+		loadFailed: oldContextLoadFailed,
 	} = useGetArticleContextData({
 		articlePath: isAdded || isDelete ? null : oldContextArticlePath,
 		catalogName: isAdded || isDelete ? null : catalogProps.name,
 		scope: oldScope,
 	});
+
+	useEffect(() => {
+		if (oldContextLoadFailed) onContextLoadError?.();
+	}, [oldContextLoadFailed, onContextLoadError]);
 
 	const hasChanges =
 		changeType !== FileStatus.new && changeType !== FileStatus.delete && changeType !== FileStatus.current;
@@ -273,6 +286,7 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 							onMarkDeleted: onMarkDeletedComment,
 						}),
 						CopyArticles.configure({ resourceService }),
+						VideoFiles,
 						OnDeleteMark.configure({ onDeleteMarks }),
 						ArticleTitleHelpers.configure({ onTitleLoseFocus: (args) => titleLoseFocusRef.current(args) }),
 						...getTemplateExtensions(false),
@@ -323,6 +337,7 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 			content: newContent,
 			editorProps: {
 				handlePaste: (view, event, slice) =>
+					!readOnly &&
 					handlePaste(view, event, slice, apiUrlCreatorRef.current, articlePropsRef.current, catalogProps),
 			},
 			editable: !readOnly,
@@ -355,21 +370,29 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 
 	useEditorContext(oldContentEditor);
 
-	// The only `EditorStore` registration in diff mode (`ContentEditor` is unmounted);
-	// `getEditorStore().editor` readers depend on it.
-	useEffect(() => {
-		if (!newEditor) return;
-		bindEditor(newEditor);
-	}, [newEditor]);
-
 	// biome-ignore lint/correctness/useExhaustiveDependencies: onUpdateFlush reads current values via refs
 	const forceSave = useCallback(async () => {
-		if (!newEditor) return;
+		if (readOnly || !newEditor || newEditor.isDestroyed) return;
 		cancelOnUpdateDebounce();
 		await onUpdateFlush(newEditor);
-	}, [newEditor, cancelOnUpdateDebounce]);
+	}, [newEditor, cancelOnUpdateDebounce, readOnly]);
 
-	useForceSaveHandle(forceSave);
+	// The only `EditorStore` registration in diff mode (`ContentEditor` is unmounted);
+	// `getEditorStore().editor` readers depend on it. The flush goes with it: a reader that settles the
+	// conflicts on the server has to get the pending edit onto disk first, or the debounce lands after
+	// the resolution and writes the markers back.
+	useEffect(() => {
+		if (readOnly || !newEditor) return;
+		bindEditor(newEditor, forceSave);
+
+		// The store is global and outlives this component. Leaving this editor in it means the publish
+		// panel's flush runs against a destroyed one and writes its stale document — the markers — back.
+		return () => {
+			if (getEditorStore().editor === newEditor) setEditorStore({ editor: null, flushUpdate: null });
+		};
+	}, [newEditor, forceSave, readOnly]);
+
+	useForceSaveHandle(readOnly ? null : forceSave);
 
 	const shouldShow = useShouldShowInlineToolbar();
 
@@ -381,7 +404,11 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 				<EditorContext.Provider value={{ editor: oldContentEditor }}>
 					<CommentEditorProvider editor={oldContentEditor} onCommentSaved={onCommentSaved}>
 						<div>
-							<InlineToolbar editor={oldContentEditor} shouldShow={shouldShow} />
+							<InlineToolbar
+								editor={oldContentEditor}
+								refreshOn={subscribeToInlineToolbarChanges}
+								shouldShow={shouldShow}
+							/>
 							<InlineLinkMenu editor={oldContentEditor} />
 							<EditorContent data-iseditable={false} data-qa="article-editor" editor={oldContentEditor} />
 						</div>
@@ -462,7 +489,7 @@ const NewEditorWithDiff = (props: NewEditorWithDiffProps) => {
 	return (
 		<ButtonStateService.Provider editor={newEditor}>
 			<div>
-				<InlineToolbar editor={newEditor} shouldShow={shouldShow} />
+				<InlineToolbar editor={newEditor} refreshOn={subscribeToInlineToolbarChanges} shouldShow={shouldShow} />
 				<InlineLinkMenu editor={newEditor} />
 				<EditorContent data-iseditable={!readOnly} data-qa="article-editor" editor={newEditor} />
 			</div>
@@ -479,6 +506,7 @@ export const DiffModeView = (props: DiffModeViewProps) => {
 		<ArticleContextWrapper
 			articlePath={Path.join(catalogPath, articlePath)}
 			loader={<LoadingWithDiffBottomBar />}
+			onLoadError={props.onContextLoadError}
 			scope={scope}
 		>
 			<DiffModeViewInternal {...props} />

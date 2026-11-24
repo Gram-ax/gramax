@@ -1,3 +1,4 @@
+import DocKeyboardShortcuts from "@ext/markdown/elements/article/edit/DocKeyboardShortcuts";
 import Br from "@ext/markdown/elements/br/edit/br";
 import HardBreak from "@ext/markdown/elements/br/edit/hardBreak";
 import SoftBreak from "@ext/markdown/elements/br/edit/softBreak";
@@ -5,40 +6,65 @@ import ExtendedCodeBlockLowlight from "@ext/markdown/elements/codeBlockLowlight/
 import CustomBulletList from "@ext/markdown/elements/list/edit/models/bulletList/model/customBulletList";
 import CustomListItem from "@ext/markdown/elements/list/edit/models/listItem/model/listItem";
 import Paragraph from "@ext/markdown/elements/paragraph/edit/model/paragraph";
+import { EditorContextExtension, setEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import { Editor } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Text from "@tiptap/extension-text";
 
-const createEditor = (content: object) => {
+const createEditor = (content: object, hasTitle?: boolean) => {
 	const element = document.createElement("div");
 	document.body.append(element);
-	return new Editor({
+	const editor = new Editor({
 		element,
 		content,
-		extensions: [Document, Paragraph, Text, Br, HardBreak, SoftBreak, CustomBulletList, CustomListItem],
+		extensions: [
+			Document,
+			Paragraph,
+			Text,
+			Br,
+			HardBreak,
+			SoftBreak,
+			CustomBulletList,
+			CustomListItem,
+			DocKeyboardShortcuts,
+			EditorContextExtension,
+		],
 	});
+	setEditorContext(editor, { hasTitle });
+	return editor;
 };
 
-const pressEnter = (editor: Editor, modifiers: { shiftKey?: boolean; metaKey?: boolean } = {}) => {
+const pressEnter = (editor: Editor, modifiers: { shiftKey?: boolean; metaKey?: boolean } = {}) =>
 	editor.view.dom.dispatchEvent(
 		new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...modifiers }),
 	);
-};
 
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 
 describe("Shift+Enter", () => {
-	test("inserts hard_break inside a paragraph", () => {
-		const editor = createEditor({ type: "doc", content: [paragraph("First line.")] });
+	test("consumes the shortcut in the article title without changing it", () => {
+		const content = { type: "doc", content: [paragraph("Article title"), paragraph("Article body")] };
+		const editor = createEditor(content);
+		editor.commands.setTextSelection(8);
+
+		expect(pressEnter(editor, { shiftKey: true })).toBe(false);
+		expect(editor.getJSON()).toEqual(content);
+		expect(editor.state.selection.from).toBe(8);
+		editor.destroy();
+	});
+
+	test.each([true, false])("inserts hard_break inside the body (hasTitle: %s)", (hasTitle) => {
+		const content = hasTitle ? [paragraph("Article title"), paragraph("First line.")] : [paragraph("First line.")];
+		const editor = createEditor({ type: "doc", content }, hasTitle);
 		editor.commands.focus("end");
 
 		pressEnter(editor, { shiftKey: true });
 		editor.commands.insertContent("Second line.");
 
 		const doc = editor.state.doc;
-		expect(doc.childCount).toBe(1);
-		expect(doc.child(0).type.name).toBe("paragraph");
-		expect(editor.getJSON().content[0].content.map((node) => node.type)).toEqual(["text", "hard_break", "text"]);
+		expect(doc.childCount).toBe(content.length);
+		expect(doc.lastChild.type.name).toBe("paragraph");
+		expect(doc.lastChild.toJSON().content.map((node) => node.type)).toEqual(["text", "hard_break", "text"]);
 		editor.destroy();
 	});
 
@@ -62,17 +88,6 @@ describe("Shift+Enter", () => {
 });
 
 describe("Cmd/Ctrl+Enter keeps splitting the block", () => {
-	test("splits a paragraph in two", () => {
-		const editor = createEditor({ type: "doc", content: [paragraph("First line.")] });
-		editor.commands.focus("end");
-
-		pressEnter(editor, { metaKey: true });
-
-		expect(editor.state.doc.childCount).toBe(2);
-		expect(editor.state.doc.child(1).type.name).toBe("paragraph");
-		editor.destroy();
-	});
-
 	test("adds a second paragraph inside the same list item", () => {
 		const editor = createEditor({
 			type: "doc",

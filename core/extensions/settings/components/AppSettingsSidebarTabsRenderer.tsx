@@ -12,6 +12,7 @@ import {
 	SidebarMenuSub,
 	SidebarMenuSubItem,
 } from "@ui-kit/Sidebar";
+import { useEffect } from "react";
 
 type SidebarItemType = "button" | "title";
 
@@ -40,6 +41,10 @@ const SidebarTabsGroup = ({ item, active, onChange }: SidebarTabsGroupProps) => 
 	const targetKey = children[0]?.key ?? item.key;
 	const containsActive = children.some((child) => child.key === active);
 	const { open, setOpen, onItemClick } = useSidebarGroupOpen(containsActive, active === targetKey);
+
+	useEffect(() => {
+		if (containsActive) setOpen(true);
+	}, [containsActive, setOpen]);
 
 	return (
 		<Collapsible className="group/sidebar-menu" onOpenChange={setOpen} open={open}>

@@ -57,7 +57,10 @@ describe("parseChatResponse", () => {
 		);
 	});
 
-	it("handles a partially streamed buffer", async () => {
-		expect(await parseChatResponse("")).toBeDefined();
+	it("keeps a citation cut off mid-stream as plain text", async () => {
+		const placeholder = makeCitationPlaceholder(1, "docs/intro", "./intro.md");
+		const children = await paragraphChildren(`see ${placeholder.slice(0, -2)}`);
+
+		expect(children).toEqual([expect.stringMatching(/^see /)]);
 	});
 });

@@ -1,4 +1,5 @@
-import ArticleParser from "@core/FileStructue/Article/ArticleParser";
+import { deleteItemWithFiles } from "@core/Resource/itemFiles";
+import itemFilesDeps from "@core/Resource/itemFilesDeps";
 import AgentResourcesProvider from "../../core/agentResourcesProvider";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { CatalogItemLookup } from "../utils/catalogPaths";
@@ -10,9 +11,8 @@ type DeleteCatalogItemInput = {
 
 export async function runDeleteCatalogItem({ app, ctx, input }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { catalogName, itemPath } = input as DeleteCatalogItemInput;
-	if (AgentResourcesProvider.isSystemCatalog(catalogName)) {
-		return fail("System catalog is read-only");
-	}
+	const readOnlyError = AgentResourcesProvider.readOnlyError(catalogName);
+	if (readOnlyError) return fail(readOnlyError);
 	try {
 		const catalog = await app.wm.current().getCatalog(catalogName, ctx);
 		const normalized = CatalogItemLookup.normalizePath(itemPath);
@@ -27,8 +27,7 @@ export async function runDeleteCatalogItem({ app, ctx, input }: ToolExecutionCon
 				ctx,
 			);
 		} else {
-			const parser = new ArticleParser(ctx, app.parser, app.parserContextFactory);
-			await catalog.deleteItem(item.ref, parser, false);
+			await deleteItemWithFiles(itemFilesDeps(app, ctx, catalog), item.ref.path);
 		}
 		return ok(lookup.asAgentJSON(), { refreshPage: true });
 	} catch (e) {

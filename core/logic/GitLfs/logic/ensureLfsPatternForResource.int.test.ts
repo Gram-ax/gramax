@@ -7,7 +7,7 @@ import { execSync } from "node:child_process";
 import ApplicationCache from "@app/cache/ApplicationCache";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
-import { ensureLfsPatternForResource } from "@core/GitLfs/logic/ensureLfsPatternForResource";
+import { ensureLfsPatternForResource, isResourceInLfs } from "@core/GitLfs/logic/ensureLfsPatternForResource";
 import GitCommands from "@ext/git/core/GitCommands/GitCommands";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
@@ -189,5 +189,61 @@ describe("ensureLfsPatternForResource", () => {
 		});
 
 		expect(sh("git show HEAD:docs/schema.psd")).toContain("version https://git-lfs.github.com/spec/v1");
+	});
+
+	describe("isResourceInLfs", () => {
+		test("a file under an existing mask is in LFS", async () => {
+			await dfp.write(repPath(".gitattributes"), "*.mp4 filter=lfs\n");
+
+			expect(await isResourceInLfs(makeCatalog(), repPath("docs/clip.mp4"))).toBe(true);
+		});
+
+		test("a file no mask covers is not in LFS", async () => {
+			await dfp.write(repPath(".gitattributes"), "*.png filter=lfs\n");
+
+			expect(await isResourceInLfs(makeCatalog(), repPath("docs/clip.mp4"))).toBe(false);
+		});
+
+		test("a mask the write path has just added counts", async () => {
+			const catalog = makeCatalog({ auto: true });
+			await ensure(catalog, repPath("docs/clip.mp4"));
+
+			expect(await isResourceInLfs(catalog, repPath("docs/clip.mp4"))).toBe(true);
+		});
+
+		test("an excluded type stays out of LFS", async () => {
+			const catalog = makeCatalog({ auto: true, exclude: ["*.mp4"] });
+			await ensure(catalog, repPath("docs/clip.mp4"));
+
+			expect(await isResourceInLfs(catalog, repPath("docs/clip.mp4"))).toBe(false);
+		});
+
+		test("the repository root's mask covers a catalog kept in a subfolder", async () => {
+			await dfp.write(repPath(".gitattributes"), "*.mp4 filter=lfs\n");
+			const catalog = { props: {}, repo, getRootCategoryPath: () => repPath("docs") } as any;
+
+			expect(await isResourceInLfs(catalog, repPath("docs/clip.mp4"))).toBe(true);
+		});
+
+		test("a later line that unsets the filter takes the file out of LFS", async () => {
+			await dfp.write(repPath(".gitattributes"), "*.mp4 filter=lfs\ndocs/*.mp4 -filter\n");
+
+			expect(await isResourceInLfs(makeCatalog(), repPath("docs/clip.mp4"))).toBe(false);
+		});
+
+		test("the catalog root's attributes override the repository root's", async () => {
+			await dfp.write(repPath(".gitattributes"), "*.mp4 filter=lfs\n");
+			await dfp.write(repPath("docs/.gitattributes"), "*.mp4 !filter\n");
+			const catalog = { props: {}, repo, getRootCategoryPath: () => repPath("docs") } as any;
+
+			expect(await isResourceInLfs(catalog, repPath("docs/clip.mp4"))).toBe(false);
+		});
+
+		test("a catalog outside git is not in LFS", async () => {
+			await dfp.write(repPath(".gitattributes"), "*.mp4 filter=lfs\n");
+			const catalog = { props: {}, repo: {}, getRootCategoryPath: () => path(REPO) } as any;
+
+			expect(await isResourceInLfs(catalog, repPath("docs/clip.mp4"))).toBe(false);
+		});
 	});
 });

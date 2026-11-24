@@ -12,6 +12,12 @@ jest.mock("@core-ui/ContextServices/PlatformService", () => ({
 		get value() {
 			return mockEnvironment;
 		},
+		get isTauri() {
+			return mockEnvironment === "tauri";
+		},
+		get isDocportal() {
+			return mockEnvironment === "docportal";
+		},
 	},
 }));
 
@@ -30,7 +36,7 @@ const renderChatInput = () =>
 				} as never,
 				attachments: [],
 				onSubmit: jest.fn(),
-				selectedSkillName: null,
+				selectedSkill: null,
 				browserAllowed: false,
 				onSkillChange: jest.fn(),
 				onBrowserAllowedChange: jest.fn(),
@@ -42,7 +48,7 @@ const renderChatInput = () =>
 	);
 
 describe("ChatInput browser toggle", () => {
-	it.each(["next", "docportal"])("is hidden in %s", (environment) => {
+	it.each(["docportal"])("is hidden in %s", (environment) => {
 		mockEnvironment = environment;
 		renderChatInput();
 		expect(screen.queryByRole("button", { name: "Web search" })).toBeNull();

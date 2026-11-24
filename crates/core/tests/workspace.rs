@@ -199,7 +199,11 @@ fn result_order_is_alphabetical_by_name(fixture: Fixture) {
 	fixture.file("apple/docroot.yaml", "");
 	fixture.file("mango/docroot.yaml", "");
 
-	let names: Vec<_> = fixture.scan(&opts()).into_iter().map(|e| e.rel_path.to_str().unwrap().to_string()).collect();
+	let names: Vec<_> = fixture
+		.scan(&opts())
+		.into_iter()
+		.map(|e| e.rel_path.to_str().unwrap().to_string())
+		.collect();
 	assert_eq!(names, vec!["apple", "mango", "zebra"]);
 }
 

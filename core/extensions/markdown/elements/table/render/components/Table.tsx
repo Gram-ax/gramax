@@ -8,6 +8,7 @@ import { TablePropsProvider } from "@ext/markdown/elements/table/render/componen
 import { useFilterAndSortRender } from "@ext/markdown/elements/table/render/components/FilterAndSort/useFilterAndSortRender";
 import reactModifyChildren from "@ext/markdown/elements/table/render/components/reactModifyChildren";
 import TableWrapper from "@ext/markdown/elements/table/render/components/TableWrapper";
+import markFixedColumns from "@ext/markdown/elements/table/render/logic/markFixedColumns";
 
 import { type ReactElement, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -38,8 +39,6 @@ const Table = (props: TableProps): ReactElement => {
 		if (!firstRowChildren) return [];
 
 		const cells = Array.isArray(firstRowChildren) ? firstRowChildren : [firstRowChildren];
-		if (!cells.some((cell: ReactElement) => cell.props.colwidth)) return [];
-
 		return cells.map((cell: ReactElement) => {
 			const colwidth = cell.props.colwidth;
 			const colspan = parseInt(cell.props.colspan || "1", 10);
@@ -47,13 +46,24 @@ const Table = (props: TableProps): ReactElement => {
 		});
 	}, [firstRow]);
 
+	const fixedColumns = useMemo(
+		() =>
+			colInfo.flatMap(({ colspan, colwidth }) =>
+				Array.from({ length: colspan }, (_, i) => Number(colwidth?.[i]) > 0),
+			),
+		[colInfo],
+	);
+	const [markedFirstRow, ...markedRows] = useMemo(
+		() =>
+			isPrint
+				? [firstRow, ...(modifiedChildren ?? [])]
+				: markFixedColumns([firstRow, ...(modifiedChildren ?? [])], fixedColumns),
+		[isPrint, firstRow, modifiedChildren, fixedColumns],
+	);
+
 	const printColGroupData = isPrint && firstRow ? PrintColGroup({ firstRow }) : null;
 
-	const ColGroupComponent = isPrint ? (
-		printColGroupData?.colgroup
-	) : (
-		<ColGroup init={{ colInfo: colInfo || [] }} tableRef={ref} />
-	);
+	const ColGroupComponent = isPrint ? printColGroupData?.colgroup : <ColGroup init={{ colInfo }} />;
 
 	const headerRowRef = useRef<HTMLTableRowElement | null>(null);
 
@@ -82,8 +92,8 @@ const Table = (props: TableProps): ReactElement => {
 		>
 			{ColGroupComponent}
 			<tbody>
-				{firstRow}
-				{modifiedChildren}
+				{markedFirstRow}
+				{modifiedChildren && markedRows}
 			</tbody>
 			<AggregationFooter aggregation={aggregation} />
 		</table>

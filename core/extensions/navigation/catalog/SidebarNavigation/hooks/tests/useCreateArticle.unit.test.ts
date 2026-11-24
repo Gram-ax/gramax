@@ -12,11 +12,11 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	__esModule: true,
 	default: { fetch: (url) => mockFetch(url) },
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { value: { createArticle: (parent?: string) => `article/create?parentPath=${parent ?? ""}` } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { createArticle: (parent?: string) => `article/create?parentPath=${parent ?? ""}` };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/utils/initGlobalFuncs", () => ({ refreshPage: jest.fn() }));
 jest.mock("@core-ui/utils/renameInFlight", () => ({
 	whenRenameSettled: () => Promise.resolve(null),

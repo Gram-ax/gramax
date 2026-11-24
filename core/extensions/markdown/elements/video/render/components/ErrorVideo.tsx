@@ -5,13 +5,12 @@ import { PanelEmptyStateIcon } from "@ui-kit/FloatingPanel";
 import ErrorText from "./ErrorText";
 
 interface ErrorVideoProps {
-	isLink: boolean;
-	link: string;
 	className?: string;
 	isNoneError?: boolean;
+	isEditable?: boolean;
 }
 
-const ErrorVideo = ({ isLink, link, className, isNoneError = false }: ErrorVideoProps) => {
+const ErrorVideo = ({ className, isNoneError = false, isEditable = false }: ErrorVideoProps) => {
 	if (!isNoneError) {
 		return <AlertError error={{ message: t("alert.video.path") }} title={t("alert.video.unavailable")} />;
 	}
@@ -20,7 +19,7 @@ const ErrorVideo = ({ isLink, link, className, isNoneError = false }: ErrorVideo
 		<section
 			aria-label={t("editor.video.will-be-here")}
 			className={cn(
-				"error-video flex aspect-video min-h-[12em] w-full items-center justify-center overflow-y-auto rounded-lg border border-dashed border-secondary-border bg-primary-bg px-6 py-8 text-primary-fg",
+				"error-video flex aspect-video w-full items-center justify-center rounded-lg border border-dashed border-secondary-border bg-primary-bg px-6 py-8 text-primary-fg",
 				className,
 			)}
 			data-focusable="true"
@@ -30,9 +29,11 @@ const ErrorVideo = ({ isLink, link, className, isNoneError = false }: ErrorVideo
 				<PanelEmptyStateIcon aria-hidden className="size-12 [&>svg]:size-6" icon="video" />
 				<div className="space-y-2">
 					<div className="text-base font-medium leading-6">{t("editor.video.will-be-here")}</div>
-					<div className="text-left text-sm leading-6 text-secondary-fg [&_li]:pl-1 [&_ul]:m-0 [&_ul]:space-y-1 [&_ul]:pl-5">
-						<ErrorText isLink={isLink} isNoneError={isNoneError} link={link} />
-					</div>
+					{isEditable && (
+						<div className="text-left text-sm leading-6 text-secondary-fg [&_li]:pl-1 [&_ul]:m-0 [&_ul]:space-y-1 [&_ul]:pl-5">
+							<ErrorText />
+						</div>
+					)}
 				</div>
 			</div>
 		</section>

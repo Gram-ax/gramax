@@ -5,6 +5,7 @@ import {
 	getArticlePopoverBoundary,
 	getArticlePopoverContainer,
 } from "@ext/markdown/core/edit/logic/articlePopover";
+import { getScrollAreaPopoverModifiers } from "@ext/markdown/core/edit/logic/scrollAreaPopover";
 import InlineEditPanel, {
 	type InlineToolbarButtons,
 } from "@ext/markdown/elements/article/edit/helpers/InlineEditPanel";
@@ -12,21 +13,13 @@ import { updatePlacement } from "@ext/markdown/elements/article/edit/logic/resol
 import { CustomBubbleMenu } from "@ext/markdown/elements/customBubbleMenu/edit/components/CustomBubbleMenu";
 import type { Editor } from "@tiptap/react";
 import { CellSelection, isInTable } from "prosemirror-tables";
-import { memo, type RefObject, useCallback, useRef, useState } from "react";
+import { memo, type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Instance, Props } from "tippy.js";
-import { getBlockToolbarRegistry } from "./BlockToolbarRegistry";
 import { getToolbarReferenceRect } from "./getToolbarReferenceRect";
 import { resolveToolbarContext, type ToolbarContext } from "./resolveToolbarContext";
 
 const INLINE_TOOLBAR_Z_INDEX = 49;
-
-// A click on a comment opens it without moving the caret, so the card of the file link the caret is in would cover it.
-const isFileCardBlockedByComment = (editor: Editor, context: ToolbarContext) => {
-	if (context.kind !== "file") return false;
-	const comments = editor.storage.comment;
-	return !!comments?.openedComment && comments.positions.has(comments.openedComment.id);
-};
 
 interface InlineToolbarProps {
 	editor: Editor;
@@ -34,6 +27,9 @@ interface InlineToolbarProps {
 	pluginKey?: string;
 	buttons?: InlineToolbarButtons;
 	boundaryRef?: RefObject<HTMLElement>;
+	portalToBody?: boolean;
+	constrainToScrollArea?: boolean;
+	refreshOn?: (editor: Editor, refresh: (force?: boolean) => void) => () => void;
 }
 
 export interface InlineToolbarOptions {
@@ -57,7 +53,17 @@ const useRepositionOnResize = (tippyInstanceRef: RefObject<Instance<Props>>) => 
 	);
 };
 
-export const InlineToolbar = memo(({ editor, pluginKey, buttons, shouldShow, boundaryRef }: InlineToolbarProps) => {
+export const InlineToolbar = memo((props: InlineToolbarProps) => {
+	const {
+		editor,
+		pluginKey,
+		buttons,
+		shouldShow,
+		boundaryRef,
+		refreshOn,
+		portalToBody = false,
+		constrainToScrollArea = false,
+	} = props;
 	const articleWidthStyle = useArticleWidthStyle();
 	const [options, setOptions] = useState<(InlineToolbarOptions & { toolbarContext: ToolbarContext }) | null>(null);
 	const tippyInstanceRef = useRef<Instance<Props>>(null);
@@ -82,11 +88,20 @@ export const InlineToolbar = memo(({ editor, pluginKey, buttons, shouldShow, bou
 		}
 	}, []);
 
-	const onHide = useCallback(() => {
-		tippyInstanceRef.current = null;
-		if (!editor || editor.isDestroyed) return;
-		if (resolveToolbarContext(editor.state).kind === "text") editor.commands.focus();
-	}, [editor]);
+	// The toolbar gives the focus back to the text it worked on, unless the author went on into a field of the article,
+	// such as a scenario answer or a caption: that field keeps it.
+	const onHide = useCallback(
+		(instance: Instance<Props>) => {
+			tippyInstanceRef.current = null;
+			if (!editor || editor.isDestroyed) return;
+			const active = document.activeElement;
+			const inField =
+				(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+				!instance?.popper.contains(active);
+			if (resolveToolbarContext(editor.state).kind === "text" && !inField) editor.commands.focus();
+		},
+		[editor],
+	);
 
 	const onHidden = useCallback(() => {
 		setOptions(null);
@@ -98,7 +113,6 @@ export const InlineToolbar = memo(({ editor, pluginKey, buttons, shouldShow, bou
 			const show = shouldShow(props);
 			if (!show) return false;
 			const toolbarContext = resolveToolbarContext(props.editor.state);
-			if (isFileCardBlockedByComment(props.editor, toolbarContext)) return false;
 
 			flushSync(() => {
 				setOptions({
@@ -113,17 +127,17 @@ export const InlineToolbar = memo(({ editor, pluginKey, buttons, shouldShow, bou
 		[shouldShow],
 	);
 
-	const refreshOnBlockToolbar = useCallback(
-		(refresh: () => void) => getBlockToolbarRegistry(editor).subscribe(refresh),
-		[editor],
+	const subscribeToChanges = useMemo(
+		() => (refreshOn ? (refresh: (force?: boolean) => void) => refreshOn(editor, refresh) : undefined),
+		[editor, refreshOn],
 	);
 
 	const appendTo = useCallback(() => {
-		return getArticlePopoverContainer(editor, boundaryRef?.current);
-	}, [boundaryRef, editor]);
+		return portalToBody ? document.body : getArticlePopoverContainer(editor, boundaryRef?.current);
+	}, [boundaryRef, editor, portalToBody]);
 
 	const getTippyOptions = useCallback((): Partial<Props> => {
-		const boundary = getArticlePopoverBoundary(editor, boundaryRef?.current, "viewport");
+		const boundary = getArticlePopoverBoundary(editor, boundaryRef?.current, "viewport" as const);
 
 		return {
 			maxWidth: "unset",
@@ -137,26 +151,25 @@ export const InlineToolbar = memo(({ editor, pluginKey, buttons, shouldShow, bou
 			placement: "top-start",
 			duration: [220, 200],
 			animation: "article-popover",
-			moveTransition: "transform 0.150s ease-in-out",
+			// In the body every scroll of the page moves the toolbar, and an animated move trails behind the text.
+			moveTransition: portalToBody ? "" : "transform 0.150s ease-in-out",
 			onShow,
 			onHide,
 			onHidden,
 			popperOptions: {
-				modifiers: [
-					{
-						name: "preventOverflow",
-						options: { boundary, padding: ARTICLE_POPOVER_PADDING },
-					},
-				],
+				modifiers: constrainToScrollArea
+					? getScrollAreaPopoverModifiers(editor, boundary)
+					: [{ name: "preventOverflow", options: { boundary, padding: ARTICLE_POPOVER_PADDING } }],
 			},
 		};
-	}, [appendTo, boundaryRef, editor, onHide, onHidden, onShow]);
+	}, [appendTo, boundaryRef, constrainToScrollArea, editor, onHide, onHidden, onShow, portalToBody]);
 
 	return (
 		<CustomBubbleMenu
 			editor={editor}
 			pluginKey={pluginKey || "inline-toolbar"}
-			refreshOn={refreshOnBlockToolbar}
+			portal={portalToBody}
+			refreshOn={subscribeToChanges}
 			shouldShow={handleShouldShow}
 			tippyOptions={getTippyOptions}
 		>

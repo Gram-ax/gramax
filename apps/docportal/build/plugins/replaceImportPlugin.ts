@@ -20,7 +20,7 @@ const replaceImportPlugin = (dirname: string): BunPlugin => {
 					namespace: "file",
 				};
 			});
-			build.onResolve({ filter: /^\.\/next$/ }, (args) => {
+			build.onResolve({ filter: /^\.\/native$/ }, (args) => {
 				if (args.importer === rustCallIndex) return { path: docportalRustCall, namespace: "file" };
 			});
 		},

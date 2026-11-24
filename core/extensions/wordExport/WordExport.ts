@@ -1,13 +1,12 @@
+import type Context from "@core/Context/Context";
 import type { ItemFilter } from "@core/FileStructue/Catalog/Catalog";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import docx from "@dynamicImports/docx";
-import { resolveLanguage } from "@ext/localization/core/model/Language";
-import t from "@ext/localization/locale/translate";
+import type { ExportParams } from "@ext/export/ExportParams";
 import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { createParagraph } from "@ext/wordExport/createParagraph";
 import type DocumentTree from "@ext/wordExport/DocumentTree/DocumentTree";
-import { ExportType } from "@ext/wordExport/ExportType";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
 import { OrderedListStarts } from "@ext/wordExport/lists/orderedListStarts";
 import { styles } from "@ext/wordExport/options/mainStyles";
@@ -17,19 +16,24 @@ import type { ISectionOptions, Paragraph } from "docx";
 import { getBlockChildren } from "./getBlockChildren";
 import { getInlineChildren } from "./getInlineChildren";
 import { getWordDocumentStyles } from "./options/wordDocumentStyles";
-import { getHeadingStyles, WordFontStyles } from "./options/wordExportSettings";
+import { getHeadingStyles } from "./options/wordExportSettings";
 import { WordSerializerState } from "./WordExportState";
 
 const MAX_HEADING_LEVEL = 9;
+
+export type WordExportOptions = Pick<ExportParams, "titleNumber" | "articleTitle">;
+
+export const plainWordExport: WordExportOptions = { titleNumber: false };
 
 abstract class WordExport {
 	private readonly _orderedListStarts = new OrderedListStarts();
 
 	constructor(
-		private _exportType: ExportType,
+		protected readonly _options: WordExportOptions,
 		private readonly _titlesMap: Map<string, TitleInfo>,
 		private _catalog: ContextualCatalog<CatalogProps>,
 		private _itemsFilter: ItemFilter[],
+		private readonly _ctx: Context,
 	) {}
 
 	async getDocument(documentTree: DocumentTree) {
@@ -63,11 +67,9 @@ abstract class WordExport {
 			}
 		};
 
-		if (this._exportType === ExportType.withTableOfContents)
-			pushChildren((await this._createTableOfContents(rootNode)) as Paragraph[]);
-
 		const processNode = async (currentNode: DocumentTree, content = [], skipFirstNode = false) => {
-			if (!skipFirstNode) content.push(...(await this._parseArticle(currentNode)));
+			const withTitle = currentNode !== rootNode || this._options.articleTitle !== false;
+			if (!skipFirstNode) content.push(...(await this._parseArticle(currentNode, withTitle)));
 
 			const isEmptyArticle =
 				(currentNode.content === "" || (currentNode.content as Tag).children.length < 1) &&
@@ -91,43 +93,27 @@ abstract class WordExport {
 			return [{ children: combinedChildren }];
 		}
 
-		return sections;
+		// A document needs a section even when nothing went into it: Word does not open one without.
+		return sections.length ? sections : [{ children: [] }];
 	}
 
-	protected async _createTableOfContents(article: DocumentTree) {
-		const { TableOfContents } = await docx();
-		return [
-			await createParagraph(
-				[
-					await createContent(
-						t("word.table-of-contents", article?.parserContext?.getLanguage() ?? resolveLanguage()),
-					),
-				],
-				WordFontStyles.tableOfContents,
-			),
-			new TableOfContents("tableOfContents", {
-				hyperlink: true,
-				headingStyleRange: "1-9",
-			}),
-		];
-	}
-
-	private async _parseArticle(article: DocumentTree) {
-		if (!article.content || typeof article.content === "string") return [await this._createTitle(article)];
+	private async _parseArticle(article: DocumentTree, withTitle: boolean) {
+		const title = withTitle ? [await this._createTitle(article)] : [];
+		if (!article.content || typeof article.content === "string") return title;
 		const state = new WordSerializerState(
 			getInlineChildren(),
 			getBlockChildren(),
 			article.parserContext,
-			article.resourceManager,
+			article.resourceManager?.withContext(this._ctx),
 			article.linkResourceManager,
 			article.language,
-			this._exportType,
 			this._titlesMap,
 			this._orderedListStarts,
 			article.name,
 			article.number,
 			this._catalog,
 			this._itemsFilter,
+			this._ctx,
 		);
 
 		const contentPromises = article.content.children.map(async (child) => {
@@ -140,7 +126,7 @@ abstract class WordExport {
 
 		const content = (await Promise.all(contentPromises)).flat();
 
-		return [await this._createTitle(article), ...content];
+		return [...title, ...content];
 	}
 
 	protected abstract _createTitle(article: DocumentTree): Promise<Paragraph>;
@@ -156,7 +142,9 @@ export class MainWordExport extends WordExport {
 		return await createParagraph(
 			[
 				new BookmarkStart(bookmarkName, bookmarkId),
-				await createContent(article.name),
+				await createContent(
+					this._options.titleNumber && article.number ? `${article.number} ${article.name}` : article.name,
+				),
 				new BookmarkEnd(bookmarkId),
 			],
 			headingStyles[article.level <= MAX_HEADING_LEVEL ? article.level : MAX_HEADING_LEVEL + 1],

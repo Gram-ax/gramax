@@ -1,11 +1,15 @@
 import { useRouter } from "@core/Api/useRouter";
+import catalogSubject from "@core/Operations/catalogSubject";
+import { isSettled, type OperationState } from "@core/Operations/Operation";
 import AppBusy from "@core-ui/AppBusy";
-import { BACKGROUND_READ, useApi } from "@core-ui/hooks/useApi";
-import useInterval from "@core-ui/hooks/useInterval";
-import useWatch from "@core-ui/hooks/useWatch";
+import Workspace from "@core-ui/ContextServices/Workspace";
+import useOperation, { useOperationsStore } from "@core-ui/Operations/useOperation";
+import { extractCatalogName } from "@core-ui/utils/extractCatalogName";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type { RemoteProgress, RemoteProgressPercentage } from "@ext/git/core/GitCommands/model/GitCommandsModel";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+type CloneOperation = OperationState<RemoteProgress>;
 
 const getPercent = (progress: RemoteProgress, firstReceived: number) => {
 	if (!progress?.data) return null;
@@ -29,85 +33,105 @@ const getPercent = (progress: RemoteProgress, firstReceived: number) => {
 	}
 };
 
+/** What the clone and the recovery of a catalog are found by; the application names them with `cloneSubject`. */
+export const watchedCloneSubject = (workspacePath: string, catalogName: string): string =>
+	catalogSubject(workspacePath, extractCatalogName(catalogName));
+
+/** The clone as the card draws it: its status until git reports an event of its own, then the event. */
+const describeClone = (operation: CloneOperation): RemoteProgress => {
+	const { status, progress, cancellable } = operation;
+	if (status === "error") return { type: "error", data: { error: operation.error as unknown as DefaultError } };
+	if (isSettled(status)) return { type: "finish", data: { isCancelled: status === "cancelled" } };
+	if (status === "queued") return { type: "queue", data: {}, cancellable };
+	return { ...(progress ?? { type: "started", data: {} }), cancellable };
+};
+
 const useRemoteProgress = (
-	catalogPath: string,
+	catalogName: string,
 	redirectOnClone: string,
 	cloneCancelDisabled: boolean,
 	setIsCancel: (isCancel: boolean) => void,
 	onDone?: () => void,
 ) => {
 	const router = useRouter();
+	const store = useOperationsStore();
 	const [error, setError] = useState<DefaultError>(null);
 	const [isCloning, setIsCloning] = useState<boolean>(false);
 	const [firstReceived, setFirstReceived] = useState(0);
+	const [ended, setEnded] = useState<CloneOperation>(null);
 
-	const {
-		call: updateProgress,
-		data: progress,
-		reset,
-	} = useApi<RemoteProgress, RemoteProgressPercentage>({
-		url: (api) => api.getCloneProgress(catalogPath),
-		opts: BACKGROUND_READ,
-		map: (data) => {
-			return data
-				? {
-						...data,
-						percentage: getPercent(data, firstReceived),
-					}
-				: null;
-		},
-	});
-
-	const { start: startUpdating, stop: stopUpdating } = useInterval(updateProgress, 1000);
+	const workspacePath = Workspace.current()?.path;
+	const subject = isCloning ? watchedCloneSubject(workspacePath, catalogName) : null;
+	const clone = useOperation("clone", subject) as CloneOperation | null;
+	const recover = useOperation("recover", subject) as CloneOperation | null;
+	const watched = [clone, recover].find((operation) => operation && !isSettled(operation.status)) ?? clone ?? recover;
+	const operation = watched ?? ended;
 
 	useEffect(() => {
-		if (isCloning) startUpdating();
-		else stopUpdating();
-		return () => stopUpdating();
-	}, [isCloning, startUpdating, stopUpdating]);
+		if (!subject) return;
+		let active = true;
+		let refreshing = false;
+		const reconcile = () => {
+			if (refreshing || !store.hasSnapshot || store.find("clone", subject) || store.find("recover", subject))
+				return;
+			// The SSR card may outlive a clone whose outcome was already forgotten before this window subscribed.
+			refreshing = true;
+			void refreshPage().then(() => {
+				if (active && !store.find("clone", subject) && !store.find("recover", subject)) setIsCloning(false);
+			});
+		};
+		const leave = store.subscribe(reconcile);
+		reconcile();
+		return () => {
+			active = false;
+			leave();
+		};
+	}, [store, subject]);
 
-	// The hold spans the whole clone. Polling progress once a second is not enough: between polls
-	// nothing was busy, so the app looked idle in the middle of the longest operation it has.
+	const progress = useMemo<RemoteProgressPercentage>(() => {
+		if (!operation) return null;
+		const event = describeClone(operation);
+		return { ...event, percentage: getPercent(event, firstReceived) };
+	}, [operation, firstReceived]);
+
 	useEffect(() => {
 		if (!isCloning) return;
 		const hold = AppBusy.hold("clone");
 		return () => hold.release();
 	}, [isCloning]);
 
-	useWatch(() => {
-		const data = progress;
+	useEffect(() => {
+		const transfer = watched?.progress?.type === "chunkedTransfer" ? watched.progress.data.transfer : null;
+		if (transfer?.type === "receivingObjects" && !firstReceived) setFirstReceived(transfer.data.received);
+	}, [watched, firstReceived]);
 
-		if (data?.type === "chunkedTransfer" && data.data.transfer.type === "receivingObjects" && !firstReceived)
-			setFirstReceived(data.data.transfer.data.received);
+	useEffect(() => {
+		if (!isCloning || !watched || !isSettled(watched.status)) return;
+		setIsCloning(false);
+		setEnded(watched);
+		if (watched.status === "error") return setError(watched.error as unknown as DefaultError);
 
-		if (data?.type === "finish" && isCloning) {
-			setIsCloning(false);
-			if (cloneCancelDisabled && data.data.isCancelled) setIsCancel(true);
-			if (redirectOnClone && !data.data.isCancelled) void router.pushPath(redirectOnClone);
-			else refreshPage();
-			onDone?.();
-		}
-
-		if (data?.type === "error" && isCloning) {
-			setIsCloning(false);
-			setError(data.data.error);
-		}
-	}, [isCloning, firstReceived, progress, stopUpdating]);
+		const isCancelled = watched.status === "cancelled";
+		if (cloneCancelDisabled && isCancelled) setIsCancel(true);
+		if (redirectOnClone && !isCancelled) void router.pushPath(redirectOnClone);
+		else void refreshPage();
+		onDone?.();
+	}, [isCloning, watched, cloneCancelDisabled, redirectOnClone, setIsCancel, onDone, router]);
 
 	const start = useCallback(() => {
-		reset();
+		setEnded(null);
 		setIsCloning(true);
 		setFirstReceived(0);
 		setError(null);
-		startUpdating();
-	}, [startUpdating, reset]);
+	}, []);
 
+	// A finish kept past the clone would block the auto-start of the next clone on this card.
 	const clear = useCallback(() => {
-		reset();
+		setEnded(null);
 		setError(null);
-	}, [reset]);
+	}, []);
 
-	return { progress, error, isCloning, start, clear };
+	return { progress, error, isCloning, start, clear, operationId: operation?.id };
 };
 
 export default useRemoteProgress;

@@ -46,7 +46,10 @@ const trySetLastHttpError = async (status: number, body: XhrBody, url?: string):
 broadcast.addEventListener("message", (ev) => {
 	if (ev.data.type === "cancel") {
 		if (self.cancelToken === ev.data.id && Date.now() - ev.data.date < 1000) {
+			self.cancelledToken = ev.data.id;
 			Object.values(self.emscriptenhttpconnections).forEach((connection) => {
+				// The remote may already have moved the branch: dropping its answer would roll back a commit it keeps.
+				if (connection?.isPackDelivered) return;
 				connection?.abortController?.abort();
 			});
 		}
@@ -61,6 +64,23 @@ const getStore = (key: number) => {
 	return str?.buf;
 };
 
+/** Rust waits for one upload at a time, but whichever upload moves first wakes it. */
+let wakeUploadWait = () => {};
+
+const reportPackUpload = (xhr: XMLHttpRequest) => {
+	let last = { time: Date.now(), loaded: 0, speed: 0 };
+	xhr.upload.onprogress = ({ loaded, total }) => {
+		const elapsed = Date.now() - last.time;
+		if (elapsed >= 500) last = { time: Date.now(), loaded, speed: Math.round(((loaded - last.loaded) * 1000) / elapsed) };
+		else if (loaded < total) return;
+
+		self.postMessage({
+			type: "remote-progress",
+			progress: { type: "packUpload", data: { id: self.cancelToken, loaded, total, uploadSpeedBytes: last.speed } },
+		});
+	};
+};
+
 Object.assign(Module, {
 	em_lfs_http_init: (url, buffersize, method, access_token) => {
 		const connId = parseInt(Math.random() * 1000000);
@@ -69,6 +89,7 @@ Object.assign(Module, {
 
 		const xhr = new XMLHttpRequest();
 		const abortController = new AbortController();
+		abortController.signal.addEventListener("abort", () => xhr.abort());
 
 		const proxy = getStore(1);
 		const token = getStore(2);
@@ -108,33 +129,47 @@ Object.assign(Module, {
 		connection.headers[header] = value;
 	},
 
-	em_lfs_http_send: (connId, body): Promise<number> => {
-		const result = new Promise((resolve) => {
-			const connection = self.emscriptenhttpconnections[connId];
+	em_lfs_http_upload_start: (connId, body) => {
+		const connection = self.emscriptenhttpconnections[connId];
+		const { xhr, url } = connection;
 
-			if (!connection) return resolve(-1);
-			const xhr = connection.xhr;
-			const url = connection.url;
+		for (const [header, value] of Object.entries(connection.headers)) {
+			xhr.setRequestHeader(header, value);
+		}
 
-			for (const [header, value] of Object.entries(connection.headers)) {
-				xhr.setRequestHeader(header, value);
-			}
+		connection.sent = 0;
+		const settle = (result) => {
+			connection.result = result;
+			wakeUploadWait();
+		};
 
-			xhr.onload = async () => {
-				const errStatus = await trySetLastHttpError(xhr.status, xhr.response, url);
-				resolve(errStatus ? toTransportError(errStatus) : connId);
-			};
-			xhr.onerror = async () => {
-				const errStatus = await trySetLastHttpError(xhr.status, xhr.response, url);
-				resolve(toTransportError(errStatus));
-			};
-			xhr.onabort = () => {
-				resolve(-999);
-			};
-			xhr.send(body);
-		});
-		return result;
+		xhr.upload.onprogress = (ev) => {
+			connection.sent = ev.loaded;
+			wakeUploadWait();
+		};
+		xhr.onload = async () => {
+			const errStatus = await trySetLastHttpError(xhr.status, xhr.response, url);
+			settle(errStatus ? toTransportError(errStatus) : connId);
+		};
+		xhr.onerror = async () => {
+			const errStatus = await trySetLastHttpError(xhr.status, xhr.response, url);
+			settle(toTransportError(errStatus));
+		};
+		xhr.onabort = () => settle(-999);
+		// git2-lfs retries a failed upload: the retry after a cancel must not start over.
+		if (self.cancelledToken !== undefined) return settle(-999);
+		xhr.send(body);
 	},
+
+	/** Resolves when any open upload moves: 0 while this connection's request goes on, then connId on success or a negative code. */
+	em_lfs_http_upload_wait: (connId): Promise<number> =>
+		new Promise((resolve) => {
+			const connection = self.emscriptenhttpconnections[connId];
+			wakeUploadWait = () => resolve(connection.result ?? 0);
+			if (connection.result !== undefined) wakeUploadWait();
+		}),
+
+	em_lfs_http_upload_sent: (connId): number => self.emscriptenhttpconnections[connId].sent,
 
 	em_git_http_init: async (url, buffersize, method, headers) => {
 		const result = new Promise((resolve) => {
@@ -218,7 +253,7 @@ Object.assign(Module, {
 
 	em_http_write: (connectionNo, buffer, length) => {
 		const connection = self.emscriptenhttpconnections[connectionNo];
-		const buf = new Uint8Array(wasmMemory.buffer, buffer, length).slice(0);
+		const buf = new Uint8Array(wasmMemory.buffer, buffer >>> 0, length >>> 0).slice(0);
 		if (!connection.content) {
 			connection.content = buf;
 		} else {
@@ -242,7 +277,7 @@ Object.assign(Module, {
 				bytes_read = buffersize;
 			}
 			const responseChunk = new Uint8Array(connection.xhr.response, connection.resultbufferpointer, bytes_read);
-			writeArrayToMemory(responseChunk, buffer);
+			writeArrayToMemory(responseChunk, buffer >>> 0);
 			connection.resultbufferpointer += bytes_read;
 			return bytes_read;
 		}
@@ -269,6 +304,12 @@ Object.assign(Module, {
 					);
 					resolve(toTransportError(errStatus));
 				};
+				if (connection.url.endsWith("/git-receive-pack")) {
+					reportPackUpload(connection.xhr);
+					connection.xhr.upload.addEventListener("load", () => {
+						connection.isPackDelivered = true;
+					});
+				}
 				connection.xhr.send(connection.content.buffer);
 				connection.content = null;
 			} else {

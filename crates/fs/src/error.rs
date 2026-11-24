@@ -12,6 +12,7 @@ pub enum IoError {
 	NotFound { message: String },
 	PermissionDenied { message: String },
 	Timeout { message: String },
+	StorageFull { message: String },
 	WouldEscape { message: String },
 	NotSupported { message: String },
 	Git {
@@ -50,6 +51,7 @@ impl From<io::Error> for IoError {
 			// System Settings instead of claiming the folder is missing.
 			ErrorKind::PermissionDenied => IoError::PermissionDenied { message },
 			ErrorKind::TimedOut => IoError::Timeout { message },
+			ErrorKind::StorageFull => IoError::StorageFull { message },
 			_ => IoError::Other { message },
 		}
 	}

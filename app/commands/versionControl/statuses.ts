@@ -1,10 +1,14 @@
 import { getExecutingEnvironment, isServerMode } from "@app/resolveModule/env";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
+import Path from "@core/FileProvider/Path/Path";
+import asyncUtils from "@core/utils/asyncUtils";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
+import { hasDisputeOutsideText } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import resolveConflictStatus, { hasMarkers } from "@ext/git/core/GitConflict/logic/resolveConflictStatus";
 import { GitVersion } from "@ext/git/core/model/GitVersion";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
-import type { FileStatus } from "@ext/Watchers/model/FileStatus";
+import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import { Command } from "../../types/Command";
 
 /** Git's well-known empty tree — the stand-in "before" state of a root commit. */
@@ -70,11 +74,35 @@ const status: Command<{ ctx: Context; catalogName: string; commitOid?: string },
 			if (isRepositoryGone(error)) return [];
 			throw error;
 		});
+		const manifest = (await catalog.repo.conflictManifest?.read()) ?? { files: {}, operations: {} };
+		const tracked = manifest.files;
 
-		return changes.map((change) => ({
+		const listed = new Set(changes.map((change) => change.path.value));
+		// A conflict git stopped listing is still one the reader is looking at: the web build has no
+		// watcher and this command does not stage, so a file the app did not write keeps whatever the
+		// index last heard about it. The file itself is what says whether the dispute is still there.
+		const unlisted = await asyncUtils.mapAsync(
+			// A let-go article stays on screen until publication, struck through, but it is decided.
+			Object.values(tracked).filter((record) => !listed.has(record.path) && !record.deleteOnFinish),
+			async (record) => {
+				const asConflict = {
+					path: catalog.basePath.join(new Path(record.path)).value,
+					status: FileStatus.conflict,
+				};
+				if (hasDisputeOutsideText(record)) return asConflict;
+				// Git does not list it and it is not on disk: whatever the record is about, there is nothing
+				// left to answer, and calling it a conflict leaves the catalog marked with nothing to open.
+				if (!(await catalog.repo.fileProvider.exists(catalog.repo.path.join(new Path(record.path)))))
+					return null;
+				return (await hasMarkers(catalog.repo, new Path(record.path))) ? asConflict : null;
+			},
+		);
+
+		const changed = await asyncUtils.mapAsync(changes, async (change) => ({
 			path: catalog.basePath.join(change.path).value,
-			status: change.status,
+			status: await resolveConflictStatus(catalog.repo, manifest, change),
 		}));
+		return [...changed, ...unlisted.filter((entry): entry is ClientGitStatus => entry !== null)];
 	},
 
 	params(ctx, q) {

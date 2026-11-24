@@ -62,7 +62,7 @@ export function resolveProviderErrorType(error: LlmProviderError | undefined): A
 }
 
 const resolveStatusErrorType = (status: number, isServerEndpoint: boolean): AgentErrorType => {
-	if (status === 401 && getExecutingEnvironment() === "next") return AgentErrorType.UpstreamRejected;
+	if (status === 401 && getExecutingEnvironment() === "docportal") return AgentErrorType.UpstreamRejected;
 	if (status === 401) return isServerEndpoint ? AgentErrorType.SessionExpired : AgentErrorType.Unauthorized;
 	if (status === 402) return AgentErrorType.BalanceExhausted;
 	if (status === 403 && isServerEndpoint) return AgentErrorType.Forbidden;

@@ -1,3 +1,4 @@
+import type { RunningOperation } from "@app/resolveModule/rustcall/running";
 import { getHttpsRepositoryUrl } from "@components/libs/utils";
 import { createEventEmitter, type UnsubscribeToken } from "@core/Event/EventEmitter";
 import type FileStructure from "@core/FileStructue/FileStructure";
@@ -6,7 +7,7 @@ import gitMergeConverter from "@ext/git/actions/MergeConflictHandler/logic/GitMe
 import type GitMergeResult from "@ext/git/actions/MergeConflictHandler/model/GitMergeResult";
 import type GitSourceApi from "@ext/git/actions/Source/GitSourceApi";
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
-import type { CancelToken } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import type { CancelToken, RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import getUrlFromGitStorageData from "@ext/git/core/GitStorage/utils/getUrlFromGitStorageData";
 import { Level, trace } from "@ext/loggers/opentelemetry";
 import SourceDataCtx, { type ProxiedSourceDataCtx } from "@ext/storage/logic/SourceDataProvider/logic/SourceDataCtx";
@@ -16,19 +17,31 @@ import type Path from "../../../../logic/FileProvider/Path/Path";
 import parseStorageUrl, { type StorageUrl } from "../../../../logic/utils/parseStorageUrl";
 import SourceType from "../../../storage/logic/SourceDataProvider/model/SourceType";
 import type Storage from "../../../storage/logic/Storage";
-import type { StorageEvents } from "../../../storage/logic/Storage";
+import type { PushOptions, StorageEvents } from "../../../storage/logic/Storage";
 import getPartGitSourceDataByStorageName from "../../../storage/logic/utils/getPartSourceDataByStorageName";
 import getStorageNameByData from "../../../storage/logic/utils/getStorageNameByData";
 import type Branch from "../../../VersionControl/model/branch/Branch";
-import type GitError from "../GitCommands/errors/GitError";
+import GitError from "../GitCommands/errors/GitError";
+import isCancelledOperation from "../GitCommands/errors/logic/isCancelledOperation";
 import GitErrorCode from "../GitCommands/errors/model/GitErrorCode";
 import GitCommands from "../GitCommands/GitCommands";
+import { createCancelToken } from "../GitCommands/LibGit2IntermediateCommands";
 import gitDataParser, { type GitDataParser } from "../GitDataParser/GitDataParser";
 import type GitShareData from "../model/GitShareData";
 import type GitSourceData from "../model/GitSourceData.schema";
 import type GitStorageData from "../model/GitStorageData";
 import type GitStorageUrl from "../model/GitStorageUrl";
 import type GitCloneData from "./GitCloneData";
+
+const cancelledPush = (repositoryPath: Path, error?: unknown) =>
+	new GitError(
+		GitErrorCode.CancelledOperation,
+		error instanceof Error ? error : null,
+		{ repositoryPath: repositoryPath.value },
+		"push",
+	);
+
+export type RunningClone = RunningOperation & { kind: "clone" | "recover" };
 
 export default class GitStorage implements Storage {
 	private _url: GitStorageUrl;
@@ -56,9 +69,7 @@ export default class GitStorage implements Storage {
 	@trace({ level: Level.Full })
 	static async isInit(fp: FileProvider, path: Path): Promise<boolean> {
 		const git = new GitCommands(fp, path);
-		const isInit = await git.isInit();
-		const hasRemote = await git.hasRemote();
-		return isInit && hasRemote;
+		return (await git.isInit()) && (await git.hasRemote());
 	}
 
 	static async cancel(cancelToken: CancelToken, fs: FileStructure, repoPath: Path) {
@@ -66,9 +77,41 @@ export default class GitStorage implements Storage {
 		await gitRepository.cancel(cancelToken);
 	}
 
-	static async getAllCancelTokens(fp: FileProvider, path: Path) {
+	static listRunning(fp: FileProvider, path: Path): Promise<RunningOperation[]> {
+		return new GitCommands(fp, path).listRunning();
+	}
+
+	/** The push among `running` that belongs to the repository at `path`. */
+	static runningPushAt(fp: FileProvider, path: Path, running: RunningOperation[]): RunningOperation | undefined {
 		const git = new GitCommands(fp, path);
-		return git.getAllCancelTokens();
+		return running.find((operation) => operation.kind === "push" && git.isRunningHere(operation));
+	}
+
+	static followRunningPush(
+		fp: FileProvider,
+		path: Path,
+		push: RunningOperation,
+		onProgress: (progress: RemoteProgress) => void,
+	): Promise<boolean> {
+		return new GitCommands(fp, path).followRunningPush(push, onProgress);
+	}
+
+	/** The clone or the recovery among `running` that works in the folder at `path`. */
+	static runningCloneAt(fp: FileProvider, path: Path, running: RunningOperation[]): RunningClone | undefined {
+		const isClone = (operation: RunningOperation): operation is RunningClone => operation.kind !== "push";
+		const clones = running.filter(isClone);
+		if (!clones.length) return undefined;
+		const git = new GitCommands(fp, path);
+		return clones.find((operation) => git.isRunningHere(operation));
+	}
+
+	static followRunningClone(
+		fp: FileProvider,
+		path: Path,
+		clone: RunningClone,
+		onProgress: (progress: RemoteProgress) => void,
+	): Promise<boolean> {
+		return new GitCommands(fp, path).followRunningClone(clone, onProgress);
 	}
 
 	@trace({ level: Level.Internal })
@@ -121,7 +164,7 @@ export default class GitStorage implements Storage {
 		try {
 			await gitRepository.addRemote(data);
 		} catch (e) {
-			const sourceCtx = SourceDataCtx.init(data.source, authServiceUrl, () => {});
+			const sourceCtx = SourceDataCtx.init(data.source, authServiceUrl, () => {}, null);
 			await sourceCtx.assertValid(e as Error);
 			throw e;
 		}
@@ -190,14 +233,25 @@ export default class GitStorage implements Storage {
 		return this._url;
 	}
 
-	async push(source: GitSourceData) {
+	async push(source: GitSourceData, { onProgress, signal }: PushOptions = {}) {
 		await this.validateStorageName(source);
+		if (signal?.aborted) throw cancelledPush(this._path, signal.reason);
+
+		const cancelToken = signal ? createCancelToken() : undefined;
+		const cancel = () => {
+			if (cancelToken) void this._gitRepository.cancel(cancelToken).catch(() => undefined);
+		};
+		signal?.addEventListener("abort", cancel, { once: true });
 
 		try {
-			await this._gitRepository.push(source);
+			await this._gitRepository.push(source, cancelToken, onProgress);
 		} catch (e) {
+			if (isCancelledOperation(e as GitError)) throw e;
+			if (signal?.aborted) throw cancelledPush(this._path, e);
 			await (source as ProxiedSourceDataCtx<GitSourceData>).assertValid?.(e);
 			throw e;
+		} finally {
+			signal?.removeEventListener("abort", cancel);
 		}
 
 		await this.updateSyncCount();

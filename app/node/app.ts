@@ -1,12 +1,16 @@
-import { initBackendModules } from "@app/resolveModule/backend";
+import { randomBytes } from "node:crypto";
+import resolveBackendModule, { initBackendModules } from "@app/resolveModule/backend";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import initAutoPull from "@core/AutoPull/AutoPull";
 import { ContextFactory } from "@core/Context/ContextFactory";
+import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import FileStructureEventHandlers from "@core/FileStructue/events/FileStuctureEventHandlers";
 import { XxHash } from "@core/Hash/Hasher";
 import HashItemProvider from "@core/Hash/HashItemProvider";
+import OperationRegistry from "@core/Operations/OperationRegistry";
+import AppTrash from "@core/Resource/AppTrash";
 import ResourceUpdaterFactory from "@core/Resource/ResourceUpdaterFactory";
 import CustomArticlePresenter from "@core/SitePresenter/CustomArticlePresenter";
 import SitePresenterFactory from "@core/SitePresenter/SitePresenterFactory";
@@ -18,6 +22,8 @@ import { EnterpriseWorkspace } from "@ext/enterprise/EnterpriseWorkspace";
 import MergeNotificationHandler from "@ext/enterprise/notifications/MergeNotificationHandler";
 import { pinWorkspaceGesUrl } from "@ext/enterprise/utils/pinWorkspaceGesUrl";
 import { GesCloudManager } from "@ext/enterprise-cloud/GesCloudManager";
+import ArticleConflictEvents from "@ext/git/core/GitConflict/ArticleConflictEvents";
+import GitConflictRepositoryEvents from "@ext/git/core/GitConflict/GitConflictRepositoryEvents";
 import RepositoryProviderEventHandlers from "@ext/git/core/Repository/events/RepositoryProviderEventHandlers";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import { HealthcheckRegistry } from "@ext/healthcheck/HealthCheckRegistry";
@@ -52,6 +58,8 @@ import { type AppConfig, getConfig } from "../config/AppConfig";
 import type Application from "../types/Application";
 
 const init = async (config: AppConfig): Promise<Application> => {
+	// The CLI serves no requests, so its cookies never leave the process and need no configured secret.
+	if (getExecutingEnvironment() === "cli") config.tokens.cookie = randomBytes(32).toString("hex");
 	await registerOtel();
 	await initBackendModules();
 	if (!config.isReadOnly && !config.paths.data) throw new Error(`USER_DATA_PATH not specified`);
@@ -62,13 +70,16 @@ const init = async (config: AppConfig): Promise<Application> => {
 			: new ConsoleLogger();
 	logger.setLogLevel(LogLevel.trace);
 
+	const portalMedia = await resolveBackendModule("createPortalMedia")(logger);
+
 	await XxHash.init();
 
 	const healthcheckRegistry = new HealthcheckRegistry(config.tokens.healthcheck);
 	const em = new EnterpriseManager(config.enterprise);
 
+	const operations = new OperationRegistry();
 	const cache = new ApplicationCache();
-	const rp = new RepositoryProvider(config, cache);
+	const rp = new RepositoryProvider(config, operations, cache);
 
 	const templateEventHandlers: FSTemplateEvents = new FSTemplateEvents();
 
@@ -76,6 +87,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 	new ParserEventHandlers(parser).mount();
 
 	const formatter = new MarkdownFormatter();
+	new ArticleConflictEvents(formatter).mount();
 	const tablesManager = new TableDB(parser);
 	const parserContextFactory = new ParserContextFactory(config.paths.base, tablesManager, parser, formatter, rp);
 	const resourceUpdaterFactory = new ResourceUpdaterFactory(parser, parserContextFactory, formatter);
@@ -90,6 +102,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 		(path) => MountFileProvider.fromDefault(new Path(path)),
 		(fs) => {
 			new FileStructureEventHandlers(fs, resourceUpdaterFactory).mount();
+			new GitConflictRepositoryEvents(fs, parser, formatter, parserContextFactory).mount();
 			new RepositoryProviderEventHandlers(fs, rp).mount();
 			templateEventHandlers.mount(fs);
 		},
@@ -166,6 +179,12 @@ const init = async (config: AppConfig): Promise<Application> => {
 
 	const enterpriseCloudManager = new GesCloudManager(config.enterpriseCloud);
 	const agentManager = await AgentManager.create(config);
+	const appTrash = new AppTrash(
+		new DiskFileProvider(config.paths.data),
+		Date.now,
+		() => wm.maybeCurrent()?.path() ?? null,
+	);
+	if (!config.isReadOnly) appTrash.cleanupInBackground();
 
 	return {
 		cache,
@@ -188,11 +207,15 @@ const init = async (config: AppConfig): Promise<Application> => {
 		parserContextFactory,
 		sitePresenterFactory,
 		resourceUpdaterFactory,
+		appTrash,
 		customArticlePresenter,
 		enterpriseCloudManager,
 		agentManager,
+		operations,
 		healthcheckRegistry,
 		readContentHealthState,
+		portalMedia: portalMedia?.stream,
+		portalVideoFiles: portalMedia?.files,
 		conf: {
 			search: config.search,
 			basePath: config.paths.base,

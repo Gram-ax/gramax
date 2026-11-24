@@ -29,7 +29,7 @@ export const applyLoggingEnabled = async (enabled: boolean): Promise<void> => {
 
 	// Import by alias, not "./registerOtel": builds swap this specifier for the per-env
 	// implementation (see scripts/compileTimeEnv.mjs `dynamicModules`), and a relative path
-	// bypasses the swap — pulling the Node-only `next` variant into browser bundles.
+	// bypasses the swap — pulling the Node-only variant into browser bundles.
 	await (await import("@ext/loggers/opentelemetry/registerOtel")).registerOtel();
 };
 

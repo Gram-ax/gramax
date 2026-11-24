@@ -48,6 +48,11 @@ const NAME = "shared-kit";
 const INTL = { path: new Path(".workspace/intl"), name: "intl-kit" };
 const LOOSE = { path: new Path(".workspace/loose"), name: "loose-kit" };
 const NOROOT = { path: new Path(".workspace/noroot"), name: "noroot-kit" };
+const MULTI_DROPS = ["end", "between", "orders", "same", "narrow", "twins", "into", "open", "links", "mixed"] as const;
+const multi = (drop: (typeof MULTI_DROPS)[number]) => ({
+	path: new Path(`.workspace/multi-${drop}`),
+	name: `multi-${drop}`,
+});
 
 jest.mock("@core-ui/utils/isEditorInstance", () => ({ isEditorInstance: () => true }));
 
@@ -77,6 +82,7 @@ class KitRegistrant implements EventHandlerCollection {
 				behavior: { readOnlyTopCategories: true },
 			});
 			await this._workspace.registerCatalog(mutableEntries, { ...NOROOT, behavior: { noRootArticles: true } });
+			for (const drop of MULTI_DROPS) await this._workspace.registerCatalog(mutableEntries, multi(drop));
 		});
 	}
 }
@@ -136,6 +142,26 @@ describe("A catalog registered with behavior flags", () => {
 		write(".workspace/noroot/a/_index.md", "---\ntitle: A\norder: 1\n---\n");
 		write(".workspace/noroot/a/inner.md", "---\ntitle: Inner\n---\n\ninner\n");
 		write(".workspace/noroot/b/_index.md", "---\ntitle: B\norder: 2\n---\n");
+		for (const drop of MULTI_DROPS) {
+			const at = (path: string) => `${multi(drop).path.value}/${path}`;
+			const titled = (title: string, order: number) => `---\ntitle: ${title}\norder: ${order}\n---\n\n${title}\n`;
+			write(at(".doc-root.yaml"), "title: Multi\n");
+			write(at("s1/_index.md"), titled("S1", 1));
+			write(at("s1/a.md"), titled("A", 1));
+			write(at("s1/b.md"), titled("B", 2));
+			write(at("s2/_index.md"), titled("S2", 2));
+			write(at("s2/c.md"), titled("C", 1));
+			write(at("s3/_index.md"), titled("S3", 3));
+			write(at("s3/d.md"), titled("D", 1));
+			write(at("s3/e.md"), titled("E", 2));
+		}
+		write(`${multi("same").path.value}/s3/x.md`, "---\ntitle: X\norder: 3\n---\n\nX\n");
+		write(`${multi("same").path.value}/s3/y.md`, "---\ntitle: Y\norder: 4\n---\n\nY\n");
+		write(`${multi("narrow").path.value}/s3/d.md`, "---\ntitle: D\norder: 1.999999\n---\n\nD\n");
+		write(`${multi("twins").path.value}/s2/a.md`, "---\ntitle: Twin\norder: 2\n---\n\nTwin\n");
+		write(`${multi("links").path.value}/s1/a.md`, "---\ntitle: A\norder: 1\n---\n\n[C](../s2/c.md)\n");
+		write(`${multi("links").path.value}/s2/c.md`, "---\ntitle: C\norder: 1\n---\n\n[A](../s1/a.md)\n");
+		write(`${multi("mixed").path.value}/s3/f.md`, "---\ntitle: F\norder: 3\n---\n\nF\n");
 
 		app = await getApp();
 		// A base user reads everything: CI sets GES_URL, whose anonymous user would read nothing.
@@ -214,7 +240,7 @@ describe("A catalog registered with behavior flags", () => {
 					ctx,
 					itemPath: "",
 					catalogName: NAME,
-					draggedItemPath: fragments.data.ref.path,
+					draggedItemPaths: [fragments.data.ref.path],
 					oldLevNav: nav,
 					newLevNav: reordered,
 				}),
@@ -715,7 +741,7 @@ describe("A catalog registered with behavior flags", () => {
 					ctx,
 					itemPath: "",
 					catalogName: LOOSE.name,
-					draggedItemPath: notes.data.ref.path,
+					draggedItemPaths: [notes.data.ref.path],
 					oldLevNav: nav,
 					newLevNav: dropped,
 				}),
@@ -778,7 +804,7 @@ describe("A catalog registered with behavior flags", () => {
 					ctx,
 					itemPath: "",
 					catalogName: LOOSE.name,
-					draggedItemPath: sub.data.ref.path,
+					draggedItemPaths: [sub.data.ref.path],
 					oldLevNav: nav,
 					newLevNav: atRoot,
 				}),
@@ -848,7 +874,7 @@ describe("A catalog registered with behavior flags", () => {
 				ctx,
 				itemPath: "",
 				catalogName: LOOSE.name,
-				draggedItemPath: notes.data.ref.path,
+				draggedItemPaths: [notes.data.ref.path],
 				oldLevNav: nav,
 				newLevNav: nav.map((node) => (node === notes ? { ...node, parent: groupNode.id } : node)),
 			});
@@ -906,7 +932,7 @@ describe("A catalog registered with behavior flags", () => {
 				ctx,
 				itemPath: "",
 				catalogName: NOROOT.name,
-				draggedItemPath: b.data.ref.path,
+				draggedItemPaths: [b.data.ref.path],
 				oldLevNav: nav,
 				newLevNav: [b, ...nav.filter((node) => node !== b)],
 			});
@@ -927,12 +953,186 @@ describe("A catalog registered with behavior flags", () => {
 					ctx,
 					itemPath: "",
 					catalogName: NOROOT.name,
-					draggedItemPath: inner.data.ref.path,
+					draggedItemPaths: [inner.data.ref.path],
 					oldLevNav: nav,
 					newLevNav: atRoot,
 				}),
 			).rejects.toThrow(noRootError());
 			expect(existsSync(join(root, ".workspace/noroot/a/inner.md"))).toBe(true);
+		});
+	});
+
+	describe("moves several items in one drop", () => {
+		const open = async (drop: (typeof MULTI_DROPS)[number], openPath = "") => {
+			const { path, name } = multi(drop);
+			const source = await app.wm.current().getContextlessCatalog(name);
+			const refPath = (file: string) => path.join(new Path(file)).value;
+			const itemPath = openPath && refPath(openPath);
+			const nav = DragTreeTransformer.getRenderDragNav(
+				await app.sitePresenterFactory.fromContext(ctx).getCatalogNav(source, itemPath),
+			);
+			const node = (file: string) => nav.find((n) => n.data.ref.path === refPath(file));
+			const onDisk = (file: string) => existsSync(join(root, path.value, file));
+			const category = (category: string) => source.findItemByItemPath<Category>(path.join(new Path(category)));
+
+			const move = (files: string[], parent: string, before?: string) => {
+				const dragged = files.map(node);
+				const rest = nav.filter((n) => !dragged.includes(n));
+				const at = before ? rest.indexOf(node(before)) : rest.length;
+				const newLevNav = [
+					...rest.slice(0, at),
+					...dragged.map((n) => ({ ...n, parent: node(parent).id })),
+					...rest.slice(at),
+				];
+				return updateNavigation.do({
+					ctx,
+					itemPath,
+					catalogName: name,
+					draggedItemPaths: dragged.map((n) => n.data.ref.path),
+					oldLevNav: nav,
+					newLevNav,
+				});
+			};
+
+			const navChildren = (parent: string) =>
+				nav.filter((n) => n.parent === node(parent).id).map((n) => n.data.ref.path);
+
+			return { refPath, onDisk, category, navChildren, move };
+		};
+
+		test("puts them at the end of another category, in their order", async () => {
+			const { onDisk, category, move } = await open("end");
+
+			await move(["s1/a.md", "s1/b.md", "s2/c.md"], "s3/_index.md");
+
+			for (const file of ["a", "b", "c"]) expect(onDisk(`s3/${file}.md`)).toBe(true);
+			expect(onDisk("s1/a.md")).toBe(false);
+			expect(category("s3/_index.md").items.map((i) => i.getFileName())).toEqual(["d", "e", "a", "b", "c"]);
+		});
+
+		test("puts them between two articles, in their order", async () => {
+			const { category, move } = await open("between");
+
+			await move(["s1/a.md", "s1/b.md", "s2/c.md"], "s3/_index.md", "s3/e.md");
+
+			const s3 = category("s3/_index.md").items;
+			expect(s3.map((i) => i.getFileName())).toEqual(["d", "a", "b", "c", "e"]);
+		});
+
+		test("gives the items put between two articles distinct ascending orders", async () => {
+			const { category, move } = await open("orders");
+
+			await move(["s1/a.md", "s1/b.md", "s2/c.md"], "s3/_index.md", "s3/e.md");
+
+			const orders = category("s3/_index.md").items.map((i) => i.order);
+			expect(new Set(orders).size).toBe(orders.length);
+			expect(orders).toEqual([...orders].sort((x, y) => x - y));
+		});
+
+		test("reorders items of one category between their siblings", async () => {
+			const { move } = await open("same");
+
+			await move(["s3/x.md", "s3/y.md"], "s3/_index.md", "s3/e.md");
+
+			const { refPath, navChildren } = await open("same");
+			expect(navChildren("s3/_index.md")).toEqual(["s3/d.md", "s3/x.md", "s3/y.md", "s3/e.md"].map(refPath));
+		});
+
+		test("renumbers the siblings when the gap between them is too narrow for the items", async () => {
+			const { category, move } = await open("narrow");
+
+			await move(["s1/a.md", "s1/b.md"], "s3/_index.md", "s3/e.md");
+
+			const s3 = category("s3/_index.md").items;
+			const orders = s3.map((i) => i.order);
+			expect(s3.map((i) => i.getFileName())).toEqual(["d", "a", "b", "e"]);
+			expect(new Set(orders).size).toBe(orders.length);
+			expect(orders).toEqual([...orders].sort((x, y) => x - y));
+		});
+
+		test("keeps both of two items with the same file name", async () => {
+			const { category, move } = await open("twins");
+
+			await move(["s1/a.md", "s2/a.md"], "s3/_index.md");
+
+			const paths = category("s3/_index.md").items.map((i) => i.ref.path.value);
+			const bodies = paths.map((path) => readFileSync(join(root, path), "utf8"));
+			expect(new Set(paths).size).toBe(4);
+			expect(bodies.filter((body) => body.includes("title: A\n"))).toHaveLength(1);
+			expect(bodies.filter((body) => body.includes("title: Twin\n"))).toHaveLength(1);
+		});
+
+		test("turns the article they are dropped into into a category holding them", async () => {
+			const { onDisk, category, move } = await open("into");
+
+			await move(["s1/b.md", "s2/c.md"], "s3/d.md");
+
+			expect(onDisk("s3/d/_index.md")).toBe(true);
+			expect(onDisk("s3/d/b.md")).toBe(true);
+			expect(onDisk("s3/d/c.md")).toBe(true);
+			expect(category("s3/d/_index.md").items.map((i) => i.getFileName())).toEqual(["b", "c"]);
+		});
+
+		test("keeps the open article current under its new path", async () => {
+			const { refPath, move } = await open("open", "s1/a.md");
+
+			const nav = await move(["s1/a.md", "s1/b.md", "s2/c.md"], "s3/_index.md");
+
+			expect(nav.find((n) => n.data.isCurrentLink)?.data.ref.path).toBe(refPath("s3/a.md"));
+		});
+
+		test("keeps the links between the items it moves", async () => {
+			const { onDisk, move } = await open("links");
+			const linkIn = (file: string) => readFileSync(join(root, multi("links").path.value, file), "utf8");
+			const target = (file: string, link: string) =>
+				new Path(file).parentDirectoryPath.join(new Path(link.match(/\]\((.+)\)/)[1])).value;
+
+			await move(["s1/a.md", "s2/c.md"], "s3/_index.md");
+
+			expect(onDisk("s3/a.md")).toBe(true);
+			expect(onDisk("s3/c.md")).toBe(true);
+			expect(target("s3/a.md", linkIn("s3/a.md"))).toBe("s3/c.md");
+			expect(target("s3/c.md", linkIn("s3/c.md"))).toBe("s3/a.md");
+		});
+
+		test("puts an item already in the category and one from another category between two siblings", async () => {
+			const { onDisk, category, move } = await open("mixed");
+
+			await move(["s1/a.md", "s3/d.md"], "s3/_index.md", "s3/f.md");
+
+			const s3 = category("s3/_index.md").items;
+			const orders = s3.map((i) => i.order);
+			expect(s3.map((i) => i.getFileName())).toEqual(["e", "a", "d", "f"]);
+			expect(orders).toEqual([...orders].sort((x, y) => x - y));
+			expect(new Set(orders).size).toBe(orders.length);
+			expect(onDisk("s3/a.md")).toBe(true);
+			expect(onDisk("s3/d.md")).toBe(true);
+			expect(onDisk("s1/a.md")).toBe(false);
+		});
+
+		test("moves none of them when one may not go there", async () => {
+			const noroot = await app.wm.current().getContextlessCatalog(NOROOT.name);
+			const inNoRoot = (path: string) => NOROOT.path.join(new Path(path)).value;
+			const nav = DragTreeTransformer.getRenderDragNav(
+				await app.sitePresenterFactory.fromContext(ctx).getCatalogNav(noroot, ""),
+			);
+			const inner = nav.find((n) => n.data.ref.path === inNoRoot("a/inner.md"));
+			const b = nav.find((n) => n.data.ref.path === inNoRoot("b/_index.md"));
+			const bOrder = noroot.findItemByItemPath(NOROOT.path.join(new Path("b/_index.md"))).order;
+			const rest = nav.filter((n) => n !== inner && n !== b);
+
+			await expect(
+				updateNavigation.do({
+					ctx,
+					itemPath: "",
+					catalogName: NOROOT.name,
+					draggedItemPaths: [b.data.ref.path, inner.data.ref.path],
+					oldLevNav: nav,
+					newLevNav: [{ ...b }, { ...inner, parent: DragTreeTransformer.getRootId() }, ...rest],
+				}),
+			).rejects.toThrow(noRootError());
+			expect(existsSync(join(root, ".workspace/noroot/a/inner.md"))).toBe(true);
+			expect(noroot.findItemByItemPath(NOROOT.path.join(new Path("b/_index.md"))).order).toBe(bOrder);
 		});
 	});
 });

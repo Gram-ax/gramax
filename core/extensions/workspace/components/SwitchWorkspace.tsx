@@ -1,7 +1,6 @@
 import { leaveEditModeGuard } from "@components/HomePage/leaveEditModeGuard";
 import { topMenuItemClassName } from "@components/HomePage/TopMenu/const";
 import { classNames } from "@components/libs/classNames";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import isMobileService from "@core-ui/ContextServices/isMobileService";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
@@ -11,6 +10,7 @@ import {
 } from "@core-ui/ContextServices/SyncCount/useSyncableWorkspaces";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 // biome-ignore lint/style/noRestrictedImports: idc
 import styled from "@emotion/styled";
 import type { Admin } from "@ext/enterprise/components/admin/Admin";
@@ -57,17 +57,12 @@ const formatTooltip = (
 
 		if (data.isCurrentWorkspaceSyncable && data.syncableWorkspacesCount > 1) {
 			const currentCount = data.syncableWorkspaces[currentWorkspace];
+			const counts = { "current-count": currentCount, "workspace-count": workspaceCount };
 
 			return pluralize(totalCount, {
-				one: t("workspace.tooltip.including-current.one")
-					.replace("{{current-count}}", currentCount)
-					.replace("{{workspace-count}}", workspaceCount),
-				few: t("workspace.tooltip.including-current.few")
-					.replace("{{current-count}}", currentCount)
-					.replace("{{workspace-count}}", workspaceCount),
-				many: t("workspace.tooltip.including-current.many")
-					.replace("{{current-count}}", currentCount)
-					.replace("{{workspace-count}}", workspaceCount),
+				one: t("workspace.tooltip.including-current.one", counts),
+				few: t("workspace.tooltip.including-current.few", counts),
+				many: t("workspace.tooltip.including-current.many", counts),
 			});
 		}
 
@@ -82,10 +77,12 @@ const formatTooltip = (
 		if (!data.isCurrentWorkspaceSyncable) {
 			if (workspaceCount === 0) return null;
 
+			const counts = { "workspace-count": workspaceCount };
+
 			return pluralize(totalCount, {
-				one: t("workspace.tooltip.excluding-current.one").replace("{{workspace-count}}", workspaceCount),
-				few: t("workspace.tooltip.excluding-current.few").replace("{{workspace-count}}", workspaceCount),
-				many: t("workspace.tooltip.excluding-current.many").replace("{{workspace-count}}", workspaceCount),
+				one: t("workspace.tooltip.excluding-current.one", counts),
+				few: t("workspace.tooltip.excluding-current.few", counts),
+				many: t("workspace.tooltip.excluding-current.many", counts),
 			});
 		}
 
@@ -95,9 +92,9 @@ const formatTooltip = (
 	return pluralize(
 		count,
 		{
-			one: t("workspace.tooltip.has-changes.one").replace("{{count}}", count),
-			few: t("workspace.tooltip.has-changes.few").replace("{{count}}", count),
-			many: t("workspace.tooltip.has-changes.many").replace("{{count}}", count),
+			one: t("workspace.tooltip.has-changes.one", { count }),
+			few: t("workspace.tooltip.has-changes.few", { count }),
+			many: t("workspace.tooltip.has-changes.many", { count }),
 		},
 		false,
 	);
@@ -130,7 +127,7 @@ const WorkspaceItem = ({
 	const { name, path, icon } = workspace;
 
 	const gesUrl = workspace.enterprise?.gesUrl;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const editInfo = useEnterpriseWorkspaceEdit({
 		workspacePath: path,
 		apiUrlCreator,

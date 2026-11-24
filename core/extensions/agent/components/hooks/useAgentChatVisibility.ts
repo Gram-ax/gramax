@@ -36,7 +36,7 @@ export const useAgentChatVisibility = (): AgentChatVisibility => {
 	const isGesAgentAvailable = isGes && healthcheckStatus === "available";
 	const isEditorPlatform = isWeb || isTauri;
 	const isAvailable =
-		getExecutingEnvironment() === "next"
+		getExecutingEnvironment() === "docportal"
 			? isGesAgentAvailable
 			: isEditorPlatform && (isGesCloud || isGesAgentAvailable);
 

@@ -116,6 +116,7 @@ const GesCloudAppSettingsEditor = ({
 		level === Level.catalog ? (
 			<CatalogPropsEditorBody
 				activeTab={catalogActiveTab}
+				hideOpenInGit
 				onActiveTabChange={setCatalogActiveTab}
 				onClose={editor.onCloseHandler}
 				onSubmit={onCatalogSubmit}

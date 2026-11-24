@@ -1,0 +1,13 @@
+/* Page chrome no snapshot is about: a new button there must not redden every shot it overlaps. Hidden rather
+ * than removed or masked, so the layout under it and the place of what is shot stay as they are. */
+[data-testid="editor-toolbar"],
+[data-qa="diff-navigation-panel"],
+[data-testid="right-navigation-top-controls"],
+[role="toolbar"]:has(> [aria-label="Expand sidebar"]),
+[role="toolbar"]:has([data-testid="branch-trigger"]),
+[data-testid="article-templates"],
+.article-breadcrumb > [data-qa="loader"],
+[data-qa="jump-to-prev"],
+[data-qa="jump-to-next"] {
+	visibility: hidden;
+}

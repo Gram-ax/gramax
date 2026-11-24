@@ -1,6 +1,7 @@
 import {
 	RESOURCE_PARSE_PARALLEL_LIMIT,
 	type ResourceParseClient,
+	ResourceParseError,
 	type ResourceParseFileArgs,
 	type ResourceParseFileResult,
 	type ResourceParseFormat,
@@ -17,10 +18,15 @@ import { type PoolWorker, WorkerPool } from "@ext/serach/modulith/utils/WorkerPo
 import type { ArticleId } from "@ics/article-search/article";
 import type { Buffer } from "buffer";
 
-const WORKER_IDLE_TIMEOUT_MS = 15 * 1000;
 const WORKER_TASK_TIMEOUT_MS = 60 * 1000;
-// A worker busy through a whole indexing run keeps hundreds of MB that pdf.js left behind; a fresh one starts empty
-const WORKER_MAX_TASKS = 20;
+
+export type ResourceParseWorkerLifetime = { idleTimeoutMs: number; maxTasks: number };
+
+const DEFAULT_WORKER_LIFETIME: ResourceParseWorkerLifetime = {
+	idleTimeoutMs: 15 * 1000,
+	// A worker busy through a whole indexing run keeps hundreds of MB that pdf.js left behind; a fresh one starts empty
+	maxTasks: 20,
+};
 
 type PendingRequest = {
 	resolve: (value: WorkerParseResult | null) => void;
@@ -44,12 +50,16 @@ export interface ResourceParseWorker extends PoolWorker {
 export abstract class WorkerResourceParseClientBase implements ResourceParseClient {
 	private _requestSeq = 0;
 	private readonly _pending = new Map<string, PendingRequest>();
-	private readonly _workerPool = new WorkerPool<ResourceParseWorker>(
-		RESOURCE_PARSE_PARALLEL_LIMIT,
-		WORKER_IDLE_TIMEOUT_MS,
-		() => this._createWorker(),
-		WORKER_MAX_TASKS,
-	);
+	private readonly _workerPool: WorkerPool<ResourceParseWorker>;
+
+	constructor({ idleTimeoutMs, maxTasks }: ResourceParseWorkerLifetime = DEFAULT_WORKER_LIFETIME) {
+		this._workerPool = new WorkerPool<ResourceParseWorker>(
+			RESOURCE_PARSE_PARALLEL_LIMIT,
+			idleTimeoutMs,
+			() => this._createWorker(),
+			maxTasks,
+		);
+	}
 
 	async parseResource(
 		articleId: ArticleId,
@@ -111,7 +121,12 @@ export abstract class WorkerResourceParseClientBase implements ResourceParseClie
 
 				this._pending.delete(data.requestId);
 				if (type === "result") pending.resolve({ hash: data.hash, items: data.items });
-				else pending.reject(new Error("Resource parse worker request failed", { cause: data.error }));
+				else if (data.parseFailed)
+					pending.reject(new ResourceParseError("Resource parser failed", { cause: data.error }, data.hash));
+				else
+					pending.reject(
+						new Error(`Resource parse worker request failed: ${data.error.message}`, { cause: data.error }),
+					);
 				return;
 			}
 			default:

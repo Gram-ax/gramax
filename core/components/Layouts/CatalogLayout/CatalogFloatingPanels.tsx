@@ -1,3 +1,4 @@
+import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useIsEditorApp } from "@core-ui/hooks/useIsEditorApp";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
@@ -21,8 +22,9 @@ import { useIsStorageConnected } from "@ext/storage/logic/utils/useStorage";
 import { TemplatesPanel } from "@ext/templates/components/TemplatesPanel/TemplatesPanel";
 
 export const CatalogFloatingPanels = () => {
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const isEditorApp = useIsEditorApp();
+	const isCatalogReadOnly = PageDataContext.value?.conf?.isCatalogReadOnly;
 	const workspacePath = WorkspaceService.current()?.path;
 	const catalogName = useCatalogPropsStore((state) => extractCatalogName(state.data?.name));
 	// A reviewer is read-only on any branch outside their list; the panel is how they reach an allowed one.
@@ -31,18 +33,20 @@ export const CatalogFloatingPanels = () => {
 		workspacePath,
 		catalogName,
 	);
-	// The panel stays open across catalogs; a catalog without storage has no repository to diff against.
+	// Panels stay open across catalogs; a catalog without storage has no repository to diff or to read branches from.
 	const isStorageConnected = useIsStorageConnected();
 	const repositoryError = useCatalogPropsStore((state) => state.data?.repositoryError);
-	const canPublish = isStorageConnected && !repositoryError;
+	const hasRepository = isStorageConnected && !repositoryError;
+	const canShowMergeRequestPanel =
+		isEditorApp || (!isDocportal && isCatalogReadOnly === false && canEditCatalogContent);
 
 	return (
 		<>
-			{!isNext && <MergeRequestStateSync />}
+			{!isDocportal && <MergeRequestStateSync />}
+			{canShowMergeRequestPanel && <MergeRequestPanel />}
 			{isEditorApp && (
 				<>
-					{canPublish && <PublishPanel />}
-					<MergeRequestPanel />
+					{hasRepository && <PublishPanel />}
 					<ReviewPanel />
 					<InboxPanel />
 					<CatalogReportPanel />
@@ -52,10 +56,10 @@ export const CatalogFloatingPanels = () => {
 					<FragmentsPanel />
 				</>
 			)}
-			{isNext && <AgentChatPanel />}
-			<CatalogViewPanel />
-			{!isNext && <HistoryPanel />}
-			{(isNext || canEditCatalogContent) && <BranchPanel />}
+			{isDocportal && <AgentChatPanel />}
+			{!isDocportal && <CatalogViewPanel />}
+			{!isDocportal && <HistoryPanel />}
+			{(isDocportal || (canEditCatalogContent && hasRepository)) && <BranchPanel />}
 		</>
 	);
 };

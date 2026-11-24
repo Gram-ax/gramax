@@ -1,6 +1,6 @@
 import type MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { downloadFile } from "@core-ui/downloadResource";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import useChatStore from "@ext/agent/components/store/ChatStore";
 import { fetchStoredAttachment } from "@ext/agent/components/utils/fetchStoredAttachment";
 import type { ChatAttachment } from "@ext/agent/core/attachmentStore";
@@ -18,7 +18,7 @@ const showDownloadError = () =>
 
 export const useDownloadAttachment = (attachment: ChatAttachment, loadedBlob?: Blob | null) => {
 	const sessionId = useChatStore((s) => s.activeSessionId);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const [isDownloading, setIsDownloading] = useState(false);
 
 	const save = (blob: Blob) => downloadFile(blob, attachment.mime as MimeTypes, attachment.originalFilename);

@@ -1,4 +1,6 @@
 /** biome-ignore-all lint/style/useNamingConvention: expected */
+
+import type { Dependencies } from "@core/ContentCache/Dependency";
 import type Path from "@core/FileProvider/Path/Path";
 import {
 	type ArticleError,
@@ -22,7 +24,6 @@ import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/P
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import type { JSONContent } from "@tiptap/core";
 import type { RenderableTreeNode } from "../../../extensions/markdown/core/render/logic/Markdoc";
-import type { TocItem } from "../../../extensions/navigation/article/logic/createTocItems";
 import type { Category } from "../Category/Category";
 import { Item, type ItemEvents, type ItemProps, NAV_STRUCTURAL_PROPS, type UpdateItemProps } from "../Item/Item";
 
@@ -78,7 +79,17 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 		this._lastModified = init.lastModified;
 		this._fs = init.fs;
 		this._bodyStartLine = init.bodyStartLine;
+		this._titleInFrontmatter = Boolean(props.title);
 		this._setError(init.error);
+	}
+
+	/**
+	 * Whether the file names its own title. A leading heading in a file that does is the author's
+	 * heading, not a title waiting to be lifted out of the body — and the two look the same once the
+	 * lift has run, so the answer has to come from the file rather than from the props.
+	 */
+	get titleInFrontmatter(): boolean {
+		return this._titleInFrontmatter;
 	}
 
 	get events() {
@@ -136,6 +147,7 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 			this._syncFrontmatter(parsed);
 			const mutable = { content: "", props: parsed.props };
 			if (catalog) await this._fs.events.emit("item-read", { catalog, mutable });
+			this._titleInFrontmatter = Boolean(parsed.props?.title);
 			this._updateProps(mutable.props, NAV_STRUCTURAL_PROPS);
 		} catch (e) {
 			addEvent("article-refresh-failed", Level.Commands, { path: this._ref.path.value, error: String(e) });
@@ -143,6 +155,7 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 	}
 
 	private _bodyStartLine: number;
+	private _titleInFrontmatter: boolean;
 
 	get type() {
 		return ItemType.article;
@@ -203,6 +216,21 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 	async editContent(content: string) {
 		await this.updateContent(content);
 		this._throwIfWriteRefused();
+	}
+
+	/**
+	 * Properties a merge decided — every key it names, not only the ones an edit may touch: `order`,
+	 * `hidden` and `tags` are all things the other side can change, and an ordinary props update
+	 * leaves them alone. The caller saves, normally by writing the merged body straight after.
+	 */
+	setMergedProps(props: UpdateItemProps) {
+		// Read mid-merge, the file holds git's markers in its properties; the merge has decided all of them.
+		if (this._brokenFrontmatter) {
+			this._error = undefined;
+			this._props = props as P;
+			return;
+		}
+		this._updateProps(props, [...NAV_STRUCTURAL_PROPS, ...Object.keys(props)]);
 	}
 
 	/**
@@ -340,13 +368,14 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 		const parsed = this._fs.parseMarkdown(raw.toString());
 		this._content = parsed.content;
 		this._bodyStartLine = parsed.bodyStartLine ?? 1;
+		this._titleInFrontmatter = Boolean(parsed.props?.title);
 		this._syncFrontmatter(parsed);
 	}
 }
 
 export interface Content {
-	tocItems: TocItem[];
 	editTree: JSONContent;
 	renderTree: RenderableTreeNode;
 	parsedContext: PrivateParserContext;
+	dependencies: Dependencies;
 }

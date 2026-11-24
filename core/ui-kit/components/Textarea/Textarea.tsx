@@ -1,8 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { clientOnly } from "./clientOnly";
 
-export const Textarea = dynamic(
-	() => import("ics-ui-kit/components/textarea").then((mod) => ({ default: mod.Textarea })),
-	{ ssr: false },
-);
+export const Textarea = clientOnly(() => import("ics-ui-kit/components/textarea").then((mod) => mod.Textarea));

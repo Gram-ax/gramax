@@ -10,6 +10,9 @@ import type { Mark, Node } from "@tiptap/pm/model";
 const isPlainURL = (state: MarkdownSerializerState, link: Mark, parent: Node, index: number) => {
 	const href = link.attrs.href;
 	if (link.attrs.title || !/^\w+:/.test(href) || MarkdownSerializerState.escape(href) !== href) return false;
+	// A standalone angle-bracket URL would interrupt the paragraph after the break.
+	const previousType = parent.maybeChild(index - 1)?.type.name;
+	if (previousType === "hard_break" || previousType === "soft_break") return false;
 	const content = parent.child(index);
 	if (!content.isText || content.text !== href) return false;
 	if (content.marks.some((mark) => !mark.eq(link) && !state.marks[mark.type.name].mixable)) return false;

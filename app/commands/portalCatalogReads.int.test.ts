@@ -44,9 +44,10 @@ describe("catalog reads on DocPortal", () => {
 				"A/.doc-root.yaml": docRoot("A"),
 				"A/article.md": articleMd(
 					"A article",
-					"## A heading\n\ntext\n\n![](./image.png)\n\n[openapi:./api.yaml]",
+					"## A heading\n\ntext\n\n![](./image.png)\n\n[openapi:./api.yaml]\n\n[video:./clip.mp4:Clip]",
 				),
 				"A/image.png": "A image",
+				"A/clip.mp4": "A video",
 				"A/unshown.png": "A image no article shows",
 				"A/section/deep.md": articleMd("A deep", "![](../image.png)"),
 				"A/.gramax/fragments/a-fragment.md": articleMd(
@@ -201,6 +202,15 @@ describe("catalog reads on DocPortal", () => {
 			expect(await read({ catalogName: "A", fullResourcePath: "image.png" })).toBe("A image");
 		});
 
+		test("does not hand a portal's video over whole, which it would pull and read into memory", async () => {
+			app.portalMedia = {} as Application["portalMedia"];
+			try {
+				expect(await read({ catalogName: "A", fullResourcePath: "clip.mp4" })).toBeNull();
+			} finally {
+				app.portalMedia = undefined;
+			}
+		});
+
 		test("does not serve a resource of a catalog the reader cannot read", async () => {
 			expect(await read({ catalogName: "B", fullResourcePath: "secret.png" })).toBeNull();
 		});
@@ -276,6 +286,10 @@ describe("catalog reads on DocPortal", () => {
 		test("does not read a catalog the reader cannot read", async () => {
 			expect((await refFiles("B", "B/secret.md", { refs: ["./secret.yaml"] })) ?? {}).toEqual({});
 		});
+
+		test("does not read a file the article shows that is no spec, as its video", async () => {
+			expect(await refFiles("A", "A/article.md", { refs: ["./clip.mp4"] })).toEqual({});
+		});
 	});
 
 	describe("dbDiagram", () => {
@@ -284,6 +298,16 @@ describe("catalog reads on DocPortal", () => {
 				catalogName: "B",
 				articlePath: "B/secret.md",
 				path: "./secret.yaml",
+			});
+
+			expect(result).toBeUndefined();
+		});
+
+		test("does not draw from a file of the catalog that is no diagram, as a video", async () => {
+			const { result } = await callAsPortal(app, commands, commands.elements.diagram.getDbDiagram, reader, {
+				catalogName: "A",
+				articlePath: "A/article.md",
+				path: "./clip.mp4",
 			});
 
 			expect(result).toBeUndefined();
@@ -356,7 +380,7 @@ describe("catalog reads on DocPortal", () => {
 	});
 
 	describe("catalog/getProps", () => {
-		// The Next server has no `window`; the jest setup adds one without `sessionStorage`, which `LastVisited` reads.
+		// The portal server has no `window`; the jest setup adds one without `sessionStorage`, which `LastVisited` reads.
 		const serverGlobal = global as { window?: unknown };
 		let testWindow: unknown;
 		beforeAll(() => {
@@ -453,41 +477,7 @@ describe("catalog reads on DocPortal", () => {
 		});
 	});
 
-	describe("catalog/share/getShareTicket", () => {
-		const shareLink = async (user: User, group: string) =>
-			(
-				await callAsPortal(app, commands, findCommand(commands, "catalog/share/getShareTicket"), user, {
-					catalogName: "S",
-					path: "S/page.md",
-					group,
-					date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-				})
-			).result;
-
-		test("an editor of the catalog gets a link for one of its groups", async () => {
-			const editor = new PortalUser({ catalogs: { S: ["ReadCatalogContent", "EditCatalog"] } });
-
-			expect(await shareLink(editor, "staff")).toContain("?t=");
-		});
-
-		test("an editor cannot put another permission in the link", async () => {
-			const editor = new PortalUser({ catalogs: { S: ["ReadCatalogContent", "EditCatalog"] } });
-
-			expect(await shareLink(editor, "ReadCatalogContent")).toBeUndefined();
-		});
-
-		test("a reader of the catalog gets no link", async () => {
-			expect(
-				await shareLink(new PortalUser({ catalogs: { S: ["ReadCatalogContent"] } }), "staff"),
-			).toBeUndefined();
-		});
-
-		test("a user who cannot read the catalog gets no link", async () => {
-			expect(await shareLink(reader, "staff")).toBeUndefined();
-		});
-	});
-
-	// The public API routes of apps/next and apps/docportal, and commands calling each other, run `do` without the
+	// The public API routes of apps/docportal, and commands calling each other, run `do` without the
 	// middleware chain, so each command still has to refuse by itself.
 	describe("commands called directly", () => {
 		const direct = async (path: string, query: Record<string, string>, body?: unknown) => {

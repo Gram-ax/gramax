@@ -4,10 +4,13 @@ import t from "@ext/localization/locale/translate";
 export const getGesErrorTitle = (code: GesErrorCode): string => {
 	switch (code) {
 		case "offline":
-		case "unavailable":
 			return t("enterprise.admin.errors.causes.offline");
+		case "unavailable":
+			return t("enterprise.admin.errors.causes.unavailable");
 		case "workspace-editor-required":
 			return t("enterprise.admin.errors.causes.workspace-editor-required");
+		case "config-storage-unavailable":
+			return t("enterprise.admin.errors.causes.config-storage-unavailable");
 		default:
 			return t("enterprise.admin.errors.causes.unknown");
 	}
@@ -16,10 +19,13 @@ export const getGesErrorTitle = (code: GesErrorCode): string => {
 export const getGesErrorBadgeText = (code: GesErrorCode): string => {
 	switch (code) {
 		case "offline":
-		case "unavailable":
 			return t("enterprise.admin.errors.no-connection");
+		case "unavailable":
+			return t("enterprise.admin.errors.causes.unavailable");
 		case "workspace-editor-required":
 			return t("enterprise.admin.errors.causes.workspace-editor-required");
+		case "config-storage-unavailable":
+			return t("enterprise.admin.errors.storage-unavailable");
 		default:
 			return t("enterprise.admin.errors.causes.unknown");
 	}
@@ -28,10 +34,15 @@ export const getGesErrorBadgeText = (code: GesErrorCode): string => {
 export const getGesErrorDescription = (code: GesErrorCode, url: string): string => {
 	switch (code) {
 		case "offline":
-		case "unavailable":
 			return t("enterprise.admin.errors.descriptions.offline").replace("{url}", url);
+		case "unavailable":
+			return t("enterprise.admin.errors.descriptions.unavailable").replace("{url}", url);
 		case "workspace-editor-required":
 			return t("enterprise.admin.errors.descriptions.workspace-editor-required");
+		case "group-archive-refused":
+			return t("enterprise.admin.errors.descriptions.group-archive-refused");
+		case "config-storage-unavailable":
+			return t("enterprise.admin.errors.descriptions.config-storage-unavailable");
 		default:
 			return t("enterprise.admin.errors.descriptions.unknown");
 	}

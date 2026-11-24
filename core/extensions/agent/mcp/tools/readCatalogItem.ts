@@ -3,6 +3,7 @@ import type { Category } from "@core/FileStructue/Category/Category";
 import { agentConfig } from "../../core/agentConfig";
 import { getAgentMode } from "../../core/agentMode";
 import AgentResourcesProvider from "../../core/agentResourcesProvider";
+import { getSkill } from "../../core/agentSkills";
 import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
 import { AgentArticleParser } from "../parser";
 import { MarkdownDocumentParser, type MarkdownHeading } from "../parser/markdownParser";
@@ -35,7 +36,7 @@ export async function runReadCatalogItem({
 		let readHeadings: () => Promise<MarkdownHeading[]> | MarkdownHeading[];
 		let readSection: (id: string) => Promise<string> | string;
 
-		const skill = await AgentResourcesProvider.getSkill(app, ctx, commands, catalogName, itemPath, sessionId);
+		const skill = await getSkill(app, ctx, commands, catalogName, itemPath, sessionId);
 		if (skill) {
 			lookup = new CatalogItemLookup(catalogName, itemPath, skill.name);
 			fullMarkdown = skill.content;

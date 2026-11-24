@@ -2,9 +2,11 @@ import { listTypes } from "@ext/markdown/elements/joinLists/joinLists";
 import getNodeByPos from "@ext/markdown/elementsUtils/getNodeByPos";
 import isTypeOf from "@ext/markdown/elementsUtils/isTypeOf";
 import type { ChainedCommands, Editor } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
 
 const toggleListPrepare = (editor: Editor, chain: ChainedCommands) => {
-	const { from, to } = editor.state.selection;
+	const { selection } = editor.state;
+	const { from, to } = selection;
 	const doc = editor.state.doc;
 	const toggledNodesPositions: number[] = [];
 
@@ -53,7 +55,7 @@ const toggleListPrepare = (editor: Editor, chain: ChainedCommands) => {
 	}
 
 	const shouldRun = toggledNodesPositions.length > 0 || listPositions.length > 0;
-	const selectFromStart = from === doc.firstChild.content.size + 2;
+	const selectFromStart = !(selection instanceof NodeSelection) && from === doc.firstChild.content.size + 2;
 	if (shouldRun || selectFromStart) {
 		const shiftBecauseDelete = listPositions.length > 0 ? 2 : 0; //bulletListStart + listItemStart
 		const shiftFrom = shiftBecauseDelete - (selectFromStart ? 2 : 0);

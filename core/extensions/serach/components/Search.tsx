@@ -59,6 +59,12 @@ export const Search = (props: SearchProps) => {
 					"max-h-[85%] lg:max-h-[85%] translate-y-0 lg:translate-y-0 overflow-visible",
 					"focus-visible:outline-none font-sans [&_ol]:list-none",
 				)}
+				onEscapeKeyDown={(event) => {
+					// The first Escape closes the suggestions; the dialog stays for the second.
+					if (!state.suggestions.open) return;
+					event.preventDefault();
+					state.suggestions.dismiss();
+				}}
 				onKeyDown={keyboard.onKeyDown}
 				overlayType="dimmed"
 				showCloseButton={false}

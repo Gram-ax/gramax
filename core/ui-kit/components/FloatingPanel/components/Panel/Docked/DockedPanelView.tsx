@@ -4,7 +4,6 @@ import { cn } from "ics-ui-kit/lib/utils";
 import type { PanelDragState } from "../../../hooks/usePanelDrag";
 import type { PanelId } from "../../../types/FloatingPanelTypes";
 import { PanelBody } from "../Common/PanelBody";
-import { DockedAction } from "./DockedAction";
 
 type DockedPanelViewProps = {
 	id: PanelId;
@@ -14,7 +13,6 @@ type DockedPanelViewProps = {
 	drag: PanelDragState;
 	onDragStart: () => void;
 	onClose: () => void;
-	onUndock: () => void;
 };
 
 export const DockedPanelView = ({
@@ -25,7 +23,6 @@ export const DockedPanelView = ({
 	drag,
 	onDragStart,
 	onClose,
-	onUndock,
 }: DockedPanelViewProps) => {
 	const { attributes, listeners, setNodeRef, transform, isDragging, dockedDragRect } = drag;
 	const isFloatingWhileDragging = isDragging && dockedDragRect;
@@ -56,13 +53,7 @@ export const DockedPanelView = ({
 						: undefined
 				}
 			>
-				<PanelBody
-					action={<DockedAction onUndock={onUndock} />}
-					drag={{ listeners, attributes, isDragging }}
-					id={id}
-					onClose={onClose}
-					title={title}
-				/>
+				<PanelBody drag={{ listeners, attributes, isDragging }} id={id} onClose={onClose} title={title} />
 			</GlassPanel>
 		</>
 	);

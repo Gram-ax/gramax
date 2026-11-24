@@ -13,9 +13,17 @@ interface DiffLineContainerProps {
 	type: DiffLineType;
 	placement: DiffLinePlacement;
 	interactive?: boolean;
+	/**
+	 * The line holds its own control, which carries the name instead of the container.
+	 *
+	 * `img` is children-presentational: assistive tech prunes everything inside it, so a button in
+	 * there cannot be found or activated at all.
+	 */
+	hasControl?: boolean;
 	tooltipText?: string;
 	tooltipOffset?: [number, number];
 	onClick?: () => void;
+	className?: string;
 }
 
 export const DiffLineContainer = ({
@@ -23,24 +31,26 @@ export const DiffLineContainer = ({
 	type,
 	placement,
 	interactive,
+	hasControl,
 	tooltipText,
 	tooltipOffset,
 	onClick,
+	className,
 }: DiffLineContainerProps) => {
 	const style: CSSProperties = { ...placement, width: CLICK_AREA };
 	const label = tooltipText ?? (type === "comment" ? undefined : t(`diff.type.${type}`));
-	const container = (
-		<div
-			aria-label={label}
-			className={cn(
-				"diff-line absolute opacity-50 hover:opacity-100",
-				`diff-line-${type}`,
-				interactive && "has-content hover:cursor-pointer",
-			)}
-			onClick={onClick}
-			role="img"
-			style={style}
-		>
+	const classes = cn(
+		"diff-line absolute opacity-50 hover:opacity-100",
+		`diff-line-${type}`,
+		interactive && "has-content hover:cursor-pointer",
+		className,
+	);
+	const container = hasControl ? (
+		<div className={classes} onClick={onClick} style={style}>
+			{children}
+		</div>
+	) : (
+		<div aria-label={label} className={classes} onClick={onClick} role="img" style={style}>
 			{children}
 		</div>
 	);

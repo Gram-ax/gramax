@@ -1,7 +1,8 @@
 import t from "@ext/localization/locale/translate";
-import BpmnRenderError from "@ext/markdown/elements/diagrams/diagrams/bpmn/bpmnRenderError";
+import BpmnRenderError, { classifyBpmnError } from "@ext/markdown/elements/diagrams/diagrams/bpmn/bpmnRenderError";
 import getBoundsFromModel, { type Bounds } from "@ext/markdown/elements/diagrams/diagrams/bpmn/getBoundsFromModel";
 import installSvgDomShim from "@ext/markdown/elements/diagrams/diagrams/bpmn/svgDomShim";
+import { reportDiagramError, toAuthorFacingError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
 
 /** Палитра аргументом, не через CSS: при растеризации в PDF и DOCX `var(--token)` даёт чёрное. */
 export interface BpmnPalette {
@@ -25,42 +26,47 @@ const withCanvasSize = (svg: string, bounds: Bounds): string => {
 };
 
 const getBpmnDiagram = async (diagramContent: string, palette: BpmnPalette = DEFAULT_BPMN_PALETTE): Promise<string> => {
-	if (!diagramContent) throw new BpmnRenderError("no-content", t("diagram.error.cannot-get-data"));
-
-	if (typeof document === "undefined")
-		throw new BpmnRenderError(
-			"dom-unavailable",
-			t("diagram.error.cannot-get-data"),
-			new Error("bpmn: DOM is unavailable"),
-		);
-
-	installSvgDomShim();
-
-	const { default: Viewer } = await import("bpmn-js/lib/Viewer");
-
-	const container = document.createElement("div");
-	document.body.appendChild(container);
-	const viewer = new Viewer({
-		container,
-		bpmnRenderer: {
-			defaultStrokeColor: palette.stroke,
-			defaultFillColor: palette.fill,
-			defaultLabelColor: palette.label,
-		},
-	});
-
 	try {
-		await viewer.importXML(diagramContent);
-		const { svg } = await viewer.saveSVG();
-		const bounds = getBoundsFromModel(viewer.get("elementRegistry"));
-		return bounds ? withCanvasSize(svg, bounds) : svg;
+		if (!diagramContent) throw new BpmnRenderError("no-content", t("diagram.error.cannot-get-data"));
+
+		if (typeof document === "undefined")
+			throw new BpmnRenderError(
+				"dom-unavailable",
+				t("diagram.error.cannot-get-data"),
+				new Error("bpmn: DOM is unavailable"),
+			);
+
+		installSvgDomShim();
+
+		const { default: Viewer } = await import("bpmn-js/lib/Viewer");
+
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const viewer = new Viewer({
+			container,
+			bpmnRenderer: {
+				defaultStrokeColor: palette.stroke,
+				defaultFillColor: palette.fill,
+				defaultLabelColor: palette.label,
+			},
+		});
+
+		try {
+			try {
+				await viewer.importXML(diagramContent);
+			} catch (error) {
+				throw classifyBpmnError(error);
+			}
+			const { svg } = await viewer.saveSVG();
+			const bounds = getBoundsFromModel(viewer.get("elementRegistry"));
+			return bounds ? withCanvasSize(svg, bounds) : svg;
+		} finally {
+			viewer.destroy();
+			container.remove();
+		}
 	} catch (error) {
-		// Файл без BPMN DI — штатный отказ bpmn-js, а не сбой: рисовать нечего.
-		const cause = error instanceof Error ? error.message : String(error);
-		throw new BpmnRenderError("invalid-syntax", t("diagram.error.invalid-syntax"), new Error(cause));
-	} finally {
-		viewer.destroy();
-		container.remove();
+		reportDiagramError(error, { type: "Bpmn", phase: "render" });
+		throw toAuthorFacingError(error);
 	}
 };
 

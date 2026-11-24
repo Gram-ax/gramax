@@ -1,49 +1,25 @@
 import getApplication from "@app/node/app";
-import TestContext from "@app/test/TestContext";
+import { PortalUser } from "@app/test/serverAccess";
+import SecurityRules from "@ext/security/logic/SecurityRules";
 import getItemRef from "../../workspace/test/getItemRef";
 
-const getSecurityRulesData = async () => {
-	const app = await getApplication();
-
-	const workspace = app.wm.current();
-	const categoryTestCatalog = await workspace.getContextlessCatalog("RulesCategoryTestCatalog");
-	const catalogTestCatalog = await workspace.getContextlessCatalog("RulseCatalogTestCatalog");
-	const articleTestCatalog = await workspace.getContextlessCatalog("RulseArticleTestCatalog");
-
-	const categoryItemRef = getItemRef(categoryTestCatalog, "category/_index.md");
-	const articleItemRef = getItemRef(articleTestCatalog, "category/testRules_en.md");
-	const articleRuItemRef = getItemRef(articleTestCatalog, "category/testRules.md");
-
-	return {
-		app,
-		articleRuItemRef,
-		articleItemRef,
-		articleTestCatalog,
-		catalogTestCatalog,
-		categoryItemRef,
-		categoryTestCatalog,
-	};
-};
+// `private: true` in the fixtures means the reader needs the default "ics-it" permission on the catalog.
+const PRIVATE_PERMISSION = "ics-it";
 
 describe("Security Rules фильтрует приватные", () => {
 	describe("item", () => {
-		test("article", async () => {
-			const { app, articleRuItemRef, articleTestCatalog } = await getSecurityRulesData();
+		test.each([
+			["article", "RulseArticleTestCatalog", "category/testRules.md"],
+			["category", "RulesCategoryTestCatalog", "category/_index.md"],
+		])("%s is hidden from a reader without its permission and shown to one who has it", async (_, name, path) => {
+			const app = await getApplication();
+			const catalog = await app.wm.current().getContextlessCatalog(name);
+			const item = catalog.findItemByItemRef(getItemRef(catalog, path));
+			const canRead = (user: PortalUser) => new SecurityRules(user).getItemFilter()(item, catalog);
 
-			const sitePresenter = app.sitePresenterFactory.fromContext(new TestContext());
-
-			const links = await sitePresenter.getCatalogNav(articleTestCatalog, "");
-
-			expect(links.find((f) => f.ref.path == articleRuItemRef.path.value)).toBeUndefined();
-		});
-
-		test("category", async () => {
-			const { app, categoryItemRef, categoryTestCatalog } = await getSecurityRulesData();
-
-			const sitePresenter = app.sitePresenterFactory.fromContext(new TestContext());
-
-			const links = await sitePresenter.getCatalogNav(categoryTestCatalog, "");
-			expect(links.find((f) => f.ref.path == categoryItemRef.path.value)).toBeUndefined();
+			expect(item).toBeTruthy();
+			expect(canRead(new PortalUser({}))).toBe(false);
+			expect(canRead(new PortalUser({ catalogs: { [name]: [PRIVATE_PERMISSION] } }))).toBe(true);
 		});
 	});
 });

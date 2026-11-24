@@ -61,15 +61,18 @@ export default class InboxProvider extends ArticleProvider {
 	): Promise<InboxArticle[]> {
 		if (filterUserMail) await this.readArticles();
 		const values = (await super.getItems(true)) as Article<InboxProps>[];
+		const conflicted = await this._conflictedPaths();
 		const notes: InboxArticle[] = [];
 
 		for (const item of values) {
 			const props: InboxProps = item.props;
 			const author = AuthorInfoCodec.deserialize(props.author);
-			if (filterUserMail && !isSameEmail(author.email, filterUserMail)) continue;
+			// A conflict is the reader's to answer whoever wrote the note, so the filter never hides one.
+			const hasConflict = conflicted.has(this._catalog.getRepositoryRelativePath(item.ref).value);
+			if (filterUserMail && !hasConflict && !isSameEmail(author?.email, filterUserMail)) continue;
 
 			const editTree = await this.getEditTree(item.ref.path.name, parser, parserContextFactory, ctx);
-			notes.push({ ...this._createItem<InboxArticle>(item), editTree });
+			notes.push({ ...this._createItem<InboxArticle>(item), editTree, hasConflict });
 		}
 
 		return notes;
@@ -80,7 +83,7 @@ export default class InboxProvider extends ArticleProvider {
 		const setOfUsers = new Set<string>();
 		items.forEach((item) => {
 			const author = AuthorInfoCodec.deserialize(item.props.author);
-			setOfUsers.add(author?.email);
+			if (author?.email) setOfUsers.add(author.email);
 		});
 
 		return Array.from(setOfUsers);

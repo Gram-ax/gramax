@@ -1,22 +1,25 @@
-import { cn } from "@core-ui/utils/cn";
+import useMediaQuery from "@core-ui/hooks/useMediaQuery";
 import t from "@ext/localization/locale/translate";
 import { Button, type ButtonProps, LoadingButtonTemplate } from "@ui-kit/Button";
 import { type ConfirmOptions, ConfirmPopover } from "@ui-kit/ConfirmPopover";
-import { Divider } from "@ui-kit/Divider";
 import { Icon } from "@ui-kit/Icon";
-import {
-	HOME_LAYOUT_EDIT_BAR_ANIMATION_DURATION,
-	useHomeLayoutEditBarPresence,
-} from "./hooks/useHomeLayoutEditBarPresence";
+import { TextOverflowTooltip } from "@ui-kit/Tooltip";
+import { createPortal } from "react-dom";
+import { useHomeLayoutEditBarSlot } from "./HomeLayoutEditBarSlot";
+import HomeLayoutExitPopover from "./HomeLayoutExitPopover";
 import type { HomeLayoutEditScope } from "./utils/homeLayoutTypes";
+import type { WidgetKind } from "./utils/widgetMutations";
+import AddWidgetMenu from "./widgets/AddWidgetMenu";
 
 interface HomeLayoutEditBarProps {
 	editScope: HomeLayoutEditScope | null;
 	onCancel: () => void;
 	onSave: () => void;
-	cancelConfirmation?: ConfirmOptions;
+	onSaveOnExit?: () => void;
+	hasUnsavedChanges?: boolean;
 	saveConfirmation?: ConfirmOptions;
 	onAddSection?: () => void;
+	onAddWidget?: (kind: WidgetKind) => void;
 	isSaving?: boolean;
 }
 
@@ -39,81 +42,92 @@ const HomeLayoutEditBar = ({
 	editScope,
 	onCancel,
 	onSave,
-	cancelConfirmation,
+	onSaveOnExit = onSave,
+	hasUnsavedChanges = false,
 	saveConfirmation,
 	onAddSection,
+	onAddWidget,
 	isSaving = false,
 }: HomeLayoutEditBarProps) => {
-	const { scope, presenceState } = useHomeLayoutEditBarPresence(editScope);
-	if (!scope) return null;
+	const slot = useHomeLayoutEditBarSlot()?.slot;
+	const compactActions = useMediaQuery("(max-width: 639px)");
+	if (!editScope || !slot) return null;
 
-	const title = scope === "personal" ? t("editing-personal-homepage-view") : t("editing-shared-homepage-view");
-	return (
-		<div className="pointer-events-none fixed inset-x-0 bottom-4 z-[var(--z-index-toolbar)] flex justify-center px-4">
-			<div
-				className={cn(
-					"inline-flex max-w-full items-center gap-2 rounded-2xl bg-inverse-primary-bg py-2 pr-2 pl-4 text-inverse-primary-fg shadow-hard-base motion-reduce:animate-none",
-					presenceState === "open"
-						? "pointer-events-auto animate-in fade-in-0 slide-in-from-bottom-full ease-out"
-						: "animate-out fade-out-0 slide-out-to-bottom-full ease-in [animation-fill-mode:forwards]",
+	const title = editScope === "personal" ? t("editing-personal-homepage-view") : t("editing-shared-homepage-view");
+	return createPortal(
+		<div className="flex min-w-0 flex-1 items-center gap-2">
+			<div className="flex min-w-0 flex-1 items-center gap-2.5" title={compactActions ? title : undefined}>
+				<Icon
+					className="shrink-0 text-muted"
+					icon={editScope === "personal" ? "user-round" : "users"}
+					size="sm"
+				/>
+				{compactActions ? (
+					<span className="sr-only">{title}</span>
+				) : (
+					<TextOverflowTooltip className="text-sm font-medium">{title}</TextOverflowTooltip>
 				)}
-				style={{ animationDuration: `${HOME_LAYOUT_EDIT_BAR_ANIMATION_DURATION}ms` }}
-			>
-				<div className="flex min-w-0 flex-1 items-center gap-2.5">
-					<Icon
-						className=" shrink-0 text-inverse-muted"
-						icon={scope === "personal" ? "user-round" : "users"}
-						size="sm"
-					/>
-					<span className="truncate text-xs font-medium">{title}</span>
-				</div>
-
-				<div className="flex shrink-0 items-center gap-2">
-					<div className="flex items-center gap-1">
-						<Divider className="h-5 bg-inverse-border max-[520px]:hidden" orientation="vertical" />
-					</div>
-
-					<div className="flex items-center gap-3">
-						<Button
-							className="!bg-transparent !text-inverse-secondary-fg hover:!bg-inverse-hover hover:!text-inverse-primary-fg"
-							disabled={!onAddSection || isSaving}
-							onClick={onAddSection}
-							size="xs"
-							startIcon="plus"
-							variant="ghost"
-						>
-							{t("add-section")}
-						</Button>
-						<ConfirmableButton
-							className="!bg-transparent !text-inverse-secondary-fg hover:!bg-inverse-hover hover:!text-inverse-primary-fg"
-							confirmation={cancelConfirmation}
-							disabled={isSaving}
-							onClick={onCancel}
-							size="xs"
-							variant="ghost"
-						>
-							{t("cancel")}
-						</ConfirmableButton>
-						{isSaving ? (
-							<LoadingButtonTemplate
-								className="[&>div]:flex-row-reverse !bg-[hsl(var(--inverse-accent))] !text-[hsl(var(--inverse-accent-text))]"
-								size="xs"
-								text={t("save")}
-							/>
-						) : (
-							<ConfirmableButton
-								className="!bg-[hsl(var(--inverse-accent))] !text-[hsl(var(--inverse-accent-text))] hover:!bg-[hsl(var(--inverse-accent-hover))]"
-								confirmation={saveConfirmation}
-								onClick={onSave}
-								size="xs"
-							>
-								{t("save")}
-							</ConfirmableButton>
-						)}
-					</div>
-				</div>
 			</div>
-		</div>
+
+			<div className="flex shrink-0 items-center gap-2">
+				{onAddWidget && (
+					<AddWidgetMenu align="end" disabled={isSaving} onSelect={onAddWidget} side="bottom">
+						<Button endIcon="chevron-down" size="sm" startIcon="plus" variant="outline">
+							{t("add-widget")}
+						</Button>
+					</AddWidgetMenu>
+				)}
+				<Button
+					aria-label={t("add-section")}
+					className={compactActions ? "size-8 p-0" : undefined}
+					disabled={!onAddSection || isSaving}
+					onClick={onAddSection}
+					size="sm"
+					startIcon="plus"
+					title={compactActions ? t("add-section") : undefined}
+					variant="outline"
+				>
+					{compactActions ? undefined : t("add-section")}
+				</Button>
+				<HomeLayoutExitPopover
+					hasUnsavedChanges={hasUnsavedChanges}
+					isSaving={isSaving}
+					onDiscard={onCancel}
+					onSave={onSaveOnExit}
+				>
+					<Button
+						aria-label={t("exit")}
+						className={compactActions ? "size-8 p-0" : undefined}
+						disabled={isSaving}
+						size="sm"
+						title={compactActions ? t("exit") : undefined}
+						variant="ghost"
+					>
+						{compactActions ? <Icon icon="x" size="sm" /> : t("exit")}
+					</Button>
+				</HomeLayoutExitPopover>
+				{isSaving ? (
+					<LoadingButtonTemplate
+						aria-label={t("save")}
+						className={compactActions ? "size-8 p-0" : "[&>div]:flex-row-reverse"}
+						size="sm"
+						text={compactActions ? undefined : t("save")}
+					/>
+				) : (
+					<ConfirmableButton
+						aria-label={t("save")}
+						className={compactActions ? "size-8 p-0" : undefined}
+						confirmation={saveConfirmation}
+						onClick={onSave}
+						size="sm"
+						title={compactActions ? t("save") : undefined}
+					>
+						{compactActions ? <Icon icon="check" size="sm" /> : t("save")}
+					</ConfirmableButton>
+				)}
+			</div>
+		</div>,
+		slot,
 	);
 };
 

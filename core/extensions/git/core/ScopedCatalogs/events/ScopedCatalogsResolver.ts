@@ -25,7 +25,7 @@ export default class ScopedCatalogsResolver implements EventHandlerCollection {
 	) {}
 
 	mount(): void {
-		if (getExecutingEnvironment() === "next") return; // todo: add support in docportal
+		if (getExecutingEnvironment() === "docportal") return; // todo: add support in docportal
 
 		const token = this._workspace.events.on("on-catalog-resolve", async ({ mutableCatalog, metadata }) => {
 			const refname = metadata;

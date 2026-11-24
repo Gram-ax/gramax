@@ -398,3 +398,6 @@ export const getTableSizes = (table: HTMLTableElement): TableSizes => {
 
 	return { cols, colIndexes, rows, rowIndexes };
 };
+
+export const isEmptyCell = (cell: Node) =>
+	cell.childCount === 1 && cell.firstChild.isTextblock && cell.firstChild.childCount === 0;

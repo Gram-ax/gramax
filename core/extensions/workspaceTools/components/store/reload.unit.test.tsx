@@ -1,8 +1,8 @@
 import AppBusy from "@core-ui/AppBusy";
+import t from "@ext/localization/locale/translate";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import type { ReloadResult, WorkspaceToolsState } from "../../model/types";
 import type { ApiResult } from "../api/workspaceToolsApi";
-import { tui } from "../locale";
 import { WorkspaceToolsReloadConfirm } from "../root/WorkspaceToolsReloadConfirm";
 import { answer, toolsState } from "../testUtils/toolsState";
 import { useWorkspaceToolsActions } from "./useWorkspaceToolsActions";
@@ -16,12 +16,16 @@ const mockApi = {
 const mockRefreshPage = jest.fn();
 const mockToast = jest.fn();
 
-jest.mock("@ext/localization/locale/translate", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: (key: string) => key,
-	getCurrentLanguage: () => "ru",
-}));
+jest.mock("@ext/localization/locale/translate", () => {
+	const actual = jest.requireActual("@ext/localization/locale/translate");
+	return {
+		...actual,
+		// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+		__esModule: true,
+		default: (key: string, values?: Record<string, string | number>) => actual.default(key, values, "ru"),
+		getCurrentLanguage: () => "ru",
+	};
+});
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: jest.fn() }) }));
 jest.mock("@core-ui/utils/initGlobalFuncs", () => ({ refreshPage: () => mockRefreshPage() }));
 jest.mock("@ui-kit/Toast", () => ({
@@ -200,7 +204,7 @@ describe("a way into the tools that leads nowhere", () => {
 
 		await openMissingTool(toolsState({ error: failedUpdate }));
 
-		expect(mockToast).toHaveBeenCalledWith(tui("open.not-loaded"), { status: "info" });
+		expect(mockToast).toHaveBeenCalledWith(t("workspace-tools.open.not-loaded"), { status: "info" });
 		expect(useWorkspaceToolsStore.getState().dismissedErrorSeq).toBe(3);
 	});
 

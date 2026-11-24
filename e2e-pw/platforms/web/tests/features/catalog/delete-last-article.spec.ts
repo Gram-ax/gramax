@@ -13,7 +13,10 @@ catalogTest.use({
 });
 
 catalogTest("deleting the last article leaves the navigation empty", async ({ catalogPage }) => {
+	const rows = catalogPage.articleTree.getByRole("listitem");
+	await expect(rows).toHaveCount(1);
+
 	await catalogPage.deleteNavItem("Only");
 
-	await expect(catalogPage.navItem("Only")).toHaveCount(0);
+	await expect(rows).toHaveCount(0);
 });

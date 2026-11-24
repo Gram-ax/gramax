@@ -4,7 +4,7 @@ import { DIFF_COLLAPSE } from "@ext/git/core/Diff/logic/collapseThresholds";
 import { resolveDefaultLanguage } from "@ext/localization/core/model/Language";
 import { Level as OtelLogLevel } from "@ext/loggers/opentelemetry/span";
 import { UpdateCheckFrequency } from "@ext/settings/logic/updateCheckPolicy";
-import { resolveDefaultTheme } from "@ext/Theme/Theme";
+import { resolveDefaultTheme, type ThemeSetting } from "@ext/Theme/Theme";
 import { Level, setting, Target } from "../logic/settings";
 
 const APP_OR_WORKSPACE = Level.app | Level.workspace;
@@ -18,7 +18,7 @@ export const AppSettings = {
 			availableAt: APP_OR_WORKSPACE,
 			clientOverridable: true,
 		}),
-		theme: setting({
+		theme: setting<ThemeSetting>({
 			target: Target.all,
 			default: resolveDefaultTheme(),
 			availableAt: APP_OR_WORKSPACE,

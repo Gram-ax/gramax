@@ -40,6 +40,10 @@ pub fn read(fs: FsScope, path: &Path) -> Result<Vec<u8>> {
 	fs.open().read(path)
 }
 
+pub fn read_range(fs: FsScope, path: &Path, offset: u64, length: usize) -> Result<Vec<u8>> {
+	fs.open().read_range(path, offset, length)
+}
+
 pub fn read_dir_names(fs: FsScope, path: &Path) -> Result<Vec<String>> {
 	fs.open().read_dir_names(path)
 }
@@ -54,6 +58,10 @@ pub fn read_link(fs: FsScope, path: &Path) -> Result<PathBuf> {
 
 pub fn write(fs: FsScope, path: &Path, data: &[u8], compress: Option<CompressOptions>) -> Result<()> {
 	fs.open().write(path, data, compress)
+}
+
+pub fn append(fs: FsScope, path: &Path, data: &[u8]) -> Result<()> {
+	fs.open().append(path, data)
 }
 
 pub fn mv(fs: FsScope, from: &Path, to: &Path) -> Result<()> {

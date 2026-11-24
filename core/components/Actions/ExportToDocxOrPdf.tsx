@@ -30,6 +30,7 @@ const ExportToDocxOrPdf = (props: ExportToDocxOrPdfProps) => {
 						exportFormat={ExportFormat.docx}
 						fileName={fileName}
 						isCategory={isCategory}
+						isCategoryItem={isCategory}
 						itemRefPath={itemRefPath}
 						title={title}
 					/>
@@ -38,6 +39,7 @@ const ExportToDocxOrPdf = (props: ExportToDocxOrPdfProps) => {
 					exportFormat={ExportFormat.docx}
 					fileName={fileName}
 					isCategory={false}
+					isCategoryItem={isCategory}
 					itemRefPath={itemRefPath}
 					title={title}
 				/>
@@ -47,6 +49,7 @@ const ExportToDocxOrPdf = (props: ExportToDocxOrPdfProps) => {
 						exportFormat={ExportFormat.pdf}
 						fileName={fileName}
 						isCategory={isCategory}
+						isCategoryItem={isCategory}
 						itemRefPath={itemRefPath}
 						title={title}
 					/>
@@ -56,6 +59,7 @@ const ExportToDocxOrPdf = (props: ExportToDocxOrPdfProps) => {
 					exportFormat={ExportFormat.pdf}
 					fileName={fileName}
 					isCategory={false}
+					isCategoryItem={isCategory}
 					itemRefPath={itemRefPath}
 					title={title}
 				/>

@@ -13,6 +13,7 @@ import type { ArticleRow, ArticleRowExpanderItem, ArticleRowItem, ArticleRowPara
 
 const DEFAULT_SHOW_PARAGRAPH = 3;
 const HIDDEN_EXPAND_COUNT = 5;
+const NO_EXPANDED_GROUPS = new Map<SearchItemRowId, number>();
 
 export interface SearchLinkTarget {
 	/** Where to navigate — carries the highlight query. */
@@ -46,7 +47,11 @@ export interface SearchFocus {
 	 * view. A fresh value on every request, so re-focusing the item already focused still scrolls.
 	 */
 	keyboardRequest: number;
+	/** The focused item is the first result. */
+	isFirst: boolean;
 	set: (id: SearchItemRowId | undefined) => void;
+	/** Focuses the first result from the keyboard; `false` when there are no results. */
+	focusFirst: () => boolean;
 	move: (delta: number) => void;
 	handleKeyDown: (e: { code: string }) => boolean;
 }
@@ -58,7 +63,8 @@ interface FocusState {
 
 export const useSearchResults = (args: UseSearchResultsArgs): UseSearchResultsResult => {
 	const { rows, onLinkOpen } = args;
-	const [showingMap, setShowingMap] = useState(new Map<SearchItemRowId, number>());
+	const [expanded, setExpanded] = useState<{ rows: RowSearchResult[]; counts: Map<SearchItemRowId, number> }>();
+	const showingMap = expanded?.rows === rows ? expanded.counts : NO_EXPANDED_GROUPS;
 	const [focus, setFocus] = useState<FocusState>({ item: undefined, keyboardRequest: 0 });
 	const focusItem = focus.item;
 
@@ -70,18 +76,13 @@ export const useSearchResults = (args: UseSearchResultsArgs): UseSearchResultsRe
 		setFocus((prev) => ({ item, keyboardRequest: prev.keyboardRequest + 1 }));
 	}, []);
 
-	useWatch(() => {
-		setFocus({ item: undefined, keyboardRequest: 0 });
-		setShowingMap(new Map());
-	}, [rows]);
-
 	const setShowing = useCallback(
 		(id: SearchItemRowId, newValue: number) => {
 			const newMap = new Map(showingMap);
 			newMap.set(id, newValue);
-			setShowingMap(newMap);
+			setExpanded({ rows, counts: newMap });
 		},
-		[showingMap],
+		[rows, showingMap],
 	);
 
 	const { results, focusableCollector } = useMemo(() => {
@@ -126,6 +127,14 @@ export const useSearchResults = (args: UseSearchResultsArgs): UseSearchResultsRe
 		return { results, focusableCollector };
 	}, [rows, showingMap, onLinkOpen, setShowing, setFocusItem, focusByKeyboard]);
 
+	useWatch(() => {
+		setFocus((previous) => {
+			const item = previous.item?.type === "link" ? focusableCollector.findLink(previous.item.url) : undefined;
+			return { item, keyboardRequest: item ? previous.keyboardRequest : 0 };
+		});
+		setExpanded(undefined);
+	}, [rows]);
+
 	const setFocusId = useCallback(
 		(id: SearchItemRowId | undefined) => {
 			setFocusItem(id ? focusableCollector.get(id) : undefined);
@@ -146,6 +155,12 @@ export const useSearchResults = (args: UseSearchResultsArgs): UseSearchResultsRe
 		},
 		[focusItem, focusableCollector, focusByKeyboard],
 	);
+
+	const focusFirst = useCallback(() => {
+		const first = focusableCollector.first();
+		if (first) focusByKeyboard(first);
+		return Boolean(first);
+	}, [focusableCollector, focusByKeyboard]);
 
 	const handleKeyDown = useCallback(
 		(e: { code: string }) => {
@@ -176,7 +191,9 @@ export const useSearchResults = (args: UseSearchResultsArgs): UseSearchResultsRe
 		focus: {
 			current: focusItem,
 			keyboardRequest: focus.keyboardRequest,
+			isFirst: Boolean(focusItem && focusableCollector.isFirst(focusItem.id)),
 			set: setFocusId,
+			focusFirst,
 			move: moveFocus,
 			handleKeyDown,
 		},

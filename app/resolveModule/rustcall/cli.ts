@@ -2,7 +2,7 @@ import { getConfig } from "@app/config/AppConfig";
 import { WORKSPACE_CONFIG_FILENAME } from "@app/config/const";
 import * as fs from "fs/promises";
 import * as path from "path";
-import { parseCommand, type RustCallFn } from "./index";
+import { parseCommand, type RustCallFn, type RustCallOptions } from "./index";
 import { createNativeCall, type NativeModule } from "./nativeCall";
 
 type DiskScope = { kind: "disk"; root: string };
@@ -116,8 +116,12 @@ export const setNativeModule = (native: NativeModule | null) => {
 
 export const hasNativeGit = () => !!nativeCall;
 
-// biome-ignore lint/suspicious/noExplicitAny: args vary
-export const cliCall = async <O>(command: string, args: Record<string, unknown> = {} as any): Promise<O> => {
+export const cliCall = async <O>(
+	command: string,
+	// biome-ignore lint/suspicious/noExplicitAny: args vary
+	args: Record<string, unknown> = {} as any,
+	_opts?: RustCallOptions,
+): Promise<O> => {
 	const [namespace, cmd] = parseCommand(command);
 	const handler = namespace === "git" ? undefined : fsHandlers[cmd];
 	const readsTheDisk = (args as { scope?: { kind?: string } })?.scope?.kind === "disk";

@@ -16,6 +16,15 @@ export const readResourceRequest = (q: Query): ResourceRequest => ({
 			: undefined,
 });
 
+export const resourceRequestQuery = ({ src, articlePath, providerType, scope, host }: ResourceRequest) => ({
+	src: src.value,
+	articlePath: articlePath.value,
+	providerType,
+	scope,
+	hostCatalogName: host?.catalogName,
+	hostArticlePath: host?.articlePath.value,
+});
+
 /**
  * The catalog read gate of a command that serves the files of one article: rights on that article, or on a host that
  * shows its fragment, are enough, and `findResourceArticle` decides it the same way the command's `do` does.

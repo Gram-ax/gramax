@@ -140,10 +140,17 @@ describe("a pull that dies halfway", () => {
 	test("a session opened after the tab was closed mid-pull finds only the user's edit", async () => {
 		await editLocally(EDITED, EDIT);
 		pushFromOther((root) => git(root, "mv templates comment-templates"));
-		dieInCheckout(() => new Promise<never>(() => {}));
-
-		void rep.sync({ data });
-		await new Promise((resolve) => setTimeout(resolve, 500));
+		const state = await rep.getState();
+		const head = await rep.gvc.getHeadCommit();
+		const stash = await rep.stash();
+		await state.saveState({
+			value: "syncing",
+			data: { stashHash: stash.toString(), commitHeadBefore: head.toString() },
+		});
+		const closed = new Error("tab closed");
+		dieInCheckout(() => Promise.reject(closed));
+		// Leave the interrupted sync's files/state, without a still-live sync holding its path lock.
+		await expect(rep.storage.pull(data)).rejects.toBe(closed);
 
 		const reopened = await reopen();
 

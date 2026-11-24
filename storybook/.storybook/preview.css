@@ -1,0 +1,11 @@
+/*
+ * `core/styles/base.css` pins html/body to the viewport, which leaves the Docs page unscrollable.
+ * `:not(:empty)`: `#storybook-docs` is always in the preview markup, empty on story pages.
+ */
+html:has(#storybook-docs:not(:empty)),
+body:has(#storybook-docs:not(:empty)) {
+	/* biome-ignore lint/complexity/noImportantStyles: base.css sets `height: 100dvh !important` */
+	height: auto !important;
+	/* biome-ignore lint/complexity/noImportantStyles: Radix sets inline `overflow: hidden` on body */
+	overflow: visible !important;
+}

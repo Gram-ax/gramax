@@ -8,6 +8,8 @@ const diagramsSchema = {
 		title: { default: null },
 		content: { default: null },
 		diagramName: { default: null },
+		/** The code block language when it differs from the kind: Salt written as `plantuml` stays `plantuml`. */
+		language: { default: null },
 		width: { default: null },
 		height: { default: null },
 	},

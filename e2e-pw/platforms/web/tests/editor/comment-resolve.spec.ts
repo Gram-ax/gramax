@@ -53,71 +53,73 @@ const openReviewPanel = async (page: Page) => {
 const articleCommentCounter = (page: Page) =>
 	page.getByRole("button", { name: "Untitled", exact: true }).getByText("1", { exact: true });
 
-test("resolves, undoes and redoes a complete comment thread without a dialog", async ({ editor, sharedPage }) => {
+// One repository behind both cases: the restored thread of the first is what the reload reads back.
+test("resolves, undoes and redoes a complete comment thread, and the restored thread survives a reload", async ({
+	editor,
+	sharedPage,
+}) => {
 	const dialogs: string[] = [];
 	const dismissDialog = (dialog: Dialog) => {
 		dialogs.push(dialog.message());
 		void dialog.dismiss();
 	};
 	sharedPage.on("dialog", dismissDialog);
+	const comment = sharedPage.getByRole("dialog", { name: "Comment", exact: true });
 
 	try {
-		await sharedPage.getByText(ARTICLE_TEXT, { exact: true }).click();
-		const comment = sharedPage.getByRole("dialog", { name: "Comment", exact: true });
-		await expect(comment.getByText(COMMENT_TEXT)).toBeVisible();
-		await expect(comment.getByText(ANSWER_TEXT)).toBeVisible();
+		await test.step("resolves, undoes and redoes a complete comment thread without a dialog", async () => {
+			await expect(articleCommentCounter(sharedPage)).toBeVisible();
 
-		await comment.getByRole("button", { name: "Delete as resolved" }).click();
+			await sharedPage.getByText(ARTICLE_TEXT, { exact: true }).click();
+			await expect(comment.getByText(COMMENT_TEXT)).toBeVisible();
+			await expect(comment.getByText(ANSWER_TEXT)).toBeVisible();
 
-		expect(dialogs).toEqual([]);
-		await expect(comment).toBeHidden();
-		await expect(editor.proseMirror).toBeFocused();
-		await editor.assertMarkdown(ARTICLE_TEXT);
+			await comment.getByRole("button", { name: "Delete as resolved" }).click();
 
-		await sharedPage.keyboard.type(" Appended text.");
-		await editor.assertMarkdown(`${ARTICLE_TEXT} Appended text.`);
+			expect.soft(dialogs).toEqual([]);
+			await expect(comment).toBeHidden();
+			await expect(editor.proseMirror).toBeFocused();
+			await editor.assertMarkdown(ARTICLE_TEXT);
+			await expect.soft(articleCommentCounter(sharedPage)).toBeHidden();
 
-		await sharedPage.keyboard.press("ControlOrMeta+Z");
-		await editor.assertMarkdown(ARTICLE_TEXT);
+			await sharedPage.keyboard.type(" Appended text.");
+			await editor.assertMarkdown(`${ARTICLE_TEXT} Appended text.`);
 
-		await sharedPage.keyboard.press("ControlOrMeta+Z");
-		await editor.assertMarkdown(COMMENT_MARKUP);
+			await sharedPage.keyboard.press("ControlOrMeta+Z");
+			await editor.assertMarkdown(ARTICLE_TEXT);
 
-		await sharedPage.getByText(ARTICLE_TEXT, { exact: true }).click();
-		await expect(comment.getByText(COMMENT_TEXT)).toBeVisible();
-		await expect(comment.getByText(ANSWER_TEXT)).toBeVisible();
+			await sharedPage.keyboard.press("ControlOrMeta+Z");
+			await editor.assertMarkdown(COMMENT_MARKUP);
 
-		await sharedPage.keyboard.press("ControlOrMeta+Shift+Z");
-		await editor.assertMarkdown(ARTICLE_TEXT);
+			await sharedPage.getByText(ARTICLE_TEXT, { exact: true }).click();
+			await expect(comment.getByText(COMMENT_TEXT)).toBeVisible();
+			await expect(comment.getByText(ANSWER_TEXT)).toBeVisible();
+
+			await sharedPage.keyboard.press("ControlOrMeta+Shift+Z");
+			await editor.assertMarkdown(ARTICLE_TEXT);
+		});
+
+		await test.step("persists the restored comment thread after reload", async () => {
+			// The review panel floats over the article and may cover the comment, so it opens after the comment is resolved.
+			const reviewPanel = await openReviewPanel(sharedPage);
+			await expect.soft(reviewPanel.getByText(COMMENT_TEXT)).toBeHidden();
+
+			await editor.focus();
+			await sharedPage.keyboard.press("ControlOrMeta+Z");
+			await editor.assertMarkdown(COMMENT_MARKUP);
+
+			await sharedPage.reload({ waitUntil: "domcontentloaded" });
+
+			await expect(editor.proseMirror).toBeVisible();
+			const restoredReviewPanel = await openReviewPanel(sharedPage);
+			await expect.soft(restoredReviewPanel.getByText(COMMENT_TEXT)).toBeVisible();
+			await expect.soft(articleCommentCounter(sharedPage)).toBeVisible();
+
+			await sharedPage.getByText(ARTICLE_TEXT, { exact: true }).click();
+			await expect.soft(comment.getByText(COMMENT_TEXT)).toBeVisible();
+			await expect.soft(comment.getByText(ANSWER_TEXT)).toBeVisible();
+		});
 	} finally {
 		sharedPage.off("dialog", dismissDialog);
 	}
-});
-
-test("persists the restored comment thread after reload", async ({ editor, sharedPage }) => {
-	await expect(articleCommentCounter(sharedPage)).toBeVisible();
-
-	// The review panel floats over the article and may cover the comment, so it opens after the comment is resolved.
-	await sharedPage.getByText(ARTICLE_TEXT, { exact: true }).click();
-	const comment = sharedPage.getByRole("dialog", { name: "Comment", exact: true });
-
-	await comment.getByRole("button", { name: "Delete as resolved" }).click();
-	await expect(articleCommentCounter(sharedPage)).toBeHidden();
-	const reviewPanel = await openReviewPanel(sharedPage);
-	await expect(reviewPanel.getByText(COMMENT_TEXT)).toBeHidden();
-
-	await editor.focus();
-	await sharedPage.keyboard.press("ControlOrMeta+Z");
-	await editor.assertMarkdown(COMMENT_MARKUP);
-
-	await sharedPage.reload({ waitUntil: "domcontentloaded" });
-
-	await expect(editor.proseMirror).toBeVisible();
-	const restoredReviewPanel = await openReviewPanel(sharedPage);
-	await expect(restoredReviewPanel.getByText(COMMENT_TEXT)).toBeVisible();
-	await expect(articleCommentCounter(sharedPage)).toBeVisible();
-
-	await sharedPage.getByText(ARTICLE_TEXT, { exact: true }).click();
-	await expect(comment.getByText(COMMENT_TEXT)).toBeVisible();
-	await expect(comment.getByText(ANSWER_TEXT)).toBeVisible();
 });

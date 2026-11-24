@@ -42,37 +42,79 @@ describe("DragTree synthetic ROOT ref resolution", () => {
 });
 
 describe("DragTree ordering ancestors", () => {
+	const ref = (path: string) => ({ path: new Path(path), storageId: "s" });
+	const firstCategory = { ref: ref("catalog/first/_index.md") };
+	const secondCategory = { ref: ref("catalog/second/_index.md") };
+	const existingArticle = { ref: ref("catalog/second/existing.md") };
+	const draggedArticle = { ref: ref("catalog/first/article.md") };
+	const otherArticle = { ref: ref("catalog/first/other.md") };
+	const node = (item: { ref: ItemRef }, parent: string | number): NodeModel<ItemLink> => ({
+		id: item.ref.path.value,
+		parent,
+		text: item.ref.path.value,
+		data: { ref: { path: item.ref.path.value, storageId: item.ref.storageId } } as ItemLink,
+	});
+	const itemsByPath = new Map(
+		[firstCategory, secondCategory, existingArticle, draggedArticle, otherArticle].map((item) => [
+			item.ref.path.value,
+			item,
+		]),
+	);
+	const catalog = {
+		findItemByItemRef: jest.fn((itemRef: ItemRef) => itemsByPath.get(itemRef.path.value)),
+		getRootCategoryRef: () => ref("catalog/_index.md"),
+	} as unknown as Catalog;
+	const dragTree = new DragTree({} as FileProvider, {} as MakeResourceUpdater);
+	const second = secondCategory.ref.path.value;
+
 	test("resolves the target parent when moving an article between categories", async () => {
-		const ref = (path: string) => ({ path: new Path(path), storageId: "s" });
-		const firstCategory = { ref: ref("catalog/first/_index.md") };
-		const secondCategory = { ref: ref("catalog/second/_index.md") };
-		const existingArticle = { ref: ref("catalog/second/existing.md") };
-		const draggedArticle = { ref: ref("catalog/first/article.md") };
-		const node = (item: { ref: ItemRef }, parent: string | number): NodeModel<ItemLink> => ({
-			id: item.ref.path.value,
-			parent,
-			text: item.ref.path.value,
-			data: { ref: { path: item.ref.path.value, storageId: item.ref.storageId } } as ItemLink,
-		});
-		const itemsByPath = new Map(
-			[firstCategory, secondCategory, existingArticle, draggedArticle].map((item) => [item.ref.path.value, item]),
-		);
-		const catalog = {
-			findItemByItemRef: jest.fn((itemRef: ItemRef) => itemsByPath.get(itemRef.path.value)),
-			getRootCategoryRef: () => ref("catalog/_index.md"),
-		} as unknown as Catalog;
-		const dragTree = new DragTree({} as FileProvider, {} as MakeResourceUpdater);
 		const newTree = [
 			node(firstCategory, 0),
 			node(secondCategory, 0),
-			node(existingArticle, secondCategory.ref.path.value),
-			node(draggedArticle, secondCategory.ref.path.value),
+			node(existingArticle, second),
+			node(draggedArticle, second),
 		];
 
-		const ancestors = await dragTree.findOrderingAncestors(newTree, draggedArticle.ref.path.value, catalog);
+		const ancestors = await dragTree.findOrderingAncestors(newTree, [draggedArticle.ref.path.value], catalog);
 
 		expect(ancestors?.parent).toBe(secondCategory);
 		expect(ancestors?.prev).toBe(existingArticle);
+	});
+
+	test("lists several dragged items in their tree order, after the item before the first", async () => {
+		const newTree = [
+			node(firstCategory, 0),
+			node(secondCategory, 0),
+			node(existingArticle, second),
+			node(otherArticle, second),
+			node(draggedArticle, second),
+		];
+
+		const ancestors = await dragTree.findOrderingAncestors(
+			newTree,
+			[draggedArticle.ref.path.value, otherArticle.ref.path.value],
+			catalog,
+		);
+
+		expect(ancestors?.dragged).toEqual([otherArticle, draggedArticle]);
+		expect(ancestors?.prev).toBe(existingArticle);
+	});
+
+	test("returns undefined when the dragged items land under different parents", async () => {
+		const newTree = [
+			node(firstCategory, 0),
+			node(secondCategory, 0),
+			node(otherArticle, firstCategory.ref.path.value),
+			node(draggedArticle, second),
+		];
+
+		await expect(
+			dragTree.findOrderingAncestors(
+				newTree,
+				[draggedArticle.ref.path.value, otherArticle.ref.path.value],
+				catalog,
+			),
+		).resolves.toBeUndefined();
 	});
 
 	test("returns undefined instead of resolving an absent parent node", async () => {
@@ -90,7 +132,7 @@ describe("DragTree ordering ancestors", () => {
 		const dragTree = new DragTree({} as FileProvider, {} as MakeResourceUpdater);
 
 		await expect(
-			dragTree.findOrderingAncestors([draggedNode], draggedRef.path.value, catalog),
+			dragTree.findOrderingAncestors([draggedNode], [draggedRef.path.value], catalog),
 		).resolves.toBeUndefined();
 	});
 });

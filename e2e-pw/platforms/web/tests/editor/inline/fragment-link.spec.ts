@@ -38,11 +38,12 @@ const fragmentTest = editorTest.extend<FragmentFixture>({
 	},
 
 	applyFragmentLink: async ({ catalogPage, typeAndSelect: _ }, use) => {
+		// biome-ignore lint/plugin: the inline toolbar's role is not an ARIA role, so getByRole cannot reach it
 		const inlineToolbar = catalogPage.raw.locator('[role="article-inline-toolbar"]');
 		await expect(inlineToolbar).toBeVisible();
-		await inlineToolbar.locator('[data-qa="fragment-link-button"]').click();
+		await inlineToolbar.getByRole("button", { name: "Fragment link", exact: true }).click();
 
-		const listItem = catalogPage.raw.locator(`[data-fragment-id="${FRAGMENT_ID}"]`);
+		const listItem = catalogPage.raw.getByRole("menuitem", { name: FRAGMENT_TITLE });
 		await expect(listItem).toBeVisible();
 		await listItem.click();
 		await expect(listItem).not.toBeVisible();
@@ -52,10 +53,6 @@ const fragmentTest = editorTest.extend<FragmentFixture>({
 });
 
 fragmentTest.describe("Fragment-link", () => {
-	fragmentTest("select word and apply fragment-link via inline toolbar", async ({ applyFragmentLink: _, editor }) => {
-		await editor.assertMarkdownContains(`<fragment-link id="${FRAGMENT_ID}">Hello</fragment-link>`);
-	});
-
 	fragmentTest(
 		"unset fragment-link by clicking active button",
 		async ({ applyFragmentLink: _, editor, catalogPage }) => {
@@ -63,21 +60,25 @@ fragmentTest.describe("Fragment-link", () => {
 			// Re-select to show toolbar with active button
 			await editor.press("End");
 			await editor.press("ControlOrMeta+Shift+ArrowLeft");
+			// biome-ignore lint/plugin: the inline toolbar's role is not an ARIA role, so getByRole cannot reach it
 			const inlineToolbar = catalogPage.raw.locator('[role="article-inline-toolbar"]');
 			await expect(inlineToolbar).toBeVisible();
-			await inlineToolbar.locator('[data-qa="fragment-link-button"]').click();
+			await inlineToolbar.getByRole("button", { name: "Fragment link", exact: true }).click();
 			await editor.assertMarkdown("Hello");
 		},
 	);
 
 	fragmentTest(
 		"apply fragment-link then reload — mark is preserved",
-		async ({ applyFragmentLink: _, editor, sharedPage }) => {
+		async ({ applyFragmentLink: _, editor, catalogPage }) => {
 			await editor.forceSave();
 
-			await sharedPage.reload({ waitUntil: "domcontentloaded" });
+			await editor.reload();
 
-			await editor.assertMarkdownContains(`<fragment-link id="${FRAGMENT_ID}">Hello</fragment-link>`);
+			// The file is written before the reload and an unedited article is not saved again, so only
+			// the editor itself shows whether the mark was read back from the file.
+			// biome-ignore lint/plugin: the fragment-link mark is a plain span with no role, its id lives in a data attribute
+			await expect(catalogPage.raw.locator(`[data-fragment-link="${FRAGMENT_ID}"]`)).toHaveText("Hello");
 		},
 	);
 
@@ -87,7 +88,9 @@ fragmentTest.describe("Fragment-link", () => {
 			// Deselect so the inline toolbar is gone and hover works
 			await editor.press("End");
 
+			// biome-ignore lint/plugin: the fragment-link mark is a plain span with no role to select it by
 			const fragmentLinkMark = catalogPage.raw.locator("span.fragment-link-mark");
+			// biome-ignore lint/plugin: the article tooltip has no role to select it by
 			const tooltip = catalogPage.raw.locator(".tooltip-article");
 			// The first mouseover mounts the React tooltip; a later mousemove starts its open debounce.
 			// Retry the real input until the visible DOM confirms both stages are ready.
@@ -101,16 +104,22 @@ fragmentTest.describe("Fragment-link", () => {
 		},
 	);
 
-	fragmentTest("fragment-link button is not shown with no selection", async ({ editor, catalogPage }) => {
-		await editor.type("Hello");
+	fragmentTest(
+		"fragment-link button is not shown with no selection",
+		async ({ typeAndSelect: _, editor, catalogPage }) => {
+			// biome-ignore lint/plugin: the inline toolbar's role is not an ARIA role, so getByRole cannot reach it
+			const fragmentLinkButton = catalogPage.raw
+				.locator('[role="article-inline-toolbar"]')
+				.getByRole("button", { name: "Fragment link", exact: true });
+			await expect(fragmentLinkButton).toBeVisible();
 
-		// Move cursor to middle (no selection)
-		await editor.press("Home");
-		await editor.press("ArrowRight");
+			// Move cursor to middle (no selection)
+			await editor.press("Home");
+			await editor.press("ArrowRight");
 
-		const inlineToolbar = catalogPage.raw.locator('[role="article-inline-toolbar"]');
-		await expect(inlineToolbar).not.toBeVisible();
-	});
+			await expect(fragmentLinkButton).not.toBeVisible();
+		},
+	);
 
 	fragmentTest("pressing space after fragment-link unsets mark", async ({ applyFragmentLink: _, editor }) => {
 		// Move to end of marked text then press space

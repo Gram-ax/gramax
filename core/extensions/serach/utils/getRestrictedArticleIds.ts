@@ -1,5 +1,5 @@
 import type Context from "@core/Context/Context";
-import RuleProvider from "@ext/rules/RuleProvider";
+import { getSearchItemFilters } from "@ext/serach/utils/getSearchItemFilters";
 import type { Workspace } from "@ext/workspace/Workspace";
 
 export const getRestrictedArticleIds = async (
@@ -9,7 +9,7 @@ export const getRestrictedArticleIds = async (
 ): Promise<string[]> => {
 	if (catalogNames.length === 0) return [];
 
-	const itemFilters = new RuleProvider(ctx).getItemFilters();
+	const itemFilters = getSearchItemFilters(ctx);
 	return (
 		await catalogNames.mapAsync(async (catalogName) => {
 			const catalog = await wm.getContextlessCatalog(catalogName);

@@ -1,6 +1,7 @@
 import DiagramType from "@core/components/Diagram/DiagramType";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import type { Mark, NodeType } from "@core-ui/ContextServices/ButtonStateService/hooks/types";
+import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import SecretsMenuButton from "@ext/agent/components/skills/toolbar/SecretsMenuButton";
 import t from "@ext/localization/locale/translate";
 import useSupportedElements from "@ext/markdown/core/edit/components/Menu/Groups/hooks/useSupportedElements";
@@ -14,6 +15,7 @@ import IconMenuButton from "@ext/markdown/elements/icon/edit/components/IconMenu
 import ImageMenuButton from "@ext/markdown/elements/image/edit/components/ImageMenuButton";
 import OpenApiMenuButton from "@ext/markdown/elements/openApi/edit/components/OpenApiMenuButton";
 import QuestionMenuButton from "@ext/markdown/elements/question/edit/components/QuestionMenuButton";
+import ScenarioMenuButton from "@ext/markdown/elements/scenario/edit/components/ScenarioMenuButton";
 import { SECRET_NODE_NAME } from "@ext/markdown/elements/secret/edit/model/secretNode";
 import TabsMenuButton from "@ext/markdown/elements/tabs/edit/components/TabsMenuButton";
 import VideoMenuButton from "@ext/markdown/elements/video/edit/components/VideoMenuButton";
@@ -60,9 +62,11 @@ const useSemiBlocksMenu = ({
 }: UseSemiBlocksMenuProps) => {
 	const { search, setSearch, inputRef, handleContentKeyDown, handleInputKeyDown, filterItems } = useSearchableMenu();
 	const [isOpen, setIsOpen] = useState(false);
+	const isEmbedded = Boolean(ResourceService.value?.isEmbedded);
 
 	const {
 		isTabsSupported,
+		isScenarioSupported,
 		isFragmentSupported,
 		isHtmlSupported,
 		isViewSupported,
@@ -70,6 +74,7 @@ const useSemiBlocksMenu = ({
 		isMermaidSupported,
 		isPlantUmlSupported,
 		isBpmnSupported,
+		isSaltSupported,
 		isOpenApiSupported,
 		isVideoSupported,
 		isIconSupported,
@@ -77,14 +82,26 @@ const useSemiBlocksMenu = ({
 
 	const hasDiagrams =
 		includeResources &&
-		(isDrawioSupported || isMermaidSupported || isPlantUmlSupported || isBpmnSupported || isOpenApiSupported);
+		(isDrawioSupported ||
+			isMermaidSupported ||
+			isPlantUmlSupported ||
+			isBpmnSupported ||
+			isSaltSupported ||
+			isOpenApiSupported);
 	const hasFiles = includeResources;
 	const isSkillEditor = !!(
 		editor &&
 		!editor.isDestroyed &&
 		editor.extensionManager.extensions.some((ext) => ext.name === SECRET_NODE_NAME)
 	);
-	const hasTools = isTabsSupported || isFragmentSupported || isHtmlSupported || isViewSupported || isSkillEditor;
+	const isScenarioAvailable = isScenarioSupported && !isEmbedded;
+	const hasTools =
+		isTabsSupported ||
+		isScenarioAvailable ||
+		isFragmentSupported ||
+		isHtmlSupported ||
+		isViewSupported ||
+		isSkillEditor;
 
 	const onOpenChange = useCallback(
 		(open: boolean) => {
@@ -102,14 +119,15 @@ const useSemiBlocksMenu = ({
 		const items: MenuItem[] = [];
 
 		if (hasTools) {
-			items.push({
-				key: "property",
-				section: Sections.Tools,
-				type: "action",
-				label: t("editor.property"),
-				node: <PropertyMenuGroup editor={editor} isTemplate={isTemplate} />,
-			});
-			if (!isSmallEditor && isFragmentSupported && includeResources)
+			if (!isEmbedded)
+				items.push({
+					key: "property",
+					section: Sections.Tools,
+					type: "action",
+					label: t("editor.property"),
+					node: <PropertyMenuGroup editor={editor} isTemplate={isTemplate} />,
+				});
+			if (!isSmallEditor && !isEmbedded && isFragmentSupported && includeResources)
 				items.push({
 					key: "fragments",
 					section: Sections.Tools,
@@ -117,7 +135,7 @@ const useSemiBlocksMenu = ({
 					label: t("fragments"),
 					node: <FragmentsButton editor={editor} />,
 				});
-			if (!isSmallEditor) {
+			if (!isSmallEditor && !isEmbedded) {
 				items.push({
 					key: "question",
 					section: Sections.Tools,
@@ -134,6 +152,14 @@ const useSemiBlocksMenu = ({
 					label: t("editor.tabs.name"),
 					node: <TabsMenuButton editor={editor} />,
 				});
+			if (isScenarioAvailable)
+				items.push({
+					key: "scenario",
+					section: Sections.Tools,
+					type: "action",
+					label: t("editor.scenario.name"),
+					node: <ScenarioMenuButton editor={editor} />,
+				});
 			if (isHtmlSupported)
 				items.push({
 					key: "html",
@@ -142,7 +168,7 @@ const useSemiBlocksMenu = ({
 					label: "HTML",
 					node: <HTMLMenuButton editor={editor} />,
 				});
-			if (!isSmallEditor && isViewSupported)
+			if (!isSmallEditor && !isEmbedded && isViewSupported)
 				items.push({
 					key: "view",
 					section: Sections.Tools,
@@ -150,7 +176,7 @@ const useSemiBlocksMenu = ({
 					label: t("properties.view.name"),
 					node: <ViewMenuButton editor={editor} />,
 				});
-			if (isSkillEditor)
+			if (isSkillEditor && !isEmbedded)
 				items.push({
 					key: "keys-and-passwords",
 					section: Sections.Tools,
@@ -176,6 +202,14 @@ const useSemiBlocksMenu = ({
 					type: "action",
 					label: t("diagram.names.mermaid"),
 					node: <DiagramsMenuButton diagramName={DiagramType.mermaid} editor={editor} />,
+				});
+			if (isSaltSupported)
+				items.push({
+					key: "salt",
+					section: Sections.Diagrams,
+					type: "action",
+					label: t("diagram.names.salt"),
+					node: <DiagramsMenuButton diagramName={DiagramType.salt} editor={editor} />,
 				});
 			if (isPlantUmlSupported)
 				items.push({
@@ -204,7 +238,7 @@ const useSemiBlocksMenu = ({
 		}
 
 		if (hasFiles) {
-			if (!isSmallEditor)
+			if (!isSmallEditor || isEmbedded)
 				items.push({
 					key: "file",
 					section: Sections.Attachments,
@@ -243,6 +277,7 @@ const useSemiBlocksMenu = ({
 		onSave,
 		fileName,
 		isSmallEditor,
+		isEmbedded,
 		includeResources,
 		isTemplate,
 		hasDiagrams,
@@ -253,10 +288,12 @@ const useSemiBlocksMenu = ({
 		isMermaidSupported,
 		isPlantUmlSupported,
 		isBpmnSupported,
+		isSaltSupported,
 		isOpenApiSupported,
 		isVideoSupported,
 		isIconSupported,
 		isTabsSupported,
+		isScenarioAvailable,
 		isFragmentSupported,
 		isHtmlSupported,
 		isViewSupported,

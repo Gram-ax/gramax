@@ -79,7 +79,7 @@ const contentOf = (result: ToolResult): string => (JSON.parse(result.content ?? 
 const runAgentTurn = async (page: Page, calls: PlannedCall[], turn: number): Promise<ToolResult[]> => {
 	const before = (await getToolResults(page)).length;
 	await installAgentLlmRouteMock(page, calls);
-	const chat = page.locator('[data-floating-panel-id="agent-chat"]');
+	const chat = page.getByRole("dialog", { name: "AI agent", exact: true });
 	const input = chat.getByRole("textbox");
 	await input.fill(`turn ${turn}`);
 	await input.press("Enter");

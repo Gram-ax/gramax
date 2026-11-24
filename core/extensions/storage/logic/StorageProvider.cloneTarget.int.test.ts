@@ -6,7 +6,9 @@ import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFilePro
 import Path from "@core/FileProvider/Path/Path";
 import FileStructure from "@core/FileStructue/FileStructure";
 import { XxHash } from "@core/Hash/Hasher";
+import OperationRegistry from "@core/Operations/OperationRegistry";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import StorageProvider from "@ext/storage/logic/StorageProvider";
 import { mkdtempSync, rmSync } from "fs";
@@ -31,9 +33,17 @@ const data = {
 describe("StorageProvider.clone target", () => {
 	let root: string;
 	let fs: FileStructure;
-	const sp = new StorageProvider();
+	const sp = new StorageProvider(new OperationRegistry(), null);
 
-	const clone = (out: string) => sp.clone(fs, { out: new Path(out), branch: "master", data, onFinish: () => false });
+	// `clone` throws at the call when the target is refused; the test asks for a promise either way.
+	const clone = async (out: string) =>
+		sp.clone(fs, {
+			out: new Path(out),
+			subject: cloneSubject("/ws", out),
+			branch: "master",
+			data,
+			onFinish: () => false,
+		});
 
 	beforeAll(async () => {
 		await XxHash.init();
@@ -46,9 +56,9 @@ describe("StorageProvider.clone target", () => {
 	afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 	test.each(["catalog", "group/plain", ".workspace/tools"])("starts a clone into %s", async (out) => {
-		await clone(out);
+		const outcome = await clone(out);
 
-		expect(sp.getCloneProgress(new Path(root).join(new Path(out)))?.type).toBe("error");
+		expect(outcome.status).toBe("error");
 	});
 
 	test.each([

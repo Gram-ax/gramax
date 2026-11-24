@@ -31,7 +31,7 @@ const useHandleItemClick = ({ itemPath, toggleFunction, closeNavigation, isCurre
 	return useCallback(
 		(event: React.MouseEvent) => {
 			const mutable = { preventGoto: false };
-			void NavigationEvents.emit("item-click", { path: itemPath, mutable });
+			void NavigationEvents.emit("item-click", { path: itemPath, isCurrentLink, mutable });
 
 			if (mutable.preventGoto) {
 				event.preventDefault();

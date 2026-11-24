@@ -7,6 +7,7 @@ import PropertyServiceProvider, { type PropertyService } from "./PropertyService
 let mockCatalogProperties: Property[] = [];
 let mockArticleProperties: PropertyValue[] = [];
 let mockArticlePath = "article-a.md";
+let mockTemplateProperties: Property[] = [];
 
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (selector: (state: unknown) => unknown) =>
@@ -15,7 +16,13 @@ jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => 
 
 jest.mock("@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider", () => ({
 	useArticlePropsStore: (selector: (state: unknown) => unknown) =>
-		selector({ data: { properties: mockArticleProperties, ref: { path: mockArticlePath } } }),
+		selector({
+			data: {
+				properties: mockArticleProperties,
+				templateProperties: mockTemplateProperties,
+				ref: { path: mockArticlePath },
+			},
+		}),
 }));
 
 const property = (id: string): Property => ({
@@ -26,6 +33,38 @@ const property = (id: string): Property => ({
 });
 
 describe("PropertyServiceProvider", () => {
+	afterEach(() => {
+		mockTemplateProperties = [];
+	});
+
+	it("uses template definitions for its property ids and drops them when another article is opened", async () => {
+		const local = { ...property("same-id"), name: "Local definition" };
+		const shared = { ...property("same-id"), name: "Shared definition" };
+		mockCatalogProperties = [local];
+		mockTemplateProperties = [shared];
+		mockArticleProperties = [{ id: shared.id, value: ["filled"] }];
+		mockArticlePath = "from-template.md";
+		let service: PropertyService | undefined;
+		const Consumer = () => {
+			service = PropertyServiceProvider.value;
+			return null;
+		};
+		const tree = () => (
+			<PropertyServiceProvider.Provider>
+				<Consumer />
+			</PropertyServiceProvider.Provider>
+		);
+		const view = render(tree());
+		await waitFor(() => expect(service?.properties.get(shared.id)?.name).toBe("Shared definition"));
+		expect(service?.articleProperties[0]).toEqual({ ...shared, value: ["filled"] });
+		mockTemplateProperties = [];
+		mockArticleProperties = [];
+		mockArticlePath = "ordinary.md";
+		view.rerender(tree());
+		await waitFor(() => expect(service?.properties.get(local.id)?.name).toBe("Local definition"));
+		expect(service?.articleProperties).toEqual([]);
+	});
+
 	it("preserves locally updated article values when catalog properties are reordered", async () => {
 		const first = property("first");
 		const second = property("second");

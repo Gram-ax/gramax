@@ -1,5 +1,5 @@
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import CategoryItemFilter from "@ext/catalog/views/logic/utils/CategoryItemFilter";
 import { navigationTreeStore } from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
@@ -20,7 +20,7 @@ export const useUpdateArticleProperty = (props: UseUpdateArticlePropertyProps) =
 	const { setProperties } = props;
 	const articleProps = ArticlePropsService.value;
 	const { properties: catalogProperties } = PropertyServiceProvider.value;
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const resolvedView = useCatalogPropsStore((state) => state.data?.resolvedView);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: articleProps comes from a context service, so its path is reactive

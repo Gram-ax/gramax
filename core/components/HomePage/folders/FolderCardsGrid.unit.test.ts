@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import FolderCardsGrid from "./FolderCardsGrid";
 
@@ -13,18 +13,27 @@ jest.mock("./FolderCardsDnd", () => ({
 	default: () => require("react").createElement("div", { "data-testid": "folder-dnd" }),
 }));
 
-describe("FolderCardsGrid", () => {
-	test("does not enable dnd without callbacks that persist folder edits", async () => {
-		render(
-			createElement(FolderCardsGrid, {
-				items: ["guide"],
-				linkByName: { guide: { name: "guide" } as never },
-				setIsAnyCardLoading: () => {},
-				editMode: true,
-			}),
-		);
+const props = {
+	items: ["guide"],
+	linkByName: { guide: { name: "guide" } as never },
+	setIsAnyCardLoading: () => {},
+	editMode: true,
+	onReorder: () => {},
+	onRemoveFromFolder: () => {},
+};
 
-		expect(screen.getByText("guide")).toBeTruthy();
-		await waitFor(() => expect(screen.queryByTestId("folder-dnd")).toBeNull());
-	});
+describe("FolderCardsGrid", () => {
+	test.each(["onReorder", "onRemoveFromFolder"])(
+		"does not enable dnd without %s, which persists folder edits",
+		async (missingCallback) => {
+			const { rerender } = render(createElement(FolderCardsGrid, props));
+			// Waits for the lazy dnd chunk, so the render below would show it at once if the guard let it through.
+			await screen.findByTestId("folder-dnd");
+
+			rerender(createElement(FolderCardsGrid, { ...props, [missingCallback]: undefined }));
+
+			expect(screen.getByText("guide")).toBeTruthy();
+			expect(screen.queryByTestId("folder-dnd")).toBeNull();
+		},
+	);
 });

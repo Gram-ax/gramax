@@ -2,6 +2,7 @@
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import FileRepository from "@ext/git/core/Repository/test/utils/FileRepository";
 import type WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
+import t from "@ext/localization/locale/translate";
 import fs from "fs";
 
 describe("branch checkout mode", () => {
@@ -27,7 +28,7 @@ describe("branch checkout mode", () => {
 		write("local edit");
 
 		await expect(repo.checkout({ data, branch: "master", transferChanges: false })).rejects.toThrow(
-			"Your local changes prevent branch switching",
+			t("git.checkout.error.local-changes-present"),
 		);
 
 		expect((await repo.gvc.getCurrentBranch()).toString()).toBe("local");

@@ -1,9 +1,12 @@
-import { createEventEmitter, type Event, type EventListener } from "@core/Event/EventEmitter";
+import { createEventEmitter, type Event, type EventEmitter, type EventListener } from "@core/Event/EventEmitter";
 
 type Events = Event<"finish", { log: string[] }> & Event<"read", { log: string[] }>;
 
+// tsc checks that whoever only listens cannot fire events
+type FiringMethod = Exclude<keyof EventEmitter<Events>, keyof EventListener<Events>>;
+
 describe("EventEmitter", () => {
-	test.each(["emit", "emitInOrder", "emitSync"] as const)(
+	test.each(["emit", "emitInOrder", "emitSync"] as const satisfies readonly FiringMethod[])(
 		"%s calls the next listener when the current one unsubscribes itself",
 		async (method) => {
 			const events = createEventEmitter<Events>();
@@ -39,11 +42,5 @@ describe("EventEmitter.emitInOrder", () => {
 		await events.emitInOrder("read", { log });
 
 		expect(log).toEqual(["first", "second"]);
-	});
-
-	test("is not available to a listener", () => {
-		const listener: EventListener<Events> = createEventEmitter<Events>();
-		// @ts-expect-error whoever only listens cannot fire events
-		expect(listener.emitInOrder).toBeDefined();
 	});
 });

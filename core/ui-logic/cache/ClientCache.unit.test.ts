@@ -17,6 +17,14 @@ describe("ClientCache", () => {
 		jest.restoreAllMocks();
 	});
 
+	it("quiz users zone keeps a result and is cleared with the rest", async () => {
+		const cache = new ClientCache();
+		await cache.getOrCreate(ClientCacheZone.QuizUsers, "ива", async () => ["u"]);
+		expect(cache.get(ClientCacheZone.QuizUsers, "ива")).toEqual(["u"]);
+		cache.clear();
+		expect(cache.get(ClientCacheZone.QuizUsers, "ива")).toBeUndefined();
+	});
+
 	it("stores resolved values for synchronous reads", async () => {
 		const cache = new ClientCache();
 

@@ -2,9 +2,13 @@ import { RightNavigationTop } from "@components/Layouts/CatalogLayout/RightNavig
 import RightNavigation from "@components/Layouts/CatalogLayout/RightNavigation/RightNavigation";
 import { RightNavigationBottom } from "@components/Layouts/CatalogLayout/RightNavigation/RightNavigationBottom";
 import RightNavigationLayout from "@components/Layouts/CatalogLayout/RightNavigation/RightNavigationLayout";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { EXPANDED_RIGHT_NAVIGATION_CONTENT_CLASS_NAME } from "./constants";
 
 const RightNavigationComponent = () => {
+	const catalogNotFound = useCatalogPropsStore((state) => state.data?.notFound);
+	if (catalogNotFound) return <RightNavigationTop />;
+
 	return (
 		<>
 			<RightNavigationTop />

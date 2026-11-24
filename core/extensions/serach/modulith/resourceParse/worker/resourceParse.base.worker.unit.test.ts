@@ -1,6 +1,8 @@
 import { XxHash } from "@core/Hash/Hasher";
 import { pdfToArticleItems } from "@ics/article-search-pdf-parse";
+import { MAX_OFFICE_MEMORY_BYTES } from "./officeToArticleItems";
 import { handleMessage } from "./resourceParse.base.worker";
+import { staticResourceParsers as parsers } from "./staticResourceParsers";
 
 jest.mock("@ics/article-search-pdf-parse", () => ({ pdfToArticleItems: jest.fn().mockResolvedValue([]) }));
 
@@ -20,7 +22,7 @@ describe("resource parse worker", () => {
 				format: "docx",
 				source: { targets: [{ kind: "disk", path: "/catalog/missing.docx" }] },
 			},
-			{ isNode: true, readFile: jest.fn().mockResolvedValue(undefined), postMessage },
+			{ ...parsers, isNode: true, readFile: jest.fn().mockResolvedValue(undefined), postMessage },
 		);
 
 		expect(init).toHaveBeenCalledTimes(1);
@@ -31,6 +33,7 @@ describe("resource parse worker", () => {
 		const hash = String(XxHash.single(data));
 		const readFile = jest.fn().mockResolvedValue(data);
 		const postMessage = jest.fn();
+		const loadDocx = jest.fn(parsers.loadDocx);
 
 		await handleMessage(
 			{
@@ -42,9 +45,10 @@ describe("resource parse worker", () => {
 				knownHash: hash,
 				source: { targets: [{ kind: "disk", path: "/catalog/resource.docx" }] },
 			},
-			{ isNode: true, readFile, postMessage },
+			{ ...parsers, isNode: true, readFile, postMessage, loadDocx },
 		);
 
+		expect(loadDocx).not.toHaveBeenCalled();
 		expect(readFile).toHaveBeenCalledWith({ kind: "disk", path: "/catalog/resource.docx" });
 		expect(postMessage).toHaveBeenCalledWith({ type: "result", requestId: "request-1", hash, items: undefined });
 	});
@@ -61,7 +65,7 @@ describe("resource parse worker", () => {
 				format: "pdf",
 				data,
 			},
-			{ isNode: true, postMessage: jest.fn() },
+			{ ...parsers, isNode: true, postMessage: jest.fn() },
 		);
 
 		expect(pdfToArticleItems).toHaveBeenCalledWith(
@@ -85,9 +89,67 @@ describe("resource parse worker", () => {
 				format: "pdf",
 				data,
 			},
-			{ isNode: true, postMessage: jest.fn() },
+			{ ...parsers, isNode: true, postMessage: jest.fn() },
 		);
 
 		expect((pdfToArticleItems as jest.Mock).mock.calls.at(-1)[2].buffer).toBe(data.buffer);
+	});
+
+	it("reports a parser failure apart from a failed read, with the content hash", async () => {
+		const data = Buffer.from("not a deck");
+		const postMessage = jest.fn();
+
+		await handleMessage(
+			{
+				type: "parseResourceFile",
+				requestId: "request-4",
+				articleId: "article-1" as never,
+				title: "fake.pptx",
+				format: "presentation",
+				source: { targets: [{ kind: "disk", path: "/catalog/fake.pptx" }] },
+			},
+			{ ...parsers, isNode: true, readFile: jest.fn().mockResolvedValue(data), postMessage },
+		);
+
+		expect(postMessage).toHaveBeenLastCalledWith(
+			expect.objectContaining({ type: "error", parseFailed: true, hash: String(XxHash.single(data)) }),
+		);
+	});
+
+	it("does not take a failed read for a parser failure", async () => {
+		const postMessage = jest.fn();
+
+		await handleMessage(
+			{
+				type: "parseResourceFile",
+				requestId: "request-5",
+				articleId: "article-1" as never,
+				title: "locked.xlsx",
+				format: "spreadsheet",
+				source: { targets: [{ kind: "disk", path: "/catalog/locked.xlsx" }] },
+			},
+			{ ...parsers, isNode: true, readFile: jest.fn().mockRejectedValue(new Error("busy")), postMessage },
+		);
+
+		expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: "error" }));
+		expect(postMessage.mock.lastCall[0].parseFailed).toBeUndefined();
+	});
+
+	it("does not read a spreadsheet larger than the size limit", async () => {
+		const postMessage = jest.fn();
+
+		await handleMessage(
+			{
+				type: "parseResource",
+				requestId: "request-3",
+				articleId: "article-1" as never,
+				title: "huge.xlsx",
+				format: "spreadsheet",
+				data: Buffer.alloc(MAX_OFFICE_MEMORY_BYTES / 100 + 1),
+			},
+			{ ...parsers, isNode: true, postMessage },
+		);
+
+		expect(postMessage).toHaveBeenLastCalledWith({ type: "result", requestId: "request-3", items: undefined });
 	});
 });

@@ -6,18 +6,17 @@ import { LEFT_SIDEBAR_BOOTSTRAP_SCRIPT } from "@core-ui/ContextServices/Sidebars
 import getPageLanguage from "@core-ui/getPageLanguage";
 import getPageTitle from "@core-ui/getPageTitle";
 import { CacheProvider } from "@emotion/react";
-import fs from "fs";
-import path from "path";
+import { getCurrentLanguage } from "@ext/localization/locale/translate";
 import { renderToString } from "react-dom/server";
+// Embedded into the server bundle, so the image needs no `core/` next to `dist`.
+import baseCSS from "../../../../core/styles/base.css" with { type: "text" };
+import themesCSS from "../../../../core/styles/themes.css" with { type: "text" };
+import varsCSS from "../../../../core/styles/vars.css" with { type: "text" };
 import { Admin } from "../../client/components/Admin";
 import { App } from "../../client/components/App";
+import { resolveUiLanguage } from "../../shared/uiLanguage";
 import { getSsrTheme } from "./getSsrTheme";
 import styles from "./styled";
-
-const rootDir = path.resolve(import.meta.dir, "../../..");
-const baseCSS = fs.readFileSync(path.join(rootDir, "core/styles/base.css"), "utf-8");
-const varsCSS = fs.readFileSync(path.join(rootDir, "core/styles/vars.css"), "utf-8");
-const themesCSS = fs.readFileSync(path.join(rootDir, "core/styles/themes.css"), "utf-8");
 
 const safeJsonInScript = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
 
@@ -76,13 +75,14 @@ export function renderHtml(isAdmin: boolean, data: PageProps, cookieHeader?: str
     ${styleTags}
     <link href=${customStyleAssetLink} id="custom-style-link" rel="stylesheet" />
   </head>
-  <body data-theme=${theme}>
+  <body data-theme=${theme} id="custom-style">
     <div id="root">${appHtml}</div>
   </body>
   <script>
     window.__BASE_PATH__ = ${safeJsonInScript(basePath)};
     window.initialData = {
       data: JSON.parse(${safeJsonInScript(JSON.stringify(data))}),
+      uiLanguage: ${safeJsonInScript(resolveUiLanguage(getCurrentLanguage()))},
     };
   </script>
   <script type="module" src="${basePath}/assets/${isAdmin ? "Admin" : "index"}.js"></script>

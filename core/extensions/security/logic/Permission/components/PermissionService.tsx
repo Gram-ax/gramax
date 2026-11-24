@@ -19,7 +19,7 @@ const UserPermissionsContext = createContext<{
 
 class PermissionService implements ContextService {
 	Init({ children, pageProps }: { children: ReactElement; pageProps: PageProps }): ReactElement {
-		const { global, workspace, catalog } = useMemo(() => {
+		const permissions = useMemo(() => {
 			const { global, workspace, catalog }: ClientPermissions = pageProps.context.permissions
 				? JSON.parse(pageProps.context.permissions)
 				: { global: null, workspace: null, catalog: null };
@@ -31,11 +31,7 @@ class PermissionService implements ContextService {
 			};
 		}, [pageProps.context.permissions]);
 
-		return (
-			<UserPermissionsContext.Provider value={{ global, workspace, catalog }}>
-				{children}
-			</UserPermissionsContext.Provider>
-		);
+		return <UserPermissionsContext.Provider value={permissions}>{children}</UserPermissionsContext.Provider>;
 	}
 
 	useCheckPermission(permission: IPermission, workspacePath?: WorkspacePath, catalogName?: string): boolean {

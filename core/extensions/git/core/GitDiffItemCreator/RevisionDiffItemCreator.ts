@@ -5,18 +5,28 @@ import type ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import type SitePresenter from "@core/SitePresenter/SitePresenter";
+import asyncUtils from "@core/utils/asyncUtils";
 import schedulerYield from "@core-ui/utils/schedulerYield";
+import itemAtItemPath from "@ext/articleProvider/logic/itemAtItemPath";
+import providerOf from "@ext/articleProvider/logic/providerOf";
 import type {
 	DiffCompareOptions,
 	DiffTree2TreeFile,
 	DiffTree2TreeInfo,
 } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import resolveConflictStatus from "@ext/git/core/GitConflict/logic/resolveConflictStatus";
 import GitDiffItemCreator from "@ext/git/core/GitDiffItemCreator/GitDiffItemCreator";
 import type { DiffItem, DiffResource } from "@ext/VersionControl/model/Diff";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 
 type PathAssignees = Map<string, { article: Article; catalog: ReadonlyCatalog }>;
 type ArticleWithCatalog = { article: Article; catalog: ReadonlyCatalog };
+
+// NFC on both sides: git holds names composed on macOS, while a link keeps the form it was written in
+const usageKey = (path: string) => path.normalize("NFC");
+
+// An article a provider owns has no route, so its item is held by the path it came from instead.
+const diffItemKey = (item: DiffItem) => item.logicPath ?? item.filePath.path;
 
 export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 	private _fp: FileProvider;
@@ -65,7 +75,7 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 			const resource = resources[i];
 			let isResourceAssigned = false;
 
-			const assignees = resourceUsageIndex.get(resource.path.value);
+			const assignees = resourceUsageIndex.get(usageKey(resource.path.value));
 
 			if (assignees && assignees.length > 0) {
 				for (const { article, catalog } of assignees) {
@@ -80,9 +90,11 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 
 					allResources.add(diffResource);
 
-					const logicPath = await getPathnameCached(catalog, article);
+					const key = providerOf(catalog, article)
+						? catalog.getRepositoryRelativePath(article.ref).value
+						: await getPathnameCached(catalog, article);
 
-					const candidates = itemsByLogicPath.get(logicPath) ?? [];
+					const candidates = itemsByLogicPath.get(key) ?? [];
 
 					for (const diffItem of candidates) {
 						const set = resourcePathSetByItem.get(diffItem)!;
@@ -110,15 +122,16 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 						const set = new Set<string>([diffResource.filePath.path]);
 						resourcePathSetByItem.set(item, set);
 
-						const list = itemsByLogicPath.get(item.logicPath);
+						const key = diffItemKey(item);
+						const list = itemsByLogicPath.get(key);
 						if (list) list.push(item);
-						else itemsByLogicPath.set(item.logicPath, [item]);
+						else itemsByLogicPath.set(key, [item]);
 					}
 				}
 			}
 
 			if (resource.status === FileStatus.rename) {
-				const oldAssignees = resourceUsageIndex.get(resource.oldPath.value);
+				const oldAssignees = resourceUsageIndex.get(usageKey(resource.oldPath.value));
 				if (oldAssignees && oldAssignees.length > 0) {
 					const { article, catalog } = oldAssignees[0];
 					resourcePathAssignees.set(resource.oldPath.value, { article, catalog });
@@ -147,9 +160,10 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 		const resourcePathSetByItem = new Map<DiffItem, Set<string>>();
 
 		for (const item of diffItems) {
-			const list = itemsByLogicPath.get(item.logicPath);
+			const key = diffItemKey(item);
+			const list = itemsByLogicPath.get(key);
 			if (list) list.push(item);
-			else itemsByLogicPath.set(item.logicPath, [item]);
+			else itemsByLogicPath.set(key, [item]);
 
 			const set = new Set<string>();
 			for (const r of item.resources) set.add(r.filePath.path);
@@ -185,7 +199,7 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 				const absoluteResourcePath = resourceManager.getAbsolutePath(path);
 				const itemResourcePath = rootCategoryPath.subDirectory(absoluteResourcePath) || absoluteResourcePath;
 
-				const key = itemResourcePath.value;
+				const key = usageKey(itemResourcePath.value);
 
 				const arr = resourceUsageIndex.get(key);
 				if (arr) arr.push({ article, catalog });
@@ -252,7 +266,7 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 			},
 			article,
 			this._newCatalog,
-			true,
+			false,
 			[unassigneedResource],
 		);
 		unassigneedResource.parentPath.path = probablyArticlePath;
@@ -274,12 +288,11 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 		if (!this._isMarkdown(file.path)) return null;
 
 		const diffItem = await super._getOldDiffItem(file);
-		const itemRef = this._fp.getItemRef(this._oldCatalog.getItemRefPath(file.path));
-		const oldArticle = this._oldCatalog.findItemByItemRef<Article>(itemRef);
+		const oldArticle = itemAtItemPath<Article>(this._oldCatalog, this._oldCatalog.getItemRefPath(file.path));
 		if (!oldArticle) return null;
-		const logicPath = await this._oldCatalog.getPathname(oldArticle);
 
-		diffItem.logicPath = logicPath;
+		diffItem.provider = providerOf(this._oldCatalog, oldArticle);
+		diffItem.logicPath = diffItem.provider ? undefined : await this._oldCatalog.getPathname(oldArticle);
 		diffItem.title = oldArticle.getTitle();
 
 		return diffItem;
@@ -288,18 +301,30 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 	protected async _getNewOrModifiedDiffItem(file: DiffTree2TreeFile): Promise<DiffItem> {
 		if (!this._isMarkdown(file.path)) return null;
 
-		const newArticleItemRef = this._fp.getItemRef(this._newCatalog.getItemRefPath(file.path));
-		const newArticle = this._newCatalog.findItemByItemRef<Article>(newArticleItemRef);
+		const newArticle = itemAtItemPath<Article>(this._newCatalog, this._newCatalog.getItemRefPath(file.path));
 		if (!newArticle) return null;
 
 		return this._getNewOrModifiedDiffItemByArticle(file, newArticle, this._newCatalog, true, []);
 	}
 
+	protected override _catalogsWithProviders(): ReadonlyCatalog[] {
+		return [...new Set([this._catalog, this._oldCatalog, this._newCatalog])];
+	}
+
 	protected async _getDiffFiles(): Promise<DiffTree2TreeInfo> {
-		return this._gitVersionControl.diff({
+		const info = await this._gitVersionControl.diff({
 			compare: { ...this._compareOptions },
 			renames: true,
 		});
+
+		const repo = this._catalog.repo;
+		if (!repo?.conflictManifest) return info;
+		const manifest = await repo.conflictManifest.read();
+		const files = await asyncUtils.mapAsync(info.files, async (file) => ({
+			...file,
+			status: await resolveConflictStatus(repo, manifest, { path: file.path, status: file.status }),
+		}));
+		return { ...info, files: files.filter((file) => file.status !== FileStatus.current) };
 	}
 
 	private async _getNewOrModifiedDiffItemByArticle(
@@ -309,13 +334,15 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 		isChanged: boolean,
 		resources: DiffResource[] = [],
 	): Promise<DiffItem> {
+		const provider = providerOf(catalog, article);
 		return {
 			type: "item",
 			status: file.status,
 			title: article.getTitle(),
 			order: article.props.order,
 			filePath: this._getFilePath(file),
-			logicPath: await catalog.getPathname(article),
+			logicPath: provider ? undefined : await catalog.getPathname(article),
+			provider,
 			resources,
 			isChanged,
 			added: file?.added,
@@ -357,9 +384,7 @@ export default class RevisionDiffItemCreator extends GitDiffItemCreator {
 	}
 
 	private async _getArticleByRepPath(catalog: ReadonlyCatalog, path: string): Promise<Article> {
-		const itemRefPath = catalog.getItemRefPath(new Path(path));
-		const itemRef = this._fp.getItemRef(itemRefPath);
-		const article = catalog.findItemByItemRef<Article>(itemRef);
+		const article = itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(path)));
 		try {
 			await this._articleParser.parse(article, catalog);
 		} catch {

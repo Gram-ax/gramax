@@ -1,3 +1,4 @@
+import useCloneLanding from "@components/HomePage/hooks/useCloneLanding";
 import { useRouter } from "@core/Api/useRouter";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
@@ -18,13 +19,9 @@ const useClonePublic = () => {
 	const router = useRouter();
 	const pageDataContext = PageDataContextService.value;
 	const { isReadOnly } = pageDataContext.conf;
+	const landOnClone = useCloneLanding();
 
-	const { startClone } = useCloneRepo({
-		skipCheck: true,
-		onStart: () => {
-			void router.pushPath("/");
-		},
-	});
+	const { startClone } = useCloneRepo({ skipCheck: true });
 
 	return useCallback(
 		async (shareData: GitShareData) => {
@@ -47,9 +44,14 @@ const useClonePublic = () => {
 				},
 			};
 
-			return await startClone({ storageData, branch: shareData.branch, redirectOnClone: redirect });
+			return await startClone({
+				storageData,
+				branch: shareData.branch,
+				redirectOnClone: redirect,
+				onStart: () => landOnClone(shareData.name, () => void router.pushPath("/")),
+			});
 		},
-		[startClone, isReadOnly],
+		[startClone, isReadOnly, landOnClone, router],
 	);
 };
 

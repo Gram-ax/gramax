@@ -1,4 +1,5 @@
 import { RETRIED_INPUT, TOOLTIP_REVEAL } from "@utils/budgets";
+import { dropFocus, inTallWindow } from "@utils/snapshot";
 import { md } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 import type { ArticleEditorPom } from "@web/pom/editor.pom";
@@ -39,12 +40,14 @@ const showsHint = async (page: Page, target: Locator, hint: string) => {
 // The modal shell renders before the lazy Monaco editor mounts. Every edit below addresses the editor's
 // own DOM, so wait for it to be there instead of leaning on each locator's own timeout.
 const waitForMonaco = async (modal: Locator) => {
+	// biome-ignore lint/plugin: Monaco's editor surface shares the code role with the preview's code elements; only its class tells it apart
 	await expect(modal.locator('.monaco-editor[role="code"]')).toBeVisible();
+	// biome-ignore lint/plugin: Monaco's input is a hidden textarea with no stable accessible name to select by
 	await expect(modal.locator(".inputarea.monaco-mouse-cursor-text")).toBeAttached();
 };
 
 const openTableOfContents = async (page: Page): Promise<Locator> => {
-	const visibleTableOfContents = page.locator('[data-testid="table-of-contents"]:visible');
+	const visibleTableOfContents = page.getByTestId("table-of-contents").filter({ visible: true });
 	if ((await visibleTableOfContents.count()) === 0) {
 		await page.getByRole("button", { name: "In the article", exact: true }).click();
 	}
@@ -55,7 +58,9 @@ const openTableOfContents = async (page: Page): Promise<Locator> => {
 // Monaco renders only the lines in view and wraps long ones, so where line N sits in pixels depends
 // on the editor's width at that moment. Its own "go to line" reveals the line whatever the layout.
 const selectMonacoLine = async (modal: Locator, lineNumber: number, text: string): Promise<Locator> => {
+	// biome-ignore lint/plugin: Monaco's editor surface shares the code role with the preview's code elements; only its class tells it apart
 	const monacoEditor = modal.locator('.monaco-editor[role="code"]');
+	// biome-ignore lint/plugin: Monaco's input is a hidden textarea with no stable accessible name to select by
 	const monacoTextarea = modal.locator(".inputarea.monaco-mouse-cursor-text");
 	await expect(monacoEditor).toBeVisible();
 	await monacoTextarea.focus();
@@ -64,7 +69,9 @@ const selectMonacoLine = async (modal: Locator, lineNumber: number, text: string
 	// The quick input is Monaco's own widget, mounted outside the dialog's subtree; every editor on
 	// the page owns one, and only the one just opened is shown. It opens with the `:` prefix that
 	// means "go to line" — typed after it, not in its place — and accepts once it offers the line.
+	// biome-ignore lint/plugin: Monaco's go-to-line widget has no stable role or name to select by
 	const quickInput = modal.page().locator(".quick-input-widget").filter({ visible: true });
+	// biome-ignore lint/plugin: Monaco's go-to-line widget has no stable role or name to select by
 	const gotoLine = quickInput.locator(".quick-input-box input");
 	await expect(gotoLine).toBeVisible();
 	await gotoLine.pressSequentially(String(lineNumber));
@@ -104,7 +111,7 @@ editorTest.describe("OpenApi", () => {
 	editorTest("Inserted block survives goBack/goForward navigation", async ({ editor, basePage, sharedPage }) => {
 		await insertOpenApi(editor, sharedPage);
 
-		const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+		const openApiBlock = sharedPage.getByTestId("open-api");
 
 		await expect(openApiBlock).toBeVisible();
 		await expect(basePage.modal).not.toBeVisible();
@@ -120,33 +127,51 @@ editorTest.describe("OpenApi", () => {
 		await expect(basePage.modal).not.toBeVisible();
 	});
 
-	editorTest("Inserting the block puts its operations in the table of contents", async ({ editor, sharedPage }) => {
-		await insertOpenApi(editor, sharedPage);
+	editorTest(
+		"Inserted block renders the spec as documentation, expands an operation to its response details and lists its operations in the table of contents",
+		async ({ editor, sharedPage }) => {
+			await insertOpenApi(editor, sharedPage);
 
-		const tableOfContents = await openTableOfContents(sharedPage);
-		await expect(tableOfContents.getByText("Posts", { exact: true })).toBeVisible();
-		await expect(tableOfContents.getByText("List posts")).toBeVisible();
-	});
+			const openApiBlock = sharedPage.getByTestId("open-api");
+			await expect(openApiBlock).toBeVisible();
 
-	editorTest("Inserted block renders the spec as documentation", async ({ editor, sharedPage }) => {
-		await insertOpenApi(editor, sharedPage);
+			await editorTest.step("Inserted block renders the spec as documentation", async () => {
+				await expect.soft(openApiBlock).toContainText("JSONPlaceholder API");
+				await expect.soft(openApiBlock).toContainText("List posts");
+				// biome-ignore lint/plugin: the HTTP method badge has no role to select by
+				await expect.soft(openApiBlock.locator(".method").first()).toContainText("GET");
+			});
 
-		const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-		await expect(openApiBlock).toBeVisible();
-		await expect(openApiBlock).toContainText("JSONPlaceholder API");
-		await expect(openApiBlock).toContainText("List posts");
-		await expect(openApiBlock.locator(".method").first()).toContainText("GET");
-	});
+			await editorTest.step("Expanding an operation shows its response details", async () => {
+				// biome-ignore lint/plugin: an operation card has no accessible name to select it by
+				const firstOperation = openApiBlock.locator(".op-card").first();
+				// biome-ignore lint/plugin: the operation header row has no role to select by
+				await firstOperation.locator(".op-head").click();
+
+				await expect.soft(firstOperation.getByText("Responses")).toBeVisible();
+				await expect.soft(firstOperation.getByText("200", { exact: true })).toBeVisible();
+			});
+
+			// Last: the table of contents stays open once shown, so no step after it has to click past it.
+			await editorTest.step("Inserting the block puts its operations in the table of contents", async () => {
+				const tableOfContents = await openTableOfContents(sharedPage);
+				await expect.soft(tableOfContents.getByText("Posts", { exact: true })).toBeVisible();
+				await expect.soft(tableOfContents.getByText("List posts")).toBeVisible();
+			});
+		},
+	);
 
 	editorTest(
 		"Editing the spec updates the documentation and the table of contents",
 		async ({ editor, basePage, sharedPage }) => {
 			await insertOpenApi(editor, sharedPage);
 
+			// biome-ignore lint/plugin: the block's ProseMirror node view has no role to select by
 			const openApiNode = sharedPage.locator(".node-openapi");
 			await expect(openApiNode).toBeVisible();
 			await openApiNode.click({ position: { x: 5, y: 5 } });
 
+			// biome-ignore lint/plugin: the block toolbar carries a custom role that getByRole does not accept
 			const nodeActions = sharedPage.locator('[role="article-inline-toolbar"]');
 			await expect(nodeActions).toBeVisible();
 
@@ -163,7 +188,7 @@ editorTest.describe("OpenApi", () => {
 			await basePage.modal.getByRole("button", { name: "Save" }).click();
 			await expect(basePage.modal).not.toBeVisible();
 
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+			const openApiBlock = sharedPage.getByTestId("open-api");
 			await expect(openApiBlock).toContainText("List posts v2");
 			await editor.press("Escape");
 			await expect(nodeActions).toBeHidden();
@@ -172,27 +197,16 @@ editorTest.describe("OpenApi", () => {
 		},
 	);
 
-	editorTest("Expanding an operation shows its response details", async ({ editor, sharedPage }) => {
-		await insertOpenApi(editor, sharedPage);
-
-		const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-		await expect(openApiBlock).toBeVisible();
-
-		const firstOperation = openApiBlock.locator(".op-card").first();
-		await firstOperation.locator(".op-head").click();
-
-		await expect(firstOperation.getByText("Responses")).toBeVisible();
-		await expect(firstOperation.getByText("200", { exact: true })).toBeVisible();
-	});
-
 	editorTest("Operation permalink remains open and positioned after page reload", async ({ editor, sharedPage }) => {
 		await insertOpenApi(editor, sharedPage);
 		await editor.forceSave();
 
-		const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+		const openApiBlock = sharedPage.getByTestId("open-api");
+		// biome-ignore lint/plugin: an operation card has no accessible name; its anchor id is what names it
 		const target = openApiBlock.locator('.op-card[data-anchor-id="operation-getpost"]');
 		// The disclosure state lives on the trigger button, not on the row that holds it: `.op-head` is a
 		// plain div, and asserting `aria-expanded` on it passed only while the locator above matched nothing.
+		// biome-ignore lint/plugin: the disclosure trigger is found by its state inside the header row, which has no role
 		const targetHead = target.locator(".op-head [aria-expanded]");
 		const targetIsPositioned = () =>
 			target.evaluate((element) => {
@@ -218,15 +232,17 @@ editorTest.describe("OpenApi", () => {
 	editorTest("Schemas checkbox toggles the schemas section", async ({ editor, sharedPage }) => {
 		await insertOpenApi(editor, sharedPage);
 
+		// biome-ignore lint/plugin: the block's ProseMirror node view has no role to select by
 		const openApiNode = sharedPage.locator(".node-openapi");
 		await expect(openApiNode).toBeVisible();
 		await openApiNode.click({ position: { x: 5, y: 5 } });
 
+		// biome-ignore lint/plugin: the block toolbar carries a custom role that getByRole does not accept
 		const nodeActions = sharedPage.locator('[role="article-inline-toolbar"]');
 		const schemasToggle = nodeActions.getByTestId("toggle-schemas-block");
 		await expect(schemasToggle).toBeVisible();
 
-		const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+		const openApiBlock = sharedPage.getByTestId("open-api");
 		await expect(openApiBlock.getByText("Schemas", { exact: true })).toBeVisible();
 
 		// The checkbox carries the state, so its hint names the control and nothing else: a hint that renamed
@@ -247,13 +263,15 @@ editorTest.describe("OpenApi", () => {
 		async ({ editor, sharedPage }) => {
 			await insertOpenApi(editor, sharedPage);
 
+			// biome-ignore lint/plugin: the block's ProseMirror node view has no role to select by
 			const openApiNode = sharedPage.locator(".node-openapi");
 			await expect(openApiNode).toBeVisible();
 			await openApiNode.click({ position: { x: 5, y: 5 } });
 
+			// biome-ignore lint/plugin: the block toolbar carries a custom role that getByRole does not accept
 			const nodeActions = sharedPage.locator('[role="article-inline-toolbar"]');
 			const infoToggle = nodeActions.getByTestId("toggle-openapi-info");
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+			const openApiBlock = sharedPage.getByTestId("open-api");
 			const title = openApiBlock.getByRole("heading", { name: "JSONPlaceholder API", exact: true });
 
 			await expect(infoToggle).toBeVisible();
@@ -281,10 +299,12 @@ editorTest.describe("OpenApi", () => {
 		async ({ editor, basePage, sharedPage }) => {
 			await insertOpenApi(editor, sharedPage);
 
+			// biome-ignore lint/plugin: the block's ProseMirror node view has no role to select by
 			const openApiNode = sharedPage.locator(".node-openapi");
 			await expect(openApiNode).toBeVisible();
 			await openApiNode.click({ position: { x: 5, y: 5 } });
 
+			// biome-ignore lint/plugin: the block toolbar carries a custom role that getByRole does not accept
 			const nodeActions = sharedPage.locator('[role="article-inline-toolbar"]');
 			await nodeActions.getByTestId("edit-diagram").click();
 
@@ -297,7 +317,7 @@ editorTest.describe("OpenApi", () => {
 			await basePage.modal.getByRole("button", { name: "Save" }).click();
 			await expect(basePage.modal).not.toBeVisible();
 
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+			const openApiBlock = sharedPage.getByTestId("open-api");
 			await expect(openApiBlock).toBeVisible();
 			await expect(openApiBlock).toContainText("Failed to display the OpenAPI specification");
 			await expect(openApiBlock).toContainText("no paths section with API operations");
@@ -308,13 +328,15 @@ editorTest.describe("OpenApi", () => {
 	);
 
 	editorTest(
-		"Fixing a syntactically broken spec clears the error instead of staying stuck",
+		"Fixing a syntactically broken spec clears the error instead of staying stuck, and the preview names the line and column the article does",
 		async ({ editor, basePage, sharedPage }) => {
 			await insertOpenApi(editor, sharedPage);
 
+			// biome-ignore lint/plugin: the block's ProseMirror node view has no role to select by
 			const openApiNode = sharedPage.locator(".node-openapi");
 			await expect(openApiNode).toBeVisible();
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+			const openApiBlock = sharedPage.getByTestId("open-api");
+			// biome-ignore lint/plugin: the block toolbar carries a custom role that getByRole does not accept
 			const nodeActions = sharedPage.locator('[role="article-inline-toolbar"]');
 
 			// Break YAML syntax with a single-line edit: drop the closing quote of the first line,
@@ -323,26 +345,36 @@ editorTest.describe("OpenApi", () => {
 			await nodeActions.getByTestId("edit-diagram").click();
 			await expect(basePage.modal).toBeVisible();
 			await waitForMonaco(basePage.modal);
+			// biome-ignore lint/plugin: Monaco's editor surface shares the code role with the preview's code elements; only its class tells it apart
 			let monacoEditor = basePage.modal.locator('.monaco-editor[role="code"]');
+			// biome-ignore lint/plugin: Monaco's input is a hidden textarea with no stable accessible name to select by
 			let monacoTextarea = basePage.modal.locator(".inputarea.monaco-mouse-cursor-text");
 			await monacoEditor.getByText('openapi: "3.0.0"', { exact: true }).click();
 			await monacoTextarea.press("End");
 			await monacoTextarea.press("Backspace");
 			// The preview classifies the broken spec while typing, before anything is saved.
 			await expect(basePage.modal).toContainText("Failed to display the OpenAPI specification");
+			await basePage.modal.getByText("Technical Details", { exact: true }).click();
+			await expect(basePage.modal).toContainText(/YAML syntax error: line \d+, column \d+/);
+			const previewMessage =
+				(await basePage.modal.innerText()).match(/YAML syntax error: line \d+, column \d+/)?.[0] ?? "";
+			expect(previewMessage).toMatch(/line \d+, column \d+/);
 			await basePage.modal.getByRole("button", { name: "Save" }).click();
 			await expect(basePage.modal).not.toBeVisible();
 
+			// The article must report the very same thing, not a different text for the same break.
 			await expect(openApiBlock).toContainText("Failed to display the OpenAPI specification");
-			await openApiBlock.getByText("Details", { exact: true }).click();
-			await expect(openApiBlock).toContainText(/YAML syntax error: line \d+, column \d+/);
+			await openApiBlock.getByText("Technical Details", { exact: true }).click();
+			await expect(openApiBlock).toContainText(previewMessage);
 
 			// Fix it back with the matching single-line edit and save again.
 			await openApiNode.click({ position: { x: 5, y: 5 } });
 			await nodeActions.getByTestId("edit-diagram").click();
 			await expect(basePage.modal).toBeVisible();
 			await waitForMonaco(basePage.modal);
+			// biome-ignore lint/plugin: Monaco's editor surface shares the code role with the preview's code elements; only its class tells it apart
 			monacoEditor = basePage.modal.locator('.monaco-editor[role="code"]');
+			// biome-ignore lint/plugin: Monaco's input is a hidden textarea with no stable accessible name to select by
 			monacoTextarea = basePage.modal.locator(".inputarea.monaco-mouse-cursor-text");
 			await monacoEditor.getByText('openapi: "3.0.0', { exact: true }).click();
 			await monacoTextarea.press("End");
@@ -361,10 +393,12 @@ editorTest.describe("OpenApi", () => {
 		async ({ editor, sharedPage }) => {
 			await insertOpenApi(editor, sharedPage);
 
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+			const openApiBlock = sharedPage.getByTestId("open-api");
 			await expect(openApiBlock).toBeVisible();
+			// biome-ignore lint/plugin: an operation card has no accessible name to select it by
 			await expect(openApiBlock.locator(".op-card")).toHaveCount(2);
 
+			// biome-ignore lint/plugin: the search field is named in the UI language, which this file switches; the data hook does not depend on it
 			const searchInput = openApiBlock.locator("[data-search-input]");
 
 			// Ввод повторяется, пока фильтр не применился. Вьюер дорисовывается после того, как
@@ -375,6 +409,7 @@ editorTest.describe("OpenApi", () => {
 			const search = async (query: string, expectedCards: number) => {
 				await expect(async () => {
 					await searchInput.fill(query);
+					// biome-ignore lint/plugin: an operation card has no accessible name to select it by
 					await expect(openApiBlock.locator(".op-card")).toHaveCount(expectedCards, { timeout: 2_000 });
 				}).toPass({ timeout: RETRIED_INPUT });
 			};
@@ -382,10 +417,14 @@ editorTest.describe("OpenApi", () => {
 			await search("Get a post", 1);
 			await expect(openApiBlock).toContainText("Get a post");
 			await expect(openApiBlock).not.toContainText("List posts");
+			// biome-ignore lint/plugin: the search counter is a badge with no role to select by
 			await expect(openApiBlock.locator(".search-count")).toHaveText("1 of 2");
 
+			// biome-ignore lint/plugin: the clear button is named in the UI language, which this file switches; its class does not depend on it
 			await openApiBlock.locator(".search-clear").click();
+			// biome-ignore lint/plugin: an operation card has no accessible name to select it by
 			await expect(openApiBlock.locator(".op-card")).toHaveCount(2);
+			// biome-ignore lint/plugin: the search counter is a badge with no role to select by
 			await expect(openApiBlock.locator(".search-count")).toHaveText("2");
 
 			await search("Get a post", 1);
@@ -393,6 +432,7 @@ editorTest.describe("OpenApi", () => {
 			const tableOfContents = await openTableOfContents(sharedPage);
 			await tableOfContents.getByText("List posts").click();
 
+			// biome-ignore lint/plugin: an operation card has no accessible name to select it by
 			await expect(openApiBlock.locator(".op-card")).toHaveCount(2);
 			await expect(openApiBlock).toContainText("List posts");
 			await expect(searchInput).toHaveValue("");
@@ -409,20 +449,25 @@ editorTest.describe("OpenApi", () => {
 			await sharedPage.getByRole("link", { name: "search-focus", exact: true }).click();
 			await basePage.waitForLoad();
 
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+			const openApiBlock = sharedPage.getByTestId("open-api");
 			await expect(openApiBlock).toBeVisible();
+			// biome-ignore lint/plugin: an operation card has no accessible name to select it by
 			await expect(openApiBlock.locator(".op-card")).toHaveCount(2);
 
 			// A real click, not fill(): fill() sets the value through the DOM and would pass even when the
 			// pointer never reaches the field.
+			// biome-ignore lint/plugin: the search field is named in the UI language, which this file switches; the data hook does not depend on it
 			const searchInput = openApiBlock.locator("[data-search-input]");
 			await searchInput.click();
 			await expect(searchInput).toBeFocused();
 			await sharedPage.keyboard.type("second");
 			await expect(searchInput).toHaveValue("second");
+			// biome-ignore lint/plugin: an operation card has no accessible name to select it by
 			await expect(openApiBlock.locator(".op-card")).toHaveCount(1);
 
+			// biome-ignore lint/plugin: the operation header row has no role to select by
 			await openApiBlock.locator(".op-head").first().click();
+			// biome-ignore lint/plugin: ProseMirror marks a selected node only with this class
 			await expect(sharedPage.locator(".ProseMirror-selectednode")).toHaveCount(0);
 
 			await sharedPage.keyboard.press("Backspace");
@@ -436,37 +481,6 @@ editorTest.describe("OpenApi", () => {
 			await expect(openApiBlock).toBeVisible();
 		},
 	);
-
-	editorTest("RU interface shows a localized search placeholder and empty state", async ({ editor, sharedPage }) => {
-		await setUiLanguage(sharedPage, "ru");
-		try {
-			await editor.focus();
-
-			await insertOpenApi(editor, sharedPage);
-
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-			await expect(openApiBlock).toBeVisible();
-
-			const searchInput = openApiBlock.locator("[data-search-input]");
-			await expect(searchInput).toHaveAttribute("placeholder", "Поиск по операциям...");
-
-			await searchInput.fill("zzznotfound");
-			await expect(openApiBlock.getByText("Ничего не найдено")).toBeVisible();
-
-			// The block's own chrome is localized as well, and it has to name the section the way the viewer
-			// names it in Russian -- the tooltip and the section heading are the same thing to the reader.
-			const openApiNode = sharedPage.locator(".node-openapi");
-			await openApiNode.click({ position: { x: 5, y: 5 } });
-			const schemasToggle = sharedPage
-				.locator('[role="article-inline-toolbar"]')
-				.getByTestId("toggle-schemas-block");
-			await showsHint(sharedPage, schemasToggle, "Выводить блок «Схемы»");
-		} finally {
-			// The language lives in localStorage, which outlives the test: without restoring it here a
-			// failing assertion would leave every later test in this worker running a Russian UI.
-			await setUiLanguage(sharedPage, "en");
-		}
-	});
 });
 
 // `editorTest.use()` is file-scoped no matter where or how many times it's called or which describe
@@ -493,7 +507,8 @@ editorTest.use({
 				syntax: xml
 			`,
 
-			// startUrl article, read as-is by "OpenApi external refs" (the first describe wipes it, see above).
+			// startUrl article, read as-is by "OpenApi external refs" (the tests that take the `editor` fixture wipe
+			// it, see above).
 			// api.yaml resolves a $ref into a second file; `externalRefMarker` from that file is the string the
 			// scenario looks for, so it fails if the ref is silently dropped instead of followed.
 			"untitled.md": '<openapi src="api.yaml"/>',
@@ -614,24 +629,6 @@ editorTest.use({
 				      summary: Second operation
 				      responses:
 				        "200": { description: OK }
-			`,
-
-			// Valid spec whose first line is `openapi: "3.0.0"`: the syntax scenario breaks it by deleting that
-			// closing quote in Monaco, so the first line has to be exactly that and stay unquoted-breakable.
-			"preview-syntax.md": '<openapi src="preview-syntax.yaml"/>',
-			"preview-syntax.yaml": md`
-				openapi: "3.0.0"
-				info:
-				  title: Preview syntax API
-				  version: 1.0.0
-				paths:
-				  /items:
-				    get:
-				      operationId: listItems
-				      summary: List items
-				      responses:
-				        "200":
-				          description: OK
 			`,
 
 			// Try it out. The servers are deliberately relative (`/mock-api/...`): the request then leaves for the
@@ -800,89 +797,90 @@ editorTest.use({
 
 const openTocOrderArticle = async (sharedPage: Page) => {
 	await sharedPage.getByRole("link", { name: "toc-order", exact: true }).first().click();
-	const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+	const openApiBlock = sharedPage.getByTestId("open-api");
 	await expect(openApiBlock).toContainText("TOC order API");
 	return openApiBlock;
 };
 
 editorTest.describe("OpenAPI table of contents", () => {
-	editorTest("Viewer and TOC follow declared tag order before discovered tags", async ({ sharedPage }) => {
-		const openApiBlock = await openTocOrderArticle(sharedPage);
-		const toc = await openTableOfContents(sharedPage);
-
-		await expect(openApiBlock.locator(".section-name")).toHaveText(["Zebra", "Alpha", "Discovered"]);
-		await expect(toc.getByRole("link")).toHaveText([
-			"Zebra",
-			"Zebra operation 1",
-			"Zebra operation 2",
-			"Zebra operation 3",
-			"Zebra operation 4",
-			"Alpha",
-			"Alpha operation 1",
-			"Alpha operation 2",
-			"Alpha operation 3",
-			"Alpha operation 4",
-			"Discovered",
-			"Discovered operation 1",
-			"Discovered operation 2",
-			"Discovered operation 3",
-			"Discovered operation 4",
-		]);
-	});
-
 	editorTest(
-		"Scroll highlights the topmost operation and the final item at the document end",
+		"Viewer and TOC follow declared tag order before discovered tags, and scroll highlights the topmost operation and the final item at the document end",
 		async ({ sharedPage }) => {
-			await openTocOrderArticle(sharedPage);
+			const openApiBlock = await openTocOrderArticle(sharedPage);
 			const toc = await openTableOfContents(sharedPage);
-			const articleScroll = sharedPage.getByTestId("article-scroll-container");
-			const middleLink = toc.getByRole("link", { name: "Alpha operation 3", exact: true });
-			const href = await middleLink.getAttribute("href");
-			if (!href?.includes("#")) throw new Error("The TOC link has no fragment anchor");
 
-			await articleScroll.evaluate(
-				(element, anchorId) => {
-					const target = document.getElementById(anchorId);
-					if (!target) throw new Error(`The article has no target #${anchorId}`);
-					element.scrollTo({ top: target.offsetTop - 40, behavior: "auto" });
+			await editorTest.step("Viewer and TOC follow declared tag order before discovered tags", async () => {
+				// biome-ignore lint/plugin: tag titles share heading level 4 with the viewer's other headings; only the class tells them apart
+				await expect.soft(openApiBlock.locator(".section-name")).toHaveText(["Zebra", "Alpha", "Discovered"]);
+				await expect
+					.soft(toc.getByRole("link"))
+					.toHaveText([
+						"Zebra",
+						"Zebra operation 1",
+						"Zebra operation 2",
+						"Zebra operation 3",
+						"Zebra operation 4",
+						"Alpha",
+						"Alpha operation 1",
+						"Alpha operation 2",
+						"Alpha operation 3",
+						"Alpha operation 4",
+						"Discovered",
+						"Discovered operation 1",
+						"Discovered operation 2",
+						"Discovered operation 3",
+						"Discovered operation 4",
+					]);
+			});
+
+			await editorTest.step(
+				"Scroll highlights the topmost operation and the final item at the document end",
+				async () => {
+					const articleScroll = sharedPage.getByTestId("article-scroll-container");
+					const middleLink = toc.getByRole("link", { name: "Alpha operation 3", exact: true });
+					const href = await middleLink.getAttribute("href");
+					if (!href?.includes("#")) throw new Error("The TOC link has no fragment anchor");
+
+					await articleScroll.evaluate(
+						(element, anchorId) => {
+							const target = document.getElementById(anchorId);
+							if (!target) throw new Error(`The article has no target #${anchorId}`);
+							element.scrollTo({ top: target.offsetTop - 40, behavior: "auto" });
+						},
+						href.slice(href.indexOf("#") + 1),
+					);
+
+					await expect.soft(middleLink).toHaveClass(/\bactive\b/);
+					// biome-ignore lint/plugin: the table of contents marks the current link only with the active class
+					await expect.soft(toc.locator("a.active")).toHaveCount(1);
+
+					await articleScroll.evaluate((element) =>
+						element.scrollTo({ top: element.scrollHeight, behavior: "auto" }),
+					);
+					const finalLink = toc.getByRole("link", { name: "Discovered operation 4", exact: true });
+					await expect.soft(finalLink).toHaveClass(/\bactive\b/);
+					// biome-ignore lint/plugin: the table of contents marks the current link only with the active class
+					await expect.soft(toc.locator("a.active")).toHaveCount(1);
 				},
-				href.slice(href.indexOf("#") + 1),
 			);
-
-			await expect(middleLink).toHaveClass(/\bactive\b/);
-			await expect(toc.locator("a.active")).toHaveCount(1);
-
-			await articleScroll.evaluate((element) =>
-				element.scrollTo({ top: element.scrollHeight, behavior: "auto" }),
-			);
-			const finalLink = toc.getByRole("link", { name: "Discovered operation 4", exact: true });
-			await expect(finalLink).toHaveClass(/\bactive\b/);
-			await expect(toc.locator("a.active")).toHaveCount(1);
 		},
 	);
 });
 
 editorTest.describe("OpenApi external refs", () => {
 	editorTest("Renders combined docs from external files with no external-ref diagnostic", async ({ sharedPage }) => {
-		const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+		const openApiBlock = sharedPage.getByTestId("open-api");
 		await expect(openApiBlock).toBeVisible();
 		await expect(openApiBlock).toContainText("List items");
 
+		// biome-ignore lint/plugin: an operation card has no accessible name to select it by
 		const firstOperation = openApiBlock.locator(".op-card").first();
+		// biome-ignore lint/plugin: the operation header row has no role to select by
 		await firstOperation.locator(".op-head").click();
 		await expect(firstOperation).toContainText("externalRefMarker");
 		// The panel now renders localized templates keyed by diagnostic code, so an unresolved $ref reads
 		// "$ref could not be resolved" instead of the core's raw English message.
 		await expect(openApiBlock).not.toContainText("$ref could not be resolved");
-	});
-
-	editorTest("Shows a diagnostic for an unresolvable ref while the rest still renders", async ({ sharedPage }) => {
-		await sharedPage.getByRole("link", { name: "broken", exact: true }).click();
-
-		const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-		await expect(openApiBlock).toBeVisible();
-		await expect(openApiBlock).toContainText("List items");
-		await expect(openApiBlock).toContainText("$ref could not be resolved");
 	});
 
 	editorTest(
@@ -892,16 +890,20 @@ editorTest.describe("OpenApi external refs", () => {
 			// prev/next jump link with the same accessible name, which would make a bare locator ambiguous.
 			await sharedPage.getByRole("link", { name: "preview", exact: true }).first().click();
 
+			// biome-ignore lint/plugin: the block's ProseMirror node view has no role to select by
 			const openApiNode = sharedPage.locator(".node-openapi");
 			await expect(openApiNode).toBeVisible();
 			await openApiNode.click({ position: { x: 5, y: 5 } });
 
+			// biome-ignore lint/plugin: the block toolbar carries a custom role that getByRole does not accept
 			const nodeActions = sharedPage.locator('[role="article-inline-toolbar"]');
 			await nodeActions.getByTestId("edit-diagram").click();
 			await expect(basePage.modal).toBeVisible();
 			await waitForMonaco(basePage.modal);
 
+			// biome-ignore lint/plugin: Monaco's editor surface shares the code role with the preview's code elements; only its class tells it apart
 			const monacoEditor = basePage.modal.locator('.monaco-editor[role="code"]');
+			// biome-ignore lint/plugin: Monaco's input is a hidden textarea with no stable accessible name to select by
 			const monacoTextarea = basePage.modal.locator(".inputarea.monaco-mouse-cursor-text");
 			await monacoEditor.getByText("schema: {}", { exact: true }).click();
 			await monacoTextarea.press("End");
@@ -909,12 +911,14 @@ editorTest.describe("OpenApi external refs", () => {
 			await monacoTextarea.press("Backspace");
 			await monacoTextarea.pressSequentially('{"$ref": "./schemas/extra.yaml#/Extra"}');
 
-			const preview = basePage.modal.locator('[data-testid="open-api-viewer"]');
+			const preview = basePage.modal.getByTestId("open-api-viewer");
+			// biome-ignore lint/plugin: an operation card has no accessible name to select it by
 			const previewOperation = preview.locator(".op-card").first();
+			// biome-ignore lint/plugin: the operation header row has no role to select by
 			await previewOperation.locator(".op-head").click();
 			await expect(previewOperation).toContainText("addedViaEditorMarker");
 
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+			const openApiBlock = sharedPage.getByTestId("open-api");
 			await expect(openApiBlock).not.toContainText("addedViaEditorMarker");
 		},
 	);
@@ -948,15 +952,17 @@ const respondOk = (route: Route) =>
 const openTryOperation = async (sharedPage: Page) => {
 	await sharedPage.getByRole("link", { name: "try-it-out", exact: true }).first().click();
 
-	const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
+	const openApiBlock = sharedPage.getByTestId("open-api");
 	// The block mounts before its spec arrives, and the skeleton flipping to loaded remounts the viewer --
 	// clicking in that window opens an element that is then replaced by a fresh, closed one. Waiting for
 	// text out of the spec itself means the operation clicked below is the one that stays.
 	await expect(openApiBlock).toContainText("Add a pet");
 
+	// biome-ignore lint/plugin: an operation card has no accessible name to select it by
 	const operation = openApiBlock.locator(".op-card").first();
 	// Disclosure state is exposed by the button. The body stays mounted while CSS variables collapse it, so
 	// visibility alone cannot tell whether its controls are actually reachable by pointer.
+	// biome-ignore lint/plugin: the disclosure trigger is found by its state inside the header row, which has no role
 	const head = operation.locator(".op-head [aria-expanded]");
 	if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
 	await expect(head).toHaveAttribute("aria-expanded", "true");
@@ -964,101 +970,82 @@ const openTryOperation = async (sharedPage: Page) => {
 };
 
 editorTest.describe("OpenApi Try it out", () => {
-	editorTest("Try it mode sends the request and shows the response", async ({ sharedPage }) => {
-		const calls = await mockApi(sharedPage, respondOk);
-		try {
-			const { operation } = await openTryOperation(sharedPage);
+	editorTest(
+		"Try it mode sends the request and shows the response, Clear beside Send, and keeps the Try it state off paper",
+		async ({ sharedPage }) => {
+			const calls = await mockApi(sharedPage, respondOk);
+			try {
+				const { openApiBlock, operation } = await openTryOperation(sharedPage);
+				// biome-ignore lint/plugin: the mode options are labelled in the UI language, which this file switches; the data hook does not depend on it
+				const describeMode = operation.locator('[data-mode="desc"]');
+				// biome-ignore lint/plugin: the mode options are labelled in the UI language, which this file switches; the data hook does not depend on it
+				const tryMode = operation.locator('[data-mode="exec"]');
+				// biome-ignore lint/plugin: the Send button is labelled in the UI language, which this file switches; the data hook does not depend on it
+				const send = operation.locator("[data-run]");
+				// biome-ignore lint/plugin: the parameter input has no label, only the viewer's data hook
+				const petId = operation.locator('[data-param="petId"]');
+				// biome-ignore lint/plugin: the request result panel has no role to select by
+				const result = operation.locator(".try-result");
 
-			// EN half of the wording criterion; the RU half is its own scenario below.
-			await expect(operation.locator('[data-mode="desc"]')).toHaveText("Overview");
-			await expect(operation.locator('[data-mode="exec"]')).toContainText("Try it");
+				await editorTest.step("Try it mode sends the request and shows the response", async () => {
+					// EN half of the wording criterion; the RU half is in the RU scenario at the end of the file.
+					await expect.soft(describeMode).toHaveText("Overview");
+					await expect.soft(tryMode).toContainText("Try it");
 
-			await operation.locator('[data-mode="exec"]').click();
-			await expect(operation.locator("[data-run]")).toContainText("Send");
-			await operation.locator('[data-param="petId"]').fill("42");
-			await operation.locator("[data-run]").click();
+					await tryMode.click();
+					await expect.soft(send).toContainText("Send");
+					await petId.fill("42");
+					await send.click();
 
-			await expect(operation.locator(".try-result")).toBeVisible();
-			await expect(operation).toContainText("200 OK");
-			await expect(operation.locator(".try-result")).toContainText(/"name":\s*"Rex"/);
+					await expect(result).toBeVisible();
+					await expect.soft(operation).toContainText("200 OK");
+					await expect.soft(result).toContainText(/"name":\s*"Rex"/);
 
-			expect(calls).toHaveLength(1);
-			const [call] = calls;
-			if (!call) throw new Error("Expected one API call");
-			expect(call.method).toBe("POST");
-			expect(new URL(call.url).pathname).toBe("/mock-api/v1/pets/42");
-		} finally {
-			await sharedPage.unroute(MOCK_API);
-		}
-	});
+					expect.soft(calls).toHaveLength(1);
+					const [call] = calls;
+					if (!call) throw new Error("Expected one API call");
+					expect.soft(call.method).toBe("POST");
+					expect.soft(new URL(call.url).pathname).toBe("/mock-api/v1/pets/42");
+				});
 
-	editorTest("Response puts body first, request URL last, and Clear beside Send", async ({ sharedPage }) => {
-		await mockApi(sharedPage, respondOk);
-		try {
-			const { operation } = await openTryOperation(sharedPage);
+				await editorTest.step("Response puts body first, request URL last, and Clear beside Send", async () => {
+					// Body, headers and request URL stacked in that order, Clear beside Send above them, the copy
+					// buttons and code blocks of both results lined up: one picture of the operation holds all of it.
+					// The actions and the result share one panel; in a tall window the whole of it is on screen.
+					// biome-ignore lint/plugin: the panel holding the actions and the result has no role; only its two children identify it
+					const panel = operation.locator("div:has(> .exec-actions):has(> .try-result)");
+					await sharedPage.mouse.move(0, 0);
+					await dropFocus(sharedPage);
+					await inTallWindow(sharedPage, 1400, () =>
+						expect.soft(panel).toHaveScreenshot("try-it-response.png"),
+					);
+				});
 
-			await operation.locator('[data-mode="exec"]').click();
-			await operation.locator('[data-param="petId"]').fill("42");
-			await operation.locator("[data-run]").click();
-			await expect(operation.locator(".try-result")).toBeVisible();
+				// The PDF export never prints the article you are looking at: `ArticleViewContainer` wraps it in
+				// `print:hidden`, and the exporter builds its own paginated copy where every block is mounted afresh,
+				// in Overview. So the reader's token and request result cannot reach paper even while they are still
+				// on screen, and that is what this checks. Driving the whole export here instead was tried and
+				// rejected: it paginates every article in the catalog, each remounted block refetches its spec, and
+				// what has finished rendering by the time the exporter reports "done" differs from run to run. The
+				// full path was verified once by hand against a real PDF (pdftotext over `page.pdf()` after
+				// `window.gramaxPrintCatalog`): the documentation is there, the token, the send button, the result
+				// body and the request URL are not -- see the US.
+				await editorTest.step(
+					"The article body is kept off paper while it still holds the Try it state",
+					async () => {
+						await sharedPage.emulateMedia({ media: "print" });
+						await expect.soft(openApiBlock).toBeHidden();
 
-			const geometry = await operation.evaluate((root) => {
-				const rect = (selector: string) => {
-					const node = root.querySelector<HTMLElement>(selector);
-					if (!node) throw new Error(`Missing alignment target: ${selector}`);
-					const box = node.getBoundingClientRect();
-					return { x: box.x, y: box.y, width: box.width, height: box.height };
-				};
-				return {
-					result: rect(".try-result"),
-					head: rect(".result-head"),
-					heading: rect(".result-head .subhead"),
-					status: rect(".result-head .status"),
-					body: rect(".result-body"),
-					headers: rect(".result-headers"),
-					url: rect(".result-url"),
-					actions: rect(".exec-actions"),
-					clear: rect("[data-clear-result]"),
-					send: rect("[data-run]"),
-					urlLabel: rect(".result-url .result-label"),
-					urlValue: rect(".result-url .code-block"),
-					urlWrap: rect(".result-url .example-wrap"),
-					urlCopy: rect(".result-url .copy"),
-					bodyLabel: rect(".result-body .result-label"),
-					bodyValue: rect(".result-body .code-block"),
-					bodyWrap: rect(".result-body .example-wrap"),
-					bodyCopy: rect(".result-body .copy"),
-				};
-			});
-			const centerY = (box: { y: number; height: number }) => box.y + box.height / 2;
-
-			expect(Math.abs(centerY(geometry.heading) - centerY(geometry.status))).toBeLessThanOrEqual(1);
-			expect(geometry.body.y).toBeGreaterThanOrEqual(geometry.head.y + geometry.head.height);
-			expect(geometry.headers.y).toBeGreaterThanOrEqual(geometry.body.y + geometry.body.height);
-			expect(geometry.url.y).toBeGreaterThanOrEqual(geometry.headers.y + geometry.headers.height);
-			expect(geometry.actions.y + geometry.actions.height).toBeLessThanOrEqual(geometry.head.y);
-			expect(Math.abs(centerY(geometry.clear) - centerY(geometry.send))).toBeLessThanOrEqual(1);
-			expect(geometry.clear.x + geometry.clear.width).toBeLessThanOrEqual(geometry.send.x);
-			expect(Math.abs(geometry.urlLabel.x - geometry.bodyLabel.x)).toBeLessThanOrEqual(1);
-			// Chromium on Linux rounds the label's font metrics one pixel wider than macOS. The values still
-			// share the same visual column; allow that two-pixel cross-platform rounding without weakening
-			// the ordering or edge-alignment checks around it.
-			expect(Math.abs(geometry.urlValue.x - geometry.bodyValue.x)).toBeLessThanOrEqual(2);
-			expect(Math.abs(geometry.urlWrap.x - geometry.bodyWrap.x)).toBeLessThanOrEqual(1);
-			expect(
-				Math.abs(geometry.urlWrap.x + geometry.urlWrap.width - geometry.bodyWrap.x - geometry.bodyWrap.width),
-			).toBeLessThanOrEqual(1);
-			expect(geometry.urlCopy.width).toBe(geometry.bodyCopy.width);
-			expect(geometry.urlCopy.height).toBe(geometry.bodyCopy.height);
-			const urlCopyInset =
-				geometry.urlWrap.x + geometry.urlWrap.width - geometry.urlCopy.x - geometry.urlCopy.width;
-			const bodyCopyInset =
-				geometry.bodyWrap.x + geometry.bodyWrap.width - geometry.bodyCopy.x - geometry.bodyCopy.width;
-			expect(urlCopyInset).toBeLessThan(bodyCopyInset);
-		} finally {
-			await sharedPage.unroute(MOCK_API);
-		}
-	});
+						await sharedPage.emulateMedia({ media: null });
+						await expect.soft(petId).toHaveValue("42");
+					},
+				);
+			} finally {
+				await sharedPage.emulateMedia({ media: null });
+				await sharedPage.unroute(MOCK_API);
+			}
+		},
+	);
 
 	editorTest(
 		"The entered token leaves as an Authorization header and stays masked on screen",
@@ -1068,23 +1055,31 @@ editorTest.describe("OpenApi Try it out", () => {
 			try {
 				const { openApiBlock, operation } = await openTryOperation(sharedPage);
 
+				// biome-ignore lint/plugin: the spec header is a plain header element with no landmark role inside the viewer
 				await openApiBlock
 					.locator(".doc-header")
 					.getByRole("button", { name: "Authorize", exact: true })
 					.press("Enter");
+				// biome-ignore lint/plugin: the authorization dialog is titled in the UI language, which this file switches; its class does not depend on it
 				const authDialog = sharedPage.locator(".auth-dialog");
 				await expect(authDialog).toBeVisible();
+				// biome-ignore lint/plugin: the token field is labelled in the UI language, which this file switches; the scheme and field hooks do not depend on it
 				await authDialog.locator('[data-auth-scheme="bearerAuth"][data-auth-field="token"]').fill(token);
 				await authDialog.getByRole("button", { name: "Save" }).click();
 				await expect(authDialog).toHaveCount(0);
 
+				// biome-ignore lint/plugin: the mode options are labelled in the UI language, which this file switches; the data hook does not depend on it
 				await operation.locator('[data-mode="exec"]').click();
+				// biome-ignore lint/plugin: the parameter input has no label, only the viewer's data hook
 				await operation.locator('[data-param="petId"]').fill("42");
 
 				// The curl preview is where the reader would see the token if it were ever printed in full.
+				// biome-ignore lint/plugin: the curl preview is a code block with no accessible name to select by
 				await expect(operation.locator("[data-curl]")).toContainText("Authorization");
+				// biome-ignore lint/plugin: the curl preview is a code block with no accessible name to select by
 				await expect(operation.locator("[data-curl]")).not.toContainText(token);
 
+				// biome-ignore lint/plugin: the Send button is labelled in the UI language, which this file switches; the data hook does not depend on it
 				await operation.locator("[data-run]").click();
 				await expect(operation).toContainText("200 OK");
 
@@ -1092,161 +1087,156 @@ editorTest.describe("OpenApi Try it out", () => {
 				const [call] = calls;
 				if (!call) throw new Error("Expected one API call");
 				expect(call.headers.authorization).toBe(`Bearer ${token}`);
+				// biome-ignore lint/plugin: the request result panel has no role to select by
 				await expect(operation.locator(".try-result")).not.toContainText(token);
 			} finally {
 				await sharedPage.unroute(MOCK_API);
 			}
 		},
 	);
-
-	editorTest("RU interface labels the mode and explains a failed request in Russian", async ({ sharedPage }) => {
-		await mockApi(sharedPage, (route) => route.abort("failed"));
-		try {
-			await setUiLanguage(sharedPage, "ru");
-			const { operation } = await openTryOperation(sharedPage);
-
-			await expect(operation.locator('[data-mode="desc"]')).toHaveText("Обзор");
-			await expect(operation.locator('[data-mode="exec"]')).toContainText("Попробовать");
-
-			await operation.locator('[data-mode="exec"]').click();
-			await expect(operation.locator("[data-run]")).toContainText("Отправить");
-			await operation.locator('[data-param="petId"]').fill("42");
-			await operation.locator("[data-run]").click();
-
-			await expect(operation.locator(".result-error")).toContainText("Не удалось получить ответ");
-			await expect(operation.locator(".result-error")).toContainText(
-				"Адрес не ответил: сервер не работает, путь неверный или запрос заблокировали по дороге.",
-			);
-			await expect(operation.locator(".try-result")).toContainText("/mock-api/v1/pets/42");
-		} finally {
-			// The language lives in localStorage, which outlives the test: without restoring it here a failing
-			// assertion would leave every later test in this worker running a Russian UI.
-			await setUiLanguage(sharedPage, "en");
-			await sharedPage.unroute(MOCK_API);
-		}
-	});
-});
-
-// The PDF export never prints the article you are looking at: `ArticleViewContainer` wraps it in
-// `print:hidden`, and the exporter builds its own paginated copy where every block is mounted afresh, in
-// Overview. So the reader's token and request result cannot reach paper even while they are still on screen,
-// and that is what this checks. Driving the whole export here instead was tried and rejected: it paginates
-// every article in the catalog, each remounted block refetches its spec, and what has finished rendering by
-// the time the exporter reports "done" differs from run to run. The full path was verified once by hand
-// against a real PDF (pdftotext over `page.pdf()` after `window.gramaxPrintCatalog`): the documentation is
-// there, the token, the send button, the result body and the request URL are not -- see the US.
-editorTest.describe("OpenApi print media", () => {
-	editorTest("The article body is kept off paper while it still holds the Try it state", async ({ sharedPage }) => {
-		await mockApi(sharedPage, respondOk);
-		try {
-			const { openApiBlock, operation } = await openTryOperation(sharedPage);
-
-			await operation.locator('[data-mode="exec"]').click();
-			await operation.locator('[data-param="petId"]').fill("42");
-			await operation.locator("[data-run]").click();
-			await expect(operation).toContainText("200 OK");
-
-			await sharedPage.emulateMedia({ media: "print" });
-			await expect(openApiBlock).toBeHidden();
-
-			await sharedPage.emulateMedia({ media: null });
-			await expect(operation.locator('[data-param="petId"]')).toHaveValue("42");
-		} finally {
-			await sharedPage.emulateMedia({ media: null });
-			await sharedPage.unroute(MOCK_API);
-		}
-	});
 });
 
 editorTest.describe("OpenApi U1-U4 error classification", () => {
-	editorTest("Missing spec file names the path instead of blaming the reader", async ({ sharedPage }) => {
-		await sharedPage.getByRole("link", { name: "missing-spec", exact: true }).click();
-
-		const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-		await expect(openApiBlock).toBeVisible();
-		await expect(openApiBlock).toContainText("Failed to display the OpenAPI specification");
-		await expect(openApiBlock).toContainText("missing.yaml");
-		await expect(openApiBlock).toContainText("was not found");
-	});
-
-	editorTest("Empty spec file reports the file as empty, not missing", async ({ sharedPage }) => {
-		await sharedPage.getByRole("link", { name: "empty-spec", exact: true }).click();
-
-		const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-		await expect(openApiBlock).toContainText("empty.yaml");
-		await expect(openApiBlock).toContainText("is empty");
-	});
-
 	editorTest(
-		"Non-object spec content reports a structure mismatch, not a core error shell",
+		"An unresolvable ref, a missing, an empty and a non-object spec file and one broken operation each report their own failure",
 		async ({ sharedPage }) => {
-			await sharedPage.getByRole("link", { name: "not-a-spec", exact: true }).click();
+			const openApiBlock = sharedPage.getByTestId("open-api");
+			// first(): the left tree comes before the article body in the DOM, and the body carries its own
+			// prev/next jump link that can have the same accessible name.
+			const openArticle = (name: string) => sharedPage.getByRole("link", { name, exact: true }).first().click();
 
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-			await expect(openApiBlock).toContainText("does not look like an OpenAPI specification");
+			// Each step checks first for text only its own article shows, so the checks after it never read the
+			// article the step has just left.
+			await editorTest.step(
+				"Shows a diagnostic for an unresolvable ref while the rest still renders",
+				async () => {
+					await openArticle("broken");
+					await expect.soft(openApiBlock).toContainText("$ref could not be resolved");
+					await expect.soft(openApiBlock).toBeVisible();
+					await expect.soft(openApiBlock).toContainText("List items");
+				},
+			);
+
+			await editorTest.step("Missing spec file names the path instead of blaming the reader", async () => {
+				await openArticle("missing-spec");
+				await expect.soft(openApiBlock).toContainText("Failed to display the OpenAPI specification");
+				await expect.soft(openApiBlock).toBeVisible();
+				await expect.soft(openApiBlock).toContainText("missing.yaml");
+				await expect.soft(openApiBlock).toContainText("was not found");
+			});
+
+			await editorTest.step("Empty spec file reports the file as empty, not missing", async () => {
+				await openArticle("empty-spec");
+				await expect.soft(openApiBlock).toContainText("is empty");
+				await expect.soft(openApiBlock).toContainText("empty.yaml");
+			});
+
+			await editorTest.step(
+				"Non-object spec content reports a structure mismatch, not a core error shell",
+				async () => {
+					await openArticle("not-a-spec");
+					await expect.soft(openApiBlock).toContainText("does not look like an OpenAPI specification");
+				},
+			);
+
+			await editorTest.step(
+				"One broken operation among several keeps the doc rendered with a diagnostics panel while editing",
+				async () => {
+					await openArticle("partial-spec");
+					await expect.soft(openApiBlock).toContainText("List items");
+					// biome-ignore lint/plugin: the diagnostics panel is named in the UI language, which this file switches; its class does not depend on it
+					const diagnostics = openApiBlock.locator(".diagnostics-panel");
+					await expect.soft(diagnostics).toBeVisible();
+					await expect.soft(diagnostics).toContainText("broken");
+					await expect.soft(diagnostics).toContainText("responses");
+				},
+			);
 		},
 	);
+});
 
+// The UI language is switched once for all three Russian checks: each switch reloads the page, and switching
+// back is the `finally` below.
+editorTest.describe("OpenApi RU interface", () => {
 	editorTest(
-		"One broken operation among several keeps the doc rendered with a diagnostics panel while editing",
-		async ({ sharedPage }) => {
-			await sharedPage.getByRole("link", { name: "partial-spec", exact: true }).click();
+		"RU interface localizes the block's search and chrome, the missing-file message and the Try it mode with its failed request",
+		async ({ editor, sharedPage }) => {
+			await setUiLanguage(sharedPage, "ru");
+			try {
+				await editorTest.step("RU interface shows a localized search placeholder and empty state", async () => {
+					await editor.focus();
 
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-			await expect(openApiBlock).toContainText("List items");
-			await expect(openApiBlock.locator(".diagnostics-panel")).toBeVisible();
-			await expect(openApiBlock.locator(".diagnostics-panel")).toContainText("broken");
-			await expect(openApiBlock.locator(".diagnostics-panel")).toContainText("responses");
+					await insertOpenApi(editor, sharedPage);
+
+					const openApiBlock = sharedPage.getByTestId("open-api");
+					await expect(openApiBlock).toBeVisible();
+
+					// biome-ignore lint/plugin: the search field is named in the UI language, which this file switches; the data hook does not depend on it
+					const searchInput = openApiBlock.locator("[data-search-input]");
+					await expect.soft(searchInput).toHaveAttribute("placeholder", "Поиск по операциям...");
+
+					await searchInput.fill("zzznotfound");
+					await expect.soft(openApiBlock.getByText("Ничего не найдено")).toBeVisible();
+
+					// The block's own chrome is localized as well, and it has to name the section the way the viewer
+					// names it in Russian -- the tooltip and the section heading are the same thing to the reader.
+					// biome-ignore lint/plugin: the block's ProseMirror node view has no role to select by
+					const openApiNode = sharedPage.locator(".node-openapi");
+					await openApiNode.click({ position: { x: 5, y: 5 } });
+					// biome-ignore lint/plugin: the block toolbar carries a custom role that getByRole does not accept
+					const schemasToggle = sharedPage
+						.locator('[role="article-inline-toolbar"]')
+						.getByTestId("toggle-schemas-block");
+					await showsHint(sharedPage, schemasToggle, "Выводить блок «Схемы»");
+				});
+
+				await editorTest.step("RU interface shows a localized missing-file message", async () => {
+					// first(): the left tree comes before the article body, whose prev/next link may share the name.
+					await sharedPage.getByRole("link", { name: "missing-spec", exact: true }).first().click();
+
+					const openApiBlock = sharedPage.getByTestId("open-api");
+					await expect.soft(openApiBlock).toContainText("Не удалось отобразить OpenAPI-спецификацию");
+					await expect.soft(openApiBlock).toContainText("не найден");
+				});
+
+				await editorTest.step(
+					"RU interface labels the mode and explains a failed request in Russian",
+					async () => {
+						await mockApi(sharedPage, (route) => route.abort("failed"));
+						const { operation } = await openTryOperation(sharedPage);
+						// biome-ignore lint/plugin: the mode options are labelled in the UI language, which this file switches; the data hook does not depend on it
+						const tryMode = operation.locator('[data-mode="exec"]');
+						// biome-ignore lint/plugin: the Send button is labelled in the UI language, which this file switches; the data hook does not depend on it
+						const send = operation.locator("[data-run]");
+						// biome-ignore lint/plugin: the request error box has no accessible name to select by
+						const requestError = operation.locator(".result-error");
+
+						// biome-ignore lint/plugin: the mode options are labelled in the UI language, which this file switches; the data hook does not depend on it
+						await expect.soft(operation.locator('[data-mode="desc"]')).toHaveText("Обзор");
+						await expect.soft(tryMode).toContainText("Попробовать");
+
+						await tryMode.click();
+						await expect.soft(send).toContainText("Отправить");
+						// biome-ignore lint/plugin: the parameter input has no label, only the viewer's data hook
+						await operation.locator('[data-param="petId"]').fill("42");
+						await send.click();
+
+						await expect.soft(requestError).toContainText("Не удалось получить ответ");
+						await expect
+							.soft(requestError)
+							.toContainText(
+								"Адрес не ответил: сервер не работает, путь неверный или запрос заблокировали по дороге.",
+							);
+						// biome-ignore lint/plugin: the request result panel has no role to select by
+						await expect.soft(operation.locator(".try-result")).toContainText("/mock-api/v1/pets/42");
+					},
+				);
+			} finally {
+				// The language lives in localStorage, which outlives the test: without restoring it here a failing
+				// assertion would leave every later test in this worker running a Russian UI.
+				await sharedPage.unroute(MOCK_API);
+				await setUiLanguage(sharedPage, "en");
+			}
 		},
 	);
-
-	editorTest(
-		"Spec editor preview reports broken YAML with the same line and column as the article",
-		async ({ basePage, sharedPage }) => {
-			await sharedPage.getByRole("link", { name: "preview-syntax", exact: true }).click();
-
-			const openApiNode = sharedPage.locator(".node-openapi");
-			await expect(openApiNode).toBeVisible();
-			await openApiNode.click({ position: { x: 5, y: 5 } });
-			await sharedPage.locator('[role="article-inline-toolbar"]').getByTestId("edit-diagram").click();
-			await expect(basePage.modal).toBeVisible();
-			await waitForMonaco(basePage.modal);
-
-			// Same single-line break as the article-level syntax test: drop the closing quote of the first
-			// line. The preview must classify it while typing, before anything is saved (criterion 7).
-			const monacoEditor = basePage.modal.locator('.monaco-editor[role="code"]');
-			const monacoTextarea = basePage.modal.locator(".inputarea.monaco-mouse-cursor-text");
-			await monacoEditor.getByText('openapi: "3.0.0"', { exact: true }).click();
-			await monacoTextarea.press("End");
-			await monacoTextarea.press("Backspace");
-
-			await expect(basePage.modal).toContainText("Failed to display the OpenAPI specification");
-			await basePage.modal.getByText("Details", { exact: true }).click();
-			await expect(basePage.modal).toContainText(/YAML syntax error: line \d+, column \d+/);
-			const previewMessage =
-				(await basePage.modal.innerText()).match(/YAML syntax error: line \d+, column \d+/)?.[0] ?? "";
-			expect(previewMessage).toMatch(/line \d+, column \d+/);
-
-			// The article must report the very same thing, not a different text for the same break.
-			await basePage.modal.getByRole("button", { name: "Save" }).click();
-			await expect(basePage.modal).not.toBeVisible();
-
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-			await expect(openApiBlock).toContainText("Failed to display the OpenAPI specification");
-			await openApiBlock.getByText("Details", { exact: true }).click();
-			await expect(openApiBlock).toContainText(previewMessage);
-		},
-	);
-
-	editorTest("RU interface shows a localized missing-file message", async ({ sharedPage }) => {
-		await sharedPage.getByRole("link", { name: "missing-spec", exact: true }).click();
-		await setUiLanguage(sharedPage, "ru");
-		try {
-			const openApiBlock = sharedPage.locator('[data-testid="open-api"]');
-			await expect(openApiBlock).toContainText("Не удалось отобразить OpenAPI-спецификацию");
-			await expect(openApiBlock).toContainText("не найден");
-		} finally {
-			await setUiLanguage(sharedPage, "en");
-		}
-	});
 });

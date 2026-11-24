@@ -10,6 +10,7 @@ import usePathnameCloneHandler from "./usePathnameCloneHandler";
 
 const mockPushPath = jest.fn().mockResolvedValue(undefined);
 
+jest.mock("@components/HomePage/hooks/useCloneLanding", () => () => jest.fn());
 jest.mock("@core/Api/useRouter", () => ({
 	useRouter: () => ({ path: "/dr/repo/main/-/article", pushPath: mockPushPath }),
 }));

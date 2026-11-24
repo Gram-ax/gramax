@@ -1,7 +1,8 @@
+import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
 import type PageDataContext from "@core/Context/PageDataContext";
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import FetchService from "@core-ui/ApiServices/FetchService";
 import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import {
@@ -9,11 +10,13 @@ import {
 	ResourceServiceContext,
 } from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
 import debounceFunction from "@core-ui/debounceFunction";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { CatalogStoreProvider } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import ProseMirrorDiffLineComponent from "@ext/git/core/Diff/components/ProseMirrorDiffLine";
 import caretInText from "@ext/git/core/Diff/logic/caretInText";
 import collapseDeleted from "@ext/git/core/Diff/logic/collapseDeleted";
 import deletedRestore from "@ext/git/core/Diff/logic/deletedRestore";
+import diffColumnAxis from "@ext/git/core/Diff/logic/diffColumnAxis";
 import inlineComponentChanges, { inlineComponentChangesKey } from "@ext/git/core/Diff/logic/inlineComponentChanges";
 import insertedText from "@ext/git/core/Diff/logic/insertedText";
 import linkChanges, { linkChangesKey } from "@ext/git/core/Diff/logic/linkChanges";
@@ -23,12 +26,16 @@ import type { MovedMarker } from "@ext/git/core/Diff/logic/movedMarkers";
 import movedMarkersPlugin, { movedMarkersKey } from "@ext/git/core/Diff/logic/movedMarkersPlugin";
 import onlyChanges, { visiblePos } from "@ext/git/core/Diff/logic/onlyChanges";
 import { restoreInserted, restoreModified } from "@ext/git/core/Diff/logic/restoreChange";
+import spansPastBlock from "@ext/git/core/Diff/logic/spansPastBlock";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
-import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
+import t from "@ext/localization/locale/translate";
+import type { GitConflictResolution } from "@ext/markdown/elements/gitConflict/edit/logic/gitConflictDocument";
+import { type EditorContextValue, getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 import type { DiffChange } from "@gaurussel/tiptap-diff-utility";
 import { type Editor, Extension } from "@tiptap/core";
 import type { PluginView } from "@tiptap/pm/state";
+import { toast } from "@ui-kit/Toast";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 import { Plugin, PluginKey } from "prosemirror-state";
 import type { MutableRefObject, ReactElement } from "react";
@@ -83,6 +90,26 @@ declare module "@tiptap/core" {
 type LayerOrigin = { left: number; top: number; textLeft: number };
 type LineGeometry = { top: number; left: number; height: number; hidden?: boolean };
 
+type LineInputs = {
+	apiUrlCreator: ApiUrlCreator;
+	articlePath: string;
+	articleRef: HTMLDivElement;
+	catalogProps: ClientCatalogProps;
+	diffLine: ProseMirrorDiffLine;
+	height: number;
+	left: number | string;
+	oldScope: TreeReadScope;
+	pageDataContext: PageDataContext;
+	resourceService: EditorContextValue["resourceService"];
+	resourceStore: EditorContextValue["resourceStore"];
+	top: number;
+};
+
+type RenderEntry = { root: Root; element: HTMLElement; inputs?: LineInputs };
+
+const sameLineInputs = (left: LineInputs, right: LineInputs) =>
+	(Object.keys(left) as (keyof LineInputs)[]).every((key) => left[key] === right[key]);
+
 const createLayer = () => {
 	const layer = document.createElement("div");
 	layer.className = "diff-lines-layer";
@@ -99,11 +126,13 @@ class DiffLines implements PluginView {
 
 	private _layer: HTMLDivElement | null = null;
 
-	private static _editorRenderData: Map<Editor, { root: Root; element: HTMLElement }[]> = new Map();
+	private static _editorRenderData: Map<Editor, RenderEntry[]> = new Map();
 	private _onEditorDestroyBounded: () => void;
 	private _extensionStore: DiffExtensionStore;
 
 	private _resizeObserver: ResizeObserver | null = null;
+	private _frame: number | null = null;
+	private _cancelUpdate: () => void = () => {};
 	private readonly _observedWrappers = new Set<Element>();
 
 	constructor(private _editor: Editor) {
@@ -112,7 +141,7 @@ class DiffLines implements PluginView {
 		this._extensionStore = this._editor.storage.diffLines;
 
 		if (typeof ResizeObserver !== "undefined") {
-			this._resizeObserver = new ResizeObserver(() => this.update());
+			this._resizeObserver = new ResizeObserver(() => this._scheduleFrame());
 			this._resizeObserver.observe(this._editor.view.dom);
 		}
 	}
@@ -133,12 +162,23 @@ class DiffLines implements PluginView {
 	}
 
 	update() {
-		debounceFunction(this._debounceSymbol, this._update.bind(this), DIFF_DEBOUNCE_DELAY);
+		this._cancelUpdate = debounceFunction(this._debounceSymbol, this._update.bind(this), DIFF_DEBOUNCE_DELAY);
+	}
+
+	private _scheduleFrame() {
+		if (this._frame !== null) return;
+		this._frame = requestAnimationFrame(() => {
+			this._frame = null;
+			this._update();
+		});
 	}
 
 	destroy() {
+		this._cancelUpdate();
 		this._resizeObserver?.disconnect();
 		this._resizeObserver = null;
+		if (this._frame !== null) cancelAnimationFrame(this._frame);
+		this._frame = null;
 		this._observedWrappers.clear();
 		this._editor.off("destroy", this._onEditorDestroyBounded);
 	}
@@ -191,15 +231,37 @@ class DiffLines implements PluginView {
 			const { top, left, height, hidden } = geometry[idx];
 			rootData.element.hidden = !!hidden;
 			const uniqueKey = `${diffLine.pos.from}-${diffLine.pos.to}`;
+			const inputs: LineInputs = {
+				apiUrlCreator,
+				articlePath: this._extensionStore.articlePath,
+				articleRef,
+				catalogProps,
+				diffLine,
+				height,
+				left,
+				oldScope: this._extensionStore.oldScope,
+				pageDataContext,
+				resourceService,
+				resourceStore,
+				top,
+			};
+			if (rootData.inputs && sameLineInputs(rootData.inputs, inputs)) return;
+			rootData.inputs = inputs;
+
 			// Navigation finds the target line by this attribute.
-			rootData.element.dataset.from = String(diffLine.pos.from);
+			const from = String(diffLine.pos.from);
+			if (rootData.element.dataset.from !== from) rootData.element.dataset.from = from;
+			// A decision shares its block with the marks of the change it is about: the stripe that
+			// opens the window has to be the one the click reaches.
+			const zIndex = diffLine.type === "conflict" ? "1" : "";
+			if (rootData.element.style.zIndex !== zIndex) rootData.element.style.zIndex = zIndex;
 
 			rootData.root.render(
 				withResources(
 					<TooltipProvider>
 						<PageDataContextService.Provider value={pageDataContext}>
 							<CatalogStoreProvider data={catalogProps}>
-								<ApiUrlCreatorService.Provider value={apiUrlCreator}>
+								<ApiUrlCreatorStoreProvider value={apiUrlCreator}>
 									<ArticleRefService.Provider value={articleRef}>
 										<ProseMirrorDiffLineComponent
 											articlePath={this._extensionStore.articlePath}
@@ -208,11 +270,13 @@ class DiffLines implements PluginView {
 											key={uniqueKey}
 											left={left}
 											oldScope={this._extensionStore.oldScope}
+											onConflictOpenChange={this._getOnConflictOpenChange(diffLine)}
 											onDiscard={this._getOnDiscard(diffLine)}
+											onResolveConflict={this._getOnResolveConflict(diffLine)}
 											top={top}
 										/>
 									</ArticleRefService.Provider>
-								</ApiUrlCreatorService.Provider>
+								</ApiUrlCreatorStoreProvider>
 							</CatalogStoreProvider>
 						</PageDataContextService.Provider>
 					</TooltipProvider>,
@@ -265,6 +329,54 @@ class DiffLines implements PluginView {
 		};
 	}
 
+	private _getOnResolveConflict(diffLine: ProseMirrorDiffLine) {
+		if (diffLine.type !== "conflict") return;
+		if (diffLine.deletion)
+			return (resolution: GitConflictResolution) => this._resolveArticleDispute("deletion", resolution);
+		if (diffLine.property)
+			return (resolution: GitConflictResolution) =>
+				this._resolveArticleDispute({ property: diffLine.property }, resolution);
+
+		return (resolution: GitConflictResolution) => {
+			if (this._editor.isDestroyed) return;
+			const node = this._editor.state.doc.nodeAt(diffLine.pos.from);
+			if (node?.type.name !== "gitConflict") return;
+			this._editor.view.dispatch(
+				this._editor.state.tr.setNodeMarkup(diffLine.pos.from, undefined, { ...node.attrs, resolution }),
+			);
+		};
+	}
+
+	private async _resolveArticleDispute(
+		dispute: "deletion" | { property: string },
+		resolution: GitConflictResolution,
+	): Promise<void> {
+		if (resolution !== "mine" && resolution !== "incoming") return;
+		if (this._editor.isDestroyed) return;
+
+		const { apiUrlCreator } = getEditorContext(this._editor);
+		const response = await FetchService.fetch(apiUrlCreator.resolveArticleDispute(dispute, resolution));
+		// The reader clicked and the server refused: returning in silence leaves the article exactly as
+		// it was, with nothing to say why.
+		if (!response.ok) {
+			toast(t("diff.conflict.error.not-resolved"), { status: "error" });
+			return;
+		}
+
+		await ArticleUpdaterService.update(apiUrlCreator);
+	}
+
+	private _getOnConflictOpenChange(diffLine: ProseMirrorDiffLine) {
+		if (diffLine.type !== "conflict") return;
+		return (open: boolean) => {
+			if (this._editor.isDestroyed) return;
+			const node = this._editor.view.nodeDOM(diffLine.pos.from);
+			if (!(node instanceof HTMLElement)) return;
+			if (open) node.dataset.gitConflictOpen = "true";
+			else delete node.dataset.gitConflictOpen;
+		};
+	}
+
 	private _visible(pos: number) {
 		return visiblePos(this._editor.state, pos);
 	}
@@ -281,6 +393,7 @@ class DiffLines implements PluginView {
 		if (diffLine.type === "deleted") return null;
 		const pos = this._visible(diffLine.pos.from);
 		if (pos !== diffLine.pos.from) return null;
+		if (spansPastBlock(this._editor.state.doc, diffLine, pos)) return null;
 		const dom = this._editor.view.nodeDOM(pos);
 		return dom instanceof HTMLElement ? dom : null;
 	}
@@ -331,7 +444,8 @@ class DiffLines implements PluginView {
 		}
 
 		const coordsStart = view.coordsAtPos(this._visible(diffLine.pos.from));
-		const coordsEnd = view.coordsAtPos(this._visible(diffLine.pos.to + 1)); // +1 to include the last character
+		const end = Math.min(diffLine.pos.to + 1, this._editor.state.doc.content.size); // +1 to include the last character
+		const coordsEnd = view.coordsAtPos(this._visible(end));
 		return {
 			top: coordsStart.top - origin.top - this._diffLinesStratchPixels,
 			left,
@@ -339,13 +453,8 @@ class DiffLines implements PluginView {
 		};
 	}
 
-	// Fallback for `--diff-column-axis` in `styles/diff.css`; keep in sync.
-	private static readonly _defaultColumnAxis = -16;
-
 	private _columnAxis(): number {
-		const raw = getComputedStyle(this._editor.view.dom).getPropertyValue("--diff-column-axis");
-		const axis = Number.parseFloat(raw);
-		return Number.isNaN(axis) ? DiffLines._defaultColumnAxis : axis;
+		return diffColumnAxis(this._editor.view.dom);
 	}
 
 	private _addNewRenderData(count: number) {
@@ -377,7 +486,7 @@ class DiffLines implements PluginView {
 		return DiffLines._editorRenderData.get(this._editor) ?? [];
 	}
 
-	private _setRenderData(renderData: { root: Root; element: HTMLElement }[]) {
+	private _setRenderData(renderData: RenderEntry[]) {
 		DiffLines._editorRenderData.set(this._editor, renderData);
 	}
 

@@ -1,7 +1,7 @@
 import type { HomeStatus } from "@components/HomePage/TopMenu/homeStatus";
-import { tui } from "../locale";
+import { useAfterDelay } from "@core-ui/hooks/useAfterDelay";
+import t from "@ext/localization/locale/translate";
 import { useOnlyReloading, useToolsEnabled, useToolsLoading } from "../store/useWorkspaceToolsStore";
-import { useAfterDelay } from "./useAfterDelay";
 import { useUpdateFailure } from "./useUnseenError";
 
 /** A workspace switch loads the tools in well under this; the status is for the load that does not end soon. */
@@ -16,14 +16,18 @@ export const useWorkspaceToolsStatus = (): HomeStatus | null => {
 	const failure = useUpdateFailure();
 
 	if (!enabled) return null;
-	if (showLoading) return { kind: "loading", title: tui(onlyReloading ? "reload.in-progress" : "loading") };
+	if (showLoading)
+		return {
+			kind: "loading",
+			title: t(onlyReloading ? "workspace-tools.reload.in-progress" : "workspace-tools.loading"),
+		};
 	if (!failure || loading) return null;
 
 	const code = failure.code ?? "other";
 	return {
 		kind: "warning",
-		title: tui("update-failed"),
-		text: `${tui(`update-failed.${code}`)} ${tui("update-failed.shown")}`,
-		hint: tui(`update-failed.action.${code}`),
+		title: t("workspace-tools.update-failed.title"),
+		text: `${t(`workspace-tools.update-failed.${code}`)} ${t("workspace-tools.update-failed.shown")}`,
+		hint: t(`workspace-tools.update-failed.action.${code}`),
 	};
 };

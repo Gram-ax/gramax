@@ -1,5 +1,3 @@
-import Path from "@core/FileProvider/Path/Path";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import {
 	ResourceEmptyError,
 	type ResourceError,
@@ -11,15 +9,7 @@ import {
 	useResourceStore,
 	useResourceStoreContext,
 } from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
-import {
-	checkLfsPointer,
-	getNoParentResource,
-	loadExternalData,
-	loadInternalData,
-	type ResourceFetchResult,
-} from "@core-ui/ContextServices/ResourceService/utils/utils";
-import { isExternalLink } from "@core-ui/hooks/useExternalLink";
-import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import { checkLfsPointer } from "@core-ui/ContextServices/ResourceService/utils/utils";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 type ResourceCallback = (buffer: Buffer, error?: ResourceError, signal?: AbortSignal) => void | Promise<void>;
@@ -59,6 +49,7 @@ function getLoadingSrcForStore(store: object | undefined): Map<string, LoadingEn
 
 export const useGetResource: UseGetResource = (callback, src, content?, haveParentPath = true, isPrint?, skipLoad?) => {
 	const store = useResourceStoreContext();
+	const loadResource = ResourceService.value.loadResource;
 	const loadingPromises = useMemo(() => getLoadingSrcForStore(store), [store]);
 	const printWaitRef = useRef<PrintWait>(null);
 	const callbackRef = useRef(callback);
@@ -74,9 +65,6 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 		}),
 		"shallow",
 	);
-	const apiUrlCreator = ApiUrlCreator.value;
-	const currentCatalogName = useCatalogPropsStore((state) => state.data?.name);
-	const catalogName = articleCatalog ?? currentCatalogName;
 
 	const beginPrintWait = useCallback((): symbol | undefined => {
 		if (!isPrint) return;
@@ -99,12 +87,6 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 		printWaitRef.current = null;
 		wait.resolve();
 	}, []);
-
-	const loadInternalDataCallback = useCallback(
-		async (src: string, signal: AbortSignal): Promise<ResourceFetchResult> =>
-			loadInternalData({ src, apiUrlCreator, catalogName, id, provider, articleScope, signal }),
-		[id, provider, articleScope, catalogName],
-	);
 
 	const wrappedCallback = useCallback(
 		async (buffer: Buffer | undefined, error?: ResourceError) => {
@@ -137,13 +119,7 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 		async (src: string, cacheVersion: number, signal: AbortSignal) => {
 			let result: { buffer?: Buffer; error?: ResourceError };
 			try {
-				if (!haveParentPath) {
-					result = await getNoParentResource(new Path(src), apiUrlCreator, signal);
-				} else {
-					result = isExternalLink(src).isUrl
-						? await loadExternalData(src, signal)
-						: await loadInternalDataCallback(src, signal);
-				}
+				result = await loadResource(src, { haveParentPath, signal });
 			} catch (e) {
 				if (signal.aborted) return;
 				const error = new ResourceLoadError(src, e instanceof Error ? e : undefined);
@@ -167,7 +143,7 @@ export const useGetResource: UseGetResource = (callback, src, content?, havePare
 			if (store?.getState().cacheVersion !== cacheVersion) return;
 			update(src, result.buffer);
 		},
-		[update, haveParentPath, isPrint, loadInternalDataCallback, store],
+		[update, haveParentPath, isPrint, loadResource, store],
 	);
 
 	const loadData = useCallback(

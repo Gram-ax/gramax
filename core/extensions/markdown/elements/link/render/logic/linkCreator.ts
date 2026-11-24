@@ -27,6 +27,7 @@ class LinkCreator {
 
 	async getLink(href: string, context: ParserContext): Promise<LinkResult> {
 		if (this.isExternalLink(href) || !href) return emptyResult(href);
+		if (!context.getCatalog()) return this._getDocumentLink(href);
 
 		const hashAndPath = this._getHash(href);
 		if (!hashAndPath) return emptyResult(href);
@@ -61,6 +62,12 @@ class LinkCreator {
 		const target = this._getHrefTarget(href, articlePath, catalog);
 		if (catalog.toCatalogRelativePath(target)) return catalog.name;
 		return workspace.getBaseCatalogByPath(target)?.name;
+	}
+
+	/** A document outside a catalog links articles by their app address and its own files by `./` paths. */
+	private _getDocumentLink(href: string): LinkResult {
+		if (!href.startsWith("./")) return emptyResult(href);
+		return { href, resourcePath: new Path(href), hash: null, isFile: true };
 	}
 
 	private _getHash(href: string): RegExpMatchArray {

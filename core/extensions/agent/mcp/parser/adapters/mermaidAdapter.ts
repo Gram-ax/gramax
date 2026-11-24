@@ -1,6 +1,5 @@
-import { UNIQUE_NAME_SEPARATOR } from "@app/config/const";
 import Path from "@core/FileProvider/Path/Path";
-import { uniqueName } from "@core/utils/uniqueName";
+import freeResourcePath from "@core/Resource/freeResourcePath";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import assert from "assert";
 import { CatalogItemLookup } from "../../utils/catalogPaths";
@@ -108,19 +107,14 @@ export class MermaidAdapter implements ArticleAdapter {
 		return res?.path ?? path;
 	}
 
-	private async _listResourceNames(context: ArticleAdapterContext, articleDir: Path): Promise<string[]> {
-		const items = await context.app.wm.current().getFileProvider().getItems(articleDir);
-		return items.map((i) => `./${i.name}`);
-	}
-
 	private async _allocateDiagramPath(
 		context: ArticleAdapterContext,
 		articleDir: Path,
 		articleBaseName: string,
 	): Promise<string> {
-		const names = await this._listResourceNames(context, articleDir);
 		const base = articleBaseName.replace(/\.md$/i, "") || "diagram";
-		return uniqueName(`./${base}`, names, MERMAID_EXTENSION, UNIQUE_NAME_SEPARATOR, true);
+		const fp = context.app.wm.current().getFileProvider();
+		return (await freeResourcePath(fp, articleDir, new Path(`./${base}${MERMAID_EXTENSION}`), base)).value;
 	}
 
 	private async _resolveDiagramPath(

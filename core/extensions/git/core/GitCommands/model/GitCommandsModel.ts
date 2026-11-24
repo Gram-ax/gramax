@@ -1,3 +1,4 @@
+import type { RunningOperation } from "@app/resolveModule/rustcall/running";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type { GitRevisionsFilter } from "@ext/git/actions/Revisions/model/GitRevisionsFilter";
 import type {
@@ -92,6 +93,20 @@ type RemoteProgressTypes =
 	| { type: "download"; data: { id: CancelToken; bytes: number; downloadSpeedBytes: number } }
 	| { type: "download-no-progress"; data: object }
 	| {
+			type: "push";
+			data: {
+				id: CancelToken;
+				phase: "lfs" | "negotiating" | "buildingPack" | "uploading" | "remoteMessages";
+				objectsHandled: number;
+				totalObjects: number;
+				bytes: number;
+				uploadSpeedBytes: number;
+				sentBytes: number;
+				totalBytes: number;
+			};
+	  }
+	| { type: "packUpload"; data: { id: CancelToken; loaded: number; total: number; uploadSpeedBytes: number } }
+	| {
 			type: "chunkedTransfer";
 			data: { id: CancelToken; transfer: TransferProgress; bytes: number; downloadSpeedBytes: number };
 	  }
@@ -112,6 +127,9 @@ export type RemoteProgress = RemoteProgressTypes & { cancellable?: boolean };
 export type RemoteProgressPercentage = RemoteProgress & { percentage: number };
 
 export type CommitScope = { commit: string };
+
+/** `path` is absolute on the local disk. */
+export type LfsObjectFile = { oid: string; size: number; path: string };
 
 export type RevisionScope = { oldCommit: CommitScope; newCommit: CommitScope };
 
@@ -151,6 +169,7 @@ export type DirStat = { name: string } & FileStat;
 export type GcOptions = {
 	looseObjectsLimit?: number;
 	packFilesLimit?: number;
+	packsOnly?: boolean;
 };
 
 export type SizeStats = {
@@ -195,14 +214,19 @@ interface GitCommandsModel {
 		onProgress: (progress: RemoteProgress) => void,
 	): Promise<void>;
 	cancel(id: number): Promise<boolean>;
-	getAllCancelTokens(): Promise<number[]>;
+	listRunning(): Promise<RunningOperation[]>;
+	attachRunning(operation: RunningOperation, onProgress: (progress: RemoteProgress) => void): Promise<boolean>;
 	setHead(refname: string): Promise<void>;
 	commit(message: string, data: SourceData, parents?: string[], files?: string[]): Promise<GitVersion>;
 	add(paths?: Path[], force?: boolean): Promise<void>;
-	status(type: "index" | "workdir"): Promise<GitStatus[]>;
+	status(type: "index" | "workdir", withStats?: boolean, withArticleConflicts?: boolean): Promise<GitStatus[]>;
 	fileStatus(filePath: Path): Promise<GitStatus>;
 
-	push(data: GitSourceData): Promise<void>;
+	push(
+		data: GitSourceData,
+		cancelToken?: CancelToken,
+		onProgress?: (progress: RemoteProgress) => void,
+	): Promise<void>;
 	fetch(data: GitSourceData, force?: boolean, lock?: boolean): Promise<void>;
 	checkout(data: GitSourceData, ref: string, force?: boolean): Promise<void>;
 	merge(data: SourceData, opts: MergeOptions): Promise<MergeResult>;
@@ -240,6 +264,14 @@ interface GitCommandsModel {
 		cancelToken: CancelToken,
 		scope?: TreeReadScope,
 	): Promise<void>;
+
+	/** The local file of the LFS object behind `path`, pulled first when absent; `null` for a file that is not LFS. */
+	lfsObjectFile(
+		data: GitSourceData,
+		path: string,
+		cancelToken: CancelToken,
+		scope?: TreeReadScope,
+	): Promise<LfsObjectFile | null>;
 
 	reset(opts: ResetOptions): Promise<void>;
 

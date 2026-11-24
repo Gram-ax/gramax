@@ -12,7 +12,7 @@ import {
 	useState,
 } from "react";
 
-export const CELL_MIN_WIDTH = "3em";
+export const CELL_MIN_WIDTH = "2.5em";
 export const PADDING_LEFT_RIGHT = "1.5em";
 export const PADDING_TOP_BOTTOM = "1.25em";
 
@@ -149,7 +149,7 @@ const TableWrapper = ({ tableData, activeFilter, children, className, style, ...
 			className={cn(
 				filterClassName,
 				className,
-				"w-max px-[var(--table-wrapper-padding-x)] py-[var(--table-wrapper-padding-y)]",
+				"w-fit px-[var(--table-wrapper-padding-x)] py-[var(--table-wrapper-padding-y)]",
 				"[&>table]:table [&>table]:border-separate [&>table]:p-0",
 				"[&>table]:[border-bottom:var(--table-border-width)_solid_var(--color-table-border)]",
 				"[&>table]:[border-top:var(--table-border-width)_solid_var(--color-table-border)]",
@@ -161,7 +161,7 @@ const TableWrapper = ({ tableData, activeFilter, children, className, style, ...
 				"[&>table>tbody>tr>td:last-of-type]:[border-right:calc(var(--table-border-width)*2)_solid_var(--color-table-border)]",
 				"[&>table>tfoot>tr>td:first-of-type]:[border-left:calc(var(--table-border-width)*2)_solid_var(--color-table-border)]",
 				"[&>table>tfoot>tr>td:last-of-type]:[border-right:calc(var(--table-border-width)*2)_solid_var(--color-table-border)]",
-				"[&>table>tbody>tr:hover_.button-container:not(.filtered)]:opacity-50",
+				"[&>table>tbody>tr>td:hover_.button-container:not(.filtered)]:opacity-50",
 			)}
 			data-table-wrapper=""
 			style={wrapperStyle}

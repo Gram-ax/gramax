@@ -50,6 +50,7 @@ catalogTest(
 		await details.click();
 
 		// The file around the failure, numbered as the file numbers it, with the offending line in it.
+		// biome-ignore lint/plugin: the source listing is a bare pre with no role to select by
 		const source = sharedPage.locator("pre");
 		await expect(source).toBeVisible();
 		await expect(source).toContainText("title: Расширение комментариев");
@@ -74,24 +75,27 @@ catalogTest("the file survives a visit to the article", async ({ catalogPage, sh
 	expect(await readBrokenFile(sharedPage)).toBe(BROKEN);
 });
 
-catalogTest("the article cannot be edited while its frontmatter is unreadable", async ({ catalogPage }) => {
-	await catalogPage.waitForLoad();
-	// The row carries the slug, not a title — the frontmatter that would have held one never parsed.
-	await expect(catalogPage.navItem("broken")).toBeVisible();
+catalogTest(
+	"a broken article leaves the rest of the catalog working and cannot be edited itself",
+	async ({ catalogPage }) => {
+		await catalogPage.waitForLoad();
 
-	const actions = await catalogPage.getArticleActions("broken");
-	await actions.open();
-	const titles = (await actions.getItems()).map((item) => item.title);
-	expect(titles).not.toContain("Configure");
-});
+		await catalogTest.step("a broken neighbour does not break the rest of the catalog", async () => {
+			expect.soft((await catalogPage.currentArticleContent()).md).toContain("good body");
+			await expect.soft(catalogPage.navItem("Good Article")).toBeVisible();
+		});
 
-catalogTest("a broken neighbour does not break the rest of the catalog", async ({ catalogPage }) => {
-	await catalogPage.waitForLoad();
+		await catalogTest.step("the article cannot be edited while its frontmatter is unreadable", async () => {
+			// The row carries the slug, not a title — the frontmatter that would have held one never parsed.
+			await expect(catalogPage.navItem("broken")).toBeVisible();
 
-	expect((await catalogPage.currentArticleContent()).md).toContain("good body");
-	await expect(catalogPage.navItem("Good Article")).toBeVisible();
-	await expect(catalogPage.navItem("broken")).toBeVisible();
-});
+			const actions = await catalogPage.getArticleActions("broken");
+			await actions.open();
+			const titles = (await actions.getItems()).map((item) => item.title);
+			expect.soft(titles).not.toContain("Configure");
+		});
+	},
+);
 
 // For an article whose properties never parsed, the markup view holds the whole file — the only
 // place they can be fixed.
@@ -101,7 +105,7 @@ catalogTest("the file can be repaired from the source text", async ({ catalogPag
 	await sharedPage.getByRole("button", { name: "Open the markup" }).click();
 	await catalogPage.waitForLoad();
 
-	const editor = sharedPage.locator('.monaco-editor[role="code"]');
+	const editor = sharedPage.getByRole("code");
 	await expect(editor).toBeVisible();
 	// The properties are on screen — normally this view holds the body alone, so the page says why.
 	await expect(editor.getByText("Расширение комментариев")).toBeVisible();
@@ -134,7 +138,7 @@ catalogTest("a save that leaves the properties unreadable says so", async ({ cat
 	await catalogPage.goto("/broken-catalog/broken?mode=markdown");
 	await catalogPage.waitForLoad();
 
-	const editor = sharedPage.locator('.monaco-editor[role="code"]');
+	const editor = sharedPage.getByRole("code");
 	await expect(editor).toBeVisible();
 
 	// Still an unquoted value with a colon in it — a different one.
@@ -146,6 +150,7 @@ catalogTest("a save that leaves the properties unreadable says so", async ({ cat
 
 	await expect(sharedPage.getByText("The file was not saved")).toBeVisible();
 	// The parser's own words, the only thing on screen that says where.
+	// biome-ignore lint/plugin: the parser's listing is a bare pre with no role to select by
 	await expect(sharedPage.locator("pre")).toContainText("title: still: broken");
 	expect(await readBrokenFile(sharedPage)).toBe(BROKEN);
 });

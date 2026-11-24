@@ -79,22 +79,12 @@ export const useFilterAndSortRender: useFilterAndSortRenderFunction = (
 		};
 	}, [header, tableRef.current]);
 
-	const onSortChange = useCallback(
-		(colIndex: number, sortState: SortState) => {
-			const next = { ...activeSort };
-			let newSortingOrder = [...sortingOrder];
-			if (sortState) {
-				next[colIndex] = sortState;
-				newSortingOrder.push(colIndex);
-			} else {
-				delete next[colIndex];
-				newSortingOrder = newSortingOrder.filter((order) => order !== colIndex);
-			}
-			setActiveSort(next);
-			setSortingOrder(newSortingOrder);
-		},
-		[activeSort, sortingOrder],
-	);
+	const onSortChange = useCallback((colIndex: number, sortState: SortState) => {
+		const next: SortRecord = sortState ? { [colIndex]: sortState } : {};
+		const newSortingOrder = sortState ? [colIndex] : [];
+		setActiveSort(next);
+		setSortingOrder(newSortingOrder);
+	}, []);
 
 	const sortcallback = useCallback(() => {
 		const sortedRows = sortOrder(rows, sortFilterTableData, activeSort, sortingOrder);

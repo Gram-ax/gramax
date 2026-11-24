@@ -1,7 +1,7 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BranchUpdaterService, {
 	type OnBranchUpdateListener,
 } from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
@@ -23,7 +23,7 @@ export const useReviewList = (path?: string, scope?: ReviewScope) => {
 	const [loading, setLoading] = useState(true);
 	const isFirstLoad = useRef(true);
 
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	apiUrlCreatorRef.current = apiUrlCreator;
 

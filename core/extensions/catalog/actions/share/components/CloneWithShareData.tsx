@@ -1,3 +1,4 @@
+import useCloneLanding from "@components/HomePage/hooks/useCloneLanding";
 import SmallFence from "@components/Labels/SmallFence";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
@@ -41,6 +42,7 @@ const CloneWithShareData = (props: CloneWithShareDataProps) => {
 	const [partSourceData, setPartSourceData] = useState<Partial<SourceData>>(null);
 
 	const sourceDatas = SourceDataService.value;
+	const landOnClone = useCloneLanding();
 
 	const getBranch = () => {
 		if (!shareData) return;
@@ -63,7 +65,7 @@ const CloneWithShareData = (props: CloneWithShareDataProps) => {
 		const shareLinkStorageName = getStorageNameByData(shareData);
 		const res = getSourceDataByStorageName(shareLinkStorageName, sourceDatas);
 		if (res) {
-			startClone({
+			void startClone({
 				storageData: convertShareLinkDataToStorageData(res, shareData),
 			});
 		} else {
@@ -87,7 +89,7 @@ const CloneWithShareData = (props: CloneWithShareDataProps) => {
 			sourceType,
 			onClose: () => ModalToOpenService.resetValue(),
 			onSubmit: (data) => {
-				startClone({
+				void startClone({
 					storageData: convertShareLinkDataToStorageData(data, shareData),
 				});
 			},
@@ -143,8 +145,8 @@ const CloneWithShareData = (props: CloneWithShareDataProps) => {
 		redirectOnClone: clonePath,
 		skipCheck: true,
 		onError: onCloneError,
-		onStart: () => {
-			refreshPage();
+		onStart: async () => {
+			await landOnClone(shareData.name, () => refreshPage());
 			onCloneStart?.();
 		},
 	});

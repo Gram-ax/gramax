@@ -3,6 +3,7 @@ pub mod gc;
 pub mod history;
 pub mod lfs;
 pub mod merge_requests;
+pub mod pack_estimate;
 pub mod read_tree;
 pub mod recover;
 pub mod stats;

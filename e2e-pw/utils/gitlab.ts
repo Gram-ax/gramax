@@ -204,6 +204,26 @@ export const readRemoteFile = async (id: number, filePath: string, ref: string =
 	return await res.text();
 };
 
+/** The first line of the newest commit on the remote — what a publish actually named its commit. */
+export const readRemoteCommitTitle = async (id: number, ref: string = DEFAULT_BRANCH): Promise<string> => {
+	const res = await api(`projects/${id}/repository/commits/${encodeURIComponent(ref)}`);
+	return ((await res.json()) as { title: string }).title;
+};
+
+export type RemoteCommit = { id: string; title: string };
+
+/** The remote branch history, newest first — how many commits a publish actually pushed. */
+export const listRemoteCommits = async (id: number, ref: string = DEFAULT_BRANCH): Promise<RemoteCommit[]> => {
+	const res = await api(`projects/${id}/repository/commits?ref_name=${encodeURIComponent(ref)}&per_page=${PER_PAGE}`);
+	return ((await res.json()) as RemoteCommit[]).map(({ id, title }) => ({ id, title }));
+};
+
+/** The paths one remote commit changed. */
+export const readRemoteCommitPaths = async (id: number, sha: string): Promise<string[]> => {
+	const res = await api(`projects/${id}/repository/commits/${sha}/diff?per_page=${PER_PAGE}`);
+	return ((await res.json()) as { new_path: string }[]).map((diff) => diff.new_path);
+};
+
 /**
  * How many files the remote holds, walking the whole tree.
  *

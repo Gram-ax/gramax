@@ -61,7 +61,7 @@ describe("Articles of other catalogs show the tools as they are now", () => {
 	beforeAll(async () => {
 		fixture = new ToolsFixture(PUBLISHED, DOCS);
 		git(fixture.upstream, "config receive.denyCurrentBranch updateInstead");
-		await fixture.start();
+		await fixture.start(undefined, {}, "editor");
 	});
 
 	afterEach(async () => {
@@ -210,7 +210,7 @@ describe("A change of the tools leaves what embeds them readable, wherever it li
 		git(docs, "init -q -b master");
 		git(docs, "add -A");
 		git(docs, 'commit -q -m "docs"');
-		await fixture.start();
+		await fixture.start(undefined, {}, "editor");
 	});
 
 	afterAll(async () => {
@@ -240,7 +240,7 @@ describe("A change of the tools leaves what embeds them readable, wherever it li
 			"https://app.gram.ax",
 		).checkCatalog();
 
-		expect(errors.content).toEqual([]);
+		expect(errors.markup).toEqual([]);
 	});
 
 	test("an article that embeds no tools keeps its parse", async () => {

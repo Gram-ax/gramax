@@ -5,14 +5,18 @@ abstract class CatalogFetchTimersService {
 
 	static setTimer(catalogName: string) {
 		const catalogFetchTimers = this._getCatalogFetchTimers();
-		catalogFetchTimers[catalogName] = new Date().getTime();
+		catalogFetchTimers[catalogName] = Date.now();
 		window.localStorage.setItem(this._localStorageName, JSON.stringify(catalogFetchTimers));
+	}
+
+	static hasTimers(): boolean {
+		return window.localStorage.getItem(this._localStorageName) !== null;
 	}
 
 	static canFetch(catalogName: string): boolean {
 		const timer = this._getCatalogFetchTimers()[catalogName];
 		if (!timer) return true;
-		return new Date().getTime() - timer > this._delayBetweenFetch;
+		return Date.now() - timer > this._delayBetweenFetch;
 	}
 
 	private static _getCatalogFetchTimers(): { [catalogName: string]: number } {

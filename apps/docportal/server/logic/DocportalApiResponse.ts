@@ -31,7 +31,7 @@ export default class DocportalApiResponse implements ApiResponse {
 
 	arrayBuffer = () => Promise.resolve(new Uint8Array());
 
-	// Next's `res.send` answers a plain object as JSON, and the shared middlewares and auth providers send objects.
+	// `res.send` answers a plain object as JSON, and the shared middlewares and auth providers send objects.
 	send = (body: unknown) => {
 		this.body = isPlainObject(body) ? JSON.stringify(body) : (body as BodyInit);
 	};
@@ -51,16 +51,8 @@ export default class DocportalApiResponse implements ApiResponse {
 		if (!setCookie) return response;
 
 		const cookies = Array.isArray(setCookie) ? setCookie : [setCookie];
-		const newHeaders = new Headers(response.headers);
-		for (const cookie of cookies) {
-			newHeaders.append("Set-Cookie", cookie);
-		}
-
-		return new Response(response.body, {
-			status: response.status,
-			statusText: response.statusText,
-			headers: newHeaders,
-		});
+		for (const cookie of cookies) response.headers.append("Set-Cookie", cookie);
+		return response;
 	}
 
 	getBunResponse(): Response {

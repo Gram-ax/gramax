@@ -1,4 +1,5 @@
 import { env } from "@app/resolveModule/env";
+import { useUiLanguage } from "@core-ui/ContextServices/Language";
 import t from "@ext/localization/locale/translate";
 import { Icon } from "@ui-kit/Icon";
 import { Loader } from "@ui-kit/Loader";
@@ -19,6 +20,7 @@ const translated = (code: UpdaterErrorCode): string | null => {
 		case "check-enterprise-version":
 			return t("app.update.code.check-enterprise-version");
 		case "install-failed":
+		case "not-installed":
 			return t("app.update.code.install");
 		case "check-failed":
 			return t("app.update.code.check");
@@ -42,6 +44,8 @@ const translated = (code: UpdaterErrorCode): string | null => {
 const UpdateChecker = () => {
 	const { state, resetUpdate, acceptance, install, accept, decline, installed, dismissInstalled } =
 		useUpdateChecker();
+	// Mounted beside <App />, so nothing re-renders the toast when the language changes; t() reads the setting directly.
+	useUiLanguage();
 
 	useEffect(() => {
 		if (env("MACOS_IS_INSTALLED") === "false") {
@@ -51,9 +55,16 @@ const UpdateChecker = () => {
 
 	const retry = useCallback(async () => {
 		resetUpdate();
-		await updateCheck(true);
+		await updateCheck(true, { manual: true });
 		await accept();
 	}, [resetUpdate, accept]);
+
+	const applyUpdate = useCallback(async () => {
+		if (state.state === UpdateStatus.Ready) return install();
+		await accept();
+		// A background check stays silent when the download fails, so only a manual one can tell the user why.
+		if (state.state === UpdateStatus.Incoming) await updateCheck(true, { manual: true });
+	}, [state.state, install, accept]);
 
 	const commonToastProps = useMemo(
 		() => ({
@@ -146,7 +157,7 @@ const UpdateChecker = () => {
 			<Toast
 				{...commonToastProps}
 				primaryAction={
-					<ToastAction onClick={() => (state.state === UpdateStatus.Ready ? install() : accept())}>
+					<ToastAction onClick={applyUpdate}>
 						<Icon icon="refresh-ccw" size="sm" />
 					</ToastAction>
 				}

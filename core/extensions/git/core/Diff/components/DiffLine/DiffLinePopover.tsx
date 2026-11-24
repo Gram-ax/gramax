@@ -1,20 +1,23 @@
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { PopoverContent } from "@ui-kit/Popover";
+import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import type { ComponentProps, ReactNode } from "react";
 
 export const DiffLinePopoverContent = (props: ComponentProps<typeof PopoverContent>) => (
-	<PopoverContent
-		align="start"
-		alignOffset={8}
-		className="w-[400px] max-w-[var(--radix-popover-content-available-width)] overflow-hidden p-0"
-		onCloseAutoFocus={(event) => event.preventDefault()}
-		onOpenAutoFocus={(event) => event.preventDefault()}
-		side="top"
-		sideOffset={8}
-		{...props}
-	/>
+	<ComponentVariantProvider variant="glass">
+		<PopoverContent
+			align="start"
+			alignOffset={8}
+			className="w-[400px] max-w-[var(--radix-popover-content-available-width)] overflow-hidden p-0"
+			onCloseAutoFocus={(event) => event.preventDefault()}
+			onOpenAutoFocus={(event) => event.preventDefault()}
+			side="top"
+			sideOffset={8}
+			{...props}
+		/>
+	</ComponentVariantProvider>
 );
 
 export const DiffLinePopoverHeader = ({ title, action }: { title: string; action?: ReactNode }) => (

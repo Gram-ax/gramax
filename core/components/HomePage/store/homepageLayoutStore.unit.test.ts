@@ -148,6 +148,51 @@ describe("homepageLayoutStore undo/redo history", () => {
 		expect(sectionIds()).toEqual(["draft"]);
 	});
 
+	test("keeps the objects of unchanged widgets when page data is refreshed", () => {
+		const document = (text: string) => ({
+			type: "doc",
+			content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+		});
+		const pageData = (catalogs: string[], changedText: string): Section => ({
+			...emptySection,
+			catalogLinks: catalogs.map((name) => catalogLink(name, name)),
+			layoutItems: [
+				{ type: "widget", id: "kept", widget: "content", w: 1, h: 2, props: { document: document("same") } },
+				{
+					type: "widget",
+					id: "changed",
+					widget: "content",
+					w: 1,
+					h: 2,
+					props: { document: document(changedText) },
+				},
+			],
+		});
+		const widgetById = (id: string) =>
+			selectHomeSections(useHomepageLayoutStore.getState())
+				.flatMap((section) => section.items)
+				.find((item) => item.type === "widget" && item.id === id);
+
+		useHomepageLayoutStore.getState().init(pageData(["local"], "before"));
+		const kept = widgetById("kept");
+		const changed = widgetById("changed");
+
+		useHomepageLayoutStore.getState().init(pageData(["local", "available"], "after"));
+
+		expect(widgetById("kept")).toBe(kept);
+		expect(widgetById("changed")).not.toBe(changed);
+		expect(widgetById("changed")).toMatchObject({ props: { document: document("after") } });
+	});
+
+	test("keeps the sections themselves when refreshed page data has not changed the layout", () => {
+		useHomepageLayoutStore.getState().init({ ...emptySection, catalogLinks: [catalogLink("api", "API")] });
+		const sections = selectHomeSections(useHomepageLayoutStore.getState());
+
+		useHomepageLayoutStore.getState().init({ ...emptySection, catalogLinks: [catalogLink("api", "API")] });
+
+		expect(selectHomeSections(useHomepageLayoutStore.getState())).toBe(sections);
+	});
+
 	test("drops the draft when the active workspace changes", () => {
 		useHomepageLayoutStore.getState().init(emptySection, emptySection, false, "first-workspace");
 		useHomepageLayoutStore.getState().beginEdit("global");
@@ -581,5 +626,31 @@ describe("folder open behavior", () => {
 
 		expect(canNavigateHomeFolder(folder, false)).toBe(true);
 		expect(canNavigateHomeFolder(folder, true)).toBe(false);
+	});
+});
+
+describe("attaching GES Cloud content", () => {
+	test("preserves the edit baseline and ignores stale results", () => {
+		const widget = {
+			type: "widget" as const,
+			widget: "content" as const,
+			id: "cloud-widget",
+			hash: "version",
+			w: 2,
+			h: 4,
+			props: {},
+		};
+		const view = { sections: [{ id: UNCATEGORIZED_ID, items: [widget] }] };
+		useHomepageLayoutStore.setState({ workspacePath: "cloud", views: { global: view, personal: view } });
+		useHomepageLayoutStore.getState().beginEdit("global");
+		const loaded = { ...widget, props: { document: { type: "doc", content: [] } } };
+		useHomepageLayoutStore.getState().attachCloudWidget("another-workspace", loaded);
+		expect(selectHomeSections(useHomepageLayoutStore.getState())[0].items[0]).toEqual(widget);
+		useHomepageLayoutStore.getState().attachCloudWidget("cloud", { ...loaded, hash: "stale" });
+		expect(useHomepageLayoutStore.getState().hasUnsavedChanges()).toBe(false);
+		useHomepageLayoutStore.getState().attachCloudWidget("cloud", loaded);
+		expect(selectHomeSections(useHomepageLayoutStore.getState())[0].items[0]).toEqual(loaded);
+		expect(useHomepageLayoutStore.getState().hasUnsavedChanges()).toBe(false);
+		expect(useHomepageLayoutStore.getState().history).toHaveLength(0);
 	});
 });

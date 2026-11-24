@@ -29,8 +29,8 @@ const ARTICLE_READ_CONCURRENCY = 10;
  */
 const stripBom = (content: string): string => (content.charCodeAt(0) === 0xfeff ? content.slice(1) : content);
 
-const OPEN_DELIMITER = /^---[ \t]*\r?\n/;
-const CLOSE_DELIMITER = /\n---[ \t]*(\r?\n|$)/;
+export const OPEN_DELIMITER = /^---[ \t]*\r?\n/;
+export const CLOSE_DELIMITER = /\n---[ \t]*(\r?\n|$)/;
 
 /** One directory split into the parts a catalog tree is built from. */
 type DirEntries = { index: FileInfo | null; articles: FileInfo[]; subdirs: FileInfo[] };

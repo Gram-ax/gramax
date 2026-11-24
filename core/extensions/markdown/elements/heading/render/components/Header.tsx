@@ -5,6 +5,7 @@ import useGetHref from "@core-ui/useGetHref";
 import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 // biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
+import { TOC_HEADING_ATTRIBUTE } from "@ext/navigation/article/logic/scanTocItems";
 import React, { type MouseEvent, type ReactNode, useCallback } from "react";
 
 export interface HeaderProps {
@@ -15,10 +16,11 @@ export interface HeaderProps {
 	className?: string;
 	dataQa?: string;
 	isPrint?: boolean;
+	isTocHeading?: boolean;
 }
 
 const Header = (props: HeaderProps) => {
-	const { level, id, children, className, dataQa, copyLinkIcon = true, isPrint } = props;
+	const { level, id, children, className, dataQa, copyLinkIcon = true, isPrint, isTocHeading = false } = props;
 	const copyAllowed = isNavigatorAvailable();
 	const hash = id ? `#${id}` : "";
 	const href = useGetHref(hash);
@@ -47,7 +49,11 @@ const Header = (props: HeaderProps) => {
 		</>
 	);
 
-	return React.createElement(`h${level}`, { id: headerId, className, "data-qa": dataQa }, header);
+	return React.createElement(
+		`h${level}`,
+		{ id: headerId, className, "data-qa": dataQa, [TOC_HEADING_ATTRIBUTE]: isTocHeading ? "" : undefined },
+		header,
+	);
 };
 
 const getFontSize = (level: number) => {

@@ -340,4 +340,12 @@ Some text after`;
 			},
 		]);
 	});
+
+	test("keeps the sides apart when the conflict carries the base between them", () => {
+		const text = "<<<<<<< HEAD\nmine\n||||||| base\nbase\n=======\nincoming\n>>>>>>> topic\n";
+
+		expect(findMergeConflict(text)).toEqual([
+			{ baseText: "base", bottomRevision: "topic", bottomText: "incoming", topRevision: "HEAD", topText: "mine" },
+		]);
+	});
 });

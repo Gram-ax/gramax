@@ -6,6 +6,7 @@ import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFilePro
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type Path from "@core/FileProvider/Path/Path";
 import GitAttributes from "@core/GitLfs/logic/GitAttributes";
+import asyncUtils from "@core/utils/asyncUtils";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type GitMergeResult from "@ext/git/actions/MergeConflictHandler/model/GitMergeResult";
 import type { GitMergeResultContent } from "@ext/git/actions/MergeConflictHandler/model/GitMergeResultContent";
@@ -14,6 +15,12 @@ import GitError from "@ext/git/core/GitCommands/errors/GitError";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { StashInfo } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
 import type { DiffTree2TreeFile } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import collectIncomingMoves from "@ext/git/core/GitConflict/logic/collectIncomingMoves";
+import hasOpenConflicts from "@ext/git/core/GitConflict/logic/hasOpenConflicts";
+import { isDeletionOpen } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import { openDisputes } from "@ext/git/core/GitConflict/logic/mergeProperties";
+import partitionStagedPaths, { type StagingPartition } from "@ext/git/core/GitConflict/logic/partitionStagedPaths";
+import replayStash from "@ext/git/core/GitMergeConflictResolver/Stash/replayStash";
 import type GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import type GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
 import type { GitStatus } from "@ext/git/core/GitWatcher/model/GitStatus";
@@ -22,6 +29,7 @@ import GitStash from "@ext/git/core/model/GitStash";
 import type { GitVersion } from "@ext/git/core/model/GitVersion";
 import Repository, {
 	type CheckoutOptions,
+	type ConflictReport,
 	type IsShouldSyncOptions,
 	type MergeOptions,
 	type PublishOptions,
@@ -34,11 +42,13 @@ import RepositoryStateProvider, {
 	type RepositoryStashConflictState,
 	type RepositorySyncingState,
 } from "@ext/git/core/Repository/state/RepositoryState";
+import { withRepositoryLock } from "@ext/git/core/Repository/withRepositoryLock";
 import t from "@ext/localization/locale/translate";
 import { Level, span, trace } from "@ext/loggers/opentelemetry";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import type Storage from "@ext/storage/logic/Storage";
+import type { PushOptions } from "@ext/storage/logic/Storage";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 
 type PullResult = {
@@ -47,7 +57,7 @@ type PullResult = {
 };
 
 export default class WorkdirRepository extends Repository {
-	private _getRepositoryStateFirstly = true;
+	private _stateRestored = false;
 	private _state: RepositoryStateProvider;
 	private _unsubscribeTokens: UnsubscribeToken[] = [];
 	private _stagingPaused = false;
@@ -63,23 +73,15 @@ export default class WorkdirRepository extends Repository {
 	 */
 	private _staging: Promise<void> = Promise.resolve();
 
-	/**
-	 * Sync and checkout, one at a time. Both remember HEAD before they pull and reset to it when the pull
-	 * fails, so a pull failing while the other runs would take back the commit the other has just pulled.
-	 * The wait has no bound of its own: a pull stuck in the network holds the repository lock in crates/git
-	 * (`run_write`), and the next one would wait there just the same.
-	 */
-	private _pulling: Promise<unknown> = Promise.resolve();
-
 	constructor(
 		repoPath: Path,
 		fp: FileProvider,
 		gvc: GitVersionControl,
 		storage: Storage,
 		cache: ApplicationCache,
-		disableMergeRequests?: boolean,
+		readOnly?: boolean,
 	) {
-		super(repoPath, fp, gvc, storage, cache, disableMergeRequests);
+		super(repoPath, fp, gvc, storage, cache, readOnly);
 		this._state = new RepositoryStateProvider(this, this._repoPath, this._fp);
 	}
 
@@ -142,18 +144,22 @@ export default class WorkdirRepository extends Repository {
 	}
 
 	async publish(data: PublishOptions): Promise<void> {
-		const { data: sourceData, onPush, onlyPush, restoreIfFail } = data;
+		const { data: sourceData, onPush, onProgress, onlyPush, restoreIfFail, signal } = data;
+		await this._events.emit("before-publish", { repo: this, sourceData });
 
 		if (onlyPush !== true) {
-			const { commitMessage, filesToPublish, onAdd, onCommit } = data;
+			const { commitMessage, onAdd, onCommit } = data;
+			const settled = this.takeSettledByConflicts();
+			const filesToPublish = data.filesToPublish && [...data.filesToPublish, ...settled];
 			onAdd?.();
 			await this._addDeletedStatusEvent("git-status-before-publish-commit", filesToPublish);
 			await this.gvc.commit(commitMessage, sourceData, null, filesToPublish);
+			await this.conflictManifest?.forgetMoves(filesToPublish?.map((path) => path.value));
 			onCommit?.();
 		}
 
 		await this.storage.updateSyncCount();
-		await this._push({ data: sourceData, onPush, restoreIfFail });
+		await this._push({ data: sourceData, onPush, onProgress, restoreIfFail, signal });
 		await this._events.emit("publish", { repo: this });
 		this.gvc.update();
 	}
@@ -191,17 +197,20 @@ export default class WorkdirRepository extends Repository {
 	}
 
 	private async _sync({ data, onPull, onPush }: SyncOptions): Promise<SyncResult> {
+		await this._events.emit("before-git-change", { repo: this, sourceData: data });
 		let toPush = (await this.storage.getSyncCount()).push;
 		if (toPush > 0) {
 			// TODO:
 			// handle commit merge too
 		}
 
+		const changedBeforePull = new Set((await this.status(false)).map(({ path }) => path.value));
 		const beforePullVersion = await this.gvc.getCurrentVersion();
 		const { mergeFiles, mergeConflict } = await this._pull({ data, onPull, caller: MergeConflictCaller.Sync });
 
 		this.gvc.update();
 		const afterPullVersion = await this.gvc.getCurrentVersion();
+		await this._reportIncomingMoves(changedBeforePull, beforePullVersion, afterPullVersion);
 
 		toPush = (await this.storage.getSyncCount()).push;
 
@@ -213,15 +222,25 @@ export default class WorkdirRepository extends Repository {
 		const afterPushVersion = await this.gvc.getCurrentVersion();
 		const isVersionChanged = !beforePullVersion.compare(afterPushVersion);
 
+		const paths = mergeFiles.map(({ path }) => path);
+		const mutable = { mergeData: mergeFiles };
+		if (mutable.mergeData.length > 0) {
+			await this._events.emit("conflicts-detected", { mutable, repo: this, sourceData: data });
+		}
 		await this._events.emit("sync", { repo: this, isVersionChanged });
 
 		await this.gvc.checkChanges(beforePullVersion, afterPullVersion);
 
-		return { mergeData: mergeFiles, isVersionChanged, before: beforePullVersion, after: afterPushVersion };
+		return {
+			conflicts: { files: mutable.mergeData, paths },
+			isVersionChanged,
+			before: beforePullVersion,
+			after: afterPushVersion,
+		};
 	}
 
 	@trace({ level: Level.Internal })
-	checkout(options: CheckoutOptions): Promise<GitMergeResultContent[]> {
+	checkout(options: CheckoutOptions): Promise<ConflictReport> {
 		return this._oneAtATime(() => this._checkout(options));
 	}
 
@@ -231,8 +250,11 @@ export default class WorkdirRepository extends Repository {
 		onCheckout,
 		onPull,
 		force,
+		restoring,
 		transferChanges = true,
-	}: CheckoutOptions): Promise<GitMergeResultContent[]> {
+	}: CheckoutOptions): Promise<ConflictReport> {
+		if (!restoring) await this._events.emit("before-git-change", { repo: this, sourceData: data });
+		if (!restoring) await this._refuseWhileConflicted();
 		if (!transferChanges && (await this.status(false)).length > 0) {
 			throw new DefaultError(
 				t("git.checkout.error.local-changes-present"),
@@ -246,10 +268,11 @@ export default class WorkdirRepository extends Repository {
 		const oldBranch = await this.gvc.getCurrentBranch();
 		const allBranches = (await this.gvc.getAllBranches()).map((b) => b.getData().remoteName ?? b.getData().name);
 
+		// After the stash, not before: a stash that throws leaves the state file saying `checkout`, and
+		// the record of what the repository was doing before is then the thing that was lost.
+		const stashOid = await this.stash();
 		const state: RepositoryCheckoutState = { value: "checkout", data: { to: branch } };
 		await this._state.saveState(state);
-
-		const stashOid = await this.stash();
 
 		let mergeFiles: GitMergeResultContent[] = [];
 
@@ -284,6 +307,12 @@ export default class WorkdirRepository extends Repository {
 			await this._putBackAfterFailedCheckout(stashOid);
 			throw e;
 		}
+		const paths = mergeFiles.map(({ path }) => path);
+		if (mergeFiles.length > 0) {
+			const mutable = { mergeData: mergeFiles };
+			await this._events.emit("conflicts-detected", { mutable, repo: this, sourceData: data });
+			mergeFiles = mutable.mergeData;
+		}
 
 		this.gvc.update();
 		const newVersion = await this.gvc.getCurrentVersion();
@@ -293,7 +322,7 @@ export default class WorkdirRepository extends Repository {
 
 		const innerState = this._state.inner.value;
 		if (innerState !== "stashConflict" && innerState !== "mergeConflict") await this._state.resetState();
-		return mergeFiles;
+		return { files: mergeFiles, paths };
 	}
 
 	async validateMerge(): Promise<void> {
@@ -343,29 +372,30 @@ export default class WorkdirRepository extends Repository {
 		};
 		await this._state.saveState(state);
 
-		return this._state.mergeConflictResolver.convertToMergeResultContent(mergeResult);
+		const mutable = { mergeData: await this._state.mergeConflictResolver.convertToMergeResultContent(mergeResult) };
+		await this._events.emit("conflicts-detected", { mutable, repo: this, sourceData: data });
+		return mutable.mergeData;
 	}
 
 	async getState(): Promise<RepositoryStateProvider> {
-		const repState = this._state;
-		await repState.getState();
-		if (!this._getRepositoryStateFirstly) return repState;
+		if (this._stateRestored) return this._state;
+		await withRepositoryLock(this.absolutePath.value, () => this._restoreState());
+		return this._state;
+	}
 
-		this._getRepositoryStateFirstly = false;
+	private async _restoreState(): Promise<void> {
+		if (this._stateRestored) return;
+		const { value } = await this._state.getState();
 
 		// A conflict is a conversation already open with the user, and the stash it holds belongs to it.
-		if (repState.inner.value === "mergeConflict" || repState.inner.value === "stashConflict") return repState;
+		if (value !== "mergeConflict" && value !== "stashConflict") {
+			// Holding the path lock rules out a live sync/checkout, including one in another window.
+			if (value === "syncing") await this._undoPartialPull(await this.gvc.getHeadCommit());
+			if (value === "checkout" || value === "syncing") await this._state.resetState();
+			await this._replayStashesLeftBehind();
+		}
 
-		// Whatever the state file says about an operation in flight, the operation is over: this is the
-		// first time the catalog is being opened. What it was doing is answered by `refs/stash`, which is
-		// where the stash itself is — the state file only ever held a pointer to it, and never held one
-		// at all when the interrupted operation was a checkout.
-		if (repState.inner.value === "syncing") await this._undoPartialPull(await this.gvc.getHeadCommit());
-		if (repState.inner.value === "checkout" || repState.inner.value === "syncing") await this._state.resetState();
-
-		await this._replayStashesLeftBehind();
-
-		return this._state;
+		this._stateRestored = true;
 	}
 
 	@trace({ level: Level.Internal })
@@ -538,7 +568,15 @@ export default class WorkdirRepository extends Repository {
 	 */
 	private async _stashesLeftBehind(): Promise<StashInfo[]> {
 		try {
-			return (await this.gvc.listStashes()).filter((stash) => !stash.isForeign);
+			// A stash an unfinished conflict operation is holding is not left behind: it is the way back
+			// from that operation, and replaying it here would put the catalog into the conflict the
+			// reader is in the middle of resolving.
+			const held = new Set(
+				Object.values((await this.conflictManifest?.openConflictRecords())?.operations ?? {}).flatMap(
+					(operation) => operation.stashOids,
+				),
+			);
+			return (await this.gvc.listStashes()).filter((stash) => !stash.isForeign && !held.has(stash.oid));
 		} catch (error) {
 			span()?.addEvent("stash-list-failed", { error: String(error) });
 			return [];
@@ -609,27 +647,62 @@ export default class WorkdirRepository extends Repository {
 			return;
 		}
 
-		const gitPaths = paths.map((x) => this._repoPath.subDirectory(x));
+		const { stage, hold, resolved } = await this._partitionByOpenConflicts(paths);
+		if (hold.length) span()?.addEvent("hold", { paths: hold.map((path) => path.value) });
+		if (stage.length === 0) return;
+
+		const gitPaths = stage.map((x) => this._repoPath.subDirectory(x));
 
 		try {
 			await this.gvc.add(gitPaths);
 		} catch (e) {
 			console.error(e);
 		}
+		// Not awaited: this write emits a file event that comes back into this very chain.
+		if (resolved.length)
+			void this.conflictManifest
+				?.apply({ resolved })
+				.catch((error) => span()?.addEvent("staged-resolved-apply-failed", { error: String(error) }));
+	}
+
+	private async _partitionByOpenConflicts(paths: Path[]): Promise<StagingPartition> {
+		const records = (await this.conflictManifest?.openConflictRecords())?.files;
+		if (!records || Object.keys(records).length === 0) return { hold: [], resolved: [], stage: paths };
+
+		const candidates = paths
+			.map((path) => ({ path, repoPath: this._repoPath.subDirectory(path)?.value }))
+			.filter((candidate) => candidate.repoPath && records[candidate.repoPath]);
+		if (candidates.length === 0) return { hold: [], resolved: [], stage: paths };
+
+		const conflicted = await asyncUtils.mapAsync(candidates, async ({ path, repoPath }) => ({
+			// A record outlives its file: the reader deletes the article, or publication takes the one it
+			// was told to let go. Reading it then throws, and the whole batch — the deletion included —
+			// would never reach the index. Nothing left to hold: a file that is gone carries no markers.
+			content: await this._fp.read(path).catch(() => ""),
+			hasDisputedProperties: openDisputes(records[repoPath]!.properties).length > 0,
+			deletionUndecided: !!records[repoPath] && isDeletionOpen(records[repoPath]),
+			path,
+			repoPath,
+		}));
+		return partitionStagedPaths(paths, conflicted);
 	}
 
 	@trace({ level: Level.Internal })
 	private async _push({
 		data,
 		onPush,
+		onProgress,
 		restoreIfFail = true,
+		signal,
 	}: {
 		data: SourceData;
 		onPush?: () => void | Promise<void>;
+		onProgress?: PushOptions["onProgress"];
 		restoreIfFail?: boolean;
+		signal?: AbortSignal;
 	}): Promise<void> {
 		try {
-			await this.storage.push(data);
+			await this.storage.push(data, { onProgress, signal });
 		} catch (e) {
 			if (restoreIfFail && !(await this._hasIndexConflicts())) await this.gvc.restoreRepositoryState();
 			await this.storage.updateSyncCount();
@@ -652,19 +725,7 @@ export default class WorkdirRepository extends Repository {
 		commitHeadBefore: GitVersion,
 		branchNameBefore?: string,
 	): Promise<GitMergeResultContent[]> {
-		let stashResult: GitMergeResult[];
-
-		try {
-			stashResult = await this.gvc.applyStash(stashOid, { deleteAfterApply: false });
-		} catch (error) {
-			// Something is standing at the paths the stash has to write, so replaying it against `HEAD` is
-			// refused. The ordinary way that happens: the user kept typing while the branch was switching,
-			// and every keystroke reached the index. Merged against the index instead, their text is a side
-			// of the merge — so what cannot be reconciled comes back as a conflict they resolve, and both
-			// texts are in the file.
-			span()?.addEvent("stash-apply-against-index", { stash: stashOid.toString(), error: String(error) });
-			stashResult = await this.gvc.applyStash(stashOid, { deleteAfterApply: false, againstIndex: true });
-		}
+		const stashResult = await replayStash(this.gvc, stashOid, { deleteAfterApply: false });
 
 		if (!stashResult.length) {
 			await this.gvc.deleteStash(stashOid);
@@ -684,6 +745,26 @@ export default class WorkdirRepository extends Repository {
 		await this._state.saveState(state);
 
 		return this._state.stashConflictResolver.convertToMergeResultContent(stashResult);
+	}
+
+	private async _reportIncomingMoves(mine: Set<string>, before: GitVersion, after: GitVersion): Promise<void> {
+		const manifest = this.conflictManifest;
+		if (!manifest) return;
+
+		const pulled = mine.size > 0 && !after.compare(before);
+		const { files } = pulled
+			? await this.gvc.diff({
+					compare: { new: after, old: before, type: "tree" },
+					renames: true,
+					useMergeBase: false,
+				})
+			: { files: [] };
+		await manifest.recordMoves(collectIncomingMoves(files, mine));
+	}
+
+	/** The last line of the gate the checkout command holds: every other caller of checkout meets it too. */
+	private async _refuseWhileConflicted(): Promise<void> {
+		if (await hasOpenConflicts(this)) throw new Error(t("git.publish.catalog-has-conflicts"));
 	}
 
 	/**
@@ -734,9 +815,10 @@ export default class WorkdirRepository extends Repository {
 	}
 
 	private _oneAtATime<T>(run: () => Promise<T>): Promise<T> {
-		const result = this._pulling.then(run);
-		this._pulling = result.catch(() => undefined);
-		return result;
+		return withRepositoryLock(this.absolutePath.value, async () => {
+			await this._restoreState();
+			return run();
+		});
 	}
 
 	@trace({ level: Level.Internal })
@@ -787,7 +869,8 @@ export default class WorkdirRepository extends Repository {
 			throw e;
 		}
 
-		if (pullConflicts.length) return await this._applyPullMergeConflictState(pullConflicts, stashOid, caller);
+		if (pullConflicts.length)
+			return await this._applyPullMergeConflictState(pullConflicts, stashOid, caller, commitHeadBefore);
 
 		await this._addDeletedStatusEvent("git-status-after-pull-before-stash-apply");
 		if (stashOid) stashResult = await this.gvc.applyStash(stashOid, { deleteAfterApply: false });
@@ -823,11 +906,13 @@ export default class WorkdirRepository extends Repository {
 		conflicts: GitMergeResult[],
 		stashOid: GitStash | null,
 		caller: MergeConflictCaller,
+		commitHeadBefore: GitVersion,
 	): Promise<PullResult> {
 		const state: RepositoryMergeConflictState = {
 			value: "mergeConflict",
 			data: {
 				theirs: await this.gvc.getUpstreamRef(),
+				commitHeadBefore: commitHeadBefore.toString(),
 				conflictFiles: conflicts,
 				reverseMerge: false,
 				deleteAfterMerge: false,

@@ -1,6 +1,7 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
+import articleConflictLines from "@ext/git/core/Diff/logic/articleConflictLines";
 import { createCanonicalChanges, resolveCompareOptions } from "@ext/git/core/Diff/logic/canonicalChanges";
-import changeStops from "@ext/git/core/Diff/logic/changeStops";
+import changeStops, { articlePanelStops, conflictStops } from "@ext/git/core/Diff/logic/changeStops";
 import collectComments from "@ext/git/core/Diff/logic/commentsDiff/collectComments";
 import getCommentDiffLines from "@ext/git/core/Diff/logic/commentsDiff/getCommentDiffLines";
 import useCommentsDiff from "@ext/git/core/Diff/logic/commentsDiff/useCommentsDiff";
@@ -9,7 +10,10 @@ import type { ProseMirrorDiffLine } from "@ext/git/core/Diff/logic/model/ProseMi
 import movedMarkers from "@ext/git/core/Diff/logic/movedMarkers";
 import { onlyChangesKey } from "@ext/git/core/Diff/logic/onlyChanges";
 import toDiffLines from "@ext/git/core/Diff/logic/toDiffLines";
+import underArticleConflict from "@ext/git/core/Diff/logic/underArticleConflict";
+import { useArticleConflict } from "@ext/git/core/GitConflict/components/articleConflictContext";
 import { CommentEditorEventsContext } from "@ext/markdown/elements/comment/edit/logic/CommentEditorProvider";
+import { getGitConflictRegions } from "@ext/markdown/elements/gitConflict/edit/logic/gitConflictDocument";
 import type { DiffChange } from "@gaurussel/tiptap-diff-utility";
 import type { Editor } from "@tiptap/react";
 import type { Node } from "prosemirror-model";
@@ -28,6 +32,9 @@ const useDiff = (props: UseDiffProps) => {
 	const { newEditor, baseline, newApiUrlCreator, oldApiUrlCreator } = props;
 
 	const commentEditorEvents = useContext(CommentEditorEventsContext);
+	const { data: articleConflict } = useArticleConflict();
+	const articleConflictRef = useRef(articleConflict);
+	articleConflictRef.current = articleConflict;
 	const getCommentsDiff = useCommentsDiff(newApiUrlCreator, oldApiUrlCreator);
 	const lastChanges = useRef<DiffChange[] | undefined>(undefined);
 	// Bumped on every recompute and on unsubscribe: a late comments response
@@ -36,18 +43,32 @@ const useDiff = (props: UseDiffProps) => {
 	const lastCommentLines = useRef<CommentDiffLine[]>([]);
 	const canonical = useRef(createCanonicalChanges());
 
+	const conflictLines = (doc: Node) => articleConflictLines(doc, articleConflictRef.current ?? null);
+
 	const publish = (changes: DiffChange[], diffLines: ProseMirrorDiffLine[], before: Node, after: Node) => {
 		const markers = movedMarkers(changes, before, after);
+		const conflicts = getGitConflictRegions(after);
+		const articleLines = conflictLines(after);
 
 		newEditor
 			.chain()
 			.updateMovedMarkers(markers)
-			.updateDiffLinesModel([...diffLines, ...inside(lastCommentLines.current, after)])
+			.updateDiffLinesModel([
+				...articleLines,
+				...underArticleConflict([...diffLines, ...inside(lastCommentLines.current, after)], articleLines),
+			])
 			.updateDiffChanges(changes)
 			.command(({ tr }) => {
 				tr.setMeta(onlyChangesKey, {
 					type: "model",
-					stops: changeStops(changes),
+					stops: [
+						...articlePanelStops(articleConflictRef.current ?? null),
+						...conflictStops(articleLines),
+						...changeStops(changes, conflicts).filter(
+							(stop) =>
+								!articleLines.some((line) => stop.pos >= line.pos.from && stop.pos <= line.pos.to),
+						),
+					].sort((left, right) => left.order - right.order),
 					keepVisible: markers.filter((marker) => marker.side === "from").map((marker) => marker.pos),
 				});
 				return true;
@@ -68,7 +89,7 @@ const useDiff = (props: UseDiffProps) => {
 		const changes = libraryChanges
 			? canonical.current.adopt(before, after, options, libraryChanges)
 			: canonical.current.resolve(before, after, newEditor.schema, options);
-		const diffLines = toDiffLines(changes, { before, after });
+		const diffLines = toDiffLines(changes, { before, after }, getGitConflictRegions(after));
 
 		publish(changes, diffLines, before, after);
 
@@ -79,7 +100,11 @@ const useDiff = (props: UseDiffProps) => {
 		if (newEditor.isDestroyed || generation !== lastGeneration.current) return;
 
 		lastCommentLines.current = getCommentDiffLines(paragraphCommentsDiff, before, after, changes);
-		newEditor.commands.updateDiffLinesModel([...diffLines, ...lastCommentLines.current]);
+		const articleLines = conflictLines(after);
+		newEditor.commands.updateDiffLinesModel([
+			...articleLines,
+			...underArticleConflict([...diffLines, ...lastCommentLines.current], articleLines),
+		]);
 	};
 
 	// No debounce of our own: a second timer races the library's and reads a stale result.
@@ -95,15 +120,17 @@ const useDiff = (props: UseDiffProps) => {
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: recompute is bound to editor and baseline; the rest is read at call time
 	useEffect(() => {
-		if (!newEditor || newEditor.isDestroyed || !baseline || !commentEditorEvents) return;
+		if (!newEditor || newEditor.isDestroyed || !baseline) return;
 		lastChanges.current = newEditor.storage.diff?.changes;
 		void updateDiffLines();
 
 		newEditor.on("transaction", onTransaction);
-		const commentEditorEventsTokens = [
-			commentEditorEvents.on("update", () => void updateDiffLines()),
-			commentEditorEvents.on("delete", () => void updateDiffLines()),
-		];
+		const commentEditorEventsTokens = commentEditorEvents
+			? [
+					commentEditorEvents.on("update", () => void updateDiffLines()),
+					commentEditorEvents.on("delete", () => void updateDiffLines()),
+				]
+			: [];
 
 		return () => {
 			lastGeneration.current++;

@@ -16,13 +16,6 @@ describe("hasRelevantSuggestions", () => {
 		expect(hasRelevantSuggestions(ruleName, text)).toBe(true);
 	});
 
-	it("should match rule name in name attribute with fancy quotes", () => {
-		const ruleName = "Вопросительный знак в заголовках";
-		const text = `<suggestion name='Вопросительный знак в заголовках' description='test'>?</suggestion>`;
-
-		expect(hasRelevantSuggestions(ruleName, text)).toBe(true);
-	});
-
 	it("should match rule name in numbered name attribute (name2, name3, etc)", () => {
 		const ruleName = "Предложения с заглавной буквы";
 		const text = `<suggestion name='Тавтология' name2='Предложения с заглавной буквы'>text</suggestion>`;

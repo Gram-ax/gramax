@@ -46,7 +46,6 @@
 	"editor.tabCompletion": "on",
 
 	"search.exclude": {
-		"./apps/next/.next": true,
 		"**/node_modules": true
 	},
 

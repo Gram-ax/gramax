@@ -1,1 +1,2 @@
-export { TagInput } from "ics-ui-kit/components/tag-input";
+export { renderTruncatedTag } from "./renderTruncatedTag";
+export { TagInput } from "./TagInput";

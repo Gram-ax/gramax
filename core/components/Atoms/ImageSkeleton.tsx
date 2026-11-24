@@ -12,6 +12,7 @@ interface SkeletonProps {
 	style?: CSSProperties;
 	className?: string;
 	layoutReserved?: boolean;
+	label?: string;
 }
 
 const ImageSkeleton = ({
@@ -20,10 +21,13 @@ const ImageSkeleton = ({
 	children,
 	isLoaded,
 	layoutReserved,
+	label,
 	elementType: Tag = "div",
 }: SkeletonProps) => {
 	return (
 		<Tag
+			aria-busy={label !== undefined && !isLoaded ? true : undefined}
+			aria-label={label}
 			className={classNames(className, { skeleton: !isLoaded })}
 			data-layout-reserved={layoutReserved || undefined}
 			style={style}

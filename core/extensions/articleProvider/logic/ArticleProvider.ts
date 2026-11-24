@@ -13,6 +13,7 @@ import type ResourceUpdaterFactory from "@core/Resource/ResourceUpdaterFactory";
 import DateUtils from "@core-ui/utils/dateUtils";
 import type { ResolvedArticle, ScopedArticleType } from "@ext/articleProvider/logic/ArticleScopes";
 import type { ItemID } from "@ext/articleProvider/models/types";
+import isOpenConflict from "@ext/git/core/GitConflict/logic/isOpenConflict";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import type MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
@@ -21,12 +22,15 @@ import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/P
 import type { JSONContent } from "@tiptap/core";
 import assert from "assert";
 
+const pathKey = (path: Path) => path.removeExtraSymbols.value;
+
 export enum ArticleProviders {}
 export type ArticleLookup = { resolved: ResolvedArticle | null; unavailable: string[] };
 export type ArticleProviderType = keyof typeof ArticleProviders;
 
 export default class ArticleProvider {
 	private _articles = new Map<ItemID, Article<ArticleProps>>();
+	private _byPath = new Map<string, Article<ArticleProps>>();
 	private _rootPath: Path;
 	private _catalogReadToken: UnsubscribeToken;
 
@@ -111,7 +115,7 @@ export default class ArticleProvider {
 		ctx: Context,
 		props: ArticleProps,
 	): Promise<Article<ArticleProps>> {
-		const article = this._createArticle(this._formatPath(id), props, Date.now(), "\n\n");
+		const article = this._createArticle(this.getArticlePath(id), props, Date.now(), "\n\n");
 		this._setArticle(article);
 
 		await this.updateContent(id, editTree, formatter, parserContextFactory, parser, ctx);
@@ -147,10 +151,24 @@ export default class ArticleProvider {
 		return this._articles.get(id);
 	}
 
-	public async remove(id: ItemID, parser: MarkdownParser, parserContextFactory: ParserContextFactory, ctx: Context) {
+	/**
+	 * The article at a catalog-relative path, which the catalog's own tree never holds: everything a
+	 * provider keeps lives in `.gramax`, outside the tree and outside every route.
+	 */
+	public findArticleByPath(path: Path) {
+		return this._byPath.get(pathKey(path));
+	}
+
+	public async remove(
+		id: ItemID,
+		parser: MarkdownParser,
+		parserContextFactory: ParserContextFactory,
+		ctx: Context,
+		keepResources = false,
+	) {
 		const article = this.getArticle(id);
 		assert(article, `Article with id ${id} not found in provider`);
-		this._articles.delete(id);
+		this._forget(article);
 
 		if (await article.parsedContent.isNull()) {
 			const context = await parserContextFactory.fromArticle(
@@ -162,12 +180,13 @@ export default class ArticleProvider {
 			await article.parsedContent.write(async () => parser.parse(await article.getContent(), context));
 		}
 
-		await article.parsedContent.write(async (p) => {
-			await p.parsedContext?.getResourceManager()?.deleteAll();
-			return p;
-		});
+		if (!keepResources)
+			await article.parsedContent.write(async (p) => {
+				await p.parsedContext?.getResourceManager()?.deleteAll();
+				return p;
+			});
 
-		if (await this._fp.exists(this._formatPath(id))) await this._fp.delete(this._formatPath(id));
+		if (await this._fp.exists(this.getArticlePath(id))) await this._fp.delete(this.getArticlePath(id));
 	}
 
 	public async getEditTree(
@@ -179,14 +198,19 @@ export default class ArticleProvider {
 		const article = this.getArticle(id);
 		assert(article, `Article with id ${id} not found`);
 
-		if (article.parsedContent.isNull) {
+		if ((await article.parsedContent.isNull()) || article.isParseStale()) {
+			const markCurrent = article.beginParse();
 			const context = await parserContextFactory.fromArticle(
 				article,
 				this._catalog,
 				convertContentToUiLanguage(ctx.contentLanguage || this._catalog.props.language),
 			);
 
-			await article.parsedContent.write(async () => parser.parse(await article.getContent(), context));
+			await article.parsedContent.write(async () => {
+				const parsed = await parser.parse(await article.getContent(), context);
+				markCurrent();
+				return parsed;
+			});
 		}
 
 		return article.parsedContent.read((p) => p.editTree);
@@ -249,23 +273,42 @@ export default class ArticleProvider {
 			DateUtils.sort(b.lastModified, a.lastModified),
 		);
 
+		const conflicted = await this._conflictedPaths();
 		for (const item of values) {
-			notes.push(await this._createItem<T>(item));
+			const created = await this._createItem<T>(item);
+			const path = this._catalog.getRepositoryRelativePath(item.ref).value;
+			notes.push(conflicted.has(path) ? { ...created, path, hasConflict: true } : { ...created, path });
 		}
 
 		return notes;
 	}
 
+	protected async _conflictedPaths(): Promise<Set<string>> {
+		const manifest = this._catalog.repo?.conflictManifest;
+		if (!manifest) return new Set();
+
+		const { files } = await manifest.read();
+		return new Set(
+			Object.values(files)
+				.filter((record) => isOpenConflict(record))
+				.map((record) => record.path),
+		);
+	}
+
 	public async readArticles(path?: Path) {
 		const rootPath: Path = path ?? this._rootPath;
-		if (!(await this._fp.exists(rootPath))) return;
-		const items = await this._fp.getItems(rootPath);
+		this._forgetArticlesUnder(rootPath, await this._readArticlesUnder(rootPath));
+	}
 
-		for (const item of items) {
+	private async _readArticlesUnder(rootPath: Path): Promise<Set<string>> {
+		const read = new Set<string>();
+		if (!(await this._fp.exists(rootPath))) return read;
+
+		for (const item of await this._fp.getItems(rootPath)) {
 			const newPath = rootPath.join(new Path(item.name));
 
 			if (item.isDirectory()) {
-				await this.readArticles(newPath);
+				for (const id of await this._readArticlesUnder(newPath)) read.add(id);
 			} else {
 				if (!item.name.endsWith(".md")) continue;
 
@@ -279,16 +322,39 @@ export default class ArticleProvider {
 					frontmatterFailure(error?.message, errorLine),
 				);
 				this._setArticle(article);
+				read.add(pathKey(article.ref.path));
 			}
+		}
+
+		return read;
+	}
+
+	/**
+	 * Not every deletion comes through `remove`: a sync, a branch switch or a reset takes the file
+	 * away, and whoever asks next is answered about an article that is no longer there.
+	 */
+	private _forgetArticlesUnder(rootPath: Path, read: Set<string>) {
+		for (const [key, article] of this._byPath) {
+			if (read.has(key) || !article.ref.path.startsWith(rootPath)) continue;
+			this._forget(article);
 		}
 	}
 
-	private _formatPath(id: ItemID) {
+	private _forget(article: Article<ArticleProps>) {
+		const id = article.ref.path.name;
+		this._byPath.delete(pathKey(article.ref.path));
+		// Two roots can hold the same id -- the fragments provider still reads the old OPFS path -- and
+		// the one the id points at is whichever was read last.
+		if (this._articles.get(id) === article) this._articles.delete(id);
+	}
+
+	public getArticlePath(id: ItemID): Path {
 		return this._rootPath.join(new Path(`${id}.md`));
 	}
 
 	private _setArticle(article: Article<ArticleProps>) {
 		this._articles.set(article.ref.path.name, article);
+		this._byPath.set(pathKey(article.ref.path), article);
 	}
 
 	private _createArticle(

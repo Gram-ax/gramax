@@ -35,7 +35,7 @@ interface UseUserCardArgs {
 
 export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardArgs) => {
 	const isAdd = !user;
-	const { getUserRules, ssoUsersEnabled } = useSettings();
+	const { getUserRules, ssoUsersEnabled, ssoUsersRegistry } = useSettings();
 	const [email, setEmail] = useState(user?.value ?? "");
 	const [emailError, setEmailError] = useState<string | null>(null);
 	const [isEditor, setIsEditor] = useState(Boolean(user?.isEditor));
@@ -116,6 +116,7 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 				getId: (row) => row.id,
 				getSource: (row) => row.source,
 				isWorkspaceOwner: (row) => row.isWorkspaceOwner,
+				isArchived: (row) => !!row.isArchived,
 			}),
 		],
 		[],
@@ -130,7 +131,8 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 	} = useRowSelectionWithData(groupRows, getGroupRowId);
 
 	const removeSelectedGroups = useCallback(() => {
-		removeGroups(selectedGroups.map((x) => x.id));
+		// Membership of an archived group is read-only: it comes back as it was when the group is restored.
+		removeGroups(selectedGroups.filter((x) => !x.isArchived).map((x) => x.id));
 	}, [selectedGroups, removeGroups]);
 
 	const buildChanges = useCallback(() => {
@@ -210,14 +212,14 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 		setEmailError(emailErr);
 		const accessesValid = validateAccesses();
 		let sheetErrored = false;
-		if (needsAccess && !ssoUsersEnabled) {
+		if (needsAccess && (!ssoUsersEnabled || ssoUsersRegistry)) {
 			sheetError.alert(t("enterprise.admin.users.errors.needs-access"));
 			sheetErrored = true;
 		}
 		const valid = !emailErr && !sheetErrored && accessesValid;
 		if (!valid) setSubmitAttempted(true);
 		return valid;
-	}, [email, needsAccess, validateEmailField, validateAccesses, ssoUsersEnabled, sheetError.alert]);
+	}, [email, needsAccess, validateEmailField, validateAccesses, ssoUsersEnabled, ssoUsersRegistry, sheetError.alert]);
 
 	const { saving, saveError, showUnsaved, setShowUnsaved, requestClose, persist, submit, close } = useEditorSheet({
 		buildChanges,

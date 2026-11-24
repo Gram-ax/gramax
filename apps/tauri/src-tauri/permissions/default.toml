@@ -12,15 +12,17 @@ permissions = [
   "allow-set-settings",
   "allow-close-current-window",
   "allow-minimize-window",
+  "allow-open-devtools",
+  "allow-show-logs",
   "allow-new-window",
   "allow-open-directory",
   "allow-open-in-explorer",
   "allow-open-window-with-url",
   "allow-move-to-trash",
-  "allow-set-menuitem-spellcheck-enabled",
   "allow-update-check",
   "allow-update-install",
   "allow-update-is-ready",
+  "allow-update-take-startup-error",
   "allow-update-cache-clear",
   "allow-update-install-by-path",
   "allow-update-reset-bytes",
@@ -76,6 +78,14 @@ identifier = "allow-minimize-window"
 commands.allow = ["minimize_window"]
 
 [[permission]]
+identifier = "allow-open-devtools"
+commands.allow = ["open_devtools"]
+
+[[permission]]
+identifier = "allow-show-logs"
+commands.allow = ["show_logs"]
+
+[[permission]]
 identifier = "allow-new-window"
 commands.allow = ["new_window"]
 
@@ -96,10 +106,6 @@ identifier = "allow-move-to-trash"
 commands.allow = ["move_to_trash"]
 
 [[permission]]
-identifier = "allow-set-menuitem-spellcheck-enabled"
-commands.allow = ["set_menuitem_spellcheck_enabled"]
-
-[[permission]]
 identifier = "allow-update-check"
 commands.allow = ["update_check"]
 
@@ -110,6 +116,10 @@ commands.allow = ["update_install"]
 [[permission]]
 identifier = "allow-update-is-ready"
 commands.allow = ["update_is_ready"]
+
+[[permission]]
+identifier = "allow-update-take-startup-error"
+commands.allow = ["update_take_startup_error"]
 
 [[permission]]
 identifier = "allow-update-cache-clear"

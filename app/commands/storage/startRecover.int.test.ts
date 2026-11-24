@@ -3,6 +3,7 @@ import type Application from "@app/types/Application";
 import getApp from "@app/web/app";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import { watchedCloneSubject } from "@ext/git/actions/Clone/logic/useRemoteProgress";
 import { healthcheckEvents } from "@ext/git/core/GitCommands/errors/HealthcheckEvents";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
@@ -91,5 +92,40 @@ describe("storage/startRecover", () => {
 		expect(recovered.repo).not.toBeInstanceOf(BrokenRepository);
 		expect((await presenter.serializeCatalogProps(recovered)).repositoryError).toBeNull();
 		expect(catalog.repo).toBe(recovered.repo);
+
+		// The recover dialog finds the recovery by the name the page holds for the catalog.
+		const { name } = await presenter.serializeCatalogProps(recovered);
+		const watched = app.operations.find("recover", watchedCloneSubject(app.wm.current().path(), name));
+		expect(watched).toMatchObject({ status: "done" });
+	});
+
+	test("a recovery is an operation when the command answers, and a second request joins it", async () => {
+		const catalog = await currentCatalog();
+		const repoPath = dfp.rootPath.join(catalog.repo.path).value;
+		const healthcheck = jest
+			.spyOn(GitVersionControl.prototype, "healthcheck")
+			.mockRejectedValue(new Error("the index is locked"));
+		await healthcheckEvents.emit("healthcheck-failed", { repoPath, error: new Error("the index is locked") });
+		healthcheck.mockRestore();
+		let finish: () => void;
+		const recovering = jest
+			.spyOn(BrokenRepository.prototype, "recover")
+			.mockImplementation(() => new Promise((resolve) => (finish = () => resolve({ isCancelledByUser: false }))));
+		const subject = watchedCloneSubject(app.wm.current().path(), CATALOG);
+		const ctx = await app.contextFactory.fromWeb({ language: "ru" });
+		const calls = recovering.mock.calls.length;
+
+		expect(await startRecover.do({ ctx, catalogName: CATALOG })).toEqual({ started: true });
+		const going = app.operations.find("recover", subject);
+		expect(going).toMatchObject({ status: "running" });
+
+		expect(await startRecover.do({ ctx, catalogName: CATALOG })).toEqual({ started: true });
+
+		expect(recovering).toHaveBeenCalledTimes(calls + 1);
+		expect(app.operations.find("recover", subject).id).toBe(going.id);
+		const settled = new Promise<void>((resolve) => app.operations.onSettled("recover", subject, () => resolve()));
+		finish();
+		await settled;
+		expect(app.operations.find("recover", subject)).toMatchObject({ id: going.id, status: "done" });
 	});
 });

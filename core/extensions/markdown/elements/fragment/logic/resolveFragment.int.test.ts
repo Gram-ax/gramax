@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import clearArticlesContent from "@app/commands/elements/fragment/clearArticlesContent";
 import { initBackendModules } from "@app/resolveModule/backend";
 import type Context from "@core/Context/Context";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
@@ -175,6 +176,55 @@ describe("fragments and templates resolved through a registered scope", () => {
 		tools = await fs.getCatalogByPath(new Path("tools"));
 	});
 
+	describe("closing the catalog fragment editor", () => {
+		const clear = async (fragmentId: string) => {
+			Reflect.set(clearArticlesContent, "_app", {
+				wm: { current: () => ({ getCatalog: async () => own }) },
+				sitePresenterFactory: {
+					fromContext: () => ({
+						parseAllItems: async (catalog: Catalog) => {
+							for (const target of catalog.getContentItems()) await open(target, catalog);
+						},
+					}),
+				},
+			});
+			await clearArticlesContent.do({ catalogName: own.name, fragmentId, ctx });
+		};
+
+		test("does not parse unopened articles to invalidate a fragment", async () => {
+			await open(ownArticle("uses-race"), own);
+
+			await clear("race");
+
+			expect(await ownArticle("article").parsedContent.isNull()).toBe(true);
+			expect(await ownArticle("uses-race").parsedContent.isNull()).toBe(true);
+		});
+
+		test("reopens dependent articles with the edited content and retains unrelated parses", async () => {
+			const dependent = ownArticle("uses-race");
+			await open(dependent, own);
+			const unrelated = await open(ownArticle("article"), own);
+			const provider = own.customProviders.fragmentProvider;
+			try {
+				await provider.updateContent(
+					"race",
+					{ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Edited body" }] }] },
+					formatter,
+					parserContextFactory,
+					parser,
+					ctx,
+				);
+
+				await clear("race");
+
+				expect(await ownArticle("article").parsedContent.read()).toBe(unrelated);
+				expect(JSON.stringify((await open(dependent, own)).editTree)).toContain("Edited body");
+			} finally {
+				writeFileSync(join(root, "own/.gramax/fragments/race.md"), FIXTURE["own/.gramax/fragments/race.md"]);
+			}
+		});
+	});
+
 	describe("lookup", () => {
 		test("a fragment without type is found in its own catalog first", async () => {
 			fs.articleScopes.register("workspace", groupScope(tools));
@@ -268,7 +318,9 @@ describe("fragments and templates resolved through a registered scope", () => {
 			const parse = jest.spyOn(parser, "parse");
 
 			const lookups = Array.from({ length: 10 }, () => [
-				getWordResourceManager({ fragment: resolved }, articleContext, null),
+				getWordResourceManager({ fragment: resolved }, {
+					parserContext: articleContext,
+				} as unknown as WordRenderContext),
 				getFragmentRenderData("deep", resolved.article, articleContext.createContext(resolved.article, tools)),
 			]).flat();
 			await Promise.all(lookups);
@@ -313,7 +365,10 @@ describe("fragments and templates resolved through a registered scope", () => {
 			expect(seen[0].fragment.owner).toBe(tools);
 			expect(seen[1].fragment.article.ref.path.value).toBe("tools/.gramax/fragments/inner.md");
 
-			const resourceManager = await getWordResourceManager(seen[0], articleContext, articleResources);
+			const resourceManager = await getWordResourceManager(seen[0], {
+				parserContext: articleContext,
+				resourceManager: articleResources,
+			} as unknown as WordRenderContext);
 			expect(resourceManager).not.toBe(articleResources);
 			expect(resourceManager.getAbsolutePath(new Path("./pic.png")).value).toBe("tools/fragments/nested/pic.png");
 		});

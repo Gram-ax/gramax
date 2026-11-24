@@ -1,15 +1,23 @@
-import { cachedSettingsStore, getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
-import { getCheckSchedule, markUpdateCheck, shouldCheckOnLaunch } from "@ext/settings/logic/updateCheckPolicy";
+// import { cachedSettingsStore, getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
+import { cachedSettingsStore } from "@ext/settings/logic/cachedSettingsStore";
+import {
+	getCheckSchedule,
+	markUpdateCheck,
+	shouldCheckOnLaunch,
+	UpdateCheckFrequency,
+} from "@ext/settings/logic/updateCheckPolicy";
 import { useEffect } from "react";
 import { updateCheck, updateScheduleSet } from "../window/commands";
 
-const getFrequency = () => getCachedSetting("updates.check-frequency");
+// The frequency setting is hidden from the Updates section: every app checks on launch and then every 12 hours.
+// const getFrequency = () => getCachedSetting("updates.check-frequency");
+const getFrequency = () => UpdateCheckFrequency.TwiceDaily;
 
 const checkOnLaunch = () => {
 	if (!shouldCheckOnLaunch(getFrequency())) return;
 	markUpdateCheck();
 	// The updater emits `update:error` for the failures the user should see.
-	updateCheck(false).catch(() => {});
+	updateCheck(false, { manual: false }).catch(() => {});
 };
 
 const useLaunchUpdateCheck = () => {

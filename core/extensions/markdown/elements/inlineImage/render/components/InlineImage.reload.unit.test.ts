@@ -8,11 +8,11 @@ import InlineImage from "@ext/markdown/elements/inlineImage/render/components/In
 import { act } from "@testing-library/react";
 import { createElement } from "react";
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { value: {} },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ContextServices/ResourceService/utils/utils", () => ({
 	checkLfsPointer: () => undefined,
 	loadInternalData: jest.fn(),

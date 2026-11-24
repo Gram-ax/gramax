@@ -43,4 +43,13 @@ impl<R: Runtime> AppHandleExt<R> for AppHandle<R> {
 	}
 }
 
+/// Keeps the system window frame on Windows instead of the title bar the page draws.
+#[cfg(target_os = "windows")]
+pub const NATIVE_TITLEBAR_FLAG: &str = "--native-titlebar";
+
+#[cfg(target_os = "windows")]
+pub fn native_titlebar_requested() -> bool {
+	std::env::args().skip(1).any(|arg| arg == NATIVE_TITLEBAR_FLAG)
+}
+
 pub const ALLOWED_DOMAINS: [&str; 6] = ["tauri.localhost", "gram.ax", "gramax", "localhost", "app.gram.ax", "dev.gram.ax"];

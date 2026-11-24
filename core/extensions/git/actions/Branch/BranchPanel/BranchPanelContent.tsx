@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: apiUrlCreator changes on workspace switch */
 import { useCurrentBranch } from "@components/Layouts/CatalogLayout/RightNavigation/useCurrentBranch";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import t from "@ext/localization/locale/translate";
@@ -26,7 +26,7 @@ export const BranchPanelContent = ({
 	isCreating,
 	setIsCreating,
 }: BranchPanelContentProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { branch: currentBranch } = useCurrentBranch(true, apiUrlCreator);
 	const { branches, isLoading, refresh } = useBranches();
 	const [searchValue, setSearchValue] = useState("");

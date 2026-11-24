@@ -19,6 +19,14 @@ describe("getGalleryItemRatio", () => {
 		expect(getGalleryItemRatio({ path: "https://www.youtube.com/shorts/xyz" })).toBeCloseTo(9 / 16);
 	});
 
+	test("uses the dimensions of an uploaded portrait video", () => {
+		expect(getGalleryItemRatio({ path: "./clip.webm", width: "1080px", height: "1920px" })).toBeCloseTo(9 / 16);
+	});
+
+	test("uses the dimensions of an uploaded landscape video", () => {
+		expect(getGalleryItemRatio({ path: "./clip.mp4", width: "960px", height: "400px" })).toBe(2.4);
+	});
+
 	test("falls back to a square when the size is unknown", () => {
 		expect(getGalleryItemRatio({ width: null, height: null })).toBe(1);
 		expect(getGalleryItemRatio({ width: "100px", height: "0px" })).toBe(1);

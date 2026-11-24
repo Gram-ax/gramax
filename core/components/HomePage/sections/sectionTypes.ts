@@ -1,4 +1,11 @@
+import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import type { ComponentType, ReactNode } from "react";
+
+export interface GeneratedGroup {
+	id: string;
+	title: string;
+	catalogLinks: CatalogLink[];
+}
 
 /**
  * What a section lets you do with itself while the layout is being edited. Either a section is editable and has all
@@ -15,6 +22,7 @@ export interface SectionEditActions {
 
 export interface SortableGroupProps {
 	id: string;
+	disabled: boolean;
 	scrollKey: string;
 	children: ReactNode;
 }

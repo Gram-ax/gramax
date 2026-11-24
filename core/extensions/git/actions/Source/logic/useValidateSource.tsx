@@ -2,8 +2,8 @@ import type PageDataContext from "@core/Context/PageDataContext";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import OnNetworkApiErrorService from "@ext/errorHandlers/client/OnNetworkApiErrorService";
 import type NetworkApiError from "@ext/errorHandlers/network/NetworkApiError";
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
@@ -45,14 +45,16 @@ const validateSource = async (
 
 const useValidateSource = () => {
 	const pageData = PageDataContextService.value;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const onNetworkApiError = OnNetworkApiErrorService.value;
 	const isEnterprise = useIsEnterprise();
 
 	return useCallback(
-		(source: SourceData, sourceDatas: SourceData[]) =>
-			validateSource(source, pageData, isEnterprise, sourceDatas, apiUrlCreator, onNetworkApiError),
-		[isEnterprise],
+		(source: SourceData, sourceDatas: SourceData[]) => {
+			const apiUrlCreator = getApiUrlCreator();
+			return validateSource(source, pageData, isEnterprise, sourceDatas, apiUrlCreator, onNetworkApiError);
+		},
+		[isEnterprise, getApiUrlCreator],
 	);
 };
 

@@ -1,24 +1,27 @@
 import type { OnDidCommandEv } from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import GitIndexService, { INDEX_CHANGING_COMMANDS } from "@core-ui/ContextServices/GitIndexService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useApiEvent } from "@core-ui/hooks/useApi";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { WorkspaceToolsState } from "../../model/types";
 import { useWorkspaceToolsActions } from "../store/useWorkspaceToolsActions";
 import { useWorkspaceToolsStore } from "../store/useWorkspaceToolsStore";
 import { showFailedTools, showLandedTools } from "./showLandedTools";
 
-// A reload clones the tools catalog again, and the changes it drops leave the Publish count with it.
-GitIndexService.addIndexChangingCommand("workspaceTools/reload");
+// Built on first use, not on import: this module is reached inside an import cycle, where
+// `GitIndexService` is still half-built and its statics are not there yet.
+let stateChangingCommands: ReadonlySet<string> | null = null;
 
-export const STATE_CHANGING_COMMANDS: ReadonlySet<string> = new Set([
-	...INDEX_CHANGING_COMMANDS,
-	"storage/getAllSyncCount",
-	"storage/fetch",
-]);
+export const stateChanging = (): ReadonlySet<string> => {
+	if (stateChangingCommands) return stateChangingCommands;
+	// A reload clones the tools catalog again, and the changes it drops leave the Publish count with it.
+	GitIndexService.addIndexChangingCommand("workspaceTools/reload");
+	stateChangingCommands = new Set([...INDEX_CHANGING_COMMANDS, "storage/getAllSyncCount", "storage/fetch"]);
+	return stateChangingCommands;
+};
 
 const REFRESH_DEBOUNCE_MS = 600;
 
@@ -36,7 +39,7 @@ export const becameFailed = (before: WorkspaceToolsState, after: WorkspaceToolsS
 	isLoading(before) && willNotLoad(after);
 
 const useShowWhenReady = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	apiUrlCreatorRef.current = apiUrlCreator;
 
@@ -77,7 +80,7 @@ export const useWorkspaceToolsSync = () => {
 
 	const onDidCommand = useCallback(
 		({ command }: OnDidCommandEv) => {
-			if (!STATE_CHANGING_COMMANDS.has(command) || !useWorkspaceToolsStore.getState().state.enabled) return;
+			if (!stateChanging().has(command) || !useWorkspaceToolsStore.getState().state.enabled) return;
 			clearTimeout(refreshTimer.current);
 			refreshTimer.current = setTimeout(() => void showWhenReady(refresh), REFRESH_DEBOUNCE_MS);
 		},

@@ -1,9 +1,7 @@
 import { type BrowserContext, expect, type Page } from "@playwright/test";
-import { GES_CLOUD_SIGN_UP, REMOTE_LIST } from "@utils/budgets";
-import { gotoWhenReady } from "@utils/navigation";
 import { GesCloudMembersPom } from "../pom/members.pom";
-import { GesCloudSignInPom } from "../pom/signIn.pom";
-import { waitForInviteUrl, waitForSignInCode } from "../utils/mailpit";
+import { seedMember } from "../utils/runDatabase";
+import { excludeMembers, openSeededAccount } from "../utils/seedAccount";
 import { gesCloudTest } from "./gesCloud.fixture";
 
 export type ManagedMember = { email: string; page?: Page };
@@ -12,6 +10,7 @@ type MemberOptions = { active?: boolean; editor?: boolean; admin?: boolean; aiAg
 type ManagementFixture = {
 	settings: GesCloudMembersPom;
 	createMember: (options?: MemberOptions) => Promise<ManagedMember>;
+	admin: { email: string; settings: GesCloudMembersPom };
 };
 
 export const memberManagementTest = gesCloudTest.extend<ManagementFixture>({
@@ -21,22 +20,15 @@ export const memberManagementTest = gesCloudTest.extend<ManagementFixture>({
 		await use(settings);
 	},
 
-	createMember: async ({ settings, member, browser }, use, testInfo) => {
+	createMember: async ({ settings, member, browser, seedAccount }, use, testInfo) => {
 		const emails: string[] = [];
 		const contexts: BrowserContext[] = [];
 		try {
 			await use(async (options = {}) => {
 				const email = `manage-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
-				await settings.openInvite();
-				await settings.emailInput.fill(email);
-				await settings.editorSwitch.setChecked(Boolean(options.editor || options.admin));
-				if (options.admin) await settings.inviteForm.getByRole("switch", { name: /^Admin / }).check();
-				if (options.aiAgentAccess) {
-					await settings.inviteForm.getByRole("switch", { name: /^AI agent access / }).check();
-				}
-				await settings.submitInvite.click();
-				await expect(settings.inviteForm).toBeHidden({ timeout: REMOTE_LIST });
 				emails.push(email);
+				await seedMember(member.page, seedAccount, { email, ...options });
+				await settings.reload();
 				await expect(settings.row(email)).toBeVisible();
 				if (!options.active) return { email };
 
@@ -48,13 +40,8 @@ export const memberManagementTest = gesCloudTest.extend<ManagementFixture>({
 					window.localStorage.setItem("NO_PRINT", "1");
 				});
 				const page = await context.newPage();
-				await gotoWhenReady(page, await waitForInviteUrl(email));
-				const signIn = new GesCloudSignInPom(page);
-				await signIn.requestCode(email);
-				await signIn.enterCode(await waitForSignInCode(email, 2));
-				await page.waitForURL((url) => url.hostname === `${member.organizationId}.gramax.com`, {
-					timeout: GES_CLOUD_SIGN_UP,
-				});
+				// Only an admin actor needs a browser; other active records are inspected through the owner's UI.
+				if (options.admin) await openSeededAccount(page, seedAccount, email);
 				await settings.refresh();
 				await expect(settings.row(email).getByRole("cell", { name: "Active", exact: true })).toBeVisible();
 				return { email, page };
@@ -62,17 +49,14 @@ export const memberManagementTest = gesCloudTest.extend<ManagementFixture>({
 		} finally {
 			await Promise.all(contexts.map((context) => context.close()));
 			// Only this test's disposable users: cleanup remains possible after a failed or cancelled UI operation.
-			if (emails.length > 0) {
-				const status = await member.page.evaluate(async (emails) => {
-					const response = await fetch("/enterprise-cloud/organization/members/exclude", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ emails }),
-					});
-					return response.status;
-				}, emails);
-				expect(status, "cleanup of this test's members").toBe(204);
-			}
+			await excludeMembers(member.page, emails);
 		}
+	},
+
+	admin: async ({ createMember }, use) => {
+		const { email, page } = await createMember({ active: true, admin: true });
+		const settings = new GesCloudMembersPom(page);
+		await settings.open();
+		await use({ email, settings });
 	},
 });

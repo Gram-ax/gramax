@@ -1,8 +1,8 @@
 import type GitSourceData from "@gramax/core/extensions/git/core/model/GitSourceData.schema";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import BaseSharedPage from "@shared-pom/page";
+import BaseSharedPage, { LOADERS } from "@shared-pom/page";
 import "@utils/async";
-import { BUSY_DRAIN, WORKSPACE_WIPE } from "@utils/budgets";
+import { BUSY_DRAIN, LOAD_BEFORE_RELOAD, WORKSPACE_WIPE } from "@utils/budgets";
 import { gotoWhenReady } from "@utils/navigation";
 import { getSourceDataFromEnv } from "@utils/source";
 import { type FileTree, readDirToFileTree, type SourceData, setStorage, uploadAndExtractZip } from "@web/utils";
@@ -32,6 +32,13 @@ export interface WorkerBaseFixture {
 	sharedPage: Page;
 	basePage: BaseSharedPage;
 	files: FileTree | undefined;
+	/**
+	 * Seeds the workspace and opens `startUrl`, wiping it first unless `wipe` is false — what `reset` does
+	 * before each test of an isolated file. Also for a `beforeAll` that prepares what the file's tests share:
+	 * `reset` runs before each test, after the hook, so a file that prepares in a hook declares
+	 * `isolated: false` and starts the hook with this.
+	 */
+	freshWorkspace: (wipe?: boolean) => Promise<void>;
 }
 
 export interface TestBaseFixture {
@@ -45,6 +52,25 @@ export interface TestBaseFixture {
 // The browser context lives as long as the worker, and a worker passes between spec files with the same
 // options: without a wipe at the switch a file starts with another file's language and last article.
 let lastFileOnWorker: string | undefined;
+
+/**
+ * A loader the page never finishes would eat the whole test timeout in this setup, and the retry on a fresh worker
+ * passes: after `LOAD_BEFORE_RELOAD` the page is reloaded once, the test timeout is extended by the wait spent and the
+ * next wait gets the full budget again. What was stuck is kept in the report, so a real hang of the app does not
+ * pass silently; a page that still does not load fails.
+ */
+const waitForLoadOrReload = async (page: Page, basePage: Pick<BaseSharedPage, "waitForLoad">) => {
+	await basePage.waitForLoad(LOAD_BEFORE_RELOAD).catch(async () => {
+		const info = test.info();
+		// biome-ignore lint/plugin: loaders are spinners without a name; they are exactly what is waited out
+		const stuck = await page.locator(LOADERS).evaluateAll((els) => els.map((el) => el.outerHTML.slice(0, 300)));
+		info.annotations.push({ type: "reload", description: stuck.join("\n") });
+		await info.attach("before-reload", { body: await page.screenshot(), contentType: "image/png" });
+		info.setTimeout(info.timeout + LOAD_BEFORE_RELOAD);
+		await page.reload();
+		await basePage.waitForLoad();
+	});
+};
 
 export const baseTest = test.extend<TestBaseFixture, WorkerBaseFixture>({
 	zip: [undefined, { option: true, scope: "worker" }],
@@ -122,6 +148,43 @@ export const baseTest = test.extend<TestBaseFixture, WorkerBaseFixture>({
 		{ scope: "worker" },
 	],
 
+	freshWorkspace: [
+		async (
+			{
+				sharedPage,
+				basePage,
+				zip,
+				files,
+				dir,
+				source,
+				experimentalFeatures,
+				verboseLogging,
+				isReadOnly,
+				startUrl,
+			},
+			use,
+		) => {
+			await use(async (wipe = true) => {
+				await preparePage({
+					sharedPage,
+					zip,
+					files,
+					dir,
+					source,
+					experimentalFeatures,
+					verboseLogging,
+					isReadOnly,
+					startUrl,
+					basePage: new BaseSharedPage(sharedPage, startUrl),
+					wipe,
+				});
+				await gotoWhenReady(sharedPage, startUrl);
+				await waitForLoadOrReload(sharedPage, basePage);
+			});
+		},
+		{ scope: "worker" },
+	],
+
 	answeredServices: [[], { option: true }],
 
 	// Declared before `reset`: a page the reset opens may already call the services.
@@ -134,20 +197,7 @@ export const baseTest = test.extend<TestBaseFixture, WorkerBaseFixture>({
 
 	reset: [
 		async (
-			{
-				sharedPage,
-				basePage,
-				isolated,
-				zip,
-				files,
-				dir,
-				source,
-				experimentalFeatures,
-				verboseLogging,
-				isReadOnly,
-				startUrl,
-				resetWorkspace,
-			},
+			{ sharedPage, basePage, isolated, zip, files, dir, startUrl, resetWorkspace, freshWorkspace },
 			use,
 			testInfo,
 		) => {
@@ -155,25 +205,11 @@ export const baseTest = test.extend<TestBaseFixture, WorkerBaseFixture>({
 			lastFileOnWorker = testInfo.file;
 			if (!isolated) {
 				await gotoWhenReady(sharedPage, startUrl!);
-				await basePage.waitForLoad();
+				await waitForLoadOrReload(sharedPage, basePage);
 				await use(null);
 				return;
 			}
-			await preparePage({
-				sharedPage,
-				zip,
-				files,
-				dir,
-				source,
-				experimentalFeatures,
-				verboseLogging,
-				isReadOnly,
-				startUrl,
-				basePage: new BaseSharedPage(sharedPage, startUrl),
-				wipe: cameFromAnotherFile || (resetWorkspace ?? Boolean(files || dir || zip)),
-			});
-			await gotoWhenReady(sharedPage, startUrl!);
-			await basePage.waitForLoad();
+			await freshWorkspace(cameFromAnotherFile || (resetWorkspace ?? Boolean(files || dir || zip)));
 			await use(null);
 		},
 		{ auto: true },

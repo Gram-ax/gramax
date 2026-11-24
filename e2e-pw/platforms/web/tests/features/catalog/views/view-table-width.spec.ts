@@ -20,16 +20,26 @@ catalogTest.use({
 	},
 });
 
-catalogTest("a table view fits the article width", async ({ basePage, sharedPage }) => {
-	await sharedPage.setViewportSize({ width: 1600, height: 900 });
-	await basePage.waitForLoad();
+catalogTest(
+	"a table view fits the article width and lays its columns out by their content",
+	async ({ basePage, sharedPage }) => {
+		await sharedPage.setViewportSize({ width: 1600, height: 900 });
+		await basePage.waitForLoad();
 
-	const table = sharedPage.locator(".ProseMirror table", { hasText: "Article one" });
-	await expect(table).toBeVisible();
+		const table = sharedPage.getByRole("table").filter({ hasText: "Article one" });
+		await expect(table).toBeVisible();
 
-	const box = await table.evaluate((el: HTMLElement) => {
-		const scroll = el.closest(".scrollableContent") as HTMLElement;
-		return { overflow: scroll.scrollWidth - scroll.clientWidth };
-	});
-	expect(box.overflow).toBeLessThanOrEqual(0);
-});
+		const box = await table.evaluate((el: HTMLElement) => {
+			const scroll = el.closest(".scrollableContent") as HTMLElement;
+			return { overflow: scroll.scrollWidth - scroll.clientWidth };
+		});
+		expect.soft(box.overflow, "the table fits the article width").toBeLessThanOrEqual(0);
+
+		// A single column of short titles: as wide as they are, not as wide as the article.
+		const { tableWidth, articleWidth } = await table.evaluate((el: HTMLElement) => ({
+			tableWidth: el.getBoundingClientRect().width,
+			articleWidth: (el.closest(".ProseMirror") as HTMLElement).getBoundingClientRect().width,
+		}));
+		expect.soft(tableWidth, "the columns are laid out by their content").toBeLessThan(articleWidth / 2);
+	},
+);

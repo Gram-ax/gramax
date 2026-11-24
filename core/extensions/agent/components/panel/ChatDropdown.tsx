@@ -3,18 +3,9 @@ import type { ChatSearchFragment } from "@ext/agent/components/search/chatSearch
 import { useChatHistorySearch } from "@ext/agent/components/search/useChatHistorySearch";
 import { requestMessageJump } from "@ext/agent/components/store/ChatStore";
 import t from "@ext/localization/locale/translate";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuEmptyItem,
-	DropdownMenuSearchItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "@ui-kit/Dropdown";
-import { FloatingTriggerButton } from "@ui-kit/FloatingPanel";
-import { Icon } from "@ui-kit/Icon";
+import { DropdownMenuEmptyItem, DropdownMenuSearchItem, DropdownMenuSeparator } from "@ui-kit/Dropdown";
+import { PanelHeaderMenu } from "@ui-kit/FloatingPanel";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { SessionTabItem } from "../types/chat";
 import { ChatDropdownItem } from "./ChatDropdownItem";
@@ -27,8 +18,10 @@ type ChatDropdownProps = {
 	onRename: (id: string, title: string) => void;
 };
 
+const CONTENT_CLASS = "max-h-[min(32rem,calc(100vh-6rem))] overflow-hidden rounded-2xl";
+
 export const ChatDropdown = ({ sessions, activeId, onSelect, onClose, onRename }: ChatDropdownProps) => {
-	const triggerRef = useRef<HTMLButtonElement>(null);
+	const triggerRef = useRef<HTMLButtonElement | null>(null);
 	const [layout, setLayout] = useState({ alignOffset: 0, width: 288 });
 	const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
 	const {
@@ -71,72 +64,72 @@ export const ChatDropdown = ({ sessions, activeId, onSelect, onClose, onRename }
 		[takeSnapshot],
 	);
 
+	// escape belongs to the row being renamed, not to the menu
+	const onEscapeKeyDown = (e: KeyboardEvent) => {
+		if (editingSessionId) e.preventDefault();
+	};
+
 	return (
-		<DropdownMenu modal={false} onOpenChange={handleOpenChange}>
-			<Tooltip>
-				<TooltipTrigger asChild>
-					<span className="inline-flex">
-						<DropdownMenuTrigger asChild>
-							<FloatingTriggerButton aria-label={t("agent.tooltips.history")} ref={triggerRef}>
-								<Icon className="h-3.5 w-3.5" icon="history" />
-							</FloatingTriggerButton>
-						</DropdownMenuTrigger>
-					</span>
-				</TooltipTrigger>
-				<TooltipContent>{t("agent.tooltips.history")}</TooltipContent>
-			</Tooltip>
-			<DropdownMenuContent
-				align="start"
-				alignOffset={layout.alignOffset}
-				className="max-h-[min(32rem,calc(100vh-6rem))] overflow-hidden rounded-2xl"
-				onCloseAutoFocus={(e) => e.preventDefault()}
-				// escape belongs to the row being renamed, not to the menu
-				onEscapeKeyDown={(e) => {
-					if (editingSessionId) e.preventDefault();
-				}}
-				onKeyDown={handleContentKeyDown}
-				ref={contentRef}
-				sideOffset={8}
-				style={{ width: layout.width }}
-			>
-				<DropdownMenuSearchItem
-					onChange={(e) => setSearch(e.target.value)}
-					onClick={(e) => e.stopPropagation()}
-					onKeyDown={handleInputKeyDown}
-					onPointerEnter={(e) => e.currentTarget.focus()}
-					placeholder={t("agent.history.search-placeholder")}
-					ref={inputRef}
-					value={search}
-				/>
-				<DropdownMenuSeparator />
-				<ScrollShadowContainer className="max-h-96">
-					{isSearching ? (
-						<ChatSearchResultList
-							isFailed={isFailed}
-							isPending={isPending}
-							onOpenMessage={openMessage}
-							onOpenSession={onSelect}
-							results={results}
+		<PanelHeaderMenu
+			contentProps={{
+				align: "start",
+				alignOffset: layout.alignOffset,
+				className: CONTENT_CLASS,
+				onCloseAutoFocus: (e) => e.preventDefault(),
+				onEscapeKeyDown,
+				onKeyDown: handleContentKeyDown,
+				ref: contentRef,
+				sideOffset: 8,
+				style: { width: layout.width },
+			}}
+			icon="history"
+			label={t("agent.tooltips.history")}
+			onOpenChange={handleOpenChange}
+			subContentProps={{
+				className: CONTENT_CLASS,
+				onEscapeKeyDown,
+				onKeyDown: handleContentKeyDown,
+				style: { width: layout.width },
+			}}
+			triggerRef={triggerRef}
+		>
+			<DropdownMenuSearchItem
+				onChange={(e) => setSearch(e.target.value)}
+				onClick={(e) => e.stopPropagation()}
+				onKeyDown={handleInputKeyDown}
+				onPointerEnter={(e) => e.currentTarget.focus()}
+				placeholder={t("agent.history.search-placeholder")}
+				ref={inputRef}
+				value={search}
+			/>
+			<DropdownMenuSeparator />
+			<ScrollShadowContainer className="max-h-96">
+				{isSearching ? (
+					<ChatSearchResultList
+						isFailed={isFailed}
+						isPending={isPending}
+						onOpenMessage={openMessage}
+						onOpenSession={onSelect}
+						results={results}
+					/>
+				) : visibleSessions.length === 0 ? (
+					<DropdownMenuEmptyItem>{t("agent.history.empty")}</DropdownMenuEmptyItem>
+				) : (
+					visibleSessions.map((session) => (
+						<ChatDropdownItem
+							editingSessionId={editingSessionId}
+							isActive={session.id === activeId}
+							key={session.id}
+							onClose={onClose}
+							onEditingChange={(editing) => setEditingSessionId(editing ? session.id : null)}
+							onRename={onRename}
+							onSelect={onSelect}
+							session={session}
 						/>
-					) : visibleSessions.length === 0 ? (
-						<DropdownMenuEmptyItem>{t("agent.history.empty")}</DropdownMenuEmptyItem>
-					) : (
-						visibleSessions.map((session) => (
-							<ChatDropdownItem
-								editingSessionId={editingSessionId}
-								isActive={session.id === activeId}
-								key={session.id}
-								onClose={onClose}
-								onEditingChange={(editing) => setEditingSessionId(editing ? session.id : null)}
-								onRename={onRename}
-								onSelect={onSelect}
-								session={session}
-							/>
-						))
-					)}
-				</ScrollShadowContainer>
-			</DropdownMenuContent>
-		</DropdownMenu>
+					))
+				)}
+			</ScrollShadowContainer>
+		</PanelHeaderMenu>
 	);
 };
 

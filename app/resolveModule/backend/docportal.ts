@@ -4,32 +4,33 @@ import xmldom from "@xmldom/xmldom";
 import DocportalCookie from "../../../apps/docportal/server/logic/DocportalCookie";
 import { BunResourceParseWorkerClient } from "../../../apps/docportal/server/search/modulith/BunResourceParseWorkerClient";
 import { BunWorkerModulithSearchClient } from "../../../apps/docportal/server/search/modulith/BunWorkerModulithSearchClient";
-import NextGetImageByPath from "../../../apps/next/logic/NextGetImageByPath";
-import NextGetImageFromDom from "../../../apps/next/logic/NextGetImageFromDom";
-import NextGetImageSizeFromImageData from "../../../apps/next/logic/NextGetImageSizeFromImageData";
-import NextSvgToPng from "../../../apps/next/logic/NextSvgToPng";
-import { mermaidExtractText } from "../../../apps/next/mermaid/mermaidExtractText";
-import { getPdfjs } from "../../../apps/next/pdfjs/getPdfjs";
 import type { BackendDynamicModules } from "..";
+import { getPdfjs } from "./node/getPdfjs";
+import { mermaidExtractText } from "./node/mermaidExtractText";
+import NodeGetImageByPath from "./node/NodeGetImageByPath";
+import NodeGetImageFromDom from "./node/NodeGetImageFromDom";
+import NodeGetImageSizeFromImageData from "./node/NodeGetImageSizeFromImageData";
+import NodeSvgToPng from "./node/NodeSvgToPng";
 
 export const getDocportalModules = (): Promise<BackendDynamicModules> => {
 	return Promise.resolve({
 		Cookie: DocportalCookie,
 		initWasm: () => Promise.resolve(),
-		svgToPng: NextSvgToPng,
-		getImageSizeFromImageData: NextGetImageSizeFromImageData,
-		getImageFromDom: NextGetImageFromDom,
+		svgToPng: NodeSvgToPng,
+		getImageSizeFromImageData: NodeGetImageSizeFromImageData,
+		getImageFromDom: NodeGetImageFromDom,
 		moveToTrash: () => Promise.resolve(),
 		getDOMParser: () => new xmldom.DOMParser() as any,
 		getXMLSerializer: () => new xmldom.XMLSerializer() as any,
 		setSessionData: () => Promise.resolve(),
 		pdfLoadFont: nextLoadFont(),
-		getImageByPath: NextGetImageByPath,
+		getImageByPath: NodeGetImageByPath,
 		mermaidExtractText,
 		getModulithSearchClient: async ({ cacheFileProvider, articleStorageFileProvider }) =>
 			await BunWorkerModulithSearchClient.create({ cacheFileProvider, articleStorageFileProvider }),
 		getResourceParseClient: async () => await BunResourceParseWorkerClient.create(),
 		getPdfjs,
+		createPortalMedia: async (logger) => (await import("@ext/media/logic/createPortalMedia")).default(logger),
 	});
 };
 

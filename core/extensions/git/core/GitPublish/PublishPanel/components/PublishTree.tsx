@@ -1,5 +1,6 @@
 import { buildDiffTreeItems } from "@ext/git/core/Diff/components/Changes/diffTreeItems";
 import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import type { ArticleProblems } from "@ext/git/core/GitPublish/articleCheck/articleCheck";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { flattenTreeItems, TREE_ROW_HEIGHT } from "@ui-kit/Tree";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -10,25 +11,29 @@ export type PublishTreeProps = {
 	entries: DiffFlattenTreeAnyItem[];
 	activePath?: string;
 	canDiscard: boolean;
+	conflictPaths: ReadonlySet<string>;
 	isSelected: (entry: DiffFlattenTreeAnyItem) => boolean;
 	onSelect: (entry: DiffFlattenTreeAnyItem, checked: boolean) => void;
 	onOpen: (entry: DiffFlattenTreeAnyItem) => void;
 	onDiscard: (entry: DiffFlattenTreeAnyItem) => Promise<unknown>;
+	problems?: ArticleProblems;
 };
 
 export const PublishTree = ({
 	entries,
 	activePath,
 	canDiscard,
+	conflictPaths,
 	isSelected,
 	onSelect,
 	onOpen,
 	onDiscard,
+	problems,
 }: PublishTreeProps) => {
 	const listRef = useRef<HTMLDivElement>(null);
 	const [scrollElement, setScrollElement] = useState<HTMLElement>(null);
 	const [scrollMargin, setScrollMargin] = useState(0);
-	const { items } = useMemo(() => buildDiffTreeItems(entries), [entries]);
+	const { items } = useMemo(() => buildDiffTreeItems(entries, conflictPaths), [conflictPaths, entries]);
 	const rows = useMemo(() => flattenTreeItems(items), [items]);
 
 	useLayoutEffect(() => {
@@ -73,6 +78,7 @@ export const PublishTree = ({
 							onDiscard={onDiscard}
 							onOpen={onOpen}
 							onSelect={onSelect}
+							problems={problems?.get(item.id)}
 						/>
 					</div>
 				);

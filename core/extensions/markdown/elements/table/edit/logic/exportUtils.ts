@@ -4,6 +4,7 @@ import {
 	getAggregatedValue,
 	getFormattedValue,
 	getFormatter,
+	isAggregationMethod,
 } from "@ext/markdown/elements/table/edit/logic/aggregation";
 import type { AggregationMethod, AlignEnumTypes } from "@ext/markdown/elements/table/edit/model/tableTypes";
 import type { JSONContent } from "@tiptap/core";
@@ -79,7 +80,7 @@ export const aggregateTable = (rows: (Tag | JSONContent)[]) => {
 	columnsAggregation.forEach((type: AggregationMethod, index) => {
 		const templateCell = firstRowChildren[index] as Tag | JSONContent;
 
-		if (!type) return aggregateCells.push(createCell(templateCell, [new Tag("p", {}, [])]));
+		if (!isAggregationMethod(type)) return aggregateCells.push(createCell(templateCell, [new Tag("p", {}, [])]));
 
 		const cells = getColumn(rows, index);
 		const texts = cells

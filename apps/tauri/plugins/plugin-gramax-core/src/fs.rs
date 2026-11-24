@@ -11,6 +11,7 @@ use gramaxcore::scan::catalog::CatalogTreeDto;
 use gramaxcore::scan::workspace::ScanOpts;
 use gramaxcore::scan::workspace::WorkspaceEntryDto;
 use gramaxcore::watch::FsEvent;
+use gramaxcore::watch::WatchBatchStats;
 use gramaxcore::watch::WatchHandle;
 use gramaxcore::watch::WatchOpts;
 use gramaxcore::Result as CoreResult;
@@ -44,11 +45,18 @@ fn watchers() -> &'static Mutex<WatcherRegistry<WatchHandle>> {
 struct FsEventPayload {
 	id: u64,
 	events: Vec<FsEvent>,
+	stats: WatchBatchStats,
 }
 
 #[command]
 pub(crate) fn read_dir(_otel: OtelContext, scope: FsScope, path: &Path) -> Result<Vec<String>> {
 	fs::read_dir_names(scope, path)
+}
+
+/// Raw bytes, not a JSON array: a video is read a megabyte at a time.
+#[command(async)]
+pub(crate) fn read_file_range(_otel: OtelContext, scope: FsScope, path: &Path, offset: u64, length: usize) -> Result<tauri::ipc::Response> {
+	fs::read_range(scope, path, offset, length).map(tauri::ipc::Response::new)
 }
 
 #[command]
@@ -134,8 +142,17 @@ pub(crate) fn watch_workspace<R: Runtime>(window: Window<R>, _otel: OtelContext,
 	// `emit` reaches every window, and each would apply this workspace's paths to its own catalogs.
 	let target = EventTarget::webview_window(label.clone());
 
-	let handle = core::watch_workspace(scope, opts.unwrap_or_default(), move |events| {
-		let _ = window.emit_to(target.clone(), "fs-event", FsEventPayload { id, events });
+	let handle = core::watch_workspace(scope, opts.unwrap_or_default(), move |batch| {
+		let count = batch.events.len();
+		let payload = FsEventPayload {
+			id,
+			events: batch.events,
+			stats: batch.stats,
+		};
+		if let Err(err) = window.emit_to(target.clone(), "fs-event", payload) {
+			tracing::warn_span!(target: "fs-watch", "emit-failed", watcher_id = id, window = %window.label())
+				.in_scope(|| tracing::warn!(target: "fs-watch", events = count, reason = %err, "emit-failed"));
+		}
 	})?;
 
 	let replaced = watchers().lock().unwrap().insert(id, &label, handle);

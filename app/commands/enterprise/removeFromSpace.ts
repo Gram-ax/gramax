@@ -3,6 +3,7 @@ import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddlewar
 import type Context from "@core/Context/Context";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import { removeEnterpriseStorage } from "@ext/enterprise/utils/removeEnterpriseStorage";
+import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import { removeEnterpriseCloudStorage } from "@ext/enterprise-cloud/utils/removeEnterpriseCloudStorage";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
@@ -19,6 +20,9 @@ const removeFromSpace: Command<{ ctx: Context; catalogName: string; repo?: strin
 		const workspace = wm.current();
 		const catalog = await workspace.getBaseCatalog(catalogName);
 
+		const cloudConfig = await enterpriseCloudManager.getConfig();
+		const cloudEnabled = cloudConfig.url && cloudConfig.enabled !== false;
+
 		if (catalog) {
 			const storage = catalog.repo.storage;
 			if (!storage) throw new DefaultError(t("enterprise.delete-resource.error"));
@@ -26,19 +30,23 @@ const removeFromSpace: Command<{ ctx: Context; catalogName: string; repo?: strin
 			const source = rp.getSourceData(ctx, await storage.getSourceName());
 			const data = await storage.getStorageData(source);
 
-			const cloudConfig = await enterpriseCloudManager.getConfig();
-			if (cloudConfig.url && cloudConfig.enabled !== false)
-				await removeEnterpriseCloudStorage(cloudConfig.url, data);
+			if (cloudEnabled) await removeEnterpriseCloudStorage(cloudConfig.url, data);
 			else await removeEnterpriseStorage(em.getConfig().gesUrl, data);
 		} else {
-			const gesUrl = (await workspace.config()).enterprise?.gesUrl;
-			const source = gesUrl
-				? getEnterpriseSourceData(rp.getSourceDatas(ctx, workspace.path()), gesUrl)
-				: undefined;
-			if (!repo || !source?.token) throw new DefaultError(t("enterprise.delete-resource.error"));
+			if (!repo) throw new DefaultError(t("enterprise.delete-resource.error"));
 
-			const deleted = await new EnterpriseApi(gesUrl).deleteResource(source.token, repo);
-			if (!deleted) throw new DefaultError(t("enterprise.delete-resource.error"));
+			if (cloudEnabled) {
+				await new GesCloudApi(cloudConfig.url).deleteGitResources([repo]);
+			} else {
+				const gesUrl = (await workspace.config()).enterprise?.gesUrl;
+				const source = gesUrl
+					? getEnterpriseSourceData(rp.getSourceDatas(ctx, workspace.path()), gesUrl)
+					: undefined;
+				if (!source?.token) throw new DefaultError(t("enterprise.delete-resource.error"));
+
+				const deleted = await new EnterpriseApi(gesUrl).deleteResource(source.token, repo);
+				if (!deleted) throw new DefaultError(t("enterprise.delete-resource.error"));
+			}
 		}
 
 		await workspace.removeCatalog(catalogName);

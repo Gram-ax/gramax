@@ -1,10 +1,10 @@
+import { ARTICLE_POPOVER_PADDING } from "@ext/markdown/core/edit/logic/articlePopover";
 import { InlineLinkMenu } from "@ext/markdown/elements/link/edit/components/LinkMenu/InlineLinkMenu";
 import { render } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 
 interface MockTippyOptions {
 	appendTo: () => HTMLElement | null;
-	moveTransition?: string;
 	popperOptions: {
 		modifiers: {
 			name: string;
@@ -15,12 +15,6 @@ interface MockTippyOptions {
 
 let mockTippyOptions: MockTippyOptions;
 let mockShouldShow: () => boolean;
-const mockFlushSync = jest.fn((callback: () => void) => callback());
-
-jest.mock("react-dom", () => ({
-	...jest.requireActual("react-dom"),
-	flushSync: (callback: () => void) => mockFlushSync(callback),
-}));
 
 jest.mock("@core-ui/hooks/useMediaQuery", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest requires this ESM marker.
@@ -48,9 +42,9 @@ jest.mock("@ext/markdown/elements/customBubbleMenu/edit/components/CustomBubbleM
 	}: {
 		children: ReactNode;
 		shouldShow: () => boolean;
-		tippyOptions: MockTippyOptions;
+		tippyOptions: () => MockTippyOptions;
 	}) => {
-		mockTippyOptions = tippyOptions;
+		mockTippyOptions = tippyOptions();
 		mockShouldShow = shouldShow;
 		return children;
 	},
@@ -76,15 +70,24 @@ describe("InlineLinkMenu", () => {
 		const preventOverflow = mockTippyOptions.popperOptions.modifiers.find(
 			(modifier) => modifier.name === "preventOverflow",
 		);
-		expect(preventOverflow?.options).toEqual({
-			altAxis: true,
-			boundary: articleBoundary,
-			padding: { bottom: 56, left: 48, right: 48, top: 48 },
-		});
-		expect(mockTippyOptions.moveTransition).toBeUndefined();
+		expect(preventOverflow?.options.boundary).toBe(articleBoundary);
+		expect(preventOverflow?.options.padding).toBe(ARTICLE_POPOVER_PADDING);
 		expect(mockShouldShow()).toBe(true);
-		expect(mockFlushSync).toHaveBeenCalledTimes(1);
 
 		articleBoundary.remove();
+	});
+
+	it("positions the link menu of an embedded editor by its scroll area", () => {
+		const editor = {
+			state: { selection: { empty: true, from: 1 }, doc: { content: { size: 2 } } },
+			view: { dom: document.createElement("div") },
+		};
+		render(createElement(InlineLinkMenu, { constrainToScrollArea: true, editor: editor as never }));
+
+		expect(mockTippyOptions.popperOptions.modifiers.map((modifier) => modifier.name)).toEqual([
+			"flip",
+			"preventOverflow",
+			"visibleReference",
+		]);
 	});
 });

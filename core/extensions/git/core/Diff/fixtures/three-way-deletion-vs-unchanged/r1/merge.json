@@ -1,0 +1,5 @@
+{
+	"note": "I deleted a paragraph nobody else touched; the incoming edit lands in another one. Both apply.",
+	"merged": ["Release notes", "First paragraph.", "Third paragraph, incoming."],
+	"conflicts": []
+}

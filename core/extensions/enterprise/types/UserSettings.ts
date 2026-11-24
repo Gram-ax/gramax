@@ -1,5 +1,6 @@
 import type { AiServerConfig } from "@ext/ai/models/types";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
+import type { ErrorCheckConfig } from "@ext/healthcheck/logic/errorCheckLevels";
 import type SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import type { WorkspaceConfig, WorkspaceLfsConfig } from "@ext/workspace/WorkspaceConfig";
 import type { PluginConfig } from "@plugins/types";
@@ -30,9 +31,12 @@ export interface ModuleOptions {
 }
 
 export interface EnterpriseWorkspaceConfig extends WorkspaceConfig {
+	widgetStorageConfigured?: boolean;
+	widgets?: import("@ext/workspace/layout/widgetDocuments").WidgetDocument[];
 	git: WorkspaceGit;
 	style: WorkspaceStyle;
 	modules?: ModuleOptions;
+	searchSynonyms?: string[][];
 	plugins?: PluginConfig[];
 	wordTemplates?: ExportTemplate[];
 	pdfTemplates?: ExportTemplate[];
@@ -45,6 +49,7 @@ interface UserSettings {
 	ai?: AiServerConfig;
 	workspace: Omit<EnterpriseWorkspaceConfig, "toolsRepository">;
 	toolsRepository?: string;
+	errorCheck?: ErrorCheckConfig;
 	from: string;
 }
 

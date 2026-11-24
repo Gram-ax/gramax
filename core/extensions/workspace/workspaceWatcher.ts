@@ -1,6 +1,6 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import rustCall from "@app/resolveModule/rustcall";
-import { span } from "@ext/loggers/opentelemetry";
+import { addEvent, Level, span, traced } from "@ext/loggers/opentelemetry";
 import type { WorkspacePath } from "./WorkspaceConfig";
 
 let currentWatcherId: number | undefined;
@@ -12,21 +12,24 @@ let switching: Promise<void> = Promise.resolve();
 export const getCurrentWatcherId = (): number | undefined => currentWatcherId;
 
 export const watchWorkspace = (path: WorkspacePath): Promise<void> => {
+	if (getExecutingEnvironment() !== "tauri") return Promise.resolve();
+
 	switching = switching.then(() => switchWatcher(path));
 	return switching;
 };
 
-const switchWatcher = async (path: WorkspacePath) => {
-	if (currentWatcherId !== undefined) {
-		try {
-			await rustCall("fs.unwatch_workspace", { id: currentWatcherId });
-		} catch (e) {
-			span()?.recordException(e);
+const switchWatcher = (path: WorkspacePath) =>
+	traced("fs-watch-start", { level: Level.Important, omitResult: true }, async () => {
+		const previousWatcherId = currentWatcherId;
+		if (previousWatcherId !== undefined) {
+			try {
+				await rustCall("fs.unwatch_workspace", { id: previousWatcherId });
+			} catch (e) {
+				span()?.recordException(e);
+			}
+			currentWatcherId = undefined;
 		}
-		currentWatcherId = undefined;
-	}
 
-	if (getExecutingEnvironment() === "tauri") {
 		try {
 			currentWatcherId = await rustCall<number>("fs.watch_workspace", {
 				scope: { kind: "disk", root: path },
@@ -35,5 +38,11 @@ const switchWatcher = async (path: WorkspacePath) => {
 		} catch (e) {
 			span()?.recordException(e);
 		}
-	}
-};
+
+		addEvent("watch", Level.Important, {
+			root: path,
+			started: currentWatcherId !== undefined,
+			...(currentWatcherId !== undefined && { watcherId: currentWatcherId }),
+			...(previousWatcherId !== undefined && { previousWatcherId }),
+		});
+	});

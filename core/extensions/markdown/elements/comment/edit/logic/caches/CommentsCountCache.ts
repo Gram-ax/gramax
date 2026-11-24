@@ -4,9 +4,10 @@ import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import { XxHash } from "@core/Hash/Hasher";
-import Cache from "@ext/cache/Cache";
 import type CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
 import type { CommentData, PushArticleCommentFn } from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
+import articleContentIfPresent from "@ext/markdown/elements/comment/edit/logic/caches/articleContentIfPresent";
+import { CommentCacheFile } from "./CommentCacheFile";
 
 type Author = string;
 type CommentHash = string;
@@ -25,9 +26,7 @@ type CatalogCache = Map<ArticlePath, ArticleCacheEntry>;
 type CacheData = Record<string, ArticleCacheData>;
 
 class CommentsCountCache {
-	private static _COMMENTS_CACHE_KEY = "comments-count.json";
-
-	private _cache: Cache;
+	private _cache: CommentCacheFile;
 	private _load: Promise<void>;
 	private _commentsCache: CatalogCache = new Map();
 
@@ -38,8 +37,7 @@ class CommentsCountCache {
 		private _commentProvider: CommentProvider,
 	) {
 		this._initCatalogEvents();
-		const cacheDirPath = Cache.getCacheDirPath(_catalog.name);
-		this._cache = new Cache(this._fp, cacheDirPath.value);
+		this._cache = new CommentCacheFile(this._fp, _catalog.name, "comments-count.json");
 	}
 
 	async getCommentsCache() {
@@ -94,7 +92,7 @@ class CommentsCountCache {
 				hash: set.hash,
 			};
 		}
-		await this._cache.set(CommentsCountCache._COMMENTS_CACHE_KEY, JSON.stringify(data));
+		await this._cache.write(JSON.stringify(data));
 	}
 
 	private _loadCaches() {
@@ -103,47 +101,48 @@ class CommentsCountCache {
 	}
 
 	private async _loadCachesFromDisk() {
+		const commentsCache = this._commentsCache;
 		try {
-			if (!(await this._cache.exists(CommentsCountCache._COMMENTS_CACHE_KEY))) return;
-
-			const raw = await this._cache.get(CommentsCountCache._COMMENTS_CACHE_KEY);
+			const raw = await this._cache.read();
+			if (raw === undefined || commentsCache !== this._commentsCache) return;
 			const parsed = JSON.parse(raw || "{}") as CacheData;
 
 			for (const [k, data] of Object.entries(parsed)) {
 				const comments = new Map<Author, CommentHash>(data.comments);
-				this._commentsCache.set(k, {
+				commentsCache.set(k, {
 					comments,
 					hash: data.hash,
 				});
 			}
 
-			await this._validateCache();
+			await this._validateCache(commentsCache);
 		} catch (e) {
 			console.error("Error loading catalog comments cache:", e);
 		}
 	}
 
-	private async _validateCache() {
-		const commentsCache = [...this._commentsCache];
+	private async _validateCache(commentsCache: CatalogCache) {
+		const entries = [...commentsCache];
 		let needSave = false;
 
-		commentsCache.forEachAsync(async ([articlePath, cache]) => {
+		await entries.forEachAsync(async ([articlePath, cache]) => {
 			const path = new Path(articlePath);
 			const currentHash = await this._hashCommentContentByPath(path);
 
-			if (currentHash !== cache.hash) {
-				this._commentsCache.delete(articlePath);
+			if (currentHash !== cache.hash && commentsCache.get(articlePath) === cache) {
+				commentsCache.delete(articlePath);
 				needSave = true;
 			}
 		});
-		if (needSave) await this._saveCaches();
+		if (needSave && commentsCache === this._commentsCache) await this._saveCaches();
 	}
 
 	private async _hashCommentContentByPath(path: Path, commentContent?: string): Promise<number> {
 		const article = this._catalog.findItemByItemPath<Article>(path);
 
 		if (!article) return null;
-		const articleContent = await article.getContent();
+		const articleContent = await articleContentIfPresent(article);
+		if (articleContent === null) return null;
 		if (!articleContent) return 0;
 		const commentFileExist = await this._fp.exists(this._commentProvider.getFilePath(article.ref.path));
 
@@ -158,8 +157,10 @@ class CommentsCountCache {
 
 	async invalidate() {
 		this._commentsCache.clear();
+		// A pending disk load must not fill the new cache with pre-checkout data.
+		this._commentsCache = new Map();
 		this._load = Promise.resolve();
-		await this._cache.delete(CommentsCountCache._COMMENTS_CACHE_KEY);
+		await this._cache.remove();
 	}
 
 	private _clearCommentCounts(articlePath: string) {

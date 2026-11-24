@@ -15,7 +15,7 @@ export const NavigationDropMeasurer = () => {
 	const { measureDroppableContainers } = useDndContext();
 	const { layoutVersion, isDndActive } = useNavigationTreeStore((s) => ({
 		layoutVersion: s.layoutVersion,
-		isDndActive: s.draggingId !== null,
+		isDndActive: s.draggedIds.length > 0,
 	}));
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `layoutVersion` is the trigger, not an input

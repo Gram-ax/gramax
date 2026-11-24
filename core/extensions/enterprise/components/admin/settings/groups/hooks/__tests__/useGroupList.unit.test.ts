@@ -59,6 +59,20 @@ describe("useGroupList", () => {
 	});
 
 	describe("type filter", () => {
+		it("hides archived groups from every filter but their own, which shows only them", () => {
+			const active = makeGroup("dev");
+			const archivedOwner = makeGroup("old", { isArchived: true, isWorkspaceOwner: true });
+			const { result } = render([active, archivedOwner]);
+
+			expect(result.current.data.groups).toEqual([active]);
+
+			act(() => result.current.filter.type.set("owner"));
+			expect(result.current.data.groups).toEqual([]);
+
+			act(() => result.current.filter.type.set("archived"));
+			expect(result.current.data.groups).toEqual([archivedOwner]);
+		});
+
 		it("keeps workspace owners only", () => {
 			const owner = makeGroup("dev", { isWorkspaceOwner: true });
 			const { result } = render([owner, makeGroup("qa")]);

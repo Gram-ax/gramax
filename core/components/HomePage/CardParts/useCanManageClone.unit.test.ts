@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { useCanCloneAvailable, useCanManageClone } from "./useCanManageClone";
 
-const mockPlatform = { isNext: true };
+const mockPlatform = { isDocportal: true };
 let mockGranted: { workspace: string[]; catalogs: Record<string, string[]> } = { workspace: [], catalogs: {} };
 
 jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => mockPlatform }));
@@ -26,7 +26,7 @@ const canCloneAvailable = (catalogName = "docs") => renderHook(() => useCanClone
 
 describe("useCanManageClone", () => {
 	beforeEach(() => {
-		mockPlatform.isNext = true;
+		mockPlatform.isDocportal = true;
 		mockGranted = { workspace: [], catalogs: {} };
 	});
 
@@ -53,7 +53,7 @@ describe("useCanManageClone", () => {
 	});
 
 	test("anyone may in the desktop and web apps, which check nothing on a server", () => {
-		mockPlatform.isNext = false;
+		mockPlatform.isDocportal = false;
 
 		expect(canManage()).toBe(true);
 	});
@@ -61,7 +61,7 @@ describe("useCanManageClone", () => {
 
 describe("useCanCloneAvailable", () => {
 	beforeEach(() => {
-		mockPlatform.isNext = true;
+		mockPlatform.isDocportal = true;
 		mockGranted = { workspace: [], catalogs: {} };
 	});
 
@@ -84,7 +84,7 @@ describe("useCanCloneAvailable", () => {
 	});
 
 	test("anyone may in the desktop and web apps, which check nothing on a server", () => {
-		mockPlatform.isNext = false;
+		mockPlatform.isDocportal = false;
 
 		expect(canCloneAvailable()).toBe(true);
 	});

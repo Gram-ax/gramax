@@ -7,7 +7,7 @@ const onUnload = (ev) => ev.preventDefault();
 
 export default class ReloadConfirmMiddleware extends Middleware {
 	async Process(req: ApiRequest, response: ApiResponse): Promise<void> {
-		if (getExecutingEnvironment() === "next" || getExecutingEnvironment() === "static")
+		if (getExecutingEnvironment() === "docportal" || getExecutingEnvironment() === "static")
 			return await this._next.Process(req, response);
 
 		window.addEventListener("beforeunload", onUnload);

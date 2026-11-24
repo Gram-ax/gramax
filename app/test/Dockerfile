@@ -1,6 +1,6 @@
 ARG NEXUS_DOCKERHUB
 
-FROM ${NEXUS_DOCKERHUB}/node:20-alpine
+FROM ${NEXUS_DOCKERHUB}/node:24-alpine
 
 WORKDIR /app/reader
 ENV PORT 80

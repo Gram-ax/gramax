@@ -1,12 +1,10 @@
 import CloudStateService from "@core-ui/ContextServices/CloudState";
 import useWatch from "@core-ui/hooks/useWatch";
-import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
-import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import LoginGoogle from "@ext/static/components/LoginGoogle";
 import UploadCloud from "@ext/static/components/UploadCloud";
 import Uploaded from "@ext/static/components/Uploaded";
 import { Dialog, DialogContent } from "@ui-kit/Dialog";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 enum CloudModalState {
 	loggedIn = "loggedIn",
@@ -19,21 +17,12 @@ const CloudModal = ({ onClose }: { onClose: () => void }) => {
 	const [state, setState] = useState<CloudModalState>(
 		clientName ? CloudModalState.loggedIn : CloudModalState.notLoggedIn,
 	);
-	const error = useRef<DefaultError>(null);
+	const [videosOmitted, setVideosOmitted] = useState(false);
 
 	useWatch(() => {
 		if (state === CloudModalState.notLoggedIn && clientName) setState(CloudModalState.loggedIn);
 		if (!clientName) setState(CloudModalState.notLoggedIn);
 	}, [clientName]);
-
-	const closeIfError = () => {
-		if (!error.current) return;
-		ErrorConfirmService.notify(error.current);
-		error.current = null;
-		onClose();
-	};
-
-	useEffect(closeIfError, []);
 
 	return (
 		<Dialog
@@ -54,13 +43,14 @@ const CloudModal = ({ onClose }: { onClose: () => void }) => {
 				)}
 				{state === CloudModalState.loggedIn && (
 					<UploadCloud
-						onUpload={() => {
+						onUpload={(result) => {
 							checkCatalogVersion();
+							setVideosOmitted(result.videosOmitted);
 							setState(CloudModalState.uploaded);
 						}}
 					/>
 				)}
-				{state === CloudModalState.uploaded && <Uploaded />}
+				{state === CloudModalState.uploaded && <Uploaded videosOmitted={videosOmitted} />}
 			</DialogContent>
 		</Dialog>
 	);

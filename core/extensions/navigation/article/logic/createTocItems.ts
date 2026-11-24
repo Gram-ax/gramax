@@ -1,5 +1,4 @@
 import type { JSONContent } from "@tiptap/core";
-import type { Node } from "prosemirror-model";
 import type { RenderableTreeNode } from "../../../markdown/core/render/logic/Markdoc";
 import getChildTextId from "../../../markdown/elements/heading/logic/getChildTextId";
 
@@ -16,8 +15,6 @@ export interface LevelTocItem {
 	items: TocItem[];
 	isEmbedded?: boolean;
 }
-
-export type EmbeddedTocItemsResolver = (node: Node) => TocItem[] | null | undefined;
 
 export const collapseTocItems = (tocItems: TocItem[]) => {
 	const result = [];
@@ -102,44 +99,6 @@ export const getLevelTocItemsByRenderableTree = (tags: RenderableTreeNode[] | JS
 
 	if (!tags || !Array.isArray(tags)) return items;
 	tags?.forEach((tag) => recursiveTraversal(tag));
-
-	return items;
-};
-
-export const getLevelTocItemsByJSONContent = (
-	node: Node,
-	resolveEmbeddedTocItems?: EmbeddedTocItemsResolver,
-): LevelTocItem[] => {
-	const items: LevelTocItem[] = [];
-
-	const pushItem = (n: Node) => {
-		if (n?.attrs?.level === 4 || n?.attrs?.level === 3 || n?.attrs?.level === 2) {
-			items.push({
-				level: +n.attrs.level,
-				url: `#${n.attrs.id ?? getChildTextId(n.textContent)}`,
-				title: n.textContent,
-				items: [],
-			});
-		}
-	};
-
-	const recursivePushItem = (n: Node) => {
-		const name = n?.type?.name;
-		if (name === "comment" && n?.firstChild?.type?.name === "heading") recursivePushItem(n.firstChild);
-		if (name === "heading") pushItem(n);
-		if (name === "fragment" && n.attrs.content) items.push(...getLevelTocItemsByRenderableTree(n.attrs.content));
-
-		const embeddedTocItems = resolveEmbeddedTocItems?.(n);
-		if (embeddedTocItems?.length) items.push(...getEmbeddedLevelItems(embeddedTocItems));
-
-		n?.content?.forEach((n) => {
-			recursivePushItem(n);
-		});
-	};
-
-	node.content.forEach((n) => {
-		recursivePushItem(n);
-	});
 
 	return items;
 };

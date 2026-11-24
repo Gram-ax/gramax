@@ -113,6 +113,13 @@ impl MainWindowBuilder {
 				flags.push("--ignore-certificate-errors");
 			}
 
+			// The web UI draws the title bar itself (WindowsTitleBar.tsx), as on macOS with TitleBarStyle::Overlay.
+			let builder = if super::native_titlebar_requested() {
+				builder.initialization_script("window.gramaxNativeTitlebar = true;")
+			} else {
+				builder.decorations(false).shadow(true)
+			};
+
 			builder
 				.initialization_script(crate::include_script!("windows-fixes.js"))
 				.additional_browser_args(&flags.join(" "))

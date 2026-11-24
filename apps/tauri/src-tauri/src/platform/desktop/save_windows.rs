@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use tauri::*;
 use tauri_plugin_window_state::AppHandleExt;
-use tauri_plugin_window_state::StateFlags;
 
 use crate::shared::AppHandleExt as _;
 use crate::shared::MainWindowBuilder;
@@ -54,7 +53,7 @@ impl<R: Runtime> SaveWindowsExt<R> for AppHandle<R> {
 
 		let bytes = serde_json::to_vec(&saved_windows)?;
 		std::fs::write(self.path().app_data_dir()?.join(REOPEN_WINDOWS_FILENAME), bytes)?;
-		_ = self.save_window_state(StateFlags::all());
+		_ = self.save_window_state(crate::WINDOW_STATE_FLAGS);
 		Ok(())
 	}
 

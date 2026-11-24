@@ -5,6 +5,8 @@ import { NodeSelection, type Transaction } from "prosemirror-state";
 
 const isGallery = (node: Node | null) => node?.type.name === "gallery";
 
+export const isGalleryItem = (node: Node | null) => Boolean(node?.type.isInGroup(ElementGroups.galleryItem));
+
 export const findNodePos = (doc: Node, target: Node) => {
 	let found: number | null = null;
 	doc.descendants((node, pos) => {
@@ -17,7 +19,7 @@ export const findNodePos = (doc: Node, target: Node) => {
 export const canAddToGallery = (doc: Node, pos: number) => {
 	const node = doc.nodeAt(pos);
 	if (!node || !doc.type.schema.nodes.gallery) return false;
-	return isGallery(node) || node.type.isInGroup(ElementGroups.galleryItem);
+	return isGallery(node) || isGalleryItem(node);
 };
 
 const selectNode = (tr: Transaction, node: Node) => {

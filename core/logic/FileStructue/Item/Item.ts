@@ -3,7 +3,7 @@ import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
 import type { AliasEntry } from "@core/FileStructue/Alias/AliasIndex";
 import { recordMoveAlias } from "@core/FileStructue/Alias/aliasAutowrite";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
-import { roundedOrderAfter } from "@core/FileStructue/Item/ItemOrderUtils";
+import { hasBrokenOrders, roundedOrderAfter } from "@core/FileStructue/Item/ItemOrderUtils";
 import setItemProp, { stringifyScalarTitle } from "@core/FileStructue/Item/ItemPropsUtils";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import type { ItemType } from "@core/FileStructue/Item/ItemType";
@@ -138,16 +138,9 @@ export abstract class Item<P extends ItemProps = ItemProps> implements Hashable,
 	}
 
 	async setOrderAfter(parent: Category, item?: Item) {
+		if (hasBrokenOrders(parent.items.map((i) => i.order))) await parent.sortItems("force");
 		const orders = parent.items.map((i) => i.order);
-		const hasInvalidOrders = orders.some(Number.isNaN);
-		const hasDuplicates = new Set(orders).size !== orders.length;
-
-		if (hasInvalidOrders || hasDuplicates) await parent.sortItems("force");
-
-		const categoryItemOrders = parent.items.map((i) => i.order);
-		setItemProp(this._props, "order", roundedOrderAfter(categoryItemOrders, item?.order ?? 0));
-		await this.events.emit("item-order-updated", { item: this });
-		await this._save();
+		await this.setOrder(roundedOrderAfter(orders, item?.order ?? 0));
 	}
 
 	async setNeededPermission(permission: IPermission) {

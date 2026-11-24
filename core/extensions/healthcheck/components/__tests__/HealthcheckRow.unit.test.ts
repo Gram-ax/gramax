@@ -15,36 +15,24 @@ jest.mock("@ext/localization/locale/translate", () => {
 	};
 });
 
-jest.mock("@ext/markdown/elements/code/render/component/Code", () => ({
+jest.mock("@components/Atoms/Link", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: ({ children }: { children: string }) =>
-		require("react").createElement("code", { "data-qa": "healthcheck-code" }, children),
+	default: ({ children }: { children: ReactNode }) => require("react").createElement("a", null, children),
 }));
 
-jest.mock("@components/Breadcrumbs/LinksBreadcrumb", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: () => null,
-}));
+jest.mock("@ui-kit/Tooltip", () => {
+	const passThrough = ({ children }: { children: ReactNode }) =>
+		require("react").createElement("span", null, children);
+	return {
+		TextOverflowTooltip: passThrough,
+		Tooltip: passThrough,
+		TooltipTrigger: passThrough,
+		TooltipContent: () => null,
+	};
+});
 
-jest.mock("@components/Actions/GoToArticle", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: ({ trigger }: { trigger: ReactNode }) => require("react").createElement("a", null, trigger),
-}));
-
-jest.mock("@components/Atoms/Icon", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: () => null,
-}));
-
-jest.mock("@components/Atoms/Tooltip", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: ({ children }: { children: ReactNode }) => require("react").createElement("span", null, children),
-}));
+jest.mock("@ui-kit/Icon", () => ({ Icon: () => null }));
 
 jest.mock("@core-ui/HigherOrderComponent/IsReadOnlyHOC", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -74,7 +62,6 @@ const brokenLinkItem = {
 					icons: [],
 				},
 				renderTree: null,
-				tocItems: [],
 			}),
 	},
 } as unknown as Article;
@@ -90,6 +77,7 @@ const runHealthcheck = async (): Promise<CatalogErrors> => {
 			ctx: { contentLanguage: "en", user: { type: "base" } },
 			getContentItems: () => [brokenLinkItem],
 			getCategories: () => [],
+			getRootCategory: () => null,
 			findArticle: () => undefined,
 			customProviders: {
 				iconProvider: { getIconByCode: async () => null },
@@ -109,50 +97,41 @@ const runHealthcheck = async (): Promise<CatalogErrors> => {
 	return healthcheck.checkCatalog();
 };
 
-const renderGroup = (type: string, title: string, data: CatalogError[]) => {
-	const { ResourceErrorComponent } = require("../Healthcheck");
-	return render(
-		createElement(ResourceErrorComponent, {
-			data,
-			errorGroup: { type, title },
-			goToArticleOnClick: () => {},
-			itemLinks: [],
-		}),
-	);
+const renderFinding = (error: CatalogError) => {
+	const HealthcheckFinding = require("../HealthcheckFinding").default;
+	const { groupFindingsByArticle } = require("@ext/healthcheck/logic/groupFindingsByArticle");
+	const [article] = groupFindingsByArticle([error]);
+	return render(createElement(HealthcheckFinding, { article, breadcrumb: [], onGoToArticle: () => {} }));
 };
 
-const cellShape = (container: HTMLElement) =>
-	Array.from(container.querySelector("tbody > tr")?.children ?? []).map(
-		(cell) => `${cell.tagName}.${cell.className}`,
-	);
+const rowShape = (container: HTMLElement) =>
+	Array.from(container.querySelector("li")?.children ?? []).map((cell) => cell.tagName);
 
-describe("aliases block is structurally consistent with sibling blocks (#915)", () => {
-	test("both blocks put their value in the shared Code primitive", async () => {
+describe("aliases finding is structurally consistent with sibling findings (#915)", () => {
+	test("both findings put their value in the shared code chip", async () => {
 		const errors = await runHealthcheck();
 
-		const links = renderGroup("links", "incorrects-paths", errors.links);
-		const aliases = renderGroup("aliases", "incorrects-aliases", errors.aliases);
-
-		expect(links.container.querySelectorAll("[data-qa='healthcheck-code']")).toHaveLength(1);
+		expect(renderFinding(errors.links[0]).container.querySelectorAll("code")).toHaveLength(1);
 		expect(
-			Array.from(aliases.container.querySelectorAll("[data-qa='healthcheck-code']")).map((c) => c.textContent),
+			Array.from(renderFinding(errors.aliases[0]).container.querySelectorAll("code")).map((c) => c.textContent),
 		).toEqual(["legacy"]);
 	});
 
-	test("both blocks build the same row cells", async () => {
+	test("both findings build the same row", async () => {
 		const errors = await runHealthcheck();
 
-		expect(cellShape(renderGroup("aliases", "incorrects-aliases", errors.aliases).container)).toEqual(
-			cellShape(renderGroup("links", "incorrects-paths", errors.links).container),
+		expect(rowShape(renderFinding(errors.aliases[0]).container)).toEqual(
+			rowShape(renderFinding(errors.links[0]).container),
 		);
 	});
 
-	test("the alias reason is a separate hint naming the article that wins the alias", async () => {
+	test("the alias reason is a hint next to the value, naming the article that wins the alias", async () => {
 		const errors = await runHealthcheck();
 
-		const { container } = renderGroup("aliases", "incorrects-aliases", errors.aliases);
-		const hint = container.querySelector(".value-hint");
+		const { container } = renderFinding(errors.aliases[0]);
 
-		expect(hint?.textContent).toBe("Taken by new — the path will not work here");
+		expect(container.querySelector("code")?.nextElementSibling?.textContent).toBe(
+			"Taken by new — the path will not work here",
+		);
 	});
 });

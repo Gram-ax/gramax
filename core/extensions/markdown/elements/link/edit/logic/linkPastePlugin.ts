@@ -36,8 +36,11 @@ export function linkPastePlugin(editor) {
 				const pastedText = clipboardData.getData("text").trim();
 				if (!isValidURL(pastedText)) return false;
 
-				if (wrapSelectionWithLink(view, pastedText)) return editor.commands.toggleMark("link");
-				if (view.state.selection.empty && isVideoSupported(pastedText)) return addVideo(editor, pastedText);
+				if (wrapSelectionWithLink(view, pastedText)) return true;
+				const canInsertVideo = Boolean(view.state.schema.nodes.video);
+				if (canInsertVideo && view.state.selection.empty && isVideoSupported(pastedText)) {
+					return addVideo(editor, pastedText);
+				}
 
 				return false;
 			},

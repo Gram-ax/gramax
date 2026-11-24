@@ -14,6 +14,7 @@ import getUrlFromGitStorageData from "@ext/git/core/GitStorage/utils/getUrlFromG
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
 import t from "@ext/localization/locale/translate";
 import { configureCatalogPermission, configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import type StorageData from "@ext/storage/models/StorageData";
 import RefusedCatalogNameError from "@ext/workspace/error/RefusedCatalogNameError";
@@ -89,6 +90,10 @@ const startClone: Command<
 			: workspace.cloneFolderError(entry.name, path);
 		if (nameError) throw new RefusedCatalogNameError(nameError);
 
+		// The request joins a clone of the catalog that is going: nothing of it is deleted, no second one starts.
+		const subject = cloneSubject(workspace.path(), entry.name);
+		if (rp.findGoingClone(subject)) return { alreadyExist: false };
+
 		if (!deleteIfExists && baseCatalog) {
 			const storage = baseCatalog.repo.storage;
 			if (!storage) return { alreadyExist: false };
@@ -108,6 +113,7 @@ const startClone: Command<
 		void rp.clone(
 			fs,
 			path,
+			subject,
 			data,
 			isBare,
 			branch,

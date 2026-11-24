@@ -2,9 +2,9 @@ import type { MenuItemDescriptorApp } from "@components/Actions/CatalogActions/b
 import type { CatalogActionsContextValue } from "@components/Actions/CatalogActions/CatalogActionsContext";
 import CatalogItem from "@components/Actions/CatalogItems/Base";
 import { PlatformServiceNew } from "@core-ui/PlatformService";
+import t from "@ext/localization/locale/translate";
 import { DropdownMenuSeparator } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
-import { tui } from "../locale";
 import { reloadsFor } from "../store/useCanReload";
 import { useWorkspaceToolsActions } from "../store/useWorkspaceToolsActions";
 import { useEnabledToolsState } from "../store/useWorkspaceToolsStore";
@@ -47,7 +47,7 @@ const ReloadToolsItem = () => {
 				<Item onSelect={() => void reload()}>
 					<div className="flex items-center gap-2" data-testid="workspace-tools-reload">
 						<Icon icon="refresh-cw" />
-						{tui("reload")}
+						{t("workspace-tools.reload.action")}
 					</div>
 				</Item>
 			)}

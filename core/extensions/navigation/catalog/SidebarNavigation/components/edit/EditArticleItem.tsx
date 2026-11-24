@@ -17,6 +17,7 @@ interface EditArticleItemProps {
 	level: number;
 	isNested: boolean;
 	isSelected: boolean;
+	isMultiSelected: boolean;
 	itemRef: MutableRefObject<HTMLDivElement>;
 	dnd: ReturnType<typeof useItemDndState>;
 	insertionLine: ReturnType<typeof useInsertionLineState>;
@@ -30,6 +31,7 @@ export const EditArticleItem = ({
 	level,
 	isNested,
 	isSelected,
+	isMultiSelected,
 	itemRef,
 	dnd,
 	insertionLine,
@@ -37,7 +39,7 @@ export const EditArticleItem = ({
 	onSelect,
 	onAddChild,
 }: EditArticleItemProps) => {
-	const { isDragging, isInsertionTarget, isDragTarget, dropMode, isDragLocked, isUndraggable } = dnd;
+	const { isDragging, isInsertionTarget, isDragTarget, dropMode, dropDepthDelta, isDragLocked, isUndraggable } = dnd;
 	const treeId = getTreeId(data);
 	const { minDepth, maxDepth, handleAdd, handleParentHover, showsLine, isAnchor } = insertionLine;
 	const { showsDragLine, isDragAnchor } = dragLine;
@@ -56,6 +58,7 @@ export const EditArticleItem = ({
 				isDragging={isDragging}
 				isDropTarget={isDragTarget}
 				isInsertionTarget={isInsertionTarget}
+				isMultiSelected={isMultiSelected}
 				isNested={isNested}
 				isSelected={isSelected}
 				level={level}
@@ -71,7 +74,7 @@ export const EditArticleItem = ({
 				onAdd={handleAdd}
 				onParentHover={handleParentHover}
 			/>
-			<ItemDragInsertionLine dropMode={dropMode} />
+			<ItemDragInsertionLine depthDelta={dropDepthDelta} dropMode={dropMode} />
 		</ItemDroppable>
 	);
 };

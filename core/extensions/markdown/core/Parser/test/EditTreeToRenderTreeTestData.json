@@ -2018,8 +2018,7 @@
 				"name": "Video",
 				"attributes": {
 					"title": "Подпись",
-					"path": "https://www.youtube.com/watch?v=UkSiywrWG3A&ab_channel=alkozaic",
-					"isLink": true
+					"path": "https://www.youtube.com/watch?v=UkSiywrWG3A&ab_channel=alkozaic"
 				},
 				"children": []
 			},
@@ -2028,8 +2027,7 @@
 				"name": "Video",
 				"attributes": {
 					"title": "",
-					"path": "https://www.youtube.com/watch?v=UkSiywrWG3A&ab_channel=alkozaic",
-					"isLink": true
+					"path": "https://www.youtube.com/watch?v=UkSiywrWG3A&ab_channel=alkozaic"
 				},
 				"children": []
 			},
@@ -3426,16 +3424,14 @@
 				"type": "video",
 				"attrs": {
 					"title": "Подпись",
-					"path": "https://www.youtube.com/watch?v=UkSiywrWG3A&ab_channel=alkozaic",
-					"isLink": true
+					"path": "https://www.youtube.com/watch?v=UkSiywrWG3A&ab_channel=alkozaic"
 				}
 			},
 			{
 				"type": "video",
 				"attrs": {
 					"title": "",
-					"path": "https://www.youtube.com/watch?v=UkSiywrWG3A&ab_channel=alkozaic",
-					"isLink": true
+					"path": "https://www.youtube.com/watch?v=UkSiywrWG3A&ab_channel=alkozaic"
 				}
 			},
 			{

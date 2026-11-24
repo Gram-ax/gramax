@@ -66,7 +66,7 @@ describe("pendingArticleWrite, wired through the real write and read commands", 
 		delete global.app;
 		delete global.commands;
 		delete global.config;
-		// getExecutingEnvironment() maps Jest's VITE_ENVIRONMENT=test to "next", which AppConfig
+		// getExecutingEnvironment() maps Jest's VITE_ENVIRONMENT=test to "docportal", which AppConfig
 		// always treats as read-only — DesktopModeMiddleware would then refuse the write this test is
 		// about before it ever reached the article. The browser
 		// session autosave.spec.ts drives is never read-only this way; matching that is the point.

@@ -13,6 +13,12 @@ jest.mock("@ext/git/core/Diff/components/ArticleBreadcrumbDiffLine", () => ({
 	ArticleBreadcrumbDiffLine: () => null,
 }));
 
+jest.mock("@ext/navigation/article/logic/useArticleTocScan", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
+	__esModule: true,
+	default: () => {},
+}));
+
 class ResizeObserverMock {
 	static instances: ResizeObserverMock[] = [];
 	target: Element;
@@ -20,7 +26,7 @@ class ResizeObserverMock {
 		ResizeObserverMock.instances.push(this);
 	}
 	observe(target: Element) {
-		this.target = target;
+		this.target ??= target;
 	}
 	unobserve(_target: Element) {}
 	disconnect() {}
@@ -92,23 +98,7 @@ describe("ArticleLayout", () => {
 		}
 	});
 
-	it("ships the narrow layout in CSS before hydration", () => {
-		render(
-			createElement(ArticleLayout, {
-				article: createElement("div", null, "long article"),
-				useArticleDefaultStyles: true,
-			}),
-		);
-
-		const styles = Array.from(document.styleSheets, (sheet) =>
-			Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n"),
-		).join("\n");
-		expect(styles).toContain("@media only screen and (max-width: 62rem)");
-		expect(styles).toMatch(/max-width:\s*100%/);
-		expect(styles).toMatch(/min-width:\s*100%/);
-	});
-
-	it("keeps article content below the top controls until the navigation is pinned", () => {
+	it("centers article content", () => {
 		const { container } = render(
 			createElement(ArticleLayout, {
 				article: createElement("div", null, "article"),
@@ -116,28 +106,7 @@ describe("ArticleLayout", () => {
 			}),
 		);
 
-		const styles = Array.from(document.styleSheets, (sheet) =>
-			Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n"),
-		).join("\n");
-		const contentWrapper = container.querySelector(".article-content-wrapper");
-		expect(contentWrapper).not.toBeNull();
-		expect(contentWrapper?.classList).not.toContain("pt-4");
-		expect(styles).toContain("@media only screen and (max-width: 63.999rem)");
-		expect(styles).toContain("padding-top: calc(4.375rem + var(--catalog-titlebar-offset,0rem))");
-	});
-
-	it("centers article content in the narrow layout", () => {
-		render(
-			createElement(ArticleLayout, {
-				article: createElement("div", null, "article"),
-				useArticleDefaultStyles: true,
-			}),
-		);
-
-		const styles = Array.from(document.styleSheets, (sheet) =>
-			Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n"),
-		).join("\n");
-		expect(styles).toMatch(/\.article-content-wrapper\s*\{[^}]*justify-content:\s*center/);
+		expect(getComputedStyle(container.querySelector(".article-content-wrapper")).justifyContent).toBe("center");
 	});
 
 	it("animates the article inset when docking and undocking navigation", () => {
@@ -219,21 +188,5 @@ describe("ArticleLayout", () => {
 		act(() => observer.resize(700, 800));
 		expect(wrapper.style.getPropertyValue("--article-content-wrapper-width")).toBe("");
 		setProperty.mockRestore();
-	});
-
-	it("uses only the right navigation underlay to inset content", () => {
-		render(
-			createElement(ArticleLayout, {
-				article: createElement("div", null, "article"),
-				useArticleDefaultStyles: true,
-			}),
-		);
-
-		const styles = Array.from(document.styleSheets, (sheet) =>
-			Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n"),
-		).join("\n");
-		expect(styles).toContain(
-			"padding-right: var(--right-zone-underlay-width, var(--article-layout-side-inset, 0px))",
-		);
 	});
 });

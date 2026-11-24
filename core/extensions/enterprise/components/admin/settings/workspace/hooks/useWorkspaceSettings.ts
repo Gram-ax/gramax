@@ -1,7 +1,10 @@
 import { useScrollContainer } from "@ext/enterprise/components/admin/contexts/ScrollContainerContext";
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAlertMessage } from "@ext/enterprise/components/admin/hooks/useAlertMessage";
-import type { WorkspaceSettings } from "@ext/enterprise/components/admin/settings/workspace/types/WorkspaceComponent";
+import type {
+	GitGroup,
+	WorkspaceSettings,
+} from "@ext/enterprise/components/admin/settings/workspace/types/WorkspaceComponent";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { getGesErrorBadgeText, getGesErrorTitle, getSaveErrorText } from "@ext/enterprise/errors/getGesErrorText";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -15,6 +18,7 @@ const defaultSettings: WorkspaceSettings = {
 			repos: null,
 		},
 		lfs: { patterns: [] },
+		defaultGroup: null,
 	},
 	wordTemplates: [],
 	pdfTemplates: [],
@@ -27,6 +31,7 @@ const withDefaults = (workspaceSettings: WorkspaceSettings): WorkspaceSettings =
 	pdfTemplates: workspaceSettings.pdfTemplates ?? [],
 	git: {
 		lfs: workspaceSettings.git?.lfs ?? { patterns: [] },
+		defaultGroup: workspaceSettings.git?.defaultGroup ?? null,
 		source: workspaceSettings.git?.source || workspaceSettings.source,
 	},
 });
@@ -70,6 +75,10 @@ export function useWorkspaceSettings() {
 		}
 	};
 
+	const handleDefaultGroupChange = (defaultGroup: GitGroup | null) => {
+		setLocalSettings((prev) => ({ ...prev, git: { ...prev.git, defaultGroup } }));
+	};
+
 	const handleSave = useCallback(async () => {
 		saveError.hide();
 		setIsSaving(true);
@@ -94,6 +103,7 @@ export function useWorkspaceSettings() {
 		isSaving,
 		isScrolled,
 		handleInputChange,
+		handleDefaultGroupChange,
 		handleSave,
 		updateSettings,
 		saveError,

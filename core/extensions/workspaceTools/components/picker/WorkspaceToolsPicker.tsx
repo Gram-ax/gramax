@@ -16,7 +16,6 @@ import { Icon } from "@ui-kit/Icon";
 import { type ReactNode, useId, useMemo } from "react";
 import { TOOLS_BRANCH, TOOLS_SCOPE } from "../../model/constants";
 import type { ToolsReference, ToolsTreeNode, ToolsType } from "../../model/types";
-import { tui } from "../locale";
 import { useCanReload } from "../store/useCanReload";
 import { useWorkspaceToolsActions } from "../store/useWorkspaceToolsActions";
 import { useEnabledToolsState } from "../store/useWorkspaceToolsStore";
@@ -61,7 +60,7 @@ export const WorkspaceToolsPicker = ({
 	if (catalogEmpty && workspaceEmpty)
 		return (
 			<PickerList>
-				<DropdownMenuItem disabled>{tui(`none.${type}`)}</DropdownMenuItem>
+				<DropdownMenuItem disabled>{t(`workspace-tools.none.${type}`)}</DropdownMenuItem>
 			</PickerList>
 		);
 	if ((catalogEmpty || catalogNotFound) && found?.length === 0)
@@ -75,8 +74,8 @@ export const WorkspaceToolsPicker = ({
 		<>
 			<PickerList tall>
 				<DropdownMenuGroup data-testid="picker-group-catalog">
-					<GroupLabel>{tui("scope.catalog")}</GroupLabel>
-					{catalogItems || <DropdownMenuItem disabled>{tui(`none.${type}`)}</DropdownMenuItem>}
+					<GroupLabel>{t("workspace-tools.scope.catalog")}</GroupLabel>
+					{catalogItems || <DropdownMenuItem disabled>{t(`workspace-tools.none.${type}`)}</DropdownMenuItem>}
 				</DropdownMenuGroup>
 				<WorkspaceGroup found={found} onSelect={onSelect} query={query} type={type} view={view} />
 			</PickerList>
@@ -103,13 +102,13 @@ type WorkspaceGroupProps = {
 const WorkspaceGroup = ({ type, view, query, found, onSelect }: WorkspaceGroupProps) => {
 	return (
 		<DropdownMenuGroup data-testid="picker-group-workspace">
-			<GroupLabel>{tui("scope.workspace")}</GroupLabel>
+			<GroupLabel>{t("workspace-tools.scope.workspace")}</GroupLabel>
 			{view.kind === "loading" ? (
 				<ProviderPickerLoading />
 			) : view.kind === "unavailable" ? (
 				<UnavailableItem reason={view.reason} />
 			) : !view.nodes.length ? (
-				<DropdownMenuItem disabled>{tui(`none.${type}`)}</DropdownMenuItem>
+				<DropdownMenuItem disabled>{t(`workspace-tools.none.${type}`)}</DropdownMenuItem>
 			) : found?.length ? (
 				<ToolRows nodes={view.nodes} onSelect={onSelect} query={query} type={type} />
 			) : (
@@ -125,7 +124,7 @@ const UnavailableItem = ({ reason }: { reason: "failed" | "absent" }) => {
 	return (
 		<DropdownMenuItem disabled>
 			<div className="flex flex-col" data-testid="workspace-tools-unavailable">
-				{tui(`unavailable.${reason}`)}
+				{t(`workspace-tools.unavailable.${reason}`)}
 				{message && <span className="text-xs">{message}</span>}
 			</div>
 		</DropdownMenuItem>
@@ -143,7 +142,7 @@ const ReloadItem = () => {
 			<DropdownMenuSeparator />
 			<DropdownMenuItem onSelect={() => void reload()}>
 				<Icon icon="refresh-cw" />
-				{tui("reload")}
+				{t("workspace-tools.reload.action")}
 			</DropdownMenuItem>
 		</>
 	);
@@ -187,7 +186,11 @@ const nodeTestId = (item: ToolsTreeNode) => `workspace-tools-node-${item.id}`;
 
 const PathRow = ({ item, depth }: { item: ToolsTreeNode; depth: number }) => (
 	<div className="flex items-center px-2 py-1.5 text-sm text-muted">
-		<ProviderPickerRow depth={depth} rowTestId={nodeTestId(item)} title={item.title || tui("untitled")} />
+		<ProviderPickerRow
+			depth={depth}
+			rowTestId={nodeTestId(item)}
+			title={item.title || t("workspace-tools.untitled")}
+		/>
 	</div>
 );
 
@@ -204,7 +207,7 @@ const FolderRow = ({ item, depth, expanded, onToggle }: FolderRowProps) => (
 		}}
 		rowTestId={nodeTestId(item)}
 		textValue={item.title}
-		title={item.title || tui("untitled")}
+		title={item.title || t("workspace-tools.untitled")}
 	/>
 );
 
@@ -241,7 +244,7 @@ const ToolRow = ({ item, depth, gutter, reason, onSelect }: ToolRowProps) => {
 			}}
 			rowTestId={nodeTestId(item)}
 			textValue={item.title}
-			title={item.title || tui("untitled")}
+			title={item.title || t("workspace-tools.untitled")}
 		/>
 	);
 };

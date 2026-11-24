@@ -1,6 +1,7 @@
 import type { RenderableTreeNode, RenderableTreeNodes, Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import getChildTextId from "@ext/markdown/elements/heading/logic/getChildTextId";
 import headingTransformer from "@ext/markdown/elements/heading/render/logic/headingTransformer";
+import { mergeHighlightedText } from "@ext/markdown/elements/highlight/render/mergeHighlightedText";
 import HtmlTagComponentEditTreeToRenderTree from "@ext/markdown/elements/htmlTag/render/logic/HtmlTagComponentEditTreeToRenderTreeTransformer";
 import type { JSONContent } from "@tiptap/core";
 import type { Schema } from "@tiptap/pm/model";
@@ -268,7 +269,7 @@ const editTreeToRenderTree = (editTree: JSONContent, editSchema: Schema): Render
 				return convertedNode;
 			}
 
-			node.content.forEach((child) => {
+			mergeHighlightedText(node.content).forEach((child) => {
 				const children = convertNode(child);
 
 				if (Array.isArray(children) && !children.some((child) => child.name === "Text")) {

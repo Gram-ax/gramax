@@ -7,7 +7,8 @@ export type UseDownloadAsZipProps = {
 };
 
 export const useDownloadAsZip = ({ onStart, onFinally }: UseDownloadAsZipProps = {}) => {
-	const catalogName = useCatalogPropsStore((state) => state.data.name);
+	// The corrupt-catalog dialog uses this outside a `CatalogStoreProvider`, where `data` is undefined.
+	const catalogName = useCatalogPropsStore((state) => state.data?.name);
 	const [isDownloading, setIsDownloading] = useState(false);
 
 	const download = useCallback(async () => {

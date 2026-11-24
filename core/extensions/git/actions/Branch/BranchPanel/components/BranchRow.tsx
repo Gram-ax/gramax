@@ -10,6 +10,7 @@ import { TextOverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@u
 
 type BranchRowProps = {
 	branch: GitBranchData;
+	author: string;
 	currentBranchName: string;
 	isCurrent?: boolean;
 	showMenu?: boolean;
@@ -20,6 +21,7 @@ type BranchRowProps = {
 
 export const BranchRow = ({
 	branch,
+	author,
 	currentBranchName,
 	isCurrent,
 	showMenu,
@@ -62,9 +64,9 @@ export const BranchRow = ({
 				)}
 			</div>
 			<span className="flex min-w-0 items-center gap-1 text-muted text-xs font-normal">
-				{branch.lastCommitAuthor && (
+				{author && (
 					<>
-						<span className="truncate">{branch.lastCommitAuthor}</span>
+						<span className="truncate">{author}</span>
 						<span>·</span>
 					</>
 				)}

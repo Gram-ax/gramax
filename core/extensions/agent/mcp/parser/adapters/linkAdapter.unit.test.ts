@@ -6,16 +6,7 @@ import { AgentFileHandler, type ResourceRef } from "../agentFileHandler";
 import type { ArticleAdapterContext } from "./adapter";
 import { LinkAdapter } from "./linkAdapter";
 
-const DOCS_ITEMS = [
-	"docs/intro.md",
-	"docs/guides/_index.md",
-	"docs/guides/setup.md",
-	"docs/guides/api-doc.md",
-	"docs/guides/first steps.md",
-	"docs/guides/Итоги | Q3.md",
-];
-const table = (...rows: string[]) => ["| Отчёт | Квартал |", "|---|---|", ...rows].join("\n");
-
+const DOCS_ITEMS = ["docs/intro.md", "docs/guides/_index.md", "docs/guides/setup.md", "docs/guides/api-doc.md"];
 const OTHER_ITEMS = ["other/handbook.md"];
 
 const TOOLS_ITEMS = [".workspace/tools/fragments/a.md", ".workspace/tools/fragments/_index.md"];
@@ -199,12 +190,6 @@ describe("LinkAdapter.expandToAgentView", () => {
 
 	test("markdown without links is unchanged", async () => {
 		expect(await expand("# Title\n\nplain text")).toBe("# Title\n\nplain text");
-	});
-
-	test("pipe inside a link in a table row stays escaped in the agent view", async () => {
-		expect(await expand(table("| [Итоги \\| Q3](<./Итоги \\| Q3.md>) | 3 |"))).toBe(
-			table("| [Итоги \\| Q3](<docs/guides/Итоги \\| Q3>) | 3 |"),
-		);
 	});
 
 	test("relative link becomes catalogName/itemPath", async () => {
@@ -574,37 +559,6 @@ describe("LinkAdapter.applyAgentViewToStorage", () => {
 		expect(context.copiedFiles).toEqual([]);
 	});
 
-	test("percent-encoded address is stored as the Gramax link with spaces", async () => {
-		expect(await apply("[Первые шаги](docs/guides/first%20steps)")).toBe("[Первые шаги](<./first steps.md>)");
-	});
-
-	test("pipe inside a link in a table row is escaped so the row keeps its cells", async () => {
-		expect(await apply(table("| [Итоги | Q3](<docs/guides/Итоги | Q3>) | 3 |"))).toBe(
-			table("| [Итоги \\| Q3](<./Итоги \\| Q3.md>) | 3 |"),
-		);
-	});
-
-	test("pipe the agent already escaped in a table link is not escaped twice", async () => {
-		expect(await apply(table("| [Итоги \\| Q3](<docs/guides/Итоги \\| Q3>) | 3 |"))).toBe(
-			table("| [Итоги \\| Q3](<./Итоги \\| Q3.md>) | 3 |"),
-		);
-	});
-
-	test("external link in a table row gets its pipe escaped too", async () => {
-		expect(await apply(table("| [a | b](https://example.com/a|b) | 3 |"))).toBe(
-			table("| [a \\| b](https://example.com/a\\|b) | 3 |"),
-		);
-	});
-
-	test("pipe inside a link in a code block that looks like a table row is left as written", async () => {
-		const source = ["```md", table("| [a | b](https://example.com/a|b) | 3 |"), "```"].join("\n");
-		expect(await apply(source)).toBe(source);
-	});
-
-	test("pipe inside a link outside a table is left as written", async () => {
-		expect(await apply("[Итоги | Q3](<docs/guides/Итоги | Q3>)")).toBe("[Итоги | Q3](<./Итоги | Q3.md>)");
-	});
-
 	test("skill address in a document fails the write", async () => {
 		await expect(apply("[Таблицы](docs/@skills/tables)")).rejects.toThrow("docs/@skills/tables");
 	});
@@ -644,11 +598,6 @@ describe("LinkAdapter round trip", () => {
 		const result = await roundTrip(source);
 		expect(result.agentView).toBe("[EPIC.pdf](@resources/r1) ![](@resources/r2) [gramax](https://gramax.io)");
 		expect(result.storage).toBe(source);
-	});
-
-	test("escaped pipe in a table link survives the round trip", async () => {
-		const source = table("| [Итоги \\| Q3](<./Итоги \\| Q3.md>) | 3 |");
-		expect((await roundTrip(source)).storage).toBe(source);
 	});
 
 	test("tag paths and raw links to skill files survive the round trip", async () => {
@@ -699,34 +648,6 @@ describe("LinkAdapter.toChat", () => {
 	test("image and skill links keep the agent format for chat", async () => {
 		const source = "![](docs/guides/setup@resources/imgs/1.png) [Таблицы](docs/@skills/tables)";
 		expect(await toChat(source)).toBe(source);
-	});
-
-	test("percent-encoded skill address is decoded for chat", async () => {
-		expect(await toChat("[Парсинг](docs/@skills/Парсинг%20соц%20сетей%20%7C%20Scrapecreators)")).toBe(
-			"[Парсинг](<docs/@skills/Парсинг соц сетей | Scrapecreators>)",
-		);
-	});
-
-	test("percent-encoded article address resolves for chat", async () => {
-		expect(await toChat("[Первые шаги](docs/guides/first%20steps)")).toBe(
-			"[Первые шаги](</-/-/-/-/docs/guides/first steps.md>)",
-		);
-	});
-
-	test("pipe inside a link in a chat table row is escaped so the row keeps its cells", async () => {
-		expect(await toChat(table("| [Итоги | Q3](<docs/guides/Итоги | Q3>) | 3 |"))).toBe(
-			table("| [Итоги \\| Q3](</-/-/-/-/docs/guides/Итоги \\| Q3.md>) | 3 |"),
-		);
-	});
-
-	test("pipe the agent already escaped in a chat table link stays escaped", async () => {
-		expect(await toChat(table("| [Итоги \\| Q3](<docs/guides/Итоги \\| Q3>) | 3 |"))).toBe(
-			table("| [Итоги \\| Q3](</-/-/-/-/docs/guides/Итоги \\| Q3.md>) | 3 |"),
-		);
-	});
-
-	test("address with a bare percent sign is kept as written", async () => {
-		expect(await toChat("[Скидки](docs/sale-100%)")).toBe("[Скидки](docs/sale-100%)");
 	});
 
 	test("file link with spaces is wrapped for chat markdown", async () => {

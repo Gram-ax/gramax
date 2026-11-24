@@ -32,12 +32,12 @@ const deps = (over: Partial<ClassifierDeps> = {}): ClassifierDeps => ({
 describe("classifyFsEvent", () => {
 	test("ignores paths outside the catalog", async () => {
 		const result = await classifyFsEvent(ev("other-cat/x.md", { type: "modified" }), deps());
-		expect(result).toEqual({ type: "ignore" });
+		expect(result).toEqual({ type: "ignore", reason: "outside-catalog" });
 	});
 
 	test("ignores when every catalog path is a self-write", async () => {
 		const result = await classifyFsEvent(ev("notes/a.md", { type: "modified" }), deps({ isSelfWrite: () => true }));
-		expect(result).toEqual({ type: "ignore" });
+		expect(result).toEqual({ type: "ignore", reason: "self-write" });
 	});
 
 	test.each(["created", "removed"] as const)("classifies %s as structural", async (type) => {
@@ -65,7 +65,7 @@ describe("classifyFsEvent", () => {
 			ev("notes/b.md", { type: "renamed", from: "notes/a.md" }),
 			deps({ isSelfWrite: () => true }),
 		);
-		expect(result).toEqual({ type: "ignore" });
+		expect(result).toEqual({ type: "ignore", reason: "self-write" });
 	});
 
 	test("in-app section move: a child rename covered by the marked parent dirs is ignored", async () => {
@@ -76,7 +76,7 @@ describe("classifyFsEvent", () => {
 			ev("notes/movedst/child.md", { type: "renamed", from: "notes/movesrc/child.md" }),
 			deps({ isSelfWrite }),
 		);
-		expect(result).toEqual({ type: "ignore" });
+		expect(result).toEqual({ type: "ignore", reason: "self-write" });
 	});
 
 	test("modified .doc-root.yaml is structural (catalog root metadata)", async () => {
@@ -110,11 +110,11 @@ describe("classifyFsEvent", () => {
 			ev("notes/pic.png", { type: "modified" }),
 			deps({ currentArticlePath: "notes/keep.md", isCurrentArticleResource: async () => false }),
 		);
-		expect(result).toEqual({ type: "ignore" });
+		expect(result).toEqual({ type: "ignore", reason: "not-an-article" });
 	});
 
 	test("modified non-md with no article open is ignored", async () => {
 		const result = await classifyFsEvent(ev("notes/pic.png", { type: "modified" }), deps());
-		expect(result).toEqual({ type: "ignore" });
+		expect(result).toEqual({ type: "ignore", reason: "not-an-article" });
 	});
 });

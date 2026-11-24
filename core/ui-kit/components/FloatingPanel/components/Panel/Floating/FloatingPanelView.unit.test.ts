@@ -40,10 +40,6 @@ describe("FloatingPanelView", () => {
 			drag,
 			onActivate: jest.fn(),
 			onClose: jest.fn(),
-			onDock: jest.fn(),
-			onMaximize: jest.fn(),
-			onRestore: jest.fn(),
-			onResetSize: jest.fn(),
 		});
 		const panel = container.firstElementChild as HTMLElement;
 		const bottomHandle = container.querySelector<HTMLElement>(
@@ -76,10 +72,6 @@ describe("FloatingPanelView", () => {
 			drag,
 			onActivate: jest.fn(),
 			onClose: jest.fn(),
-			onDock: jest.fn(),
-			onMaximize: jest.fn(),
-			onRestore: jest.fn(),
-			onResetSize: jest.fn(),
 		});
 		const bottomHandle = container.querySelector<HTMLElement>(
 			"[style*='cursor: row-resize'][style*='bottom: -5px']",
@@ -101,10 +93,6 @@ describe("FloatingPanelView", () => {
 			drag,
 			onActivate: jest.fn(),
 			onClose: jest.fn(),
-			onDock: jest.fn(),
-			onMaximize: jest.fn(),
-			onRestore: jest.fn(),
-			onResetSize: jest.fn(),
 		});
 
 		expect((container.firstElementChild as HTMLElement).style.maxHeight).toBe("480px");

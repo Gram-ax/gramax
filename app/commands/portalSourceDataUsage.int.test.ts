@@ -68,13 +68,7 @@ describe("storage/getSourceDataUsage on DocPortal", () => {
 		);
 	};
 
-	test("lists the catalogs of a source that a reader reads", async () => {
-		const response = await usage(new PortalUser({ catalogs: { A: ["ReadCatalogContent"] } }));
-
-		expect(response.result).toContain("A");
-	});
-
-	test("does not name a catalog of the source that the reader cannot read", async () => {
+	test("lists the catalogs of a source that a reader reads and no other", async () => {
 		const response = await usage(new PortalUser({ catalogs: { A: ["ReadCatalogContent"] } }));
 
 		expect(response.result).toEqual(["A"]);

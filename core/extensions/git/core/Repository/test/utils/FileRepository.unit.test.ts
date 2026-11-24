@@ -5,37 +5,7 @@ import FileRepository from "@ext/git/core/Repository/test/utils/FileRepository";
 import type WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
 import fs from "fs";
 
-const fr = new FileRepository(__dirname);
-
 describe("FileRepository", () => {
-	it("should create a file repositories", async () => {
-		const { firstInstance, secondInstance } = fr.create();
-
-		expect(fs.existsSync(fr.firstPath)).toBeTruthy();
-		expect(fs.existsSync(fr.secondPath)).toBeTruthy();
-		expect(fs.existsSync(fr.barePath)).toBeTruthy();
-
-		expect(fs.readFileSync(`${fr.firstPath}/init`, "utf-8")).toBe("init");
-		expect(fs.readFileSync(`${fr.secondPath}/init`, "utf-8")).toBe("init");
-
-		const firstCurrentBranchData = (await firstInstance.gvc.getCurrentBranch()).getData();
-		const secondCurrentBranchData = (await secondInstance.gvc.getCurrentBranch()).getData();
-
-		expect(firstCurrentBranchData.lastCommitAuthor).toBe(FileRepository.sourceData.userName);
-		expect(firstCurrentBranchData.name).toBe("master");
-
-		expect(secondCurrentBranchData.lastCommitAuthor).toBe(FileRepository.sourceData.userName);
-		expect(secondCurrentBranchData.name).toBe("master");
-	});
-
-	it("should clear the file repositories", () => {
-		fr.clear();
-
-		expect(fs.existsSync(fr.barePath)).toBeFalsy();
-		expect(fs.existsSync(fr.firstPath)).toBeFalsy();
-		expect(fs.existsSync(fr.secondPath)).toBeFalsy();
-	});
-
 	describe("works with git commands", () => {
 		let testRepository: FileRepository;
 		let testDirectory: string;
@@ -69,17 +39,24 @@ describe("FileRepository", () => {
 		});
 
 		test("identifies a pull started by checkout as a branch operation", async () => {
-			const pull = jest.spyOn(
-				secondInstance as unknown as Record<
-					"_pull",
-					(opts: { caller: MergeConflictCaller }) => Promise<unknown>
-				>,
-				"_pull",
-			);
+			fs.writeFileSync(`${testRepository.firstPath}/init`, "theirs");
+			await firstInstance.publish({
+				data: FileRepository.sourceData,
+				commitMessage: "theirs",
+				filesToPublish: [new Path("init")],
+			});
+
+			fs.writeFileSync(`${testRepository.secondPath}/init`, "ours");
+			await secondInstance.gvc.add();
+			await secondInstance.gvc.commit("ours", FileRepository.sourceData);
 
 			await secondInstance.checkout({ data: FileRepository.sourceData, branch: "master" });
 
-			expect(pull).toHaveBeenCalledWith(expect.objectContaining({ caller: MergeConflictCaller.Branch }));
+			expect((await secondInstance.getState()).inner).toMatchObject({
+				value: "mergeConflict",
+				data: { caller: MergeConflictCaller.Branch },
+			});
+			await (await secondInstance.getState()).abortMerge(FileRepository.sourceData);
 		});
 
 		test("sync stops on a conflicting pull instead of pushing over it", async () => {
@@ -96,9 +73,9 @@ describe("FileRepository", () => {
 			await secondInstance.gvc.add();
 			await secondInstance.gvc.commit("ours", FileRepository.sourceData);
 
-			const { mergeData } = await secondInstance.sync({ data: FileRepository.sourceData });
+			const { conflicts } = await secondInstance.sync({ data: FileRepository.sourceData });
 
-			expect(mergeData.map((file) => file.path)).toEqual(["init"]);
+			expect(conflicts.files.map((file) => file.path)).toEqual(["init"]);
 			expect(fs.readFileSync(`${testRepository.secondPath}/init`, "utf-8")).toContain("<<<<<<<");
 
 			const state = (await secondInstance.getState()).inner;

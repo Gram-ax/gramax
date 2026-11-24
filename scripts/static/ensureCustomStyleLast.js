@@ -1,6 +1,6 @@
 (function () {
 	var id = "custom-style-link";
-	var styleId = "dynamic-styles";
+	var styleId = "custom-style-inline";
 	var customStyle;
 
 	function loadAndMoveStyles() {

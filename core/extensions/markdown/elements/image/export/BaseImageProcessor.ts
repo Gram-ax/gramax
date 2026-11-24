@@ -1,6 +1,7 @@
 import resolveModule from "@app/resolveModule/backend";
 import type Path from "@core/FileProvider/Path/Path";
 import type ResourceManager from "@core/Resource/ResourceManager";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import { ImageDimensionsFinder } from "@ext/markdown/elements/image/word/ImageDimensionsFinder";
 import type { ImageDimensions } from "@ext/wordExport/options/WordTypes";
@@ -10,7 +11,12 @@ import { SCALE } from "@ext/wordExport/options/wordExportSettings";
 export class BaseImageProcessor {
 	static async getFileByPath(path: Path, resourceManager: ResourceManager) {
 		const content = await resourceManager.getContent(path);
-		if (!content) throw new Error(`${t("word.error.file-not-found-error")}: ${path.toString()}`);
+		if (!content) {
+			const values = { path: path.toString() };
+			throw new DefaultError(t("word.error.file-not-found-error", values), null, {
+				messageTemplate: { key: "word.error.file-not-found-error", values },
+			});
+		}
 		return content;
 	}
 
@@ -33,6 +39,11 @@ export class BaseImageProcessor {
 	static async svgToPng(svgCode: string, size: ImageDimensions): Promise<Buffer> {
 		const svgToPng = resolveModule("svgToPng");
 		return svgToPng(svgCode, size, SCALE);
+	}
+
+	static isPngOrJpeg(buffer: Buffer): boolean {
+		const isPng = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+		return isPng || (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff);
 	}
 
 	protected static _calculateScaledDimension(value?: number, defaultValue?: number, scale?: number | string): number {

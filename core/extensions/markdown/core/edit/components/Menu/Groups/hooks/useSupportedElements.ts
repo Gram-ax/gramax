@@ -11,6 +11,7 @@ const useSupportedElements = () => {
 		const supportedElements = getFormatterType(syntax).supportedElements;
 		return {
 			isTabsSupported: supportedElements.includes("tabs"),
+			isScenarioSupported: supportedElements.includes("scenario"),
 			isFragmentSupported: supportedElements.includes("fragment"),
 			isHtmlSupported: supportedElements.includes("HTML"),
 			isViewSupported: supportedElements.includes("view"),
@@ -19,6 +20,7 @@ const useSupportedElements = () => {
 			isMermaidSupported: supportedElements.includes("mermaid"),
 			isPlantUmlSupported: supportedElements.includes("plant-uml") && !!diagramRendererUrl,
 			isBpmnSupported: supportedElements.includes("bpmn"),
+			isSaltSupported: supportedElements.includes("salt"),
 			isOpenApiSupported: supportedElements.includes("openApi"),
 			isVideoSupported: supportedElements.includes("video"),
 			isIconSupported: supportedElements.includes("icon"),

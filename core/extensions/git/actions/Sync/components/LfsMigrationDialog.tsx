@@ -44,14 +44,15 @@ const AffectedSummary = ({ stats }: { stats?: WorkspaceLfsMigrationStats | null 
 	const value = (text: string | undefined, width: string) =>
 		text === undefined ? <Skeleton className={`inline-block h-4 ${width} align-middle`} /> : text;
 
+	// `div`, not `p`: `Skeleton` renders a block, which is invalid inside a paragraph.
 	return (
-		<p className="font-medium">
+		<div className="font-medium">
 			{head}
 			{value(stats ? String(stats.fileCount) : undefined, "w-8")}
 			{middle}
 			{value(stats ? formatBytes(stats.totalSize, 1) : undefined, "w-16")}
 			{tail}
-		</p>
+		</div>
 	);
 };
 

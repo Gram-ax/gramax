@@ -5,6 +5,7 @@ import { useRouter } from "@core/Api/useRouter";
 import type { HomePageData } from "@core/SitePresenter/SitePresenter";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { GlobalAudioToolbar } from "@ext/ai/components/Audio/Toolbar";
+import { GitMaintenanceAlert } from "@ext/enterprise-cloud/components/GitMaintenanceAlert/GitMaintenanceAlert";
 import { GesCloudTopMenu } from "@ext/enterprise-cloud/components/HomePage/GesCloudTopMenu";
 import {
 	parseSignInErrorCode,
@@ -15,7 +16,7 @@ import { SignInGesCloudForm } from "../GesCloudSignInFormModal";
 
 export const GesCloudEditorHomePage = ({ data }: { data: HomePageData }) => {
 	const { conf, isLogged } = PageDataContextService.value;
-	const { enabled } = conf.enterpriseCloud;
+	const { enabled, url: gesCloudUrl } = conf.enterpriseCloud;
 	const router = useRouter();
 	const { inviteId, returnTo } = router.query;
 	const [signInError] = useState(() => parseSignInErrorCode(router.query[SIGN_IN_ERROR_PARAM_NAME]));
@@ -32,6 +33,7 @@ export const GesCloudEditorHomePage = ({ data }: { data: HomePageData }) => {
 	return (
 		<HomePageWrapper>
 			<GesCloudTopMenu section={data.views.global.section} />
+			{enabled && gesCloudUrl && <GitMaintenanceAlert className="home-alert mt-4" gesCloudUrl={gesCloudUrl} />}
 			{showCatalogs ? (
 				<HomePageCatalogListContent data={data} />
 			) : (

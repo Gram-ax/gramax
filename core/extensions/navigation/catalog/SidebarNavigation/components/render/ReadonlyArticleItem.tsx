@@ -1,16 +1,14 @@
 import Link from "@components/Atoms/Link";
 import Url from "@core-ui/ApiServices/Types/Url";
+import { NavigationConflictIndicator } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationConflictIndicator";
 import { NavigationIndicator } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationIndicator";
 import { NavigationItemLink } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationItemLink";
+import { NavigationRowTitle } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationRowTitle";
 import { NavigationTreeItemActions } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationTreeItemActions";
 import { ReadonlyMenuButton } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/ReadonlyMenuButton";
-import {
-	NAVIGATION_HOVER_ID_ATTR,
-	NAVIGATION_ROW_SELECTOR,
-} from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
+import { NAVIGATION_HOVER_ID_ATTR } from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { SidebarMenuItem, SidebarMenuSubButton, SidebarMenuSubItem } from "@ui-kit/Sidebar";
-import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import type { MouseEvent } from "react";
 
 interface ReadonlyArticleItemProps {
@@ -28,10 +26,9 @@ export const ReadonlyArticleItem = ({ data, level, isNested, isSelected, onClick
 
 	const body = (
 		<>
-			<span className="flex min-w-0 flex-1 items-center gap-2">
-				<TextOverflowTooltip offsetBoundarySelector={NAVIGATION_ROW_SELECTOR} side="right">
-					{data?.title || data?.external || <>&nbsp;</>}
-				</TextOverflowTooltip>
+			<span className="flex min-w-0 items-center gap-2">
+				{data.ref.path && <NavigationConflictIndicator path={data.ref.path} />}
+				<NavigationRowTitle>{data?.title || data?.external || <>&nbsp;</>}</NavigationRowTitle>
 			</span>
 			<NavigationTreeItemActions itemLink={data} />
 		</>

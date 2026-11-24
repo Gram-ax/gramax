@@ -7,7 +7,7 @@ import { type ExtendedWindow, InitialDataKeys } from "../../../../../../../apps/
 // Modules read the environment as they load, before any case sets its own.
 jest.mock("@app/resolveModule/env", () => ({
 	...jest.requireActual("@app/resolveModule/env"),
-	getExecutingEnvironment: jest.fn(() => "next"),
+	getExecutingEnvironment: jest.fn(() => "docportal"),
 }));
 
 const runIn = (env: Environment) => jest.mocked(getExecutingEnvironment).mockReturnValue(env);

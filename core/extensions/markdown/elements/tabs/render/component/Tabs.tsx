@@ -3,6 +3,8 @@ import { cn } from "@core-ui/utils/cn";
 // biome-ignore lint/style/noRestrictedImports: unable to fix this at now
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
+import useActiveTab from "@ext/markdown/elements/tabs/logic/useActiveTab";
+import useTabsBlockKey from "@ext/markdown/elements/tabs/logic/useTabsBlockKey";
 import type TabAttrs from "@ext/markdown/elements/tabs/model/TabAttrs";
 import TabActionButton from "@ext/markdown/elements/tabs/render/component/Helpers/TabActionButton";
 import getRenderedTabIndexes, {
@@ -10,7 +12,7 @@ import getRenderedTabIndexes, {
 } from "@ext/markdown/elements/tabs/render/logic/getRenderedTabIndexes";
 import type { PropertyID, PropertyValue } from "@ext/properties/models";
 import { ToggleGroup } from "@ui-kit/ToggleGroup";
-import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef } from "react";
 import TabCase from "./TabCase";
 
 interface TabsProps {
@@ -25,6 +27,7 @@ interface TabsProps {
 	onPropertyAdd?: (index: number, property: PropertyID, value?: string) => void;
 	onPropertyDelete?: (index: number, property: PropertyID) => void;
 	getTabProperties?: (index: number) => PropertyValue[];
+	onActiveTabChange?: (idx: number) => void;
 	/** Called once another tab is shown, not on the first render. */
 	onActiveChange?: (idx: number) => void;
 	className?: string;
@@ -70,24 +73,33 @@ const Tabs = (props: TabsProps) => {
 		onPropertyAdd,
 		onPropertyDelete,
 		getTabProperties,
+		onActiveTabChange,
 		onActiveChange,
 		isEdit = false,
 		isPrint = false,
 	} = props;
 	const resolvedView = useCatalogPropsStore((state) => state.data?.resolvedView);
-	const [activeTab, setActiveTab] = useState<number>(0);
+	const rootRef = useRef<HTMLDivElement>(null);
+	const tabsKey = useTabsBlockKey(rootRef);
 
 	const visibleIndexes = useMemo(
 		() => getRenderedTabIndexes(childAttrs, resolvedView, isEdit),
 		[childAttrs, resolvedView, isEdit],
 	);
-	const activeIdx = visibleIndexes.includes(activeTab) ? activeTab : (visibleIndexes[0] ?? 0);
+	const [activeIdx, setActiveTab] = useActiveTab(tabsKey, visibleIndexes);
 	useActiveTabChange(activeIdx, onActiveChange);
 
-	const onValueChange = useCallback((value: string) => {
-		if (!value.length) return;
-		setActiveTab(+value);
-	}, []);
+	const onValueChange = useCallback(
+		(value: string) => {
+			if (!value.length) return;
+			setActiveTab(+value);
+		},
+		[setActiveTab],
+	);
+
+	useEffect(() => {
+		onActiveTabChange?.(activeIdx);
+	}, [activeIdx, onActiveTabChange]);
 
 	if (!childAttrs.length || !visibleIndexes.length) return null;
 
@@ -100,7 +112,10 @@ const Tabs = (props: TabsProps) => {
 				"relative mb-[0.7em]",
 				hideSingleCase ? "print-single-tab" : "border border-secondary-border rounded-xl p-2",
 			)}
+			data-active-tab={isPrint ? undefined : activeIdx}
 			data-component="tabs"
+			data-tabs-key={tabsKey ?? undefined}
+			ref={rootRef}
 		>
 			{isPrint || hideSingleCase ? null : (
 				<div className="switch" contentEditable="false" suppressContentEditableWarning>
@@ -181,7 +196,7 @@ export default styled(Tabs)`
 		position: sticky;
 		top: 0;
 		z-index: var(--z-index-foreground);
-		background: var(--color-article-bg);
+		backdrop-filter: blur(0.875rem);
 		padding: 0.25rem 0;
 	}
 

@@ -6,6 +6,7 @@ import { ArticleDimensionsContext, createArticleDimensions } from "./useArticleD
 
 const renderResizer = (available: number) => {
 	const dimensions = createArticleDimensions();
+	dimensions.setNormalWidth(780);
 	dimensions.setWidth(available);
 	return render(
 		<TooltipProvider>
@@ -31,11 +32,6 @@ describe("ArticleWidthResizer", () => {
 	beforeEach(() => {
 		localStorage.clear();
 		useArticleWidthStore.setState({ width: "normal" });
-		document.documentElement.style.setProperty("--article-max-width", "780px");
-	});
-
-	afterEach(() => {
-		document.documentElement.style.removeProperty("--article-max-width");
 	});
 
 	it("is absent when there is no room to widen the column", () => {

@@ -5,6 +5,7 @@ import { cn } from "@core-ui/utils/cn";
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import { getSimpleExtensions } from "@ext/markdown/core/edit/logic/getExtensions";
+import { subscribeToInlineToolbarChanges } from "@ext/markdown/core/edit/logic/hooks/useShouldShowInlineToolbar";
 import type { InlineToolbarButtons } from "@ext/markdown/elements/article/edit/helpers/InlineEditPanel";
 import { InlineToolbar } from "@ext/markdown/elements/article/edit/helpers/InlineToolbar";
 import { CommentFooter } from "@ext/markdown/elements/comment/edit/components/Popover/CommentFooter";
@@ -145,6 +146,7 @@ export const CommentInput = memo((props: CommentInputProps) => {
 							buttons={inlineToolbarButtons}
 							editor={editor}
 							pluginKey="comment-inline-toolbar"
+							refreshOn={subscribeToInlineToolbarChanges}
 							shouldShow={shouldShow}
 						/>
 						<InlineLinkMenu

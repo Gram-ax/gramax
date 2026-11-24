@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // The catalog tree, addressed the way a user names it: by roles and accessible names. Functions
 // take a page and hand back a locator; hovering, clicking and waiting stay in the spec, where the
@@ -28,3 +28,48 @@ export const addSubArticleButton = (page: Page, parentTitle: string): Locator =>
 /** The row's "Article actions" menu trigger; the row reveals it on hover or focus. */
 export const articleActionsButton = (page: Page, title: string): Locator =>
 	navItem(page, title).getByRole("button", { name: "Article actions" });
+
+export const navItemChevron = (page: Page, title: string): Locator =>
+	navItem(page, title).getByRole("button", { name: /^(Expand|Collapse)$/ });
+
+export const reveal = async (page: Page, parentTitle: string, childTitle: string) => {
+	const child = navItem(page, childTitle);
+	if (!(await child.isVisible().catch(() => false))) {
+		await navItemChevron(page, parentTitle).click();
+	}
+	await expect(child).toBeVisible();
+	await child.click({ trial: true });
+};
+
+const nextFrame = (page: Page) =>
+	page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
+const isDropHighlighted = (row: Locator): Promise<boolean> =>
+	row.evaluate((element) => element.classList.contains("bg-secondary-bg-hover"));
+
+export const startDrag = async (page: Page, source: Locator) => {
+	const box = (await source.boundingBox())!;
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x, y + 12, { steps: 4 });
+	await expect(source).toHaveAttribute("aria-pressed", "true");
+};
+
+export const sweepOver = async (page: Page, target: Locator): Promise<boolean> => {
+	const box = (await target.boundingBox())!;
+	for (let y = box.y - 4; y <= box.y + box.height + 4; y += 1) {
+		await page.mouse.move(box.x + 50, y, { steps: 1 });
+		await nextFrame(page);
+		if (await isDropHighlighted(target)) return true;
+	}
+	return false;
+};
+
+export const dragInto = async (page: Page, source: Locator, target: Locator) => {
+	await startDrag(page, source);
+	expect(await sweepOver(page, target), "the target row becomes the 'into' drop target").toBe(true);
+	await page.mouse.up();
+};

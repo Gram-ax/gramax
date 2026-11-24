@@ -8,6 +8,12 @@ import colorToken from "@ext/markdown/elements/color/edit/model/colorToken";
 import fragmentToken from "@ext/markdown/elements/fragment/edit/model/fragmentToken";
 import fragmentLinkToken from "@ext/markdown/elements/fragment-link/edit/model/fragmentLinkToken";
 import galleryToken from "@ext/markdown/elements/gallery/edit/model/galleryToken";
+import {
+	gitConflictBaseSideToken,
+	gitConflictIncomingSideToken,
+	gitConflictMineSideToken,
+	gitConflictToken,
+} from "@ext/markdown/elements/gitConflict/edit/model/gitConflictToken";
 import headingToken from "@ext/markdown/elements/heading/edit/model/headingToken";
 import highlightToken from "@ext/markdown/elements/highlight/edit/model/token";
 import htmlToken from "@ext/markdown/elements/html/edit/models/htmlToken";
@@ -22,6 +28,8 @@ import { taskList } from "@ext/markdown/elements/list/edit/models/taskList/model
 import noteToken from "@ext/markdown/elements/note/edit/model/noteToken";
 import openApiToken from "@ext/markdown/elements/openApi/edit/models/openApiToken";
 import { questionToken } from "@ext/markdown/elements/question/edit/models/questionToken";
+import scenarioToken from "@ext/markdown/elements/scenario/edit/model/scenarioToken";
+import stepToken from "@ext/markdown/elements/scenario/edit/model/stepToken";
 import sourceCommentToken from "@ext/markdown/elements/sourceComment/edit/models/sourceCommentToken";
 import tableTokens from "@ext/markdown/elements/table/edit/model/tableTokens";
 import tabToken from "@ext/markdown/elements/tabs/edit/model/tab/tabToken";
@@ -38,14 +46,13 @@ import diagramsToken from "../../../../elements/diagrams/edit/models/diagramsTok
 import drawioToken from "../../../../elements/drawio/edit/model/drawioToken";
 import imageToken from "../../../../elements/image/edit/model/imageToken";
 import linkToken from "../../../../elements/link/edit/model/linkToken";
-import video from "../../../../elements/video/edit/model/videoToken";
+import videoToken from "../../../../elements/video/edit/model/videoToken";
 import type PrivateParserContext from "../../../Parser/ParserContext/PrivateParserContext";
 import type { ParseSpec } from "./from_markdown";
 import tokensModifier from "./tokensModifier";
 
 const getTokensByContext = (context?: PrivateParserContext): { [name: string]: ParseSpec } => {
 	return {
-		comment: commentToken(context),
 		fragment: fragmentToken(context),
 		snippet: fragmentToken(context),
 		icon: iconToken(context),
@@ -55,6 +62,13 @@ const getTokensByContext = (context?: PrivateParserContext): { [name: string]: P
 export const getTokens = (context?: PrivateParserContext): { [name: string]: ParseSpec } => {
 	const contextTokens = context ? getTokensByContext(context) : {};
 	const tokens = {
+		// Registered without a context too: a parse that has none would otherwise throw on an article
+		// whose comment a conflict left inline. `commentToken` already does nothing without one.
+		comment: commentToken(context),
+		gitConflict: gitConflictToken,
+		gitConflictMineSide: gitConflictMineSideToken,
+		gitConflictBaseSide: gitConflictBaseSideToken,
+		gitConflictIncomingSide: gitConflictIncomingSideToken,
 		link: linkToken(context),
 		image: imageToken(context),
 		inlineImage: inlineImageToken(context),
@@ -68,6 +82,8 @@ export const getTokens = (context?: PrivateParserContext): { [name: string]: Par
 		note: noteToken,
 		unsupported: unsupportedToken,
 		tabs: tabsToken,
+		scenario: scenarioToken,
+		step: stepToken,
 		gallery: galleryToken,
 		fence: fenceToken(),
 		code_block: codeBlockToken,
@@ -123,7 +139,7 @@ export const getTokens = (context?: PrivateParserContext): { [name: string]: Par
 		strong: { mark: "strong" },
 		code_inline: { mark: "code", noCloseToken: true },
 
-		video,
+		video: videoToken(context),
 		...contextTokens,
 
 		answer,

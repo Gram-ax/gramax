@@ -59,7 +59,7 @@ const ShareModal = (props: ShareProps) => {
 						<p
 							dangerouslySetInnerHTML={{
 								// biome-ignore lint/style/useNamingConvention: expected
-								__html: t("share.desc").replace("{{domain}}", sourceName),
+								__html: t("share.desc", { domain: sourceName }),
 							}}
 						/>
 					</div>

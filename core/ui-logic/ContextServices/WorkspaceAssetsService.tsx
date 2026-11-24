@@ -5,16 +5,16 @@ import type { GetPluginsResponse } from "@app/commands/workspace/assets/plugins/
 import CustomLogoDriver from "@core/utils/CustomLogoDriver";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type FetchResponse from "@core-ui/ApiServices/Types/FetchResponse";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import type ContextService from "@core-ui/ContextServices/ContextService";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { type CallApi, useApi } from "@core-ui/hooks/useApi";
 import useUpdateEffect from "@core-ui/hooks/useUpdateEffect";
 import { useWatchClient } from "@core-ui/hooks/useWatch";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import useTrigger from "@core-ui/triggers/useTrigger";
 import t from "@ext/localization/locale/translate";
-import { useSetting } from "@ext/settings/logic/hooks";
 import Theme from "@ext/Theme/Theme";
+import { useTheme } from "@ext/Theme/useTheme";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import { clearAllPlugins, loadPlugins, makePluginReady } from "@plugins/store";
 import { toast } from "@ui-kit/Toast";
@@ -40,14 +40,14 @@ export interface LogoManagerType {
 }
 
 export const useLogoManager = (workspacePath: WorkspacePath, theme: Theme, ignoreFetch?: boolean): LogoManagerType => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const [logo, setLogo] = useState("");
 	const [isLoading, setIsLoading] = useState(false);
 
 	const getLogo = useCallback(async () => {
 		setIsLoading(true);
 		try {
-			const url = apiUrlCreator.getHomeLogo(workspacePath, theme);
+			const url = getApiUrlCreator().getHomeLogo(workspacePath, theme);
 			const response = await FetchService.fetch(url);
 			if (!response.ok) return "";
 			const logo = await response.text();
@@ -58,7 +58,7 @@ export const useLogoManager = (workspacePath: WorkspacePath, theme: Theme, ignor
 		} finally {
 			setIsLoading(false);
 		}
-	}, [workspacePath, theme, apiUrlCreator]);
+	}, [workspacePath, theme, getApiUrlCreator]);
 
 	const refreshLogo = useCallback(async () => {
 		const logo = await getLogo();
@@ -72,17 +72,17 @@ export const useLogoManager = (workspacePath: WorkspacePath, theme: Theme, ignor
 
 	const updateLogo = useCallback(
 		async (logo: any) => {
-			const url = apiUrlCreator.updateHomeLogo(workspacePath, theme);
+			const url = getApiUrlCreator().updateHomeLogo(workspacePath, theme);
 			await FetchService.fetch(url, logo);
 			setLogo(logo);
 		},
-		[workspacePath, theme, apiUrlCreator],
+		[workspacePath, theme, getApiUrlCreator],
 	);
 
 	const deleteLogo = useCallback(() => {
-		const url = apiUrlCreator.deleteHomeLogo(workspacePath, theme);
+		const url = getApiUrlCreator().deleteHomeLogo(workspacePath, theme);
 		return FetchService.fetch(url);
-	}, [workspacePath, theme, apiUrlCreator]);
+	}, [workspacePath, theme, getApiUrlCreator]);
 
 	return {
 		logo,
@@ -127,11 +127,11 @@ interface WorkspaceAssetsType {
 }
 
 export const useWorkspaceAssets = (workspacePath?: string): WorkspaceAssetsType => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const [initialStyle, setInitialStyle] = useState("");
 	const getCustomStyle = useCallback(async () => {
 		if (!workspacePath) return "";
-		const url = apiUrlCreator.getCustomStyleAsset(workspacePath);
+		const url = getApiUrlCreator().getCustomStyleAsset(workspacePath);
 		try {
 			const res = await FetchService.fetch(url);
 			if (!res.ok) return "";
@@ -140,7 +140,7 @@ export const useWorkspaceAssets = (workspacePath?: string): WorkspaceAssetsType 
 			// a fetch dropped by the network or by leaving the page leaves the default style
 			return "";
 		}
-	}, [workspacePath]);
+	}, [workspacePath, getApiUrlCreator]);
 
 	useWatchClient(async () => {
 		const styles = await getCustomStyle();
@@ -150,10 +150,10 @@ export const useWorkspaceAssets = (workspacePath?: string): WorkspaceAssetsType 
 	const setCustomStyle = useCallback(
 		async (style: string) => {
 			if (!workspacePath) return;
-			const url = apiUrlCreator.setCustomStyleAsset(workspacePath);
+			const url = getApiUrlCreator().setCustomStyleAsset(workspacePath);
 			return FetchService.fetch(url, style);
 		},
-		[workspacePath],
+		[workspacePath, getApiUrlCreator],
 	);
 
 	return {
@@ -191,7 +191,7 @@ class WorkspaceAssetsService implements ContextService {
 		const { updateStyle } = useStyleManager();
 		const workspace = WorkspaceService.current() || { path: undefined };
 		const { forceUpdateLogoInStorage } = updateCustomLogo(workspace.path);
-		const [theme] = useSetting("general.theme");
+		const theme = useTheme();
 
 		const { logo: logoDark, refreshLogo: refreshDarkLogo } = useLogoManager(workspace.path, Theme.dark);
 		const { logo: logoLight, refreshLogo: refreshLightLogo } = useLogoManager(workspace.path, Theme.light);
@@ -225,11 +225,11 @@ class WorkspaceAssetsService implements ContextService {
 			updateStyle(await getCustomStyle());
 		}, [updateStyle, getCustomStyle]);
 
-		const refreshHomeLogo = async () => {
+		const refreshHomeLogo = useCallback(async () => {
 			await refreshDarkLogo();
 			await refreshLightLogo();
 			forceUpdateLogoInStorage();
-		};
+		}, [refreshDarkLogo, refreshLightLogo, forceUpdateLogoInStorage]);
 
 		useUpdateEffect(() => {
 			void refreshPlugin();
@@ -239,13 +239,12 @@ class WorkspaceAssetsService implements ContextService {
 			void refreshStyle();
 		}, [workspace.path]);
 
-		return (
-			<WorkspaceAssetsContext.Provider
-				value={{ refreshHomeLogo, homeLogo: logo, updateStyle, refreshStyle, refreshPlugin }}
-			>
-				{children}
-			</WorkspaceAssetsContext.Provider>
+		const value = useMemo(
+			() => ({ refreshHomeLogo, homeLogo: logo, updateStyle, refreshStyle, refreshPlugin }),
+			[refreshHomeLogo, logo, updateStyle, refreshStyle, refreshPlugin],
 		);
+
+		return <WorkspaceAssetsContext.Provider value={value}>{children}</WorkspaceAssetsContext.Provider>;
 	}
 
 	value() {

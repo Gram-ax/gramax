@@ -53,8 +53,8 @@ install() {
 }
 
 fetch_gh_ratelimit() {
-    curl -fsS https://api.github.com/rate_limit \
-        | awk -F'[:,]' '/"core":/{c=1} c && /"remaining"/ {gsub(/ /,"",$2); print $2; exit}'
+    curl -fsS --connect-timeout 5 --max-time 10 https://api.github.com/rate_limit \
+	| awk -F'[:,]' '/"core":/{c=1} c && /"remaining"/ {gsub(/ /,"",$2); print $2; exit}'
 }
 
 if [ "$CI_MODE" = true ] && [ -n "${NPM_AUTH:-}" ]; then
@@ -101,7 +101,7 @@ if [ "$COMPILE_WASM" = true ]; then
 fi
 
 if [ "$COMPILE_NODE" = true ]; then
-    bun run --cwd apps/next/crates/next-gramax-core build
+    bun run --cwd apps/docportal/crates/gramax-core-native build
 fi
 
 echo "Compiling schemes"

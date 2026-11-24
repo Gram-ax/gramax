@@ -42,11 +42,13 @@ _read_dir_stats
 _mv
 _read_dir
 _read_file
+_stored_file
 _read_link
 _remove_dir
 _getstat
 _rmfile
 _write_file
+_append_file
 _count_changed_files
 _store
 _get_store
@@ -54,7 +56,9 @@ _git_read_dir
 _git_file_stat
 _git_file_exists
 _git_read_file
+_lfs_pointer
 _git_read_dir_stats
+_git_list_files
 _is_bare
 _is_init
 _find_refs_by_globs

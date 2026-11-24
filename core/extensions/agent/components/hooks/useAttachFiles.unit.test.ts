@@ -10,16 +10,14 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	__esModule: true,
 	default: { fetch: (...args: unknown[]) => mockFetch(...args) },
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	__esModule: true,
-	default: {
-		value: {
-			getAgentSessionUploadAttachmentUrl: (_sid: string, name: string) => name,
-			getAgentSessionDeleteAttachmentUrl: (sid: string, storagePath: string) => `delete:${sid}/${storagePath}`,
-		},
-	},
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {
+		getAgentSessionUploadAttachmentUrl: (_sid: string, name: string) => name,
+		getAgentSessionDeleteAttachmentUrl: (sid: string, storagePath: string) => `delete:${sid}/${storagePath}`,
+	};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@ext/agent/components/store/ChatStore", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,

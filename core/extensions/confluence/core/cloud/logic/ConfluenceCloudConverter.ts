@@ -11,6 +11,7 @@ import CONFLUENCE_EXTENSION_TYPES from "@ext/confluence/core/cloud/model/conflue
 import generateConfluenceArticleLink from "@ext/confluence/core/logic/generateConfluenceArticleLink";
 import type { ConfluenceArticle } from "@ext/confluence/core/model/ConfluenceArticle";
 import type ConfluenceConverter from "@ext/confluence/core/model/ConfluenceConverter";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import type { JSONContent } from "@tiptap/core";
 import getConfluenceExtension from "../../api/getConfluenceExtension";
@@ -79,12 +80,20 @@ export default class ConfluenceCloudConverter implements ConfluenceConverter {
 
 			const foundAttachment = this._pageAttachments.find((attachment) => attachment.fileId === fileId);
 
-			if (!foundAttachment) throw new Error(`${t("confluence.error.couldnt-find-fileId")} ${fileId}`);
+			if (!foundAttachment) {
+				const values = { fileId };
+				throw new DefaultError(t("confluence.error.couldnt-find-fileId", values), null, {
+					messageTemplate: { key: "confluence.error.couldnt-find-fileId", values },
+				});
+			}
 
 			const { fileNameWithoutExtension, extension } = getConfluenceExtension(foundAttachment.title);
 
 			if (!extension) {
-				throw new Error(`${t("import.error.ext-not-supported")} ${foundAttachment.mediaType}`);
+				const values = { ext: foundAttachment.mediaType };
+				throw new DefaultError(t("import.error.ext-not-supported", values), null, {
+					messageTemplate: { key: "import.error.ext-not-supported", values },
+				});
 			}
 
 			assertMaxFileSize(foundAttachment.fileSize);

@@ -1,7 +1,8 @@
 import Anchor from "@components/controls/Anchor";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleTooltipService from "@core-ui/ContextServices/ArticleTooltip";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+// biome-ignore lint/style/noRestrictedImports: Existing styles, unchanged by the API store migration.
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import type { Property, PropertyUsage } from "@ext/properties/models";
@@ -54,7 +55,7 @@ const ActionWarning = (props: ActionWarningProps) => {
 	} = props;
 	const [isOpen, setIsOpen] = useState(initialIsOpen);
 	const [usages, setUsages] = useState<PropertyUsage[]>([]);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const fetchPropertyUsages = async () => {
 		if (!data || !editData || !data?.values?.length) return;
@@ -105,8 +106,8 @@ const ActionWarning = (props: ActionWarningProps) => {
 										<div className="rounded-lg border">
 											<Table>
 												<TableBody className="[&_tr:last-child]:border-0">
-													{usages.map((usage, index) => (
-														<TableRow key={`${usage.title}-${index}`}>
+													{usages.map((usage) => (
+														<TableRow key={usage.linkPath}>
 															<TableCell>
 																<Label>
 																	<Anchor

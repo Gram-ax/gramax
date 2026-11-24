@@ -2,9 +2,13 @@ import type { BuildConfig } from "bun";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import compileTimeEnv from "../../../scripts/compileTimeEnv.mjs";
 import isProduction from "../../../scripts/isProduction.mjs";
 import { browserAssertPlugin } from "./plugins/client/browserAssertPlugin";
+import { isBugsnagUploadEnabled, uploadSourceMapsToBugsnag } from "./plugins/client/bugsnagSourceMaps";
+import { bundledWorkerPlugin, bundleWorkers } from "./plugins/client/bundledWorkerPlugin";
 import { copyFaviconPlugin } from "./plugins/client/copyFaviconPlugin";
+import { externalizeFontsPlugin } from "./plugins/client/externalizeFonts";
 import { fixBrokenChunkExports } from "./plugins/client/fixBrokenChunkExports";
 import { lucideNoTreeShakePlugin } from "./plugins/client/lucideNoTreeShakePlugin";
 import { otelBrowserEntryPlugin } from "./plugins/client/otelBrowserEntryPlugin";
@@ -17,9 +21,26 @@ type BuildOptions = BuildConfig & {
 	metafile: string;
 };
 
+// Bugsnag groups events by the build version the server bakes in (`build/server.ts` sets the same one),
+// and finds the source maps by it.
+compileTimeEnv.setBuildVersion("docportal");
+const uploadSourceMaps = isBugsnagUploadEnabled();
+
 // React and other libraries drop their development code only when NODE_ENV says production.
 const productionEnv = isProduction() ? { NODE_ENV: "production" } : {};
 const productionDefine = isProduction() ? { "process.env.NODE_ENV": JSON.stringify("production") } : {};
+
+// HOTFIX STOPGAP (release/2026.11): only the Excel preview worker is bundled, by its path. develop bundles every
+// `new URL("./*.worker.ts", import.meta.url)` of the client; on merging the release into develop, keep that version.
+const workerBundles = await bundleWorkers(
+	[
+		path.resolve(
+			dirname,
+			"../../../core/extensions/markdown/elements/file/edit/components/Preview/Views/ExcelRenderer/excelParse.worker.ts",
+		),
+	],
+	path.resolve(process.cwd(), "dist/assets"),
+);
 
 const result = await Bun.build({
 	metafile: "../meta.json",
@@ -30,7 +51,8 @@ const result = await Bun.build({
 	splitting: true,
 	minify: true,
 	publicPath: "./",
-	sourcemap: isProduction() ? "none" : "inline",
+	// Maps for Bugsnag are written beside the chunks, uploaded below and deleted: the image never serves them.
+	sourcemap: uploadSourceMaps ? "external" : isProduction() ? "none" : "inline",
 	naming: {
 		chunk: "[name]-[hash].[ext]",
 		asset: "[name]-[hash].[ext]",
@@ -51,6 +73,8 @@ const result = await Bun.build({
 		processStubPlugin(),
 		browserAssertPlugin(),
 		copyFaviconPlugin(dirname),
+		externalizeFontsPlugin({ development: !isProduction() }),
+		bundledWorkerPlugin(/\/ExcelRenderer\/createExcelWorker\.ts$/, workerBundles),
 	],
 } as BuildOptions);
 
@@ -60,6 +84,15 @@ if (!result.success) {
 }
 
 fixBrokenChunkExports(path.resolve(process.cwd(), "dist/assets"));
+
+if (uploadSourceMaps) {
+	await uploadSourceMapsToBugsnag({
+		apiKey: process.env.BUGSNAG_API_KEY as string,
+		appVersion: process.env.BUILD_VERSION as string,
+		assetsDir: path.resolve(process.cwd(), "dist/assets"),
+		endpoint: process.env.BUGSNAG_SOURCE_MAPS_ENDPOINT,
+	});
+}
 
 const root = path.resolve(dirname, "../../..");
 

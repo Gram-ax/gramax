@@ -1,0 +1,47 @@
+# The checks of the automatic merge into develop that a pipeline cannot make by
+# itself: the description, the product's agreement the author confirms, size,
+# the review verdict, threads, develop, risk zones, agent MRs (twelve criteria,
+# board epic «Автомерж MR в develop»). The code is gx/merge-bot src/gate/merge-gate.ts
+# at the commit MERGE_GATE_REF, a project CI variable the owners of `*` set: a
+# branch of this project cannot change the rules it is judged by, and neither can
+# a push to merge-bot's master. The merge queue runs the same commit.
+merge-gate:
+  stage: test
+  interruptible: true
+  timeout: 15m
+  tags:
+    - kubernetes01-gramax
+  image: $CI_REGISTRY_IMAGE/ai:$USE_IMAGE_TAG
+  # Keep a runnable gate even while review-ai awaits Play. Retry this job after
+  # review/approvals; live merge-bot does so once its criteria pass. A verified
+  # queue merge reuses the author's review without another manual click.
+  needs: []
+  variables:
+    GIT_STRATEGY: none
+    GITLAB_HOST: $CI_SERVER_HOST
+    # The gate reads the MR's notes, pipelines and job artifacts, which
+    # CI_JOB_TOKEN cannot. The token's account is the agent (criterion 12).
+    GITLAB_TOKEN: $AI_GITLAB_TOKEN
+    GITLAB_API_URL: $CI_API_V4_URL
+    NO_PROXY: $CI_SERVER_HOST
+  rules:
+    - !reference [.rules, default-pipeline-guards]
+    # In shadow the gate only shows; the launch day removes allow_failure.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
+      allow_failure: true
+  script:
+    - |
+      set -eu
+      if [ -z "${MERGE_GATE_REF:-}" ]; then
+        echo "MERGE_GATE_REF is not set: the project CI variable pins the gx/merge-bot commit the gate runs" >&2
+        exit 2
+      fi
+      git config --global url."https://oauth2:${AI_GITLAB_TOKEN}@${CI_SERVER_HOST}/".insteadOf "https://${CI_SERVER_HOST}/"
+      git init -q "$CI_PROJECT_DIR/gate"
+      cd "$CI_PROJECT_DIR/gate"
+      git fetch -q --depth 1 "https://${CI_SERVER_HOST}/gx/merge-bot.git" "$MERGE_GATE_REF"
+      git checkout -q FETCH_HEAD
+      # MERGE_QUEUE_BOT_LOGIN: the queue's pushes of develop are its own, not the author's.
+      bun src/gate/merge-gate.ts --project ics/doc-reader --queue-bot "${MERGE_QUEUE_BOT_LOGIN:-}" "$CI_MERGE_REQUEST_IID"
+  # Nothing of the project is checked out: the default metrics scripts are not there.
+  after_script: []

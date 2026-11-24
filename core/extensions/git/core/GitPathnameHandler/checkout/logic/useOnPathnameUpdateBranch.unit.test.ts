@@ -1,5 +1,5 @@
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import { renderHook } from "@testing-library/react";
@@ -55,7 +55,7 @@ const apiUrlCreator = new ApiUrlCreator("/", "repo", "folder/article.md");
 const mount = () =>
 	renderHook(() => useOnPathnameUpdateBranch(), {
 		wrapper: ({ children }: { children: ReactNode }) =>
-			createElement(ApiUrlCreatorService.Provider, {
+			createElement(ApiUrlCreatorStoreProvider, {
 				value: apiUrlCreator,
 				// biome-ignore lint/correctness/noChildrenProp: Provider requires children in its props type
 				children: createElement(Fragment, null, children),

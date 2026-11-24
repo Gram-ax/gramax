@@ -169,7 +169,7 @@ describe("Repository fetch event", () => {
 			},
 		]);
 		expect(event.error).toBe(getGitErrorText(thrown, ""));
-		expect(event.error).toContain(REPO_NAME);
+		expect(event.error).toContain("localhost:8174/missingRep.git");
 		expect(event.error).not.toMatch(/<|Args|test-email/);
 	});
 

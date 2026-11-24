@@ -26,3 +26,11 @@ export const isPermissionDenied = (e: unknown): boolean => {
 	const { code, name } = (e ?? {}) as { code?: string; name?: string };
 	return [code, name].some((v) => v?.toLowerCase() === "permissiondenied");
 };
+
+export const isNotFound = (e: unknown): boolean => {
+	const { code, name } = (e ?? {}) as { code?: string; name?: string };
+	return [code, name].some((value) => {
+		const normalized = value?.toLowerCase();
+		return normalized === "enoent" || normalized === "notfound";
+	});
+};

@@ -7,6 +7,7 @@ import {
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
 import { act, render } from "@testing-library/react";
 import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 jest.mock("@core-ui/ContextServices/ArticleRef", () => ({
 	__esModule: true,
@@ -73,6 +74,25 @@ describe("ArticleComponentResizer", () => {
 		const media = container.querySelector<HTMLElement>("#nested");
 		expect(media.style.width).toBe(expected);
 		expect(media.parentElement.style.marginLeft).toBe("");
+	});
+
+	test.each([
+		{ scale: undefined, defaultScale: "100%", expected: "width:100%" },
+		{ scale: 50, defaultScale: "100%", expected: "width:50%" },
+		{ scale: "50", defaultScale: undefined, expected: "width:50%" },
+		{ scale: 150, defaultScale: undefined, expected: "width:100%" },
+		{ scale: "640px", defaultScale: "100%", expected: "width:min(640px, 100%)" },
+	])(
+		"a server render gives a block scaled to $scale (default $defaultScale) the style $expected",
+		({ scale, defaultScale, expected }) => {
+			const html = renderToStaticMarkup(createElement(ArticleComponentResizer, { scale, defaultScale }));
+
+			expect(html).toContain(`style="${expected};`);
+		},
+	);
+
+	test("a server render leaves a block without a scale to its own width", () => {
+		expect(renderToStaticMarkup(createElement(ArticleComponentResizer))).toContain('style="max-width:100%"');
 	});
 
 	test("reuses cached measurements and releases the observer after the last consumer leaves", () => {
@@ -174,7 +194,7 @@ describe("ArticleComponentResizer", () => {
 		const { container } = render(createElement(ArticleComponentResizer, { scale: 50 }, createElement("div")));
 		const resizable = container.firstElementChild?.firstElementChild as HTMLElement;
 		act(() => resize([resizeEntry(target, 0)], {} as ResizeObserver));
-		expect(resizable.style.width).toBe("");
+		expect(resizable.style.width).toBe("50%");
 		act(() => resize([resizeEntry(target, 200)], {} as ResizeObserver));
 		expect(resizable.style.width).toBe("100px");
 		act(() => resize([resizeEntry(target, 300)], {} as ResizeObserver));

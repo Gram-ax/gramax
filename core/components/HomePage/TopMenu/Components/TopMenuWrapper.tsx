@@ -1,10 +1,19 @@
+import { useHomeLayoutEditBarSlot } from "@components/HomePage/HomeLayoutEditBarSlot";
+import { useHomepageLayoutStore } from "@components/HomePage/store/homepageLayoutStore";
 import { cn } from "@core-ui/utils/cn";
 import type React from "react";
 
 const TopMenuWrapper = ({ children, className }: { children: React.ReactNode; className?: string }) => {
+	const editBar = useHomeLayoutEditBarSlot();
+	const isEditing = useHomepageLayoutStore((state) => state.editScope !== null) && editBar !== null;
+
 	return (
 		<div
-			className={cn("w-full bg-alpha-40 top-0 pt-[var(--home-titlebar-offset,0rem)]", className)}
+			className={cn(
+				"w-full bg-alpha-40 top-0 pt-[var(--home-titlebar-offset,0rem)]",
+				isEditing && "bg-primary-bg",
+				className,
+			)}
 			data-qa="top-menu"
 			data-testid="top-menu"
 			role="menubar"
@@ -13,11 +22,21 @@ const TopMenuWrapper = ({ children, className }: { children: React.ReactNode; cl
 			<div className="top-menu">
 				<div
 					className={cn(
-						"flex flex-row items-center justify-between py-1.5 lg:py-2.5",
+						"grid py-1.5 lg:py-2.5",
 						"[.menu-open[data-state=open]_&]:bg-[hsl(var(--alpha-high-05))]",
 					)}
 				>
-					{children}
+					<div
+						className={cn(
+							"col-start-1 row-start-1 flex flex-row items-center justify-between",
+							isEditing && "invisible",
+						)}
+					>
+						{children}
+					</div>
+					{isEditing && (
+						<div className="col-start-1 row-start-1 flex min-w-0 items-center" ref={editBar?.setSlot} />
+					)}
 				</div>
 			</div>
 		</div>

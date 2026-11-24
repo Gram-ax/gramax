@@ -5,12 +5,17 @@ import type { ParseSpec } from "@ext/markdown/core/edit/logic/Prosemirror/from_m
 import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import assignArticleComment from "@ext/markdown/elements/comment/edit/logic/assignArticleComment";
 import { COMMENT_TOKEN_TYPES } from "@ext/markdown/elements/comment/edit/model/consts";
-import { FLOAT_NODES } from "@ext/markdown/elements/float/edit/model/consts";
+import { FLOAT_ALIGN_VALUES, FLOAT_NODES } from "@ext/markdown/elements/float/edit/model/consts";
 import { PROPERTY_NODES } from "@ext/properties/models/consts";
 
 const readAttr = (tok: any, name: string) => {
 	if (Array.isArray(tok?.attrs)) return tok.attrs.find(([key]: [string]) => key === name)?.[1] ?? null;
 	return tok?.attrs?.[name] ?? null;
+};
+
+const readFloat = (tok: any) => {
+	const float = readAttr(tok, "float");
+	return FLOAT_ALIGN_VALUES.includes(float) ? float : null;
 };
 
 const tokensModifier = (
@@ -44,7 +49,7 @@ const tokensModifier = (
 					}
 
 					if (needsFloat) {
-						const float = readAttr(tok, "float");
+						const float = readFloat(tok);
 						if (float) newAttrs.float = float;
 					}
 
@@ -78,7 +83,7 @@ const tokensModifier = (
 					}
 
 					if (needsFloat) {
-						const float = readAttr(tok, "float");
+						const float = readFloat(tok);
 						if (float) attrs.float = float;
 					}
 
@@ -110,7 +115,7 @@ const tokensModifier = (
 					}
 
 					if (needsFloat) {
-						const float = readAttr(tok, "float");
+						const float = readFloat(tok);
 						if (float) result.float = float;
 					}
 

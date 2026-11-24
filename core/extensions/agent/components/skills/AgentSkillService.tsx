@@ -3,7 +3,8 @@ import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import ArticleAgentSkill from "@ext/agent/components/skills/Article/ArticleAgentSkill";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
-import { createContext, useContext, useState } from "react";
+import { providerItemOf, registerPublishEntryOpener } from "@ext/git/core/GitPublish/logic/publishEntryOpeners";
+import { createContext, useContext, useMemo, useState } from "react";
 
 export type AgentSkillContextType = {
 	skills: Map<string, ProviderItemProps>;
@@ -21,23 +22,20 @@ class AgentSkillService {
 	private _setSkills: (skills: Map<string, ProviderItemProps>) => void = () => {};
 	private _setSelectedID: (selectedID: string | null) => void = () => {};
 	private _bumpRemoteVersion: () => void = () => {};
-	private _isNext: boolean;
+	private _isDocportal: boolean;
 
 	Init = ({ children }: { children: JSX.Element }): JSX.Element => {
 		const [skills, setSkills] = useState<Map<string, ProviderItemProps>>(new Map());
 		const [selectedID, setSelectedID] = useState<string | null>(null);
 		const [remoteVersion, setRemoteVersion] = useState(0);
-		const { isNext } = usePlatform();
+		const { isDocportal } = usePlatform();
 
-		this._isNext = isNext;
+		this._isDocportal = isDocportal;
 		this._setSkills = setSkills;
 		this._setSelectedID = setSelectedID;
 		this._bumpRemoteVersion = () => setRemoteVersion((v) => v + 1);
-		return (
-			<AgentSkillContext.Provider value={{ skills, selectedID, remoteVersion }}>
-				{children}
-			</AgentSkillContext.Provider>
-		);
+		const value = useMemo(() => ({ skills, selectedID, remoteVersion }), [skills, selectedID, remoteVersion]);
+		return <AgentSkillContext.Provider value={value}>{children}</AgentSkillContext.Provider>;
 	};
 
 	get value(): AgentSkillContextType {
@@ -49,9 +47,9 @@ class AgentSkillService {
 		if (isRemote) this._bumpRemoteVersion();
 	}
 
-	closeItem() {
+	closeItem({ refresh = true } = {}) {
 		ArticleViewService.setDefaultView();
-		if (!this._isNext) refreshPage();
+		if (refresh && !this._isDocportal) refreshPage();
 		this._setSelectedID(null);
 	}
 
@@ -61,4 +59,12 @@ class AgentSkillService {
 	}
 }
 
-export default new AgentSkillService();
+const service = new AgentSkillService();
+registerPublishEntryOpener((entry) => {
+	const item = providerItemOf(entry, "agentSkill");
+	if (!item) return false;
+	service.openItem(item);
+	return true;
+});
+
+export default service;

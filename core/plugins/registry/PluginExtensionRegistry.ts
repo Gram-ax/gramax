@@ -1,5 +1,5 @@
 import type { Extension as ExtensionSDK } from "@gramax/sdk/editor";
-import { type ExtensionRegistryInterface, ExtensionType, type ExtensionTypeMapper } from "@plugins/types";
+import { ExtensionType, type ExtensionTypeMapper } from "@plugins/types";
 import type { MarkSpec, NodeSpec } from "@tiptap/pm/model";
 import { PluginRegistry } from "./PluginRegistry";
 
@@ -17,10 +17,10 @@ function isMarkSpec(
 	return extensionType === "mark";
 }
 
-export class PluginExtensionRegistry
-	extends PluginRegistry<ExtensionType, Map<string, ExtensionTypeMapper[ExtensionType][]>>
-	implements ExtensionRegistryInterface
-{
+export class PluginExtensionRegistry extends PluginRegistry<
+	ExtensionType,
+	Map<string, ExtensionTypeMapper[ExtensionType][]>
+> {
 	registerExtension(pluginId: string, extension: ExtensionSDK) {
 		const ext = extension.addExtension?.();
 		const schema = extension.addSchema?.();

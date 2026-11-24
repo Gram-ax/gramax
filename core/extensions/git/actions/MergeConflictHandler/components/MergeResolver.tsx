@@ -2,6 +2,7 @@ import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpd
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import LogsLayout from "@components/Layouts/LogsLayout";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
+import { useApiUrlCreator, useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
 import t from "@ext/localization/locale/translate";
@@ -21,9 +22,9 @@ import { GitMerge } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import FetchService from "../../../../../ui-logic/ApiServices/FetchService";
 import MimeTypes from "../../../../../ui-logic/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "../../../../../ui-logic/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "../../../../../ui-logic/ContextServices/ModalToOpenService/ModalToOpenService";
 import BranchUpdaterService from "../../Branch/BranchUpdaterService/logic/BranchUpdaterService";
+import tryOpenMergeResolver from "../logic/tryOpenMergeResolver";
 import MergeConflictHandler from "./MergeConflictHandler";
 
 export interface MergeResolverProps {
@@ -31,12 +32,14 @@ export interface MergeResolverProps {
 	onResolve?: () => void;
 	onAbort?: () => void;
 	onUpdateBranch?: boolean;
+	description?: string;
 }
 
-const MergeResolver = ({ mergeData, onResolve, onAbort, onUpdateBranch = true }: MergeResolverProps) => {
+const MergeResolver = ({ mergeData, onResolve, onAbort, onUpdateBranch = true, description }: MergeResolverProps) => {
 	const localizeKey = mergeData.caller === MergeConflictCaller.Branch ? "branch" : "sync";
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
+	const getApiUrlCreator = useGetApiUrlCreator();
 
 	const [loading, setLoading] = useState(false);
 	const [isOpen, setIsOpen] = useState(true);
@@ -51,22 +54,37 @@ const MergeResolver = ({ mergeData, onResolve, onAbort, onUpdateBranch = true }:
 	);
 
 	const onClose = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		window.onbeforeunload = undefined;
 		if (onUpdateBranch) await BranchUpdaterService.updateBranch(apiUrlCreator);
 		await ArticleUpdaterService.update(apiUrlCreator);
 		ModalToOpenService.resetValue();
 		onResolve?.();
-	}, [apiUrlCreator, onResolve, onUpdateBranch]);
+	}, [onResolve, onUpdateBranch, getApiUrlCreator]);
 
 	const handleAbortConfirm = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		setIsConfirmOpen(false);
 		setIsOpen(false);
 
 		ModalToOpenService.setValue(ModalToOpen.Loading);
-		await FetchService.fetch<void>(apiUrlCreator.abortMerge());
+		const res = await FetchService.fetch<MergeData>(apiUrlCreator.abortMerge());
+		const freshMergeData = res.ok ? await res.json() : null;
 		ModalToOpenService.resetValue();
+
+		if (freshMergeData && !freshMergeData.ok && !freshMergeData.deferred) {
+			tryOpenMergeResolver({
+				mergeData: freshMergeData,
+				onResolve,
+				onAbort,
+				onUpdateBranch,
+				description: t("git.merge.conflict.resolver.description-after-failed-abort"),
+			});
+			return;
+		}
+
 		onAbort?.();
-	}, [apiUrlCreator, onAbort]);
+	}, [onAbort, onResolve, onUpdateBranch, getApiUrlCreator]);
 
 	const onOpenChange = useCallback(
 		(open: boolean) => {
@@ -85,7 +103,7 @@ const MergeResolver = ({ mergeData, onResolve, onAbort, onUpdateBranch = true }:
 			<Dialog onOpenChange={onOpenChange} open={isOpen}>
 				<DialogContent size="FS">
 					<DialogHeaderTemplate
-						description={t("git.merge.conflict.resolver.description")}
+						description={description ?? t("git.merge.conflict.resolver.description")}
 						icon={GitMerge}
 						title={t("git.merge.conflict.resolver.title")}
 					/>

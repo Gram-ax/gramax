@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Locator, test } from "@playwright/test";
 import type BaseSharedPage from "@shared-pom/page";
 import type { Editor } from "@tiptap/core";
@@ -25,16 +26,16 @@ export type SetMarkdownOpts = {
 };
 
 const toolbarIconMap: Record<ToolbarButton, string> = {
-	bold: '[data-testid="tb-bold"]',
-	italic: '[data-testid="tb-italic"]',
-	strikethrough: '[data-testid="tb-strikethrough"]',
-	headers: '[data-testid="tb-headers"]',
-	lists: '[data-testid="tb-lists"]',
-	code: '[data-testid="tb-code"]',
-	table: '[data-testid="tb-table"]',
-	note: '[data-testid="tb-note"]',
-	notes: '[data-testid="tb-notes"]',
-	semiBlocks: '[data-testid="tb-semi-blocks"]',
+	bold: "tb-bold",
+	italic: "tb-italic",
+	strikethrough: "tb-strikethrough",
+	headers: "tb-headers",
+	lists: "tb-lists",
+	code: "tb-code",
+	table: "tb-table",
+	note: "tb-note",
+	notes: "tb-notes",
+	semiBlocks: "tb-semi-blocks",
 };
 
 const CURSOR_MARKER = "GXCURSORPOSITIONMARKER";
@@ -97,9 +98,11 @@ export class ArticleEditorPom extends EditorPom<CatalogPage> {
 	}
 
 	// The testid sits on ContentEditor's wrapper; ProseMirror mounts its own contenteditable
-	// node as a child of it, and DOM focus lands there, not on the wrapper.
+	// node as a child of it, and DOM focus lands there, not on the wrapper. Only the direct child:
+	// an open comment thread renders its own editors, ProseMirror too, deeper inside the article.
 	get proseMirror(): Locator {
-		return this.editable.locator(".ProseMirror");
+		// biome-ignore lint/plugin: SmallEditor and fragment editors have no common accessible role or name
+		return this.editable.locator(":scope > .ProseMirror");
 	}
 
 	async markdown(): Promise<string> {
@@ -109,6 +112,8 @@ export class ArticleEditorPom extends EditorPom<CatalogPage> {
 
 	async setMarkdown(markdown: string, opts?: SetMarkdownOpts) {
 		const hasCursor = markdown.includes("(*)");
+		// Reusing the same marker leaves identical content props, so React skips replacing the edited document.
+		const cursorMarker = `${CURSOR_MARKER}${randomUUID()}`;
 		// A direct write before the editor finishes mounting races its initial empty-content save.
 		// Wait until the editor owns the article before replacing its Markdown.
 		await expect(this.body).toBeVisible();
@@ -131,7 +136,7 @@ export class ArticleEditorPom extends EditorPom<CatalogPage> {
 
 				await article.updateContent(markdown.replaceAll("(*)", cursorMarker), true);
 			},
-			{ markdown, cursorMarker: CURSOR_MARKER },
+			{ markdown, cursorMarker },
 		);
 
 		// Перерисовка запускается отдельной задачей, а не внутри evaluate выше: там она стартовала
@@ -184,7 +189,7 @@ export class ArticleEditorPom extends EditorPom<CatalogPage> {
 					x: (coordinates.left + coordinates.right) / 2,
 					y: (coordinates.top + coordinates.bottom) / 2,
 				};
-			}, CURSOR_MARKER);
+			}, cursorMarker);
 			if (cursorCoordinates) await this._page.raw.mouse.move(cursorCoordinates.x, cursorCoordinates.y);
 		}
 
@@ -198,6 +203,29 @@ export class ArticleEditorPom extends EditorPom<CatalogPage> {
 		return this._page.raw.getByRole("textbox", {
 			name: "Main content area, start typing to enter text.",
 		});
+	}
+
+	/** A selected block is drawn in a frame, an outline around its box; `block` is that box or anything in it. */
+	async assertBlockSelected(block: Locator) {
+		await expect.poll(() => this._isFramed(block), { message: "the block is drawn in a frame" }).toBe(true);
+	}
+
+	async assertBlockNotSelected(block: Locator) {
+		await expect.poll(() => this._isFramed(block), { message: "the block is drawn without a frame" }).toBe(false);
+	}
+
+	private _isFramed(block: Locator): Promise<boolean> {
+		return block.evaluate((element) => {
+			const box = element.closest('[data-focusable="true"]') ?? element;
+			return getComputedStyle(box).outlineStyle !== "none";
+		});
+	}
+
+	/** Reloads the page and waits for the article to be back in the editor. */
+	async reload() {
+		await this._page.raw.reload({ waitUntil: "domcontentloaded" });
+		await this._page.waitForLoad();
+		await expect(this.body).toBeVisible();
 	}
 
 	/** The article's first line, which is its title. */
@@ -343,9 +371,9 @@ export class ArticleEditorPom extends EditorPom<CatalogPage> {
 
 	async clickToolbar(button: ToolbarButton) {
 		await this._waitForOverlaysClosed();
-		const selector = toolbarIconMap[button];
+		const testId = toolbarIconMap[button];
 		const toolbar = this._page.raw.getByTestId("editor-toolbar");
-		await toolbar.locator(selector).click();
+		await toolbar.getByTestId(testId).click();
 	}
 
 	/**
@@ -360,16 +388,22 @@ export class ArticleEditorPom extends EditorPom<CatalogPage> {
 	 * анимация доиграла.
 	 */
 	private async _waitForOverlaysClosed() {
-		const closing = this._page.raw.locator(
-			'[data-testid="dropdown-content"][data-state="closed"], [data-radix-select][data-state="closed"]',
-		);
-		await expect(closing).toHaveCount(0);
+		const overlays = this._page.raw
+			.getByRole("menu", { includeHidden: true })
+			.or(this._page.raw.getByRole("listbox", { includeHidden: true }));
+		await expect
+			.poll(() =>
+				overlays.evaluateAll(
+					(elements) => elements.filter((element) => element.getAttribute("data-state") === "closed").length,
+				),
+			)
+			.toBe(0);
 	}
 
 	async hoverToolbar(button: ToolbarButton) {
-		const selector = toolbarIconMap[button];
+		const testId = toolbarIconMap[button];
 		const toolbar = this._page.raw.getByTestId("editor-toolbar");
-		await toolbar.locator(selector).hover();
+		await toolbar.getByTestId(testId).hover();
 	}
 }
 

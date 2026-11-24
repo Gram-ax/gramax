@@ -8,7 +8,7 @@ import type LinkItem from "@ext/article/LinkCreator/models/LinkItem";
 import ArticleProvider, { type ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 
 const getLinkItems: Command<
-	{ ctx: Context; path: Path; catalogName: string; currentCatalogName: string; providerType: ArticleProviderType },
+	{ ctx: Context; path: Path; catalogName: string; currentCatalogName?: string; providerType: ArticleProviderType },
 	LinkItem[]
 > = Command.create({
 	path: "article/features/getLinkItems",
@@ -21,19 +21,14 @@ const getLinkItems: Command<
 		const workspace = this._app.wm.current();
 		if (!catalogName) return [];
 
+		const catalog = await workspace.getCatalog(catalogName, ctx);
+		if (!providerType) return await new LinkItemCreator(ctx, catalog).getLinkItems(path);
+
 		const currentCatalog = await workspace.getCatalog(currentCatalogName, ctx);
 		if (!currentCatalog) return [];
 
-		const getPathFromProvider = () => {
-			const provider = ArticleProvider.getProvider(currentCatalog, providerType);
-			const article = provider.getArticle(path.value);
-			return article.ref.path;
-		};
-
-		const catalog = await workspace.getCatalog(catalogName, ctx);
-
-		const articlePath = providerType ? getPathFromProvider() : path;
-		return await new LinkItemCreator(ctx, catalog).getLinkItems(articlePath);
+		const article = ArticleProvider.getProvider(currentCatalog, providerType).getArticle(path.value);
+		return await new LinkItemCreator(ctx, catalog).getLinkItems(article.ref.path);
 	},
 
 	params(ctx, q) {

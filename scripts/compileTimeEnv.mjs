@@ -7,6 +7,7 @@ const { execSync } = child_process;
 const env = {
 	GRAMAX_VERSION: null,
 	BUILD_VERSION: null,
+	CI_COMMIT_SHA: null,
 	BUGSNAG_API_KEY: null,
 	PRODUCTION: null,
 	BRANCH: null,
@@ -85,7 +86,7 @@ const setBuildVersion = (platform) => {
 
 const dynamicModules = () => {
 	const env = process.env.VITE_ENVIRONMENT;
-	const otelEnv = env === "next" || env === "cli" ? "next" : "web";
+	const otelEnv = env === "docportal" || env === "cli" ? "node" : "web";
 
 	return {
 		"@app/resolveModule/frontend": path.resolve(__dirname, "../app/resolveModule/frontend/", env),

@@ -1,8 +1,9 @@
-import { DialogErrorHeader } from "@ext/errorHandlers/client/components/DialogErrorHeader";
+import { ErrorDialog } from "@ext/errorHandlers/client/components/ErrorDialog";
 import t from "@ext/localization/locale/translate";
-import { DialogBody, DialogFooterTemplate } from "@ui-kit/Dialog";
+import { tCode } from "@ext/localization/locale/translateTemplate";
 
-interface NotFoundedBranchErrorProps {
+// Exported for declaration emit of the story's `meta` (TS4023, fails only in CI).
+export interface NotFoundedBranchErrorProps {
 	version?: string;
 	notFoundedBranch: string;
 	onCancelClick: () => void;
@@ -10,15 +11,13 @@ interface NotFoundedBranchErrorProps {
 
 const NotFoundedBranchError = ({ notFoundedBranch, onCancelClick }: NotFoundedBranchErrorProps) => {
 	return (
-		<>
-			<DialogErrorHeader title={`${t("branch")} ${notFoundedBranch} ${t("not-found2").toLowerCase()}`} />
-			<DialogBody>
-				<div className="article">
-					<span>{t("clone-branch-not-found")}</span>
-				</div>
-			</DialogBody>
-			<DialogFooterTemplate primaryButton={t("ok")} primaryButtonProps={{ onClick: onCancelClick }} />
-		</>
+		<ErrorDialog
+			kind="user-action"
+			onCancelClick={onCancelClick}
+			title={tCode("clone-branch-not-found-title", { branch: notFoundedBranch })}
+		>
+			{t("clone-branch-not-found")}
+		</ErrorDialog>
 	);
 };
 

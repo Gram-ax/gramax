@@ -1,5 +1,6 @@
+import { revealHiddenElement } from "@components/Article/revealHiddenElement";
 import { useScrollPositionStore } from "@core-ui/stores/ScrollPositionStore";
-import getNearestNodeWithSameCommentId from "@ext/markdown/elements/comment/edit/logic/utils/getNearestNodeWithSameCommentId";
+import { getCommentRangeAtPosition } from "@ext/markdown/elements/comment/edit/logic/getCommentIdAtPosition";
 import type { ReviewListItem } from "@ext/review/models/ReviewList";
 import type { Editor } from "@tiptap/core";
 
@@ -17,6 +18,7 @@ const STABLE_THRESHOLD = 1;
 export const scrollToReviewItem = (container: HTMLElement, item: ReviewListItem, editor: Editor) => {
 	const el = document.querySelector(item.selector) as HTMLElement;
 	if (!el) return;
+	revealHiddenElement(el);
 
 	let active = true;
 	let isScrolling = false;
@@ -26,9 +28,10 @@ export const scrollToReviewItem = (container: HTMLElement, item: ReviewListItem,
 	let lastContentHeight = container.scrollHeight;
 
 	const openComment = () => {
-		const node = editor.view.posAtDOM(el, 0);
-		if (!node) return;
-		const range = getNearestNodeWithSameCommentId(editor.state, node, item.id);
+		if (!editor || editor.isDestroyed) return;
+		const position = editor.view.posAtDOM(el, 0);
+		if (typeof position !== "number") return;
+		const range = getCommentRangeAtPosition(editor.state, position, item.id);
 		if (!range) return;
 		editor.commands.openComment(item.id, range);
 	};

@@ -25,12 +25,14 @@ export const useRepositoryPermission = (args: UseRepositoryPermissionArgs) => {
 	const [isDirty, setDirty] = useState(false);
 	const [showUnsaved, setShowUnsaved] = useState(false);
 
-	const tabError = getTabError("resources") || getTabError("groups");
+	const tabError = getTabError("resources") || getTabError("groups") || getTabError("editors");
 	const isTabsLoading =
 		isInitialLoading("resources") ||
 		isInitialLoading("groups") ||
+		isInitialLoading("editors") ||
 		isRefreshing("resources") ||
-		isRefreshing("groups");
+		isRefreshing("groups") ||
+		isRefreshing("editors");
 
 	const {
 		aggregate,
@@ -56,12 +58,14 @@ export const useRepositoryPermission = (args: UseRepositoryPermissionArgs) => {
 	const reload = useCallback(() => {
 		ensureLoaded("resources", true);
 		ensureLoaded("groups", true);
+		ensureLoaded("editors", true);
 	}, [ensureLoaded]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: load once on mount
 	useEffect(() => {
 		ensureLoaded("resources");
 		ensureLoaded("groups");
+		ensureLoaded("editors");
 	}, []);
 
 	const close = useCallback(() => {

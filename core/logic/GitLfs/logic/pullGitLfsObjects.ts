@@ -28,22 +28,21 @@ export async function resolveGitLfsSourceData({
 	rp,
 }: ResolveGitLfsSourceDataArgs): Promise<GitSourceData | null> {
 	if (!ctx || !catalog.repo) return null;
-
-	if (!catalog.repo.storage) {
-		if (getExecutingEnvironment() === "next") {
-			return getWebhookSourceData("", SourceType.git);
-		}
-		return null;
-	}
+	if (!catalog.repo.storage) return await resolvePortalLfsSourceData(catalog);
 
 	const sourceName = await catalog.repo.storage.getSourceName();
+	return (rp.getSourceData(ctx, sourceName) as GitSourceData) ?? (await resolvePortalLfsSourceData(catalog));
+}
 
-	return (
-		(rp.getSourceData(ctx, sourceName) as GitSourceData) ??
-		(getExecutingEnvironment() === "next"
-			? getWebhookSourceData(sourceName, await catalog.repo.storage.getType())
-			: null)
-	);
+/** The portal's own credentials, for a pull that no reader's request is behind; `null` anywhere else. */
+export async function resolvePortalLfsSourceData(
+	catalog: BaseCatalog | ReadonlyCatalog,
+): Promise<GitSourceData | null> {
+	if (getExecutingEnvironment() !== "docportal" || !catalog.repo) return null;
+
+	const storage = catalog.repo.storage;
+	if (!storage) return getWebhookSourceData("", SourceType.git);
+	return getWebhookSourceData(await storage.getSourceName(), await storage.getType());
 }
 
 export function toRepoRelativeLfsPath(catalog: BaseCatalog | ReadonlyCatalog, path: Path): Path {

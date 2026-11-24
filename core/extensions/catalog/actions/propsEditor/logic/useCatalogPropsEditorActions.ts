@@ -8,10 +8,10 @@ import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import CatalogLogoService from "@core-ui/ContextServices/CatalogLogoService/Context";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import type { LogoState } from "@ext/catalog/actions/propsEditor/components/UploadCatalogLogo";
@@ -82,7 +82,7 @@ interface UseCatalogPropsEditorActionsReturn {
 }
 
 export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPropsEditorActionsReturn => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const catalogProps = useCatalogPropsStore((state) => state, "shallow");
 	const logicPath = useArticlePropsStore((s) => s.data.logicPath);
 	const { darkLogo, lightLogo, refreshState, refreshLogo } = CatalogLogoService.value();
@@ -101,6 +101,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 	const { getLfsOptions, updateLfsOptions, allowed: allowedEditLfsOptions } = useEditLfsOptions();
 
 	const getOriginalProps = useCallback(async (): Promise<ExtendedCatalogEditProps> => {
+		const apiUrlCreator = getApiUrlCreator();
 		const res = await FetchService.fetch(apiUrlCreator.getCustomIconsList());
 		const { logo, logo_dark, lfs: _autoLfs, ...baseProps } = getCatalogEditProps(catalogProps.data);
 		if (!res.ok) {
@@ -140,9 +141,10 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 				: null,
 			...(lfsUnknown ? {} : { lfs }),
 		};
-	}, [catalogProps.data, allowedEditLfsOptions, getLfsOptions, lightLogo, darkLogo]);
+	}, [catalogProps.data, allowedEditLfsOptions, getLfsOptions, lightLogo, darkLogo, getApiUrlCreator]);
 
 	const fetchCatalogNames = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		try {
 			const response = await FetchService.fetch(apiUrlCreator.getCatalogBrotherFileNames());
 			if (!response.ok) {
@@ -155,7 +157,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Unknown error occurred");
 		}
-	}, []);
+	}, [getApiUrlCreator]);
 
 	useEffect(() => {
 		void fetchCatalogNames();
@@ -185,25 +187,30 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 
 	const deleteIcons = useCallback(
 		async (icons: { name: string; content: string }[], initialIcons: { name: string; content: string }[]) => {
+			const apiUrlCreator = getApiUrlCreator();
 			await initialIcons.forEachAsync(async (icon) => {
 				if (icons.some((i) => i.content === icon.content)) return;
 				await FetchService.fetch(apiUrlCreator.deleteCustomIcon(icon.name));
 			});
 		},
-		[],
+		[getApiUrlCreator],
 	);
 
-	const uploadIcons = useCallback(async (icons: { name: string; content: string }[]) => {
-		await icons.forEachAsync(async (icon) => {
-			await FetchService.fetch(
-				apiUrlCreator.createCustomIcon(),
-				JSON.stringify({
-					code: new Path(icon.name).name,
-					svg: icon.content,
-				}),
-			);
-		});
-	}, []);
+	const uploadIcons = useCallback(
+		async (icons: { name: string; content: string }[]) => {
+			const apiUrlCreator = getApiUrlCreator();
+			await icons.forEachAsync(async (icon) => {
+				await FetchService.fetch(
+					apiUrlCreator.createCustomIcon(),
+					JSON.stringify({
+						code: new Path(icon.name).name,
+						svg: icon.content,
+					}),
+				);
+			});
+		},
+		[getApiUrlCreator],
+	);
 
 	const updateLogoFiles = useCallback(
 		async (
@@ -212,6 +219,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 			originalLogoDarkName: string,
 			catalogName: string,
 		): Promise<{ logo?: string; logo_dark?: string }> => {
+			const apiUrlCreator = getApiUrlCreator();
 			const result: { logo?: string; logo_dark?: string } = {};
 
 			const isUnchangedFileLogo = (state: LogoState): boolean =>
@@ -256,11 +264,12 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 
 			return result;
 		},
-		[],
+		[getApiUrlCreator],
 	);
 
 	const onSubmit = useCallback(
 		async (newProps: ExtendedCatalogEditProps, defaultValues: ExtendedCatalogEditProps) => {
+			const apiUrlCreator = getApiUrlCreator();
 			const originalProps: ExtendedCatalogEditProps = await getOriginalProps();
 
 			const mergedProps = {
@@ -341,6 +350,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 			catalogProps,
 			refreshState,
 			refreshLogo,
+			getApiUrlCreator,
 		],
 	);
 
@@ -364,53 +374,56 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 	);
 
 	const onToggleAutoLfs = useCallback(
-		(form: UseFormReturn<FormData>) => (next: boolean) => {
-			// Turning it off is an ordinary form field — it saves with the rest of the form.
-			if (!next) return form.setValue("lfs.auto", false, { shouldDirty: true });
-			// Without a read there is no mask list, so the form drops its whole `lfs` block on Save —
-			// the exclusions the user edits here would migrate files and then not persist. The switch
-			// is disabled for the same reason; this is the guard behind it.
-			if (!lfsKnown) return;
-			// The dialog is what keeps this form open, so a second entry would orphan the first. The ref,
-			// not the state, guards the window before the re-render lands.
-			if (autoLfsModalId.current || autoLfsCheckingRef.current) return;
-			autoLfsCheckingRef.current = true;
-			setAutoLfsChecking(true);
+		(form: UseFormReturn<FormData>) => {
+			const apiUrlCreator = getApiUrlCreator();
+			return (next: boolean) => {
+				// Turning it off is an ordinary form field — it saves with the rest of the form.
+				if (!next) return form.setValue("lfs.auto", false, { shouldDirty: true });
+				// Without a read there is no mask list, so the form drops its whole `lfs` block on Save —
+				// the exclusions the user edits here would migrate files and then not persist. The switch
+				// is disabled for the same reason; this is the guard behind it.
+				if (!lfsKnown) return;
+				// The dialog is what keeps this form open, so a second entry would orphan the first. The ref,
+				// not the state, guards the window before the re-render lands.
+				if (autoLfsModalId.current || autoLfsCheckingRef.current) return;
+				autoLfsCheckingRef.current = true;
+				setAutoLfsChecking(true);
 
-			const exclude = form.getValues("lfs.exclude") ?? [];
+				const exclude = form.getValues("lfs.exclude") ?? [];
 
-			void (async () => {
-				try {
-					const stats = await requestAttachmentsMigrationStats(apiUrlCreator, exclude);
-					// `FetchService` already told the user why; the switch stays off because nothing was saved.
-					if (!stats) return;
+				void (async () => {
+					try {
+						const stats = await requestAttachmentsMigrationStats(apiUrlCreator, exclude);
+						// `FetchService` already told the user why; the switch stays off because nothing was saved.
+						if (!stats) return;
 
-					if (stats.added.length) {
-						autoLfsModalId.current = ModalToOpenService.addModal<LfsAutoAttachmentsDialogProps>(
-							// Pushed onto the stack, not set as its only entry: this form is itself a
-							// `ModalToOpenService` modal, and `setValue` would replace the whole stack.
-							ModalToOpen.LfsAutoAttachments,
-							{ apiUrlCreator, exclude, stats, onSettled: settleAutoLfs(form) },
+						if (stats.added.length) {
+							autoLfsModalId.current = ModalToOpenService.addModal<LfsAutoAttachmentsDialogProps>(
+								// Pushed onto the stack, not set as its only entry: this form is itself a
+								// `ModalToOpenService` modal, and `setValue` would replace the whole stack.
+								ModalToOpen.LfsAutoAttachments,
+								{ apiUrlCreator, exclude, stats, onSettled: settleAutoLfs(form) },
+							);
+							return;
+						}
+
+						// Nothing to append, so nothing to warn about — the same command just saves the setting.
+						const { enabled, mergeData, patterns } = await requestEnableAutoLfsAttachments(
+							apiUrlCreator,
+							exclude,
 						);
-						return;
+						settleAutoLfs(form)(enabled, mergeData, patterns);
+					} catch (e) {
+						// `FetchService` only reports responses it received; a network throw would be silent.
+						ErrorConfirmService.notify(new DefaultError(e instanceof Error ? e.message : String(e)));
+					} finally {
+						autoLfsCheckingRef.current = false;
+						setAutoLfsChecking(false);
 					}
-
-					// Nothing to append, so nothing to warn about — the same command just saves the setting.
-					const { enabled, mergeData, patterns } = await requestEnableAutoLfsAttachments(
-						apiUrlCreator,
-						exclude,
-					);
-					settleAutoLfs(form)(enabled, mergeData, patterns);
-				} catch (e) {
-					// `FetchService` only reports responses it received; a network throw would be silent.
-					ErrorConfirmService.notify(new DefaultError(e instanceof Error ? e.message : String(e)));
-				} finally {
-					autoLfsCheckingRef.current = false;
-					setAutoLfsChecking(false);
-				}
-			})();
+				})();
+			};
 		},
-		[settleAutoLfs, lfsKnown],
+		[settleAutoLfs, lfsKnown, getApiUrlCreator],
 	);
 
 	return {

@@ -14,8 +14,10 @@ import { ArticleDiffNavigation } from "@ext/git/core/Diff/components/DiffNavigat
 import { useIsDiffView } from "@ext/git/core/Diff/logic/hooks/useIsDiffView";
 import ToolbarMenu from "@ext/markdown/core/edit/components/Menu/Menus/Toolbar";
 import ToolbarWrapper from "@ext/markdown/core/edit/components/Menu/ToolbarWrapper";
+import { useArticleToolbarOffset } from "@ext/markdown/core/edit/logic/Toolbar/useArticleToolbarOffset";
 import { useToolbarViewport } from "@ext/markdown/core/edit/logic/Toolbar/useToolbarViewport";
-import { useRef } from "react";
+import { useIsWorkspaceTemplate } from "@ext/workspaceTools/components"; // workspace-tools seam
+import { useRef, useState } from "react";
 import { VIEWPORT_PADDING } from "../../ui-kit/lib/floating";
 
 export const ARTICLE_TOOLBAR_POSITION_CLASS =
@@ -25,6 +27,7 @@ export const ARTICLE_TOOLBAR_MENU_CLASS = "flex justify-center rounded-lg";
 const ArticleToolbar = () => {
 	const editor = useEditorStore((s) => s.editor);
 	const isGramaxAiEnabled = useLegacyAiAvailable();
+	const isTemplate = useIsWorkspaceTemplate();
 
 	const { recorderState } = AudioRecorderService.value;
 
@@ -33,7 +36,7 @@ const ArticleToolbar = () => {
 			{isActive(recorderState) && <ArticleAudioToolbar editor={editor} />}
 			<div className={ARTICLE_TOOLBAR_MENU_CLASS}>
 				<ButtonStateService.Provider editor={editor}>
-					<ToolbarMenu editor={editor} isGramaxAiEnabled={isGramaxAiEnabled} />
+					<ToolbarMenu editor={editor} isGramaxAiEnabled={isGramaxAiEnabled} isTemplate={isTemplate} />
 				</ButtonStateService.Provider>
 			</div>
 		</div>
@@ -49,6 +52,8 @@ const ArticleExtensions = ({ isReadMode }: ArticleExtensionsProps) => {
 	const isMobile = useMediaQuery(cssMedia.JSnarrow);
 	const toolbarRef = useToolbarViewport();
 	const containerRef = useRef<HTMLDivElement>(null);
+	const [toolbarPosition, setToolbarPosition] = useState<HTMLDivElement>(null);
+	useArticleToolbarOffset(toolbarPosition, VIEWPORT_PADDING);
 	const articleErrorCode = useArticlePropsStore((state) => state.data?.errorCode);
 	const isReadOnly = PageDataContext.value.conf.isReadOnly || isReadMode;
 	const isDiffView = useIsDiffView();
@@ -59,7 +64,11 @@ const ArticleExtensions = ({ isReadMode }: ArticleExtensionsProps) => {
 	return (
 		<>
 			{isMobile && <div className="h-[var(--keyboard-height, 0px)]" />}
-			<div className={ARTICLE_TOOLBAR_POSITION_CLASS} style={{ bottom: VIEWPORT_PADDING }}>
+			<div
+				className={ARTICLE_TOOLBAR_POSITION_CLASS}
+				ref={setToolbarPosition}
+				style={{ bottom: VIEWPORT_PADDING }}
+			>
 				<ToolbarWrapper
 					className="transition-all duration-500 sm:[&>div]:rounded-lg max-w-full w-full md:w-auto"
 					ref={toolbarRef}

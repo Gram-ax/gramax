@@ -1,9 +1,9 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: it's ok */
 import Path from "@core/FileProvider/Path/Path";
 import { uniqueName } from "@core/utils/uniqueName";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { isActive } from "@core-ui/hooks/useAudioRecorder";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import AudioRecorderService from "@ext/ai/components/Audio/AudioRecorderService";
 import Visualizer, { type VisualizerProps } from "@ext/ai/components/Audio/Visualizer/Visualizer";
 import createNameForFile from "@ext/ai/logic/helpers/createNameForFile";
@@ -56,7 +56,7 @@ const GlobalAudioToolbar = () => {
 const ArticleAudioToolbar = ({ editor }: { editor: Editor }) => {
 	const { startTime, recordedAudio } = AudioRecorderService.value;
 	const isAiEnabled = editor.storage.ai?.enabled;
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const resourceService = ResourceService.value;
 
 	const onTimeChange = useCallback((time: number) => {

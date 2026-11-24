@@ -1,8 +1,8 @@
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type Url from "@core-ui/ApiServices/Types/Url";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { openFilePreview } from "@ext/markdown/elements/file/edit/logic/openFilePreview";
 import Link from "@ext/markdown/elements/link/render/components/Link";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -26,7 +26,7 @@ const fetchMock = jest.mocked(FetchService.fetch);
 /** A file link inside a workspace fragment, shown by an article of another catalog. */
 const clickFileInWorkspaceFragment = () => {
 	render(
-		<ApiUrlCreatorService.Provider value={new ApiUrlCreator("", "docs", "docs/host.md")}>
+		<ApiUrlCreatorStoreProvider value={new ApiUrlCreator("", "docs", "docs/host.md")}>
 			<ResourceService.Provider
 				articleCatalog="workspace-tools"
 				articleScope="workspace"
@@ -37,7 +37,7 @@ const clickFileInWorkspaceFragment = () => {
 					the file
 				</Link>
 			</ResourceService.Provider>
-		</ApiUrlCreatorService.Provider>,
+		</ApiUrlCreatorStoreProvider>,
 	);
 	fireEvent.click(screen.getByRole("button", { name: "the file" }));
 };

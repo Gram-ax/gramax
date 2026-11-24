@@ -115,6 +115,7 @@ export const Comment = (props: CommentProps) => {
 				<CommentMessage
 					autofocus
 					className="p-2 pl-4 border-t-0 border-b-0"
+					containerRef={containerRef}
 					editable
 					index={0}
 					isCurrentUser

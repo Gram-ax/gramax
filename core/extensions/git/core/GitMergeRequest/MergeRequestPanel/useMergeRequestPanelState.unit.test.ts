@@ -1,15 +1,16 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ESM mock markers */
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	__esModule: true,
-	default: { value: { getDraftMergeRequest: () => "draft-url" } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { getDraftMergeRequest: () => "draft-url" };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	__esModule: true,
 	default: { fetch: jest.fn() },
 }));
 jest.mock("@core-ui/hooks/usePlatform", () => ({
-	usePlatform: () => ({ isNext: false }),
+	usePlatform: () => ({ isDocportal: false }),
 }));
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (select: (state: { data: { name: string } }) => unknown) =>

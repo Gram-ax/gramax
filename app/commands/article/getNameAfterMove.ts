@@ -13,6 +13,7 @@ import { assertTemplatesMovable } from "@ext/templates/logic/templatesOnMove";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import assert from "assert";
 import { Command } from "../../types/Command";
+import { assertArticleMoveTargetReady } from "./moveTarget";
 
 export interface GetNameAfterMoveProps {
 	ctx: Context;
@@ -72,6 +73,7 @@ const getNameAfterMove: Command<GetNameAfterMoveProps, GetNameAfterMoveResult> =
 
 			await current.addCatalog(targetCatalog);
 		} else {
+			await assertArticleMoveTargetReady(this._app, current, targetCatalogName);
 			targetCatalog = await current.getContextlessCatalog(targetCatalogName);
 		}
 

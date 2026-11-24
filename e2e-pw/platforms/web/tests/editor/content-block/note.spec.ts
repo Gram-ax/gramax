@@ -193,4 +193,43 @@ editorTest.describe("Note", () => {
 		`);
 		},
 	);
+
+	editorTest(
+		"Backspace in the empty body of a titled note keeps the note and moves to the title",
+		async ({ editor }) => {
+			await editor.setMarkdown(md`
+			<note title="My Title">
+
+			(*)
+
+			</note>
+		`);
+			await editor.press("Backspace");
+			await editor.type("!");
+			await editor.assertMarkdown(md`
+			<note title="My Title!">
+			</note>
+		`);
+		},
+	);
+
+	editorTest(
+		"Backspace at the start of the only body paragraph keeps it and moves to the title",
+		async ({ editor }) => {
+			await editor.setMarkdown(md`
+			<note title="My Title">
+
+			(*)body
+
+			</note>
+		`);
+			await editor.press("Backspace");
+			await editor.type("!");
+			await editor.assertMarkdown(md`
+			<note title="My Title!">
+			  body
+			</note>
+		`);
+		},
+	);
 });

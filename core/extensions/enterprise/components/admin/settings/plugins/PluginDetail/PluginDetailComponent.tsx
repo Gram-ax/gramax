@@ -2,11 +2,13 @@ import type DefaultModal from "@core-ui/ContextServices/ModalToOpenService/compo
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { useAdminNavigation } from "@ext/enterprise/components/admin/contexts/AdminNavigationContext";
+import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/ConfigStorageStatusContext";
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
 import { useAlertMessage } from "@ext/enterprise/components/admin/hooks/useAlertMessage";
 import { filterOutBuiltInPlugins } from "@ext/enterprise/components/admin/settings/plugins/filterOutBuiltInPlugins";
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
+import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { getGesErrorBadgeText, getGesErrorTitle, getSaveErrorText } from "@ext/enterprise/errors/getGesErrorText";
 import { Page } from "@ext/enterprise/types/Page";
@@ -126,6 +128,7 @@ const PluginDetailComponent = () => {
 	const tabError = getTabError("plugins");
 	const isContentUnavailable = isInitialLoading("plugins") || Boolean(tabError) || !pluginConfig;
 
+	const { locked, hint } = useSettingsWriteLock();
 	useAdminHeader({
 		alert: saveError,
 		title: (
@@ -134,20 +137,27 @@ const PluginDetailComponent = () => {
 			</>
 		),
 		actions: isContentUnavailable ? undefined : (
-			<ButtonsContainer>
-				<SwitchField
-					alignment="right"
-					checked={!isDisabled}
-					className="gap-2"
-					disabled={isProcessing}
-					label={t("plugins.detail.current-status")}
-					onCheckedChange={handleToggleState}
-				/>
-				<Button disabled={isProcessing} onClick={handleOpenDeleteModal} status="error" variant="secondary">
-					<Icon icon="trash-2" size="md" />
-					{t("plugins.detail.delete")}
-				</Button>
-			</ButtonsContainer>
+			<WithTooltip tooltip={hint}>
+				<ButtonsContainer>
+					<SwitchField
+						alignment="right"
+						checked={!isDisabled}
+						className="gap-2"
+						disabled={isProcessing || locked}
+						label={t("plugins.detail.current-status")}
+						onCheckedChange={handleToggleState}
+					/>
+					<Button
+						disabled={isProcessing || locked}
+						onClick={handleOpenDeleteModal}
+						status="error"
+						variant="secondary"
+					>
+						<Icon icon="trash-2" size="md" />
+						{t("plugins.detail.delete")}
+					</Button>
+				</ButtonsContainer>
+			</WithTooltip>
 		),
 	});
 

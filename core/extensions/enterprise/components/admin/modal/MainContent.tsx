@@ -4,6 +4,7 @@ import type { PluginDetailParams } from "@ext/enterprise/components/admin/contex
 import { ScrollContainerProvider } from "@ext/enterprise/components/admin/contexts/ScrollContainerContext";
 import { useAdminPage } from "@ext/enterprise/components/admin/hooks/useAdminPage";
 import { AdminHeaderOutlet } from "@ext/enterprise/components/admin/modal/AdminHeaderOutlet";
+import { ConfigStorageBanner } from "@ext/enterprise/components/admin/modal/ConfigStorageBanner";
 import { PageRenderer } from "@ext/enterprise/components/admin/modal/PageRenderer";
 import { AdminPageSidebarItem } from "@ext/enterprise/components/admin/sidebar/AdminPageSidebarItem";
 import { PluginsSidebarMenu } from "@ext/enterprise/components/admin/sidebar/PluginsSidebarMenu";
@@ -12,6 +13,7 @@ import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorB
 import type { GesErrorCode } from "@ext/enterprise/errors/GesError";
 import { adminPageDescriptors, sidebarPageDescriptors } from "@ext/enterprise/model/AdminPageModel";
 import { Page } from "@ext/enterprise/types/Page";
+import type { AdminLink } from "@ext/enterprise/utils/adminLink";
 import t from "@ext/localization/locale/translate";
 import { IconButton } from "@ui-kit/Button";
 import { DialogClose } from "@ui-kit/Dialog";
@@ -31,18 +33,14 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useEffect } from "react";
 
-export const MainContent = () => {
-	useEffect(() => {
-		const url = new URL(window.location.href);
-		url.search = "";
-		window.history.replaceState(null, "", url.toString());
-	}, []);
+const DEFAULT_LINK: AdminLink = { page: Page.WORKSPACE };
 
+export const MainContent = ({ link = DEFAULT_LINK }: { link?: AdminLink }) => {
 	const { settings, globalError, retry, scrollContainerRef, page, pageParams, tryNavigate } = useAdminPage();
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies(tryNavigate): one time setup
+	// biome-ignore lint/correctness/useExhaustiveDependencies: one time setup
 	useEffect(() => {
-		void tryNavigate(Page.WORKSPACE);
+		void tryNavigate(link.page, link.params);
 	}, []);
 
 	return (
@@ -110,6 +108,9 @@ const MainContentBody = (props: MainContentBodyProps) => {
 		>
 			<AdminHeaderProvider>
 				<MainContentBodyHeader />
+				<div className="shrink-0 px-6 pt-6 empty:hidden">
+					<ConfigStorageBanner />
+				</div>
 				<div className={cn("flex-1 p-6", pageDescriptor?.fullscreen && "min-h-0")}>
 					{globalError ? (
 						<TabErrorBlock code={globalError} onRetry={onRetry} />

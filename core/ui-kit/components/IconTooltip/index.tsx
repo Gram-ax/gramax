@@ -1,18 +1,32 @@
-import LucideIcon from "@components/Atoms/Icon/LucideIcon";
-import { IconTooltip as UiKitIconTooltip } from "ics-ui-kit/components/icon-tooltip";
-import type { FC } from "react";
-import type { ExtractComponentGeneric } from "../../lib/extractComponentGeneric";
+import { Icon, type IconCode } from "@ui-kit/Icon";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui-kit/Tooltip";
+import type { FC, ReactNode } from "react";
 
-type UiKitIconTooltipProps = ExtractComponentGeneric<typeof UiKitIconTooltip>;
-
-interface IconTooltipProps extends Omit<UiKitIconTooltipProps, "icon"> {
-	icon?: string;
+interface IconTooltipProps {
+	content: ReactNode;
+	icon: IconCode;
+	iconSize?: "sm" | "md" | "lg";
+	iconClassName?: string;
+	contentClassName?: string;
 	className?: string;
 }
 
-export const IconTooltip: FC<IconTooltipProps> = (props) => {
-	const { icon, ...otherProps } = props;
-	const Icon = icon && LucideIcon(icon);
-
-	return <UiKitIconTooltip {...otherProps} icon={Icon as any} />;
-};
+export const IconTooltip: FC<IconTooltipProps> = ({
+	content,
+	icon,
+	iconSize = "sm",
+	iconClassName,
+	contentClassName,
+	className,
+}) => (
+	<TooltipProvider>
+		<Tooltip>
+			<TooltipTrigger className={className} type="button">
+				<Icon className={iconClassName} icon={icon} size={iconSize} />
+			</TooltipTrigger>
+			<TooltipContent className={contentClassName} focus="default">
+				{content}
+			</TooltipContent>
+		</Tooltip>
+	</TooltipProvider>
+);

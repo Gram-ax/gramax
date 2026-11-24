@@ -1,7 +1,13 @@
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
-import { fromRaw, LibGit2Error, makeData } from "@ext/git/core/GitCommands/errors/LibGit2Error";
+import {
+	fromRaw,
+	isBrokenRepositoryError,
+	LibGit2Error,
+	makeData,
+} from "@ext/git/core/GitCommands/errors/LibGit2Error";
 import getGitError from "@ext/git/core/GitCommands/errors/logic/getGitError";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
+import describeGitError from "@ext/git/error/describeGitError";
 
 // libgit2 raw values, as serialized by crates/git/src/error.rs:
 //   class=Index => 10, code=Locked => |-14| => 14.
@@ -149,60 +155,11 @@ describe("LibGit2Error.fromRaw — unreachable git server (#gx-network)", () => 
 		expect(fromRaw(5, undefined, 403, "denied")).toBe(GitErrorCode.NotAuthorizedError);
 		expect(fromRaw(5, undefined, 404, "no repo")).toBe(GitErrorCode.RemoteRepositoryNotFoundError);
 	});
-});
 
-describe("LibGit2Error.fromRaw — transport failures reported with class Os", () => {
-	// Windows builds talk to the remote through libgit2's WinHTTP transport, which tags a failed
-	// request GIT_ERROR_OS (class 2) instead of GIT_ERROR_NET (class 12) and appends the system
-	// message in the user's locale. The report: `git (fetch, 1, 2, 1)` on 2026.8.24-win.127.
-	const WINDOWS_DNS_FAILURE =
-		"failed to send request: Не удается разрешить имя или адрес сервера\n" +
-		'Args: {\n    "repoPath": "C:/Users/bes/Desktop/Gramax Wiki/gramax"\n}';
-
-	test("a WinHTTP request failure with a localized system message is a connectivity problem", () => {
-		expect(fromRaw(1, 2, 1, WINDOWS_DNS_FAILURE, "fetch")).toBe(GitErrorCode.NetworkConntectionError);
-	});
-
-	test("the same failure in an English locale is classified identically", () => {
-		expect(
-			fromRaw(1, 2, 1, "failed to send request: The server name or address could not be resolved", "fetch"),
-		).toBe(GitErrorCode.NetworkConntectionError);
-	});
-
-	test("the other WinHTTP transport failures are covered too", () => {
-		expect(fromRaw(1, 2, 1, "failed to connect to gitlab.example.com", "push")).toBe(
-			GitErrorCode.NetworkConntectionError,
-		);
-		expect(fromRaw(1, 2, 1, "failed to receive response: подключение прервано", "fetch")).toBe(
-			GitErrorCode.NetworkConntectionError,
-		);
-	});
-
-	test("class Os errors that are not transport failures stay unclassified", () => {
-		// Regression guard: disk and lock-file errors also carry class Os and must not be
-		// swallowed as "no connection".
-		expect(fromRaw(1, 2, 1, "failed to stat 'C:/Users/bes/gramax/.git/config'", "add")).toBeUndefined();
-	});
-
-	test("class Os errors whose path or arguments mention a network word stay unclassified", () => {
-		// The arguments appended after `Args:` carry the repository path and commit message; a
-		// catalog called `connection-guide` must not turn a disk error into "no connection".
-		const statInConnectionRepo =
-			"failed to stat 'C:/docs/connection-guide/.git/config'\n" +
-			'Args: {\n    "repoPath": "C:/docs/connection-guide"\n}';
-		expect(fromRaw(1, 2, 1, statInConnectionRepo, "add")).toBeUndefined();
-		expect(
-			fromRaw(1, 2, 1, 'could not open file\nArgs: {"message": "fix connection timed out"}', "commit"),
-		).toBeUndefined();
-	});
-
-	test("class Net transport failures keep their existing classification", () => {
-		expect(fromRaw(1, 12, 1, "failed to resolve address for gitlab.example.com", "fetch")).toBe(
-			GitErrorCode.NetworkConntectionError,
-		);
-		expect(fromRaw(1, 12, 1, "failed to send request: connection reset", "fetch")).toBe(
-			GitErrorCode.NetworkConntectionError,
-		);
+	test("a 401 with no way to authenticate is a repository out of reach, not an unknown http error", () => {
+		// The report: `git (fetch, 1, 34, 16)` on a catalog whose repository had been deleted.
+		const message = "server requires authentication that we do not support";
+		expect(fromRaw(1, 34, 16, message, "fetch")).toBe(GitErrorCode.RemoteRepositoryNotFoundError);
 	});
 });
 
@@ -268,6 +225,21 @@ describe("LibGit2Error.fromRaw — push declined by a server-side hook", () => {
 		expect(makeData(GitErrorCode.PushDeclinedByRemoteError, INVALID_CODE, `${status}\n\n${remote}`)).toEqual({
 			status,
 			remoteMessage: remote,
+		});
+	});
+
+	test("makeData drops the call arguments rustcall appends to the message", () => {
+		const remote = "GL-HOOK-ERR: You are not allowed to push code to protected branches on this project.";
+		const args = '\nArgs: {\n    "repoPath": "/repo"\n}';
+		expect(makeData(GitErrorCode.PushDeclinedByRemoteError, INVALID_CODE, `${status}\n\n${remote}${args}`)).toEqual(
+			{
+				status,
+				remoteMessage: remote,
+			},
+		);
+		expect(makeData(GitErrorCode.PushDeclinedByRemoteError, INVALID_CODE, `${status}${args}`)).toEqual({
+			status,
+			remoteMessage: undefined,
 		});
 	});
 
@@ -359,6 +331,8 @@ describe("LibGit2Error.fromRaw — unreachable server reported with class Os (#9
 		// Local filesystem failures share the class and code with the transport ones.
 		"failed to open 'C:/Users/u/gramax/.git/index.lock' for writing: Отказано в доступе.",
 		"could not remove directory 'C:/Users/u/gramax/.git/objects/pack': Процесс не может получить доступ к файлу",
+		// A catalog named after the network: the path is part of libgit2's own text.
+		"failed to stat 'C:/docs/connection-guide/.git/config'",
 		// WinHTTP's own local failures: its temp file for the request body, and its setup.
 		"failed to create temporary file 'C:/Users/u/AppData/Local/Temp/_git2_a1': Нет места на диске",
 		"failed to read from temp file: Отказано в доступе.",
@@ -386,7 +360,9 @@ describe("LibGit2Error.fromRaw — unreachable server reported with class Os (#9
 
 		expect(error).toBeInstanceOf(GitError);
 		expect((error as GitError).props.errorCode).toBe(GitErrorCode.NetworkConntectionError);
-		expect(error.message).not.toContain("Args");
+		// `message` is the technical record for logs; the reader sees what `describeGitError` words.
+		const shown = describeGitError(error as GitError);
+		expect(`${shown.title}\n${shown.message}`).not.toContain("Args");
 	});
 
 	test("only the libgit2 text counts, not the call arguments appended after it", () => {
@@ -429,6 +405,51 @@ describe("LibGit2Error.fromRaw — invalid path on checkout (NM-24)", () => {
 
 	test("other checkout-class errors keep their existing classification", () => {
 		expect(fromRaw(1, CHECKOUT_CLASS, 11, "conflict")).toBe(GitErrorCode.CheckoutConflictError);
+	});
+});
+
+describe("isBrokenRepositoryError", () => {
+	const failure = (subset: number, klass: number, code: number, reason = "failure") =>
+		new LibGit2Error(`git (branch_info, ${subset}, ${klass}, ${code})`, reason, subset, klass, code, "branch_info");
+
+	test.each([
+		["bad objects found by the healthcheck", failure(3, 4, 1, "corrupted loose reference file: HEAD")],
+		["an unborn branch", failure(1, 4, 9, "reference 'refs/heads/main' not found")],
+		["a branch HEAD names that is no local branch", failure(1, 4, 3, "cannot locate local branch 'HEAD'")],
+		["no repository at the path", failure(1, 6, 3, "could not find repository at '/tmp/x'")],
+	])("%s proves the repository broken", (_, error) => {
+		expect(isBrokenRepositoryError(error)).toBe(true);
+	});
+
+	test.each([
+		[
+			"a ref file another process holds",
+			failure(1, 2, 14, "failed open - 'refs/heads/main' is locked: Permission denied"),
+		],
+		["a ref lock", failure(1, 4, 14, "failed to lock file 'refs/heads/main.lock' for writing")],
+		[
+			"a locked index",
+			failure(1, 10, 14, "the index is locked; this might be due to a concurrent or crashed process"),
+		],
+		[
+			"a corrupted ref the healthcheck did not confirm",
+			failure(1, 4, 1, "corrupted loose reference file: refs/heads/main"),
+		],
+		["an unparsable config", failure(1, 7, 1, "failed to parse config file: missing ']' in section header")],
+		[
+			"an unclassified failure",
+			new LibGit2Error(
+				"git (branch_info, 11, undefined, undefined)",
+				"lock file timed out",
+				11,
+				undefined,
+				undefined,
+			),
+		],
+		["a failure that is no libgit2 error", new Error("the worker is busy")],
+		["nothing thrown at all", undefined],
+	])("%s does not", (_, error) => {
+		expect(isBrokenRepositoryError(error)).toBe(false);
 	});
 });
 

@@ -62,9 +62,8 @@ baseTest — web context, API login/source setup
 
 ```bash
 cd e2e-pw
-# Build & start: web (6001; in a worktree GX_E2E_WEB_PORT) / next (6003) / docportal (6004)
+# Build & start: web (6001; in a worktree GX_E2E_WEB_PORT) / docportal (6004)
 bun run web:build && bun run web:start
-bun run next:build-git && bun run next:build && bun run next:start
 bun run docportal:build-git && bun run docportal:build && bun run docportal:start
 
 # Run
@@ -75,14 +74,13 @@ bun run ui                                            # interactive UI
 bunx playwright test --project=docportal-prepare --project=docportal
 ```
 
-Projects: `web`, `web-stash` (`web:ci` runs both), `web-stash-timings`, `web-enterprise`, `static` (6002), `next-prepare` → `next` (6003), `next-enterprise`, `docportal-prepare` → `docportal` (6004). `next` and `docportal` run the same specs from `platforms/docportal/` against two apps.
+Projects: `web`, `web-stash` (`web:ci` runs both), `web-stash-timings`, `web-enterprise`, `static` (6002), `docportal-prepare` → `docportal` (6004), `docportal-enterprise` (the new DocPortal on the GES stand, specs in `platforms/docportal/tests/enterprise`; each spec starts its own portal, so no port). `docportal` runs the specs from `platforms/docportal/`. `docportal-enterprise` runs in the CI job `docportal-enterprise-e2e-pw`, and locally through the stand: `GES_E2E_PROJECT=docportal-enterprise ./scripts/enterprise-e2e.sh platforms/docportal/tests/enterprise`.
 
 ## Platforms
 
 | Platform | Port | State | Setup |
 |----------|------|-------|-------|
 | web | 6001 | Reset each test (isolated) | `files` fixture via DOM |
-| next | 6003 | Persistent | API setup, `next-prepare` (same specs as docportal) |
 | docportal | 6004 | Persistent | API setup, `docportal-prepare` |
 | static | 6002 | Static build | Pre-built |
 
@@ -118,6 +116,11 @@ page.locator("[data-qa='qa-publish-tab']").click();
 If you find yourself writing a comment that explains which CSS class the app happens to render, stop:
 that is the moment to add the role or the label to the component.
 
+biome checks this: `.biome/plugins/no-css-locator.grit` flags every `.locator(…)` in `e2e-pw/**`.
+`lint:ref` judges a touched file whole, so a file you edit leaves with no `.locator(…)` in it — the
+CSS locators already there get rewritten too. A locator that cannot be replaced (markup of a third-party
+package with no roles) stays with `// biome-ignore lint/plugin: <why>` on the line above.
+
 ### Fixing the component: use the real element, not an ARIA patch
 
 Making an element addressable means giving it the **right tag**, not decorating the wrong one.
@@ -142,6 +145,27 @@ markup so it does, or say plainly in the MR why it cannot be done. Do not commit
 Suppressions in general are a smell here. The only one currently accepted in `e2e-pw` is
 `lint/correctness/noEmptyPattern` on fixture signatures, because Playwright *requires* the
 `async ({}, use)` form to detect fixture dependencies and biome has no way to know that.
+
+## Snapshots
+
+- Appearance is checked with `expect(locator).toHaveScreenshot("<name>.png")` on the element, not the
+  page. Geometry and computed styles are read only to drive an action (a drag, a click point), never to
+  compare with a number.
+- Before a shot: `page.mouse.move(0, 0)` and `dropFocus(page)` from `@utils/snapshot`; an element taller
+  than its scroll container goes through `inTallWindow`. Keep anything run-specific out of the frame — the
+  catalog name in the navigation carries the run id.
+- Page chrome no shot is about (editor toolbar, diff navigator, corner buttons, template picker,
+  prev/next links) is hidden for every shot by `e2e-pw/utils/snapshot.css`. New chrome that shows up in a
+  frame goes there, not into a `mask` in the spec.
+- Several shots in one test go through `expect.soft`, so one differing frame does not hide the rest.
+- A local run does not compare snapshots (`ignoreSnapshots: !isCI`), so a green local run says nothing
+  about one. A new snapshot without a baseline fails in CI.
+- Baselines are taken in the CI image: `bun run --cwd e2e-pw web:snapshots -- <spec>` (Docker; on Apple
+  silicon with Rosetta). A spec that needs GitLab cannot run there: its baseline is the `*-actual.png` the
+  MR pipeline leaves in the `web-e2e-pw` artifact. Look at every new frame before committing it next to the
+  spec, in `<spec>.ts-snapshots/`.
+- Baselines live in Git LFS (`e2e-pw/.gitattributes`). Without git-lfs a checkout holds pointer files and
+  `git add` commits a new picture as a plain blob.
 
 ## Test Examples
 
@@ -216,7 +240,7 @@ Editor extras: `initMd` (string), `firstEnter` (true).
 
 **HomePage** (`web/pom/home.page.ts`): `topBar` (TopMenu: `getAddCatalog()`, `getSwitchWorkspace()`, `getSwitchUiLanguage()`, `getSwitchTheme()`), `workspace` (WorkspacePom).
 
-**CatalogPage** (`web/pom/catalog.page.ts`): `currentArticleContent(markdownOnly?)`, `getCatalogActions()`, `getCatalogProperties()`, `getNavTreeState(catalogName)`.
+**CatalogPage** (`web/pom/catalog.page.ts`): `currentArticleContent(markdownOnly?)`, `readFile(path)`, `getCatalogActions()`, `getArticleProperties()`, `getNavTreeState(catalogName)`.
 
 **ArticleEditorPom** (`web/pom/editor.pom.ts`): `setMarkdown(md, opts?)`, `markdown()`, `type(text)`, `press(keys)`, `focus()`, `pasteHtml(html)`, `pasteText(text)`, `forceSave()`, `clickToolbar(button)`, `hoverToolbar(button)`, `assertMarkdown(expected, opts?)`, `assertMarkdownContains(expected)`, `assertMarkdownValid()`, `bottom()`.
 

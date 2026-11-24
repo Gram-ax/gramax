@@ -1,11 +1,23 @@
 import type { HomePageBreadcrumb, Section } from "@core/SitePresenter/SitePresenter";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import type { WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
+import {
+	isCatalogItem,
+	isSectionItem,
+	isWidgetItem,
+	type SectionLayoutItem,
+	type WorkspaceLayoutItem,
+} from "@ext/workspace/WorkspaceConfig";
 
 const HOME_SECTION_PREFIX = "/home";
 
 const layoutCatalogNames = (items: WorkspaceLayoutItem[]): string[] =>
-	items.flatMap((item) => (item.type === "catalog" ? [item.name] : layoutCatalogNames(item.items)));
+	items.flatMap((item) => {
+		if (isCatalogItem(item)) return [item.name];
+		return isSectionItem(item) ? layoutCatalogNames(item.items) : [];
+	});
+
+const hasContent = (child: Section, item: SectionLayoutItem) =>
+	child.catalogLinks.length > 0 || Object.keys(child.sections ?? {}).length > 0 || item.items.some(isWidgetItem);
 
 const homeSections = {
 	isHomeSectionPath: (path: string) => path === HOME_SECTION_PREFIX || path?.startsWith(`${HOME_SECTION_PREFIX}/`),
@@ -43,6 +55,8 @@ const homeSections = {
 					continue;
 				}
 
+				if (!isSectionItem(item)) continue;
+
 				const child = build(item.items, [...path, item.id], level + 1);
 				if (level === 0) {
 					for (const link of catalogLinks) {
@@ -52,7 +66,7 @@ const homeSections = {
 						}
 					}
 				}
-				if (child.catalogLinks.length === 0 && Object.keys(child.sections ?? {}).length === 0) continue;
+				if (!hasContent(child, item)) continue;
 				Object.assign(child, {
 					title: item.title,
 					view: item.view ?? null,

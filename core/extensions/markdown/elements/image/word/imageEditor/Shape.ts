@@ -1,3 +1,4 @@
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import type { ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
 import type { ImageDimensions } from "@ext/wordExport/options/WordTypes";
@@ -31,7 +32,7 @@ abstract class Shape {
 	}
 
 	protected _findX1(x2: number, y1: number, y2: number): number {
-		if (y2 === 0) throw new Error(t("word.error.divide-by-zero-error"));
+		if (y2 === 0) throw new DefaultError(t("word.error.divide-by-zero-error"));
 		return (x2 * y1) / y2;
 	}
 

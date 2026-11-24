@@ -11,6 +11,7 @@ export type AccessChange =
 	| { kind: "createGroup"; groupId: string; groupName: string }
 	| { kind: "renameGroup"; groupId: string; groupName: string }
 	| { kind: "removeGroupEverywhere"; groupId: string }
+	| { kind: "setGroupArchived"; groupId: string; archived: boolean }
 	| { kind: "setGroupUsers"; groupId: string; emails: string[] }
 	| { kind: "setUserGroups"; email: string; groupIds: string[] }
 	| { kind: "setEditorSlots"; editors: string[] }

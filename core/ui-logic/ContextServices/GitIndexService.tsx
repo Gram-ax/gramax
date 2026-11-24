@@ -4,16 +4,18 @@ import type { ClientGitStatus } from "@app/commands/versionControl/statuses";
 import { createEventEmitter, type UnsubscribeToken } from "@core/Event/EventEmitter";
 import type Path from "@core/FileProvider/Path/Path";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import FetchService, { type OnDidCommandEv } from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import FetchService, { type OnSettledCommandEv } from "@core-ui/ApiServices/FetchService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useApiEvent } from "@core-ui/hooks/useApi";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevision";
+import getCatalogNameWithoutCommitOid from "@ext/git/actions/Revisions/logic/utils/getCatalogNameWithoutCommitOid";
 import type { TotalOverview } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import restorePending from "@ext/git/core/RestoreFromRevision/restorePending";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
-import { createContext, type ReactElement, useCallback, useContext, useLayoutEffect, useState } from "react";
+import { createContext, type ReactElement, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 
 const GitIndexContext = createContext<{ index: Map<string, FileStatus>; overview: TotalOverview }>({
 	index: new Map(),
@@ -30,10 +32,13 @@ type GitIndexEvents = {
 
 const indexChangingCommands = new Set([
 	"article/updateContent",
+	"article/resolveAllConflicts",
 	"article/create",
 	"article/resource/set",
 	"article/resource/createFromPath",
 	"article/resource/remove",
+	"article/resource/restore",
+	"article/resource/copy",
 	"article/property/update",
 	"article/property/set",
 	"article/property/move",
@@ -60,10 +65,15 @@ const indexChangingCommands = new Set([
 	"mergeRequests/setApproval",
 	"storage/publish",
 	"storage/sync",
+	"versionControl/mergeConflict/abort",
 	"versionControl/mergeConflict/resolve",
+	"versionControl/mergeConflict/resolveArticleDispute",
+	"versionControl/mergeConflict/resolveFileConflict",
 	"versionControl/branch/checkout",
 	"versionControl/branch/create",
 	"versionControl/discard",
+	"versionControl/undoDiscard",
+	"versionControl/restore",
 	"versionControl/add",
 	"init",
 	"article/provider/create",
@@ -95,7 +105,7 @@ export default abstract class GitIndexService {
 	private static _timeout: NodeJS.Timeout;
 
 	static Provider({ children }: { children: ReactElement }): ReactElement {
-		const { isNext, isStatic, isStaticCli } = usePlatform();
+		const { isDocportal, isStatic, isStaticCli } = usePlatform();
 		const isRevision = useIsRevision();
 		const catalogName = useCatalogPropsStore((state) => state.data?.name);
 		const { isReadOnly } = PageDataContextService.value.conf;
@@ -107,23 +117,24 @@ export default abstract class GitIndexService {
 			modified: 0,
 		});
 
-		GitIndexService._apiUrlCreator = ApiUrlCreatorService.value;
+		GitIndexService._apiUrlCreator = useApiUrlCreator();
 		GitIndexService._catalogName = useCatalogPropsStore((s) => s.data?.name);
 		GitIndexService._setIndex = setIndex;
 		GitIndexService._setOverview = setOverview;
 
 		GitIndexService._enabled = PageDataContextService.value.isArticle;
 
-		if (!isNext && !isStatic && !isStaticCli) {
+		if (!isDocportal && !isStatic && !isStaticCli) {
 			const enabled = !isReadOnly || isRevision;
 			const callback = useCallback(
-				(ev: OnDidCommandEv) => {
+				(ev: OnSettledCommandEv) => {
 					if (!enabled) return;
-					GitIndexService._onDidCommand(ev);
+					GitIndexService._onSettledCommand(ev);
 				},
 				[enabled],
 			);
-			useApiEvent("on-did-command", callback);
+			// Settled, not done: a failed or cancelled publish still commits and rolls the commit back.
+			useApiEvent("on-settled-command", callback);
 
 			useLayoutEffect(() => {
 				if (!enabled) return;
@@ -131,7 +142,8 @@ export default abstract class GitIndexService {
 			}, [enabled, catalogName]);
 		}
 
-		return <GitIndexContext.Provider value={{ index, overview }}>{children}</GitIndexContext.Provider>;
+		const value = useMemo(() => ({ index, overview }), [index, overview]);
+		return <GitIndexContext.Provider value={value}>{children}</GitIndexContext.Provider>;
 	}
 
 	static addIndexChangingCommand(command: string) {
@@ -144,6 +156,12 @@ export default abstract class GitIndexService {
 
 	static getStatusByPath(path: Path | string) {
 		return useContext(GitIndexContext).index.get(typeof path === "string" ? path : path.value);
+	}
+
+	static hasConflictByPath(path: Path | string) {
+		return (
+			useContext(GitIndexContext).index.get(typeof path === "string" ? path : path.value) === FileStatus.conflict
+		);
 	}
 
 	static getOverview(): TotalOverview {
@@ -160,7 +178,7 @@ export default abstract class GitIndexService {
 		void GitIndexService._update();
 	}
 
-	private static _onDidCommand({ command }: OnDidCommandEv) {
+	private static _onSettledCommand({ command }: OnSettledCommandEv) {
 		if (INDEX_CHANGING_COMMANDS.has(command)) GitIndexService.refresh();
 	}
 
@@ -179,6 +197,7 @@ export default abstract class GitIndexService {
 	}
 
 	private static async _update() {
+		const catalogName = GitIndexService._catalogName;
 		const request = ++GitIndexService._lastRequest;
 		const endpoint = GitIndexService._apiUrlCreator.getVersionControlStatuses();
 		const res = await FetchService.fetch<ClientGitStatus[]>(endpoint);
@@ -197,14 +216,25 @@ export default abstract class GitIndexService {
 			{ added: 0, deleted: 0, modified: 0 },
 		);
 
-		GitIndexService._setIndex?.(new Map(iter));
-		GitIndexService._setOverview?.(overview);
+		if (catalogName === GitIndexService._catalogName) {
+			GitIndexService._setIndex?.(new Map(iter));
+			GitIndexService._setOverview?.(overview);
+		}
 		GitIndexService._lastRun = Date.now();
 
-		const catalogName = GitIndexService._catalogName;
-		if (catalogName) {
-			const changed = overview.added + overview.deleted + overview.modified;
+		// A revision's statuses are the files of its commit, not changes waiting to be published.
+		if (catalogName && !endpoint.query?.commitOid) {
+			const changed = iter.filter(([, status]) => status !== FileStatus.current).length;
 			GitIndexService.events.emitSync("index-changed", { catalogName, changed });
+		}
+
+		// A catalog open on a commit lists that commit, not the local changes the marks are about.
+		if (catalogName && Array.isArray(data) && getCatalogNameWithoutCommitOid(catalogName) === catalogName) {
+			const prefix = `${catalogName}/`;
+			const changed = iter
+				.filter(([path, status]) => status !== FileStatus.current && path.startsWith(prefix))
+				.map(([path]) => path.slice(prefix.length));
+			restorePending.keepChanged(catalogName, new Set(changed));
 		}
 	}
 }

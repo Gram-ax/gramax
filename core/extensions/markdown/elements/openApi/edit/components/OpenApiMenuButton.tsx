@@ -4,13 +4,14 @@ import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceSe
 import { setEditorStore } from "@core-ui/stores/EditorStore";
 import t from "@ext/localization/locale/translate";
 import createOpenApi from "@ext/markdown/elements/openApi/edit/logic/createOpenApi";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type { Editor } from "@tiptap/core";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
 import { useCallback } from "react";
 
 const OpenApiMenuButton = ({ editor }: { editor: Editor }) => {
-	const articleProps = ArticlePropsService.value;
+	const articleProps = ArticlePropsService.value ?? getEditorContext(editor).articleProps;
 	const resourceService = ResourceService.value;
 	const { disabled, isActive } = ButtonStateService.useCurrentAction({ action: "openapi" });
 

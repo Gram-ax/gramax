@@ -1,5 +1,6 @@
 import { useEditorStore } from "@core-ui/stores/EditorStore";
 import { setOnlyChangesEnabled, useOnlyChangesEnabled } from "@ext/git/core/Diff/components/store/DiffOnlyChangesStore";
+import { openConflictAt } from "@ext/git/core/Diff/components/store/OpenConflictStore";
 import { type ChangeStop, nextStopIndex } from "@ext/git/core/Diff/logic/changeStops";
 import { expandDeletedAt } from "@ext/git/core/Diff/logic/collapseDeleted";
 import { onlyChangesKey, setOnlyChanges, visiblePos } from "@ext/git/core/Diff/logic/onlyChanges";
@@ -108,6 +109,7 @@ const DiffNavigationPanel = ({ editor }: DiffNavigationPanelProps) => {
 
 		scrollToDiff(view, visiblePos(view.state, stop.pos));
 		highlightLine(stop.pos);
+		openConflictAt(stop.panel ?? stop.pos);
 	};
 
 	const toggle = () => {

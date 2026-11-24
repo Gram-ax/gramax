@@ -6,8 +6,7 @@ import GlobalSyncCountService, { type CatalogSyncValue, type CatalogSyncValues }
 
 export interface UseSyncCountReturn {
 	syncCount: CatalogSyncValue | undefined;
-	updateSyncCount: (value: CatalogSyncValue) => void;
-	removeSyncCount: () => void;
+	updateSyncCount: (update: (count: CatalogSyncValue | undefined) => CatalogSyncValue | undefined) => void;
 	isLoading: boolean;
 }
 
@@ -28,25 +27,19 @@ export const useSyncCount = (catalog: string | CatalogLink): UseSyncCountReturn 
 	const isCloning = isCloningStatus(status);
 	const isBroken = (!useIsRepoOk(null, false) || status === "broken" || status === "clone-failed") && !isCloning;
 
-	const syncCount = context.syncCounts[catalogName];
-
-	if (isBroken && syncCount) syncCount.errorMessage = t("git.error.broken.tooltip");
+	const counted = context.syncCounts[catalogName];
+	const syncCount = isBroken && counted ? { ...counted, errorMessage: t("git.error.broken.tooltip") } : counted;
 
 	const updateSyncCount = useCallback(
-		(value: CatalogSyncValue) => {
-			context.updateSyncCount(catalogName, value);
+		(update: (count: CatalogSyncValue | undefined) => CatalogSyncValue | undefined) => {
+			context.updateSyncCount(catalogName, update);
 		},
 		[catalogName, context.updateSyncCount],
 	);
 
-	const removeSyncCount = useCallback(() => {
-		context.removeSyncCount(catalogName);
-	}, [catalogName, context.removeSyncCount]);
-
 	return {
 		syncCount,
 		updateSyncCount,
-		removeSyncCount,
 		isLoading: context.isLoading,
 	};
 };

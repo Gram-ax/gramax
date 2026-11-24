@@ -11,13 +11,13 @@ import type { ClientArticleProps, ClientCatalogProps } from "@core/SitePresenter
 import safeDecode from "@core/utils/safeDecode";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import type Url from "@core-ui/ApiServices/Types/Url";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import PlatformService from "@core-ui/ContextServices/PlatformService";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { BACKGROUND_READ, useApi } from "@core-ui/hooks/useApi";
 import { useDebounce } from "@core-ui/hooks/useDebounce";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { ArticlePropsStoreProvider } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { CatalogStoreProvider } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 // biome-ignore lint/style/noRestrictedImports: expected
@@ -125,12 +125,11 @@ export const getLinkedCatalogName = (href: string) => RouterPathProvider.getLogi
 
 const components: Record<Environment, (props: { basePath; children }) => React.ReactNode> = {
 	tauri: ({ children }) => children,
-	next: ({ children }) => children,
 	static: ({ basePath, children }) => <Router base={basePath}>{children}</Router>,
 	web: ({ children }) => children,
 	cli: ({ basePath, children }) => <Router base={basePath}>{children}</Router>,
 	test: ({ children }) => children,
-	docportal: ({ basePath, children }) => <Router base={basePath}>{children}</Router>,
+	docportal: ({ children }) => children,
 };
 
 const ArticleLinkTooltip = (props: LinkTooltipProps) => {
@@ -327,7 +326,7 @@ export const ArticleTooltipProvider = (props: TooltipProviderProps) => {
 		<PlatformService.Provider value={environment}>
 			<RouterComponent basePath={basePath}>
 				<TooltipProvider>
-					<ApiUrlCreatorService.Provider
+					<ApiUrlCreatorStoreProvider
 						value={apiUrlCreator.fromNewArticlePath(data.path ?? data.articlePath, catalogName)}
 					>
 						<ResourceService.Provider
@@ -347,7 +346,7 @@ export const ArticleTooltipProvider = (props: TooltipProviderProps) => {
 								</CatalogStoreProvider>
 							</PageDataContextService.Provider>
 						</ResourceService.Provider>
-					</ApiUrlCreatorService.Provider>
+					</ApiUrlCreatorStoreProvider>
 				</TooltipProvider>
 			</RouterComponent>
 		</PlatformService.Provider>

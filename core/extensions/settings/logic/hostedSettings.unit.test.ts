@@ -8,11 +8,11 @@ jest.mock("@core-ui/PlatformService", () => ({
 	PlatformServiceNew: { isDocPortal: true, isHostedSsr: true, isStatic: false, isWeb: false, isDesktop: false },
 }));
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { value: null },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = null;
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 const KEY = "contentCompare.collapseThreshold";
 

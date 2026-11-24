@@ -1,3 +1,4 @@
+import useShowMainLangContentPreview from "@core-ui/hooks/useShowMainLangContentPreview";
 import {
 	type CSSProperties,
 	createContext,
@@ -15,12 +16,14 @@ type WidthListener = (width: number) => void;
 // ResizeObserver supplies the measurements: consumers never read layout after another consumer writes it.
 export const createArticleDimensions = () => {
 	let articleWidth = 0;
+	let normalWidth = 0;
 	let observer: ResizeObserver | undefined;
 	const articleListeners = new Set<() => void>();
 	const targets = new Map<Element, { width?: number; listeners: Set<WidthListener> }>();
 
 	return {
 		getWidth: () => articleWidth,
+		getNormalWidth: () => normalWidth,
 		subscribe: (listener: () => void) => {
 			articleListeners.add(listener);
 			return () => {
@@ -30,6 +33,11 @@ export const createArticleDimensions = () => {
 		setWidth: (width: number) => {
 			if (width === articleWidth) return;
 			articleWidth = width;
+			articleListeners.forEach((listener) => listener());
+		},
+		setNormalWidth: (width: number) => {
+			if (width === normalWidth) return;
+			normalWidth = width;
 			articleListeners.forEach((listener) => listener());
 		},
 		observe: (element: Element, listener: WidthListener) => {
@@ -77,9 +85,28 @@ export const useArticleWidth = () => {
 	return useSyncExternalStore(dimensions?.subscribe ?? emptySubscribe, dimensions?.getWidth ?? zeroWidth, zeroWidth);
 };
 
+export const useArticleNormalWidth = () => {
+	const dimensions = useContext(ArticleDimensionsContext);
+	return useSyncExternalStore(
+		dimensions?.subscribe ?? emptySubscribe,
+		dimensions?.getNormalWidth ?? zeroWidth,
+		zeroWidth,
+	);
+};
+
 export const useArticleWidthStyle = (): CSSProperties => {
 	const width = useArticleWidth();
 	return width ? ({ [ARTICLE_CONTENT_WRAPPER_WIDTH_ATTRIBUTE]: `${width}px` } as CSSProperties) : undefined;
+};
+
+// Next to the main-language preview the article column is narrower than the measured wrapper
+export const useArticleWideContent = () => {
+	const style = useArticleWidthStyle();
+	const isShowMainLangContentPreview = useShowMainLangContentPreview();
+	const className = isShowMainLangContentPreview
+		? "w-full"
+		: "w-[var(--article-content-wrapper-width)] ml-[calc((var(--article-content-wrapper-width)-100%)/-2)]";
+	return { className, style };
 };
 
 export const useArticleContainerWidth = (getContainer: () => Element | null) => {

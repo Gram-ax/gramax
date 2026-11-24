@@ -1,5 +1,5 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { useApi } from "@core-ui/hooks/useApi";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import useIsOffline from "@ext/errorHandlers/hooks/useIsOffline";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
@@ -28,7 +28,7 @@ export const MergeRequestPanel = () => {
 	}));
 	useMergeRequestPanelAvailability(!!mergeRequest);
 	useRestoreArticleViewOnPanelClose();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { call: deleteMergeRequest } = useApi({
 		url: (api) => api.deleteMergeRequest(),
 		onDone: () => BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.MergeRequest),
@@ -36,13 +36,7 @@ export const MergeRequestPanel = () => {
 
 	return (
 		<FloatingPanel
-			headerActions={
-				mergeRequest && (
-					<ComponentVariantProvider variant="glass">
-						<MergeRequestPanelMenu onDelete={() => void deleteMergeRequest()} />
-					</ComponentVariantProvider>
-				)
-			}
+			headerActions={mergeRequest && <MergeRequestPanelMenu onDelete={() => void deleteMergeRequest()} />}
 			icon="git-pull-request-arrow"
 			id={MERGE_REQUEST_PANEL_ID}
 			interactionDisabled={isOffline}

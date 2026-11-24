@@ -8,7 +8,9 @@ type CommentsFileData = Record<string, CommentBlock<string>>;
 
 export class GitCommentAutoMerger implements GitAutoMergerModel {
 	canProceed(conflict: MergeConflictInfo): boolean {
-		return Boolean(conflict.ours?.endsWith(".comments.yaml") && conflict.theirs?.endsWith(".comments.yaml"));
+		const mine = "mine" in conflict ? conflict.mine?.path : conflict.ours;
+		const incoming = "incoming" in conflict ? conflict.incoming?.path : conflict.theirs;
+		return Boolean(mine?.endsWith(".comments.yaml") && incoming?.endsWith(".comments.yaml"));
 	}
 
 	async proceed(conflictContent: string): Promise<string> {

@@ -180,9 +180,18 @@ const restoreScrollPosition = (
 		}, SETTLE_MS);
 	};
 
+	// Observers fire mid-commit with the layout still dirty: reading scrollTop there recalculates the whole page.
+	const scheduleApply = () => {
+		if (applyFrame !== null) return;
+		applyFrame = requestAnimationFrame(() => {
+			applyFrame = null;
+			if (active) apply();
+		});
+	};
+
 	const onHeightChange = () => {
 		if (!active) return;
-		apply();
+		scheduleApply();
 		waitUntilSettled();
 	};
 
@@ -190,10 +199,7 @@ const restoreScrollPosition = (
 	cleanups.push(observeHeightChanges(container, onHeightChange));
 	cleanups.push(observeUserTakeover(container, () => stop(false)));
 
-	applyFrame = requestAnimationFrame(() => {
-		applyFrame = null;
-		if (active) apply();
-	});
+	scheduleApply();
 	waitUntilSettled();
 	hardTimer = setTimeout(() => stop(true), MAX_RESTORE_MS);
 

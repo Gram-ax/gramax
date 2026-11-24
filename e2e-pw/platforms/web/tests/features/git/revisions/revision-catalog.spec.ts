@@ -101,6 +101,7 @@ const openHistory = async (catalogPage: CatalogPage, page: Page) => {
 	await catalogPage.goto(`/${CATALOG}/a`);
 	await catalogPage.waitForLoad();
 	await page.getByTestId("tb-history").click();
+	// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 	const revisions = page.locator('[data-qa="qa-revision-item"]');
 	await expect(revisions.nth(3)).toBeVisible({ timeout: 60_000 });
 	return revisions;
@@ -108,6 +109,7 @@ const openHistory = async (catalogPage: CatalogPage, page: Page) => {
 
 const tree = (page: Page) => page.getByRole("navigation", { name: "Catalog navigation" });
 const pathname = (page: Page) => page.evaluate(() => decodeURIComponent(location.pathname));
+// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 const article = (page: Page) => page.locator(".ProseMirror").first();
 
 const expectCurrentTree = async (page: Page) => {

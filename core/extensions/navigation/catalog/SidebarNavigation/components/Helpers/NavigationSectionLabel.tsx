@@ -4,9 +4,9 @@ import { NAVIGATION_HOVER_ID_ATTR } from "@ext/navigation/catalog/SidebarNavigat
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { Icon } from "@ui-kit/Icon";
 import { SidebarGroupLabel } from "@ui-kit/Sidebar";
-import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { useCallback } from "react";
 import { NavigationItemCommentCounter } from "./NavigationItemCommentCounter";
+import { NavigationRowTitle } from "./NavigationRowTitle";
 import { NavigationTreeItemActions } from "./NavigationTreeItemActions";
 
 interface NavigationSectionLabelProps {
@@ -28,7 +28,7 @@ export const NavigationSectionLabel = ({ data, icon = "layers-3" }: NavigationSe
 			onClick={handleClick}
 		>
 			<Icon icon={icon} />
-			<TextOverflowTooltip className="text-xs font-medium">{data.title}</TextOverflowTooltip>
+			<NavigationRowTitle className="text-xs font-medium">{data.title}</NavigationRowTitle>
 			<NavigationItemCommentCounter pathname={data.pathname} />
 			<NavigationTreeItemActions itemLink={data} />
 		</SidebarGroupLabel>

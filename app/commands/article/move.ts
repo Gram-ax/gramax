@@ -8,14 +8,17 @@ import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddlewar
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
-import ArticleParser from "@core/FileStructue/Article/ArticleParser";
 import { assertCanMoveItem } from "@core/FileStructue/Catalog/CatalogBehavior";
 import type { Category } from "@core/FileStructue/Category/Category";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+import { deleteItemWithFiles } from "@core/Resource/itemFiles";
+import itemFilesDeps from "@core/Resource/itemFilesDeps";
 import LastVisited from "@core/SitePresenter/LastVisited";
 import { assertTemplatesMovable } from "@ext/templates/logic/templatesOnMove";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import assert from "assert";
+import { assertArticleMoveTargetReady } from "./moveTarget";
+import prepareMoveLfsFiles from "./prepareMoveLfsFiles";
 
 export interface MoveProps {
 	ctx: Context;
@@ -59,6 +62,7 @@ const move: Command<MoveProps, { redirectTo: string }> = Command.create({
 			"You can not move article out of catalog with multiple languages",
 		);
 
+		await assertArticleMoveTargetReady(this._app, current, targetCatalogName);
 		const targetCatalog = await current.getCatalog(targetCatalogName, ctx);
 		assert(targetCatalog, `catalog not found: ${targetCatalogName}`);
 
@@ -74,6 +78,8 @@ const move: Command<MoveProps, { redirectTo: string }> = Command.create({
 			asType: ItemType.category,
 		});
 		await assertTemplatesMovable(sourceCatalog, sourceItem, targetCatalog);
+		if (sourceCatalogName !== targetCatalogName)
+			await prepareMoveLfsFiles(this._app, ctx, sourceCatalog, sourceItem as Article);
 
 		const maybeTargetItem = targetRootCategory.items.find((item) => {
 			return item.getFileName() === setName || item.getTitle() === setTitle;
@@ -84,9 +90,7 @@ const move: Command<MoveProps, { redirectTo: string }> = Command.create({
 		if (hasConflict) {
 			if (resolution === "replace") {
 				assert(maybeTargetItem, "target item not found for replace");
-				const { parser, parserContextFactory } = this._app;
-				const articleParser = new ArticleParser(ctx, parser, parserContextFactory);
-				await targetCatalog.deleteItem(maybeTargetItem.ref, articleParser);
+				await deleteItemWithFiles(itemFilesDeps(this._app, ctx, targetCatalog), maybeTargetItem.ref.path);
 			}
 
 			if (resolution === "keepBoth") {

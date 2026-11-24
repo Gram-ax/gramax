@@ -3,7 +3,9 @@ import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSep
 import { Icon } from "@ui-kit/Icon";
 import { Tabs, TabsList, TabsTrigger } from "@ui-kit/Tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { useEffect } from "react";
 import { useHomeLayoutControls } from "./hooks/useHomeLayoutControls";
+import { preloadHomeEditors } from "./sections/lazyEditors";
 import type { HomeLayoutEditScope } from "./utils/homeLayoutTypes";
 
 const HomeLayoutControls = () => {
@@ -13,10 +15,15 @@ const HomeLayoutControls = () => {
 		canShowSharedView,
 		editDisabledByPermission,
 		editScopeTarget,
+		isCloudSyncing,
 		isEditing,
 		isVisible,
 		setActiveView,
 	} = useHomeLayoutControls();
+
+	useEffect(() => {
+		if (isVisible) void preloadHomeEditors();
+	}, [isVisible]);
 
 	if (!isVisible) return null;
 
@@ -63,15 +70,17 @@ const HomeLayoutControls = () => {
 						<DropdownMenuItem
 							className="rounded-lg"
 							data-qa="qa-clickable"
-							disabled={isEditing || editDisabledByPermission}
+							disabled={isEditing || isCloudSyncing || editDisabledByPermission}
 							onSelect={() => beginEdit(editScopeTarget)}
 						>
 							<Icon icon="pen-line" />
 							{editButtonLabel}
 						</DropdownMenuItem>
 					</TooltipTrigger>
-					{editDisabledByPermission && (
-						<TooltipContent>{t("only-workspace-owner-can-edit-shared-view")}</TooltipContent>
+					{(editDisabledByPermission || isCloudSyncing) && (
+						<TooltipContent>
+							{t(isCloudSyncing ? "widget-layout-syncing" : "only-workspace-owner-can-edit-shared-view")}
+						</TooltipContent>
 					)}
 				</Tooltip>
 			</DropdownMenuGroup>

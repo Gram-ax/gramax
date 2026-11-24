@@ -251,7 +251,7 @@ describe("gramax-cli build with LFS files present only as pointers", () => {
 		const { status, output } = await buildWith(join(stripped, "index.js"), createFixture([image]), out, {});
 		expect(status).not.toBe(0);
 		expect(output).toContain(
-			`Не удалось скачать LFS-файл docs/img.png (sha256:${sha256(image).slice(0, 6)}…): в этой установке нет git`,
+			`Не удалось скачать LFS-файл docs/img.png (sha256:${sha256(image).slice(0, 6)}…): в этой установке нет Git`,
 		);
 		expect(output).toContain("Выполните git lfs pull перед сборкой.");
 		expect(existsSync(join(out, "docs", "img.png"))).toBe(false);

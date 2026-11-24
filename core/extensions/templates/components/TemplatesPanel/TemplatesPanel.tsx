@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: apiUrlCreator changes on workspace switch */
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import {
 	ProviderPanelBody,
 	providerPanelStatus,
@@ -27,7 +27,7 @@ import { TEMPLATES_PANEL_ID, type TemplateItemProps } from "./types/constants";
 import { filterTemplates, getTemplateDescription } from "./utils/templatesListUtils";
 
 export const TemplatesPanel = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { templates, selectedID } = TemplateService.value;
 	const templatesRef = useRef(templates);
 	const selectedIDRef = useRef(selectedID);

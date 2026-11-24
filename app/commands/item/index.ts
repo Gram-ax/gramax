@@ -1,3 +1,4 @@
+import checkFiles from "./checkFiles";
 import getPermission from "./getPermission";
 import getPrintableContent from "./getPrintableContent";
 import remove from "./remove";
@@ -6,6 +7,7 @@ import updateProps from "./updateProps";
 
 const item = {
 	remove,
+	checkFiles,
 	updateProps,
 	getPermission,
 	setPermission,

@@ -24,9 +24,6 @@ export type ReformatCatalogReportProps = {
 	onGoToPublish: () => void;
 };
 
-/** The count goes in brackets after the noun, so that no case ending has to agree with it. */
-const withCount = (template: string, value: number) => template.replace("{{count}}", String(value));
-
 /** Every category file is `_index.md`, so a category is named by its folder as well. */
 const fileName = (path: string) => {
 	const parts = path.split("/");
@@ -86,7 +83,7 @@ const ArticleList = ({ articles, className, onNavigate }: ArticleListProps) => (
 const SkippedArticles = ({ articles, onNavigate }: ArticleListProps) => (
 	<Alert focus="high" status="warning">
 		<AlertIcon icon="triangle-alert" />
-		<AlertTitle>{withCount(t(`${PREFIX}.skipped`), articles.length)}</AlertTitle>
+		<AlertTitle>{t(`${PREFIX}.skipped`, { count: articles.length })}</AlertTitle>
 		<AlertDescription>
 			<p>{t(`${PREFIX}.skipped-note`)}</p>
 			<ScrollShadowContainer className="mt-2 max-h-[20vh]">
@@ -98,7 +95,7 @@ const SkippedArticles = ({ articles, onNavigate }: ArticleListProps) => (
 
 const ChangedArticles = ({ articles, count, onNavigate }: ArticleListProps & { count: number }) => (
 	<section className="flex flex-col gap-2">
-		<p className="font-medium text-primary-fg">{withCount(t(`${PREFIX}.written`), count)}</p>
+		<p className="font-medium text-primary-fg">{t(`${PREFIX}.written`, { count })}</p>
 		<div className="rounded-md border">
 			<ScrollShadowContainer className="max-h-[36vh]">
 				<ArticleList articles={articles} className="py-2 pl-7 pr-3" onNavigate={onNavigate} />

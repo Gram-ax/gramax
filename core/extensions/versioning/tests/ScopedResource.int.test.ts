@@ -3,6 +3,7 @@ import type { AppConfig } from "@app/config/AppConfig";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import FileStructureEventHandlers from "@core/FileStructue/events/FileStuctureEventHandlers";
+import OperationRegistry from "@core/Operations/OperationRegistry";
 import ResourceManager from "@core/Resource/ResourceManager";
 import YamlFileConfig from "@core/utils/YamlFileConfig";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
@@ -22,7 +23,7 @@ const readResource = async (catalogName: string, resource: string) => {
 
 describe("ресурсы статьи", () => {
 	beforeAll(async () => {
-		rp = new RepositoryProvider(null, new ApplicationCache());
+		rp = new RepositoryProvider(null, new OperationRegistry(), new ApplicationCache());
 		wm = new WorkspaceManager(
 			(path) => MountFileProvider.fromDefault(new Path(path)),
 			(fs) => new FileStructureEventHandlers(fs).mount(),

@@ -8,6 +8,7 @@ import { toGalleryView } from "@ext/markdown/elements/gallery/model/gallery";
 import GalleryFrame from "@ext/markdown/elements/gallery/render/components/GalleryFrame";
 import GalleryTitle from "@ext/markdown/elements/gallery/render/components/GalleryTitle";
 import getGalleryItemsClassName from "@ext/markdown/elements/gallery/render/components/galleryItemsClassName";
+import useIsNodeSelected from "@ext/markdown/elementsUtils/useIsNodeSelected";
 import { NodeViewContent, type NodeViewProps } from "@tiptap/react";
 import { type MouseEvent, type ReactElement, useRef, useState } from "react";
 
@@ -22,9 +23,10 @@ const selectGalleryOnFrameClick =
 	};
 
 const EditGallery = (props: NodeViewProps): ReactElement => {
-	const { editor, node, getPos, updateAttributes, selected } = props;
+	const { editor, node, getPos, updateAttributes } = props;
+	const selected = useIsNodeSelected(editor, getPos);
 	const isEditable = editor.isEditable;
-	const signatureRef = useRef<HTMLInputElement>(null);
+	const signatureRef = useRef<HTMLTextAreaElement>(null);
 	const [hasSignature, setHasSignature] = useState(isEditable && node.attrs.title?.length > 0);
 	const onFrameMouseDown = selectGalleryOnFrameClick(props);
 

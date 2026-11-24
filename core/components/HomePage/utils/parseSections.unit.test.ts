@@ -1,7 +1,8 @@
 /** @jest-environment node */
+
+import { parseSections, seenCatalogs } from "@ext/workspace/layout/parseSections";
 import { WorkspaceView } from "@ext/workspace/WorkspaceConfig";
 import { UNCATEGORIZED_ID } from "./homeLayoutTypes";
-import { parseSections, seenCatalogs } from "./parseSections";
 
 describe("parseSections", () => {
 	test("stores catalogs and folders in their display order", () => {

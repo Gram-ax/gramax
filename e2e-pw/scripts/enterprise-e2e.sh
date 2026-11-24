@@ -6,14 +6,16 @@
 # Takes the machine-wide stand lock (the stand binds 443 and 3001, so one runs per machine), starts
 # Caddy and GES from source, serves the web app built by `bun run web:enterprise:build` on
 # GX_E2E_WEB_PORT, runs `playwright test --project=$GES_E2E_PROJECT <args>`, and stops everything it
-# started whatever the outcome. The web build talks to the stand's GES and has no git CORS proxy: a
+# started whatever the outcome. For the project docportal-enterprise it serves no web app and builds the
+# DocPortal (`docportal:build-git`, `docportal:build`) first, every time: a `dist` left from other code would
+# run the specs against that code. The web build talks to the stand's GES and has no git CORS proxy: a
 # public proxy cannot resolve enterprise.gramax.local, and GES answers git itself. Sign-in is the
 # GES test one (AUTH_METHOD=test): the users are in scripts/enterprise/test-e2e/test-auth-users.json.
 #
 # Variables come from test-local/enterprise.env and test-local/.env.private. On top of them:
 #   GX_E2E_WEB_PORT        port of the web app (default 6001).
 #   GX_E2E_DOCPORTAL_PORT  port the DocPortal specs start their server on (default web port + 1).
-#   GES_E2E_PROJECT        playwright project (default web-enterprise; next-enterprise for DocPortal).
+#   GES_E2E_PROJECT        playwright project (default web-enterprise; docportal-enterprise for DocPortal).
 #   GES_E2E_ENV            optional file sourced last, to override stand variables for one run.
 #   GES_E2E_LOG            where the stand writes its output (default: a temp file, printed at the end).
 # Both ports join ALLOWED_GRAMAX_URLS, so GES lets them sign in.
@@ -59,17 +61,8 @@ set +a
 # A full path template: `mktemp -t` means different things to GNU and BSD.
 TMP_DIR="${TMPDIR:-/tmp}"
 LOG="${GES_E2E_LOG:-$(mktemp "${TMP_DIR%/}/ges-e2e-stand.XXXXXX")}"
-CADDYFILE="$(mktemp "${TMP_DIR%/}/ges-e2e-caddy.XXXXXX")"
-cat >"$CADDYFILE" <<'EOF'
-{
-	skip_install_trust
-	admin off
-}
-enterprise.gramax.local {
-	tls internal
-	reverse_proxy {$ENTERPRISE_UPSTREAM}
-}
-EOF
+# The same file the CI jobs that need GES over https use; the upstream comes from `ENTERPRISE_UPSTREAM` above.
+CADDYFILE="$ROOT/scripts/enterprise/test-e2e/Caddyfile"
 
 kill_tree() {
 	local pid="$1" child
@@ -85,7 +78,6 @@ cleanup() {
 	for pid in $(jobs -pr); do
 		kill_tree "$pid"
 	done
-	rm -f "$CADDYFILE"
 	echo "stand log: $LOG"
 }
 trap cleanup EXIT INT TERM
@@ -120,16 +112,32 @@ wait_for() {
 	exit 1
 }
 
-require_free_port "the web app" "$GX_E2E_WEB_PORT"
-(cd "$ROOT/apps/web" && IP=127.0.0.1 PORT="$GX_E2E_WEB_PORT" exec spa static -d dist -f index.html) >>"$LOG" 2>&1 &
+if [ "$GES_E2E_PROJECT" = docportal-enterprise ]; then
+	(cd "$E2E_DIR" && bun run docportal:build-git && bun run docportal:build) || {
+		echo "the DocPortal did not build" >&2
+		exit 1
+	}
+else
+	require_free_port "the web app" "$GX_E2E_WEB_PORT"
+	(cd "$ROOT/apps/web" && IP=127.0.0.1 PORT="$GX_E2E_WEB_PORT" exec spa static -d dist -f index.html) >>"$LOG" 2>&1 &
+fi
 require_free_port "Caddy" 443
 caddy run --adapter caddyfile --config "$CADDYFILE" >>"$LOG" 2>&1 &
 require_free_port "GES" 3001
-(cd "$ROOT/services/target/enterprise" && PORT=3001 exec bun run ./src/index.ts --target=bun) >>"$LOG" 2>&1 &
+if [ -n "${GES_E2E_BUILD:-}" ]; then
+	# From source GES finds no database migrations: they are put next to the bundle by `build`, see start-enterprise.sh.
+	(cd "$ROOT/services/target/enterprise" && bun run build && cd dist && PORT=3001 exec bun run index.js) >>"$LOG" 2>&1 &
+else
+	(cd "$ROOT/services/target/enterprise" && PORT=3001 exec bun run ./src/index.ts --target=bun) >>"$LOG" 2>&1 &
+fi
 # The specs start DocPortal themselves, detached: one left by an aborted run would answer for the new one.
 require_free_port "the DocPortal of the specs" "$GX_E2E_DOCPORTAL_PORT"
 
-wait_for "web app" "http://127.0.0.1:$GX_E2E_WEB_PORT/" 60
+[ "$GES_E2E_PROJECT" = docportal-enterprise ] || wait_for "web app" "http://127.0.0.1:$GX_E2E_WEB_PORT/" 60
 wait_for "GES" "https://enterprise.gramax.local/health/liveness" 120
 
-cd "$E2E_DIR" && bunx playwright test --project="$GES_E2E_PROJECT" "$@"
+# The DocPortal specs share one port (GES lets only that one sign in), so their files must not run side by side.
+WORKERS_ARGS=()
+[ "$GES_E2E_PROJECT" = docportal-enterprise ] && WORKERS_ARGS=(--workers=1)
+
+cd "$E2E_DIR" && bunx playwright test --project="$GES_E2E_PROJECT" "${WORKERS_ARGS[@]}" "$@"

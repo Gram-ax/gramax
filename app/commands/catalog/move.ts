@@ -46,7 +46,7 @@ const move: Command<
 		const sourceWorkspaceConfig = await sourceWorkspace.config();
 
 		assert(
-			!sourceWorkspaceConfig.enterprise?.gesUrl,
+			!sourceWorkspaceConfig.enterprise?.gesUrl && !sourceWorkspaceConfig.enterpriseCloud?.url,
 			`can not move catalog out of enterprise workspace: ${sourceWorkspace.path()}`,
 		);
 
@@ -82,12 +82,11 @@ const move: Command<
 			await targetWorkspace.getFileProvider().delete(new Path(targetCatalogName));
 		}
 
-		await sourceCatalog.updateProps(
-			{
-				title: sourceCatalog.props.title + (sourceCatalogAddPostfix || ""),
-			},
-			resourceUpdaterFactory.withContext(ctx),
-		);
+		if (sourceCatalogAddPostfix)
+			await sourceCatalog.updateProps(
+				{ title: sourceCatalog.props.title + sourceCatalogAddPostfix },
+				resourceUpdaterFactory.withContext(ctx),
+			);
 
 		await wm.current().removeCatalog(sourceCatalogName, false);
 		await sourceFp.move(sourceCatalog.basePath, new Path(targetCatalogName), targetFp);

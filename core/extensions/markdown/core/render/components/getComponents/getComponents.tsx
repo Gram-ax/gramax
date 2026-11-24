@@ -1,4 +1,4 @@
-import Error from "@components/Error";
+import AlertError from "@components/AlertError";
 import Alert from "@ext/markdown/elements/alert/render/component/Alert";
 import { Answer } from "@ext/markdown/elements/answer/render/components/Answer";
 import BlockField from "@ext/markdown/elements/blockContentField/render/components/BlockField";
@@ -35,6 +35,8 @@ import Image from "../../../../elements/image/render/components/Image";
 import Link from "../../../../elements/link/render/components/Link";
 import Note from "../../../../elements/note/render/component/Note";
 import OpenApi from "../../../../elements/openApi/render/OpenApi";
+import Scenario from "../../../../elements/scenario/render/component/Scenario";
+import Step from "../../../../elements/scenario/render/component/Step";
 import Table from "../../../../elements/table/render/components/Table";
 import Tab from "../../../../elements/tabs/render/component/Tab";
 import Tabs from "../../../../elements/tabs/render/component/Tabs";
@@ -83,10 +85,12 @@ export default function getComponents(): { [name: string]: (props: any) => React
 		tabs: Tabs,
 		gallery: Gallery,
 		tab: Tab,
+		scenario: Scenario,
+		step: Step,
 		Video,
 		Heading: Header,
 		drawio: Drawio,
-		Error,
+		Error: AlertError,
 		table: Table,
 		diagrams: DiagramData,
 		tableCell: TableCell,

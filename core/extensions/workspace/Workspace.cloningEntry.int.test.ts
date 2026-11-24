@@ -12,6 +12,7 @@ import { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import GitCommands from "@ext/git/core/GitCommands/GitCommands";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import type { Workspace } from "@ext/workspace/Workspace";
 import { waitFor } from "@testing-library/react";
@@ -37,9 +38,17 @@ let root: string;
 let app: Application;
 let ctx: Context;
 
-const progressType = (name: string) => app.rp.getCloneProgress(new Path(root).join(new Path(name)))?.type;
+/** How the clone or the recovery of a catalog stands: what the card of the catalog draws. */
+const progressType = (name: string): string | undefined => {
+	const subject = cloneSubject(app.wm.current().path(), name);
+	const operation = (["clone", "recover"] as const)
+		.map((kind) => app.operations.find(kind, subject))
+		.find((found) => found);
+	if (!operation) return undefined;
+	return operation.status === "done" ? "finish" : operation.status;
+};
 
-const waitForProgress = (name: string, type: string) =>
+const waitForProgress = (name: string, type: "finish" | "error") =>
 	waitFor(() => expect(progressType(name)).toBe(type), { timeout: 20_000 });
 
 const rereadWorkspace = async (): Promise<Workspace> => {

@@ -4,16 +4,16 @@ import DiffFileInputCdn from "@components/Atoms/FileInput/DiffFileInput/DiffFile
 import FileInputCdn from "@components/Atoms/FileInput/FileInputCdn";
 import LocalizerModule from "@ext/localization/core/Localizer";
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
-import NextLink from "../../../apps/next/components/Atoms/Link";
-import NextRouter from "../../../apps/next/logic/Api/NextRouter";
-import { getPdfjs } from "../../../apps/next/pdfjs/getPdfjs";
+import Link from "../../../apps/cli/src/Components/Atoms/Link";
 import useUrlImage from "../../../core/components/Atoms/Image/useUrlImage";
 import type { DynamicModules } from "..";
+import { getPdfjs } from "../backend/node/getPdfjs";
 
 const getTestModules = (): DynamicModules => {
 	return {
-		Link: NextLink,
-		Router: NextRouter,
+		Link,
+		// A test renders under no router unless it brings its own; `useRouter` answers `null` then.
+		Router: { use: () => null },
 		Fetcher: async (
 			url: any,
 			body?: BodyInit,
@@ -65,6 +65,9 @@ const getTestModules = (): DynamicModules => {
 		getPdfjs,
 		updateCheck: () => undefined,
 		updateInstallFromCache: () => undefined,
+		updateInstall: () => undefined,
+		getAppVersion: () => undefined,
+		showLogs: () => undefined,
 	};
 };
 

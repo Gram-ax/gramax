@@ -9,7 +9,6 @@ const widget: NodeConverter = (widgetNode, ctx) => {
 			attrs: {
 				title: "",
 				path: url,
-				isLink: true,
 			},
 		};
 	}

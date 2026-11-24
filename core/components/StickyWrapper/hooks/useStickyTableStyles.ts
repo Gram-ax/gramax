@@ -38,20 +38,8 @@ const STICKY_VARIABLES = {
 	verticalTopOffset: "--sticky-vertical-top-offset",
 } as const;
 
-export type TotalWidths = {
-	computedWidth: number;
-	styleWidth: number;
-};
-
-export type GridColWidths = {
-	width: number;
-	colIndex: number;
-};
-
 export type GridColumns = {
 	gridTemplateColumns?: string;
-	totalWidths?: TotalWidths[];
-	gridColWidths?: GridColWidths[];
 };
 
 export type StickyHeaderStyleState = {

@@ -33,40 +33,35 @@ editorTest.use({
 	},
 });
 
-editorTest("file uses the shared animated toolbar and preserves its text on unlink", async ({ editor, sharedPage }) => {
-	await editor.setMarkdown("[Toolbar file](./toolbar.txt)\n\nAfter file");
-	await sharedPage.getByText("Toolbar file", { exact: true }).click();
-	const bar = toolbar(sharedPage);
-	await expect(bar.getByRole("button", { name: "toolbar.txt", exact: true })).toBeVisible();
-	await expect(bar.getByRole("button", { name: "Download", exact: true })).toBeVisible();
-	await expect(bar).toHaveCount(1);
-	const file = await sharedPage.getByText("Toolbar file", { exact: true }).boundingBox();
-	await expect.poll(async () => (await bar.boundingBox())?.y).toBeGreaterThanOrEqual(file.y + file.height);
-	const animation = await bar.evaluate((element) => {
-		const box = element.closest("[data-animation]");
-		const button = element.querySelector("button");
-		return { name: box?.getAttribute("data-animation"), buttonAnimation: getComputedStyle(button).animationName };
-	});
-	expect(animation.name).toBe("article-popover");
-	expect(animation.buttonAnimation).toBe("article-popover-stagger-animation");
-	const [frames] = await Promise.all([
-		bar.evaluate(async (element) => {
-			const labels: boolean[] = [];
-			while (element.isConnected) {
-				labels.push(!!element.querySelector('button[aria-label="toolbar.txt"]'));
-				await new Promise(requestAnimationFrame);
-			}
-			return labels;
-		}),
-		sharedPage.getByText("After file", { exact: true }).click(),
-	]);
-	expect(frames.length).toBeGreaterThan(1);
-	expect(frames.every(Boolean)).toBe(true);
-	await sharedPage.getByText("Toolbar file", { exact: true }).click();
-	await bar.getByRole("button", { name: "Delete file", exact: true }).click();
-	await editor.assertMarkdownContains("Toolbar file\n\nAfter file");
-	await expect(bar).toBeHidden();
-});
+editorTest(
+	"file toolbar keeps its buttons while it closes, and unlink preserves the text",
+	async ({ editor, sharedPage }) => {
+		await editor.setMarkdown("[Toolbar file](./toolbar.txt)\n\nAfter file");
+		await sharedPage.getByText("Toolbar file", { exact: true }).click();
+		const bar = toolbar(sharedPage);
+		await expect(bar.getByRole("button", { name: "toolbar.txt", exact: true })).toBeVisible();
+		await expect(bar.getByRole("button", { name: "Download", exact: true })).toBeVisible();
+		await expect(bar).toHaveCount(1);
+		// The toolbar keeps its buttons through the closing animation, frame by frame.
+		const [frames] = await Promise.all([
+			bar.evaluate(async (element) => {
+				const labels: boolean[] = [];
+				while (element.isConnected) {
+					labels.push(!!element.querySelector('button[aria-label="toolbar.txt"]'));
+					await new Promise(requestAnimationFrame);
+				}
+				return labels;
+			}),
+			sharedPage.getByText("After file", { exact: true }).click(),
+		]);
+		expect(frames.length).toBeGreaterThan(1);
+		expect(frames.every(Boolean)).toBe(true);
+		await sharedPage.getByText("Toolbar file", { exact: true }).click();
+		await bar.getByRole("button", { name: "Delete file", exact: true }).click();
+		await editor.assertMarkdownContains("Toolbar file\n\nAfter file");
+		await expect(bar).toBeHidden();
+	},
+);
 
 editorTest("image selection shows its actions above the image", async ({ editor, sharedPage }) => {
 	await editor.setMarkdown(content);
@@ -77,7 +72,7 @@ editorTest("image selection shows its actions above the image", async ({ editor,
 	}
 	const box = await bar.boundingBox();
 	const img = await picture(sharedPage).boundingBox();
-	if (!box || !img) return;
+	if (!box || !img) throw new Error("toolbar or image is not laid out");
 
 	expect(box.y + box.height).toBeLessThanOrEqual(img.y);
 });

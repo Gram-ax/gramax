@@ -1,3 +1,4 @@
+import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/ConfigStorageStatusContext";
 import type { StyleGuideSettings } from "@ext/enterprise/components/admin/settings/styleGuide/StyleGuideComponent";
 import { generateGuid } from "@ext/enterprise/components/admin/settings/styleGuide/utils/generateGuid";
 import t from "@ext/localization/locale/translate";
@@ -15,6 +16,7 @@ export const StyleGuideComponentImportButton = ({
 	handleSave,
 }: StyleGuideComponentImportButtonProps) => {
 	const inputRef = useRef<HTMLInputElement>(null);
+	const { locked, hint } = useSettingsWriteLock();
 
 	const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
 		try {
@@ -56,14 +58,22 @@ export const StyleGuideComponentImportButton = ({
 	};
 
 	return (
-		<div className="relative cursor-pointer w-fit" onClick={() => inputRef.current?.click()}>
+		<div
+			className="relative cursor-pointer w-fit"
+			onClick={() => {
+				if (!locked) inputRef.current?.click();
+			}}
+		>
 			<input accept=".json" className="hidden" onChange={handleFileChange} ref={inputRef} type="file" />
 			<Tooltip>
 				<TooltipTrigger asChild>
-					<IconButton icon="upload" variant="outline" />
+					{/* A disabled button gets no pointer events, so the wrapper keeps the hint while the storage is down. */}
+					<span>
+						<IconButton disabled={locked} icon="upload" variant="outline" />
+					</span>
 				</TooltipTrigger>
 				<TooltipContent className="font-sans font-normal">
-					{t("enterprise.admin.check.import-rules")}
+					{hint ?? t("enterprise.admin.check.import-rules")}
 				</TooltipContent>
 			</Tooltip>
 		</div>

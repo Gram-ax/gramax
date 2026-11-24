@@ -1,3 +1,4 @@
+import type { RunningOperation } from "@app/resolveModule/rustcall/running";
 import getGitError from "@ext/git/core/GitCommands/errors/logic/getGitError";
 import { LibGit2BaseCommands } from "@ext/git/core/GitCommands/LibGit2BaseCommands";
 import type GitVersionData from "@ext/git/core/model/GitVersionData";
@@ -21,6 +22,7 @@ import type {
 	FileStat,
 	GcOptions,
 	GetCommitInfoOpts,
+	LfsObjectFile,
 	MergeOptions,
 	RefInfo,
 	RemoteProgress,
@@ -91,8 +93,12 @@ class LibGit2Commands extends LibGit2BaseCommands implements GitCommandsModel {
 		return git.cancel(id);
 	}
 
-	getAllCancelTokens(): Promise<number[]> {
-		return git.getAllCancelTokens();
+	listRunning(): Promise<RunningOperation[]> {
+		return git.listRunning();
+	}
+
+	attachRunning(operation: RunningOperation, onProgress: (progress: RemoteProgress) => void): Promise<boolean> {
+		return git.attachRunning(operation, onProgress);
 	}
 
 	async commit(message: string, data: SourceData, parents?: string[], paths?: string[]): Promise<GitVersion> {
@@ -105,13 +111,20 @@ class LibGit2Commands extends LibGit2BaseCommands implements GitCommandsModel {
 		return new GitVersion(oid);
 	}
 
-	async status(type: "index" | "workdir"): Promise<GitStatus[]> {
-		const status = await git.status({ repoPath: this._repoPath, index: type === "index" });
+	async status(type: "index" | "workdir", withStats = false, withArticleConflicts = false): Promise<GitStatus[]> {
+		const status = await git.status({
+			repoPath: this._repoPath,
+			index: type === "index",
+			withArticleConflicts,
+			withStats,
+		});
 		return (
 			status?.map((s) => ({
 				path: new Path(s.path),
 				status: FileStatus[s.status],
 				isUntracked: true,
+				...(withStats ? { added: s.added, deleted: s.deleted } : {}),
+				...(s.unresolvedCount === undefined ? {} : { unresolvedCount: s.unresolvedCount }),
 			})) ?? []
 		);
 	}
@@ -125,8 +138,19 @@ class LibGit2Commands extends LibGit2BaseCommands implements GitCommandsModel {
 		};
 	}
 
-	async push(data: GitSourceData): Promise<void> {
-		await git.push({ repoPath: this._repoPath, creds: this._intoCreds(data) });
+	async push(
+		data: GitSourceData,
+		cancelToken?: CancelToken,
+		onProgress?: (progress: RemoteProgress) => void,
+	): Promise<void> {
+		await git.push(
+			{
+				repoPath: this._repoPath,
+				creds: this._intoCreds(data),
+				opts: { cancelToken: cancelToken || git.createCancelToken(), force: false },
+			},
+			onProgress,
+		);
 	}
 
 	async fetch(data: GitSourceData, force = false, lock = true): Promise<void> {
@@ -295,6 +319,22 @@ class LibGit2Commands extends LibGit2BaseCommands implements GitCommandsModel {
 			scope: normalizeTreeScope(scope) ?? "HEAD",
 			paths,
 			checkout,
+			cancelToken,
+		});
+	}
+
+	lfsObjectFile(
+		data: GitSourceData,
+		path: string,
+		cancelToken: CancelToken,
+		scope?: TreeReadScope,
+	): Promise<LfsObjectFile | null> {
+		// arg order matters: the next backend spreads this object positionally into the napi binding
+		return git.lfsObjectFile({
+			repoPath: this._repoPath,
+			creds: this._intoCreds(data),
+			scope: normalizeTreeScope(scope) ?? "HEAD",
+			path,
 			cancelToken,
 		});
 	}

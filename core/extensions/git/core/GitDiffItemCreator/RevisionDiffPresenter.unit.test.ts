@@ -80,6 +80,57 @@ describe("RevisionDiffTreePresenter", () => {
 		});
 	});
 
+	test("gathers what a provider owns under a group of its own", () => {
+		const items = [createItemLink("test.md")];
+		const template = {
+			...createDiffItem(".gramax/templates/bug.md"),
+			provider: { id: "bug", type: "template" as const },
+		};
+		const diffItems: DiffItemResourceCollection = {
+			items: [createDiffItem("test.md"), template],
+			resources: [],
+		};
+
+		const presenter = new RevisionDiffPresenter({
+			oldRoot: "catalog",
+			newRoot: "catalog",
+			oldItems: items,
+			newItems: items,
+			diffItems,
+		});
+
+		const result = presenter.present();
+		const group = result.data.find((entry) => entry.type === "node");
+
+		expect(group).toMatchObject({ indent: 0, provider: "template", hasChilds: true });
+		expect(result.data.at(-1)).toMatchObject({ filepath: { new: ".gramax/templates/bug.md" }, indent: 1 });
+	});
+
+	// A deleted article is in the old navigation and not in the new one. The pass that has no link
+	// for it must leave it to the pass that has one, or the tree shows it twice and the first of the
+	// two carries no pathname to open.
+	test("leaves a deleted article to the pass whose navigation still has it", () => {
+		const gone = createItemLink("category/gone.md", "Gone");
+		const category = createCategoryLink("category", "Category", [gone]);
+		const diffItems: DiffItemResourceCollection = {
+			items: [createDiffItem("category/gone.md", FileStatus.delete)],
+			resources: [],
+		};
+
+		const presenter = new RevisionDiffPresenter({
+			oldRoot: "catalog",
+			newRoot: "catalog",
+			oldItems: [category],
+			newItems: [],
+			diffItems,
+		});
+
+		const items = presenter.present().data.filter((entry) => entry.type === "item");
+
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({ name: "Gone", pathname: "/articles/category/gone.md" });
+	});
+
 	test("создает плоскую структуру для файлов в категориях", () => {
 		const file = createItemLink("category/nested/file.md", "Nested File");
 		const nested = createCategoryLink("category/nested", "Nested", [file]);
@@ -289,6 +340,31 @@ describe("RevisionDiffTreePresenter", () => {
 			]),
 		);
 		expect(result.overview).toEqual({ added: 1, deleted: 0, modified: 1 });
+	});
+
+	test("keeps an article deleted from a section under the section when the section page changed too", () => {
+		const kept = createItemLink("A/y.md", "Y");
+		const deleted = createItemLink("A/x.md", "X");
+		const oldItems = [createCategoryLink("A/_index.md", "A", [deleted, kept])];
+		const newItems = [createCategoryLink("A/_index.md", "A", [kept])];
+		const diffItems: DiffItemResourceCollection = {
+			items: [createDiffItem("A/_index.md", FileStatus.modified), createDiffItem("A/x.md", FileStatus.delete)],
+			resources: [],
+		};
+
+		const result = new RevisionDiffPresenter({
+			oldRoot: "catalog",
+			newRoot: "catalog",
+			oldItems,
+			newItems,
+			diffItems,
+		})
+			.present()
+			.data.map((entry) =>
+				entry.type === "node" ? `node ${entry.indent}` : `${entry.filepath.old} ${entry.indent}`,
+			);
+
+		expect(result).toEqual(["A/_index.md 0", "A/x.md 1"]);
 	});
 
 	test("обрабатывает переименование файлов", () => {

@@ -295,6 +295,7 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 			>
 				<ArticleComponentResizer
 					aspectRatio={intrinsicSize ? intrinsicSize.width / intrinsicSize.height : undefined}
+					className={cn(error && "w-full")}
 					disabled={!isLoaded || !openEditor}
 					isPrint={isPrint}
 					onChange={saveResize}
@@ -302,7 +303,7 @@ const ImageRenderer = memo((props: ImageProps): ReactElement => {
 					selected={showResizer}
 				>
 					<div className="flex w-full" ref={mainContainerRef}>
-						<div className="relative">
+						<div className="relative w-full">
 							<div className="relative w-full [&_img]:select-none [&_img]:w-full" ref={imageContainerRef}>
 								<BlockCommentView className="rounded-sm" commentId={commentId}>
 									{reservesLayout && (

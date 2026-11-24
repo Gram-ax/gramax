@@ -7,7 +7,7 @@ jest.mock("@core-ui/hooks/useApi", () => ({
 }));
 
 jest.mock("@core-ui/hooks/usePlatform", () => ({
-	usePlatform: () => ({ isNext: false, isStatic: false, isStaticCli: false }),
+	usePlatform: () => ({ isDocportal: false, isStatic: false, isStaticCli: false }),
 }));
 
 jest.mock("@ext/git/actions/Revisions/logic/hooks/useIsRevision", () => ({

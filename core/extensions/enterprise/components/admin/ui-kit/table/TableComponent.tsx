@@ -1,8 +1,9 @@
+import { cn } from "@core-ui/utils/cn";
 import { TableLoadingRow } from "@ext/enterprise/components/admin/ui-kit/table/TableLoadingRow";
 import type { ColumnDef, Table as ReactTable, Row } from "@ui-kit/DataTable";
 import { OffsetScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { Table, TableBody } from "@ui-kit/Table";
-import { useCallback, useEffect, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { MemoizedTableRow } from "./MemoizedTableRow";
 import { TableBodyComponent } from "./TableBodyComponent";
 import { TableHeaderComponent } from "./TableHeaderComponent";
@@ -21,6 +22,7 @@ export interface TableComponentProps<T> {
 	isLoadingMore?: boolean;
 	rowVersions?: Map<string, number>;
 	rowSelection?: Record<string, boolean>;
+	emptyState?: ReactNode;
 }
 
 export const TableComponent = <T,>(props: TableComponentProps<T>) => {
@@ -34,6 +36,7 @@ export const TableComponent = <T,>(props: TableComponentProps<T>) => {
 		isLoadingMore,
 		rowVersions,
 		rowSelection,
+		emptyState,
 	} = props;
 	const containerRef = useRef<HTMLDivElement>(null);
 	const sentinelRef = useRef<HTMLDivElement>(null);
@@ -68,15 +71,19 @@ export const TableComponent = <T,>(props: TableComponentProps<T>) => {
 	);
 
 	const rows = table.getRowModel()?.rows ?? [];
+	const hasEmptyState = emptyState != null && rows.length === 0 && !isLoading && !isLoadingMore;
 
 	return (
-		<div className="rounded-lg overflow-hidden border min-h-0">
+		<div className={cn("rounded-lg overflow-hidden border min-h-0", hasEmptyState && "flex-1")}>
 			<OffsetScrollShadowContainer
-				className="h-full [&>div>div]:overflow-visible"
+				className={cn("h-full [&>div>div]:overflow-visible", hasEmptyState && "[&>div]:h-full")}
 				ref={containerRef}
 				topOffset={41}
 			>
-				<Table className="text-sm" containerClassName="border-0 rounded-none">
+				<Table
+					className={cn("text-sm", hasEmptyState && "h-full")}
+					containerClassName={cn("border-0 rounded-none", hasEmptyState && "h-full")}
+				>
 					<TableHeaderComponent
 						className="sticky top-0 [box-shadow:0_1px_0_0_hsl(var(--border))] [&_tr]:border-0"
 						sortable={sortable}
@@ -91,6 +98,7 @@ export const TableComponent = <T,>(props: TableComponentProps<T>) => {
 					) : (
 						<TableBodyComponent
 							columns={columns}
+							emptyState={emptyState}
 							renderRow={renderRow}
 							rows={rows}
 							sentinelRef={onBottomReached ? sentinelRef : undefined}

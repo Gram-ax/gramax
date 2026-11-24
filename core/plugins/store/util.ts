@@ -1,3 +1,4 @@
+import { isDocportal } from "@app/resolveModule/env";
 import type { PlatformEnvironmentKey } from "@plugins/api/sdk/utilities";
 import { pluginValidator } from "@plugins/core/PluginValidator";
 import type { PluginConfig, PluginData } from "@plugins/types";
@@ -9,10 +10,10 @@ const SDK_IMPORT_SPECIFIER = /(["'])@gramax\/sdk(?:\/[^"']*)?\1/g;
 
 const getServerSdkModuleUrl = (): string => {
 	const cwd = process.cwd().replace(/\\/g, "/");
-	const nextPublicPath = cwd.endsWith("/apps/next")
-		? `${cwd}/public/plugins/sdk.js`
-		: `${cwd}/apps/next/public/plugins/sdk.js`;
-	return encodeURI(`file:///${nextPublicPath}`);
+	// The portal ships `dist/plugins/sdk.js` (copied there by its client build) and runs from a folder of any name;
+	// other servers run from the repository root, where `build-sdk` writes the bundle to core/public/plugins.
+	const sdkPath = isDocportal() ? `${cwd}/dist/plugins/sdk.js` : `${cwd}/core/public/plugins/sdk.js`;
+	return encodeURI(`file:///${sdkPath}`);
 };
 
 const replaceSdkImportsForServer = (script: string): string => {

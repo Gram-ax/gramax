@@ -16,6 +16,8 @@ export interface AccessSnapshot {
 	groups: GroupsSettings;
 	editors?: EditorsSettings;
 	workspace?: WorkspaceSettings;
+	/** Users removed everywhere, to be dropped from the registry of those who signed in through SSO. */
+	removedUsers?: string[];
 }
 
 export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChange[]): AccessSnapshot => {
@@ -29,6 +31,7 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 	let editorsTouched = false;
 	const workspace = snapshot.workspace ? structuredClone<WorkspaceSettings>(snapshot.workspace) : undefined;
 	let workspaceTouched = false;
+	const removedUsers = new Set(snapshot.removedUsers ?? []);
 
 	const getResource = (id: string): ResourcesSettings => {
 		const existing = resources.get(id);
@@ -136,6 +139,13 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 				delete groups[change.groupId];
 				break;
 			}
+			case "setGroupArchived": {
+				const data = groups[change.groupId];
+				if (!data) break;
+				if (change.archived) data.archived = true;
+				else delete data.archived;
+				break;
+			}
 			case "setGroupUsers": {
 				const data = groups[change.groupId];
 				if (data) data.members = change.emails.map((value) => ({ value }));
@@ -145,6 +155,8 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 				const target = new Set(change.groupIds);
 				const userKey = emailKey(change.email);
 				for (const [groupId, data] of Object.entries(groups)) {
+					// An archived group is read-only: restoring it must bring back the members it had.
+					if (data.archived) continue;
 					const members = data.members ?? [];
 					const has = members.some((member) => emailKey(member.value) === userKey);
 					const should = target.has(groupId);
@@ -186,6 +198,7 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 					editors = editors.filter((email) => emailKey(email) !== userKey);
 					editorsTouched = true;
 				}
+				removedUsers.add(userKey);
 				break;
 			}
 			case "setGuestAccess": {
@@ -227,5 +240,6 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 		groups,
 		editors: editorsTouched ? { count: snapshot.editors?.count ?? editors.length, editors } : snapshot.editors,
 		workspace: workspaceTouched ? workspace : snapshot.workspace,
+		...(removedUsers.size > 0 && { removedUsers: [...removedUsers] }),
 	};
 };

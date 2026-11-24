@@ -1,7 +1,7 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useAiCheck } from "@ext/ai/hooks/useAiCheck";
 import type { AiServerConfig } from "@ext/ai/models/types";
 import { useCallback, useState } from "react";
@@ -12,12 +12,13 @@ import { useCallback, useState } from "react";
 // the YAML store. Read path stays on /api/ai/server/getData because the cookie
 // is request-scoped and isn't in the hydrated settings cache.
 export const useWorkspaceAi = (workspacePath: string) => {
-	const apiUrlCreator = ApiUrlCreator.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const [isSaving, setIsSaving] = useState(false);
 	const { checkServer, checkToken, isChecking } = useAiCheck();
 
 	const saveData = useCallback(
 		async (config: AiServerConfig) => {
+			const apiUrlCreator = getApiUrlCreator();
 			try {
 				setIsSaving(true);
 				const url = apiUrlCreator.getUpdateSettingURL("workspace", workspacePath);
@@ -34,16 +35,17 @@ export const useWorkspaceAi = (workspacePath: string) => {
 				setIsSaving(false);
 			}
 		},
-		[workspacePath],
+		[workspacePath, getApiUrlCreator],
 	);
 
 	const getData = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		const url = apiUrlCreator.getAiData(workspacePath);
 		const res = await FetchService.fetch(url);
 		if (!res.ok) return;
 		const data = await res.json();
 		return { aiApiUrl: data.apiUrl, aiToken: data.token };
-	}, [workspacePath]);
+	}, [workspacePath, getApiUrlCreator]);
 
 	return { checkServer, saveData, getData, checkToken, isChecking, isSaving };
 };

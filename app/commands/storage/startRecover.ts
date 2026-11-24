@@ -5,6 +5,7 @@ import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePer
 import type Context from "@core/Context/Context";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import type StorageData from "@ext/storage/models/StorageData";
 import assert from "assert";
@@ -31,7 +32,7 @@ const startRecover: Command<
 		const workspace = await this._app.wm.currentOrDefault();
 		const { rp } = this._app;
 
-		const catalog = await workspace.getCatalog(catalogName, ctx);
+		const catalog = await workspace.getBaseCatalog(catalogName);
 
 		assert(catalog, `catalog ${catalogName} doesn't exist`);
 
@@ -52,10 +53,17 @@ const startRecover: Command<
 		);
 		assert(catalog.repo instanceof BrokenRepository, "catalog.repo must be an instance of BrokenRepository");
 
-		void rp.recover(catalog.repo, storageData, async () => {
-			const recovered = catalog.deref;
-			recovered.setRepository(await rp.getRepositoryByPath(recovered.basePath, workspace.getFileProvider()));
-			await recovered.update();
+		const subject = cloneSubject(workspace.path(), catalogName);
+		if (rp.findGoingClone(subject)) return { started: true };
+
+		void rp.recover(catalog.repo, subject, storageData, async () => {
+			const recovered = catalog.upgrade("catalog");
+			if (recovered) {
+				recovered.setRepository(await rp.getRepositoryByPath(recovered.basePath, workspace.getFileProvider()));
+				await recovered.update();
+			} else {
+				await workspace.addCatalog(await workspace.getFileStructure().getCatalogByPath(catalog.basePath));
+			}
 			return false;
 		});
 

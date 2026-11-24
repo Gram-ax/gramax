@@ -1,12 +1,16 @@
 import compareDocuments, { type CompareOptions } from "@ext/git/core/Diff/logic/compareDocuments";
 import deletedTabEdits from "@ext/git/core/Diff/logic/deletedTabEdits";
 import normalizeForDiff from "@ext/git/core/Diff/logic/normalizeForDiff";
+import flattenGitConflict from "@ext/markdown/elements/gitConflict/edit/logic/flattenGitConflict";
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 import type { DiffChange } from "@gaurussel/tiptap-diff-utility";
 import type { Node, Schema } from "prosemirror-model";
 
 // Comments have their own diff marker; as content they would mark every commented paragraph as changed.
 export const IGNORED_MARKS = ["comment"];
+export const IGNORED_ATTRS: Record<string, string[]> = {
+	fragment: ["content", "title", "error", "owner", "foreign"],
+};
 // A tab holds only paragraphs, so the engine would otherwise compare it as one block.
 export const DIFF_CONTAINERS = ["tab"];
 
@@ -18,7 +22,9 @@ export const resolveCompareOptions = (): CompareOptions => ({
 	cutDownMinWords: getCachedSetting("contentCompare.cutDownMinWords"),
 	cutDownMinKept: getCachedSetting("contentCompare.cutDownMinKept"),
 	ignoreMarks: IGNORED_MARKS,
+	ignoreAttrs: IGNORED_ATTRS,
 	containers: DIFF_CONTAINERS,
+	flatten: flattenGitConflict,
 	normalize: normalizeForDiff,
 });
 

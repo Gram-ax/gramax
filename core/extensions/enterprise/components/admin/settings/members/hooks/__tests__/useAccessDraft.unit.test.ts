@@ -200,10 +200,4 @@ describe("useAccessDraft", () => {
 			expect(result.current.branchErrors).toEqual(new Map());
 		});
 	});
-
-	it("exposes the role and branches columns", () => {
-		const { result } = render([]);
-
-		expect(result.current.columns.map((x) => x.id)).toEqual(["role", "branches"]);
-	});
 });

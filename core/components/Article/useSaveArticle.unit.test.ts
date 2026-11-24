@@ -186,15 +186,20 @@ describe("useSaveArticle keeps a concurrent read of the article waiting for the 
 		const { result } = setup();
 
 		act(() => result.current.onContentChanged(async () => {}));
+		const settled = pendingWriteSettled();
+		await act(async () => {
+			await Promise.resolve();
+			await Promise.resolve();
+		});
+		const settledBeforeDebounce = settled();
 
-		expect(pendingWriteSettled()()).toBe(false);
-
-		// Let the write this test never otherwise waits on land, so it does not outlive the test and
-		// leave AppBusy's "save" hold open for whichever test runs next.
 		await act(async () => {
 			jest.advanceTimersByTime(DELAY_MS);
 			await Promise.resolve();
 		});
+
+		expect(settledBeforeDebounce).toBe(false);
+		expect(settled()).toBe(true);
 	});
 
 	test("the pending mark outlives the debounce and clears only when the write is done", async () => {

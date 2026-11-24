@@ -2,14 +2,17 @@ import { getExecutingEnvironment } from "@app/resolveModule/env";
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type FileStructure from "@core/FileStructue/FileStructure";
+import GitTreeReadError from "@ext/git/core/GitCommands/errors/GitTreeReadError";
 import GitCommands from "@ext/git/core/GitCommands/GitCommands";
+import { setBare } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
 import GitTreeFileProvider from "@ext/versioning/GitTreeFileProvider";
 
 export default class FSCatalogEntryAttachGit implements EventHandlerCollection {
 	constructor(private _fs: FileStructure) {}
 
 	mount(): void {
-		this._fs.events.on("before-catalog-entry-read", async ({ path, initProps }) => {
+		this._fs.events.on("before-catalog-entry-read", async (args) => {
+			const { path, initProps } = args;
 			if (initProps.isCloning || initProps.resolvedVersions) return;
 			if (getExecutingEnvironment() === "cli") return;
 
@@ -35,6 +38,21 @@ export default class FSCatalogEntryAttachGit implements EventHandlerCollection {
 
 			const git = new GitCommands(fp, path);
 			const gitfp = new GitTreeFileProvider(git);
+			const docportal = getExecutingEnvironment() === "docportal";
+			const portal = docportal && this._fs.isReadOnly;
+			if (docportal && !portal) {
+				await setBare({ repoPath: git.absoluteRepoPath.value, bare: false });
+				isBare = undefined;
+			}
+			if (portal) {
+				if (!(await setBare({ repoPath: git.absoluteRepoPath.value, bare: true }))) {
+					args.readError = new GitTreeReadError(path.value);
+					return;
+				}
+				isBare = true;
+				hasSubmodules = await gitfp.exists(path.join(new Path(".gitmodules")));
+				this._fs.fp.mount(path, gitfp);
+			}
 
 			try {
 				if (isBare === undefined) isBare = await git.isBare();

@@ -129,6 +129,8 @@ export default class Navigation implements HasEvents<NavigationEvents> {
 					{ workspacePath: cacheOptions.workspacePath, catalogName: catalog.name },
 					cacheOptions.contextKey,
 					() => this._buildCatalogNav(catalog),
+					// A request can still render an older version after sync has invalidated its cache.
+					catalog.props?.resolvedVersion ? catalog.deref : undefined,
 				)
 			: await this._buildCatalogNav(catalog);
 		const items = cached.tree.map((item) => this._applyCurrentItem(item, currentItemPath, currentPaths));

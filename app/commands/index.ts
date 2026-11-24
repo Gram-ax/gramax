@@ -21,6 +21,7 @@ import fs from "./fs";
 import healthcheck from "./healthcheck";
 import item from "./item";
 import mergeRequests from "./mergeRequests";
+import operations from "./operations";
 import page from "./pageData";
 import quiz from "./quiz";
 import review from "./review";
@@ -62,6 +63,7 @@ const commands = {
 	storage,
 	versionControl,
 	mergeRequests,
+	operations,
 	word,
 	pdf,
 	debug,

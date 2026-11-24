@@ -1,7 +1,6 @@
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 import type { FileTree } from "@web/utils";
-import fs from "fs/promises";
-import JSZip from "jszip";
+import { exportArticleToDocx } from "@web/utils/docxExport";
 import { expect } from "playwright/test";
 
 catalogTest.use({
@@ -21,10 +20,7 @@ catalogTest.describe("DOCX export of a PlantUML diagram", () => {
 		await actions.open();
 		await sharedPage.getByRole("menuitem", { name: "Export" }).click();
 
-		const download = sharedPage.waitForEvent("download");
-		await sharedPage.getByRole("menuitem", { name: "Article to DOCX" }).click();
-
-		const docx = await JSZip.loadAsync(await fs.readFile(await (await download).path()));
+		const docx = await exportArticleToDocx(sharedPage);
 		const documentXml = await docx.file("word/document.xml").async("string");
 
 		expect(documentXml, "the diagram is an image").toContain("<w:drawing>");

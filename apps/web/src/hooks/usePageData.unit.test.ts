@@ -40,7 +40,7 @@ jest.mock("@core-ui/hooks/useApi", () => ({ emitApiEvent: () => {} }));
 jest.mock("@core-ui/getPageTitle", () => ({
 	// biome-ignore lint/style/useNamingConvention: ESM interop flag for a default export
 	__esModule: true,
-	default: () => "title",
+	default: (data: { data?: { articleProps?: { title?: string } } }) => data?.data?.articleProps?.title ?? "title",
 }));
 jest.mock("@core/RouterPath/RouterPathProvider", () => ({
 	// biome-ignore lint/style/useNamingConvention: ESM interop flag for a default export
@@ -69,8 +69,9 @@ jest.mock("@core-ui/ContextServices/ModalToOpenService/ModalToOpenService", () =
 }));
 type RenameEvent = {
 	from: { path: string };
-	patch: { pathname: string; ref: { path: string } };
+	patch: { pathname: string; ref: { path: string }; title?: string };
 	view: string | null;
+	moved: boolean;
 	mutable: { preventGoto?: boolean };
 };
 const mockRenameListeners: Array<(event: RenameEvent) => void> = [];
@@ -274,6 +275,7 @@ describe("usePageData owns loading a page, AppBusy included", () => {
 					from: ref,
 					patch: { pathname: "/cat/new", ref: { path: "cat/new.md" } },
 					view: null,
+					moved: true,
 					mutable,
 				});
 		});
@@ -286,5 +288,74 @@ describe("usePageData owns loading a page, AppBusy included", () => {
 
 		expect(result.current.data?.path).toBe("/cat/new");
 		expect(navigationHolds()).toBe(0);
+	});
+
+	const retitle = (ref: { path: string }, title: string) => {
+		const mutable: { preventGoto?: boolean } = {};
+		for (const listener of mockRenameListeners)
+			listener({
+				from: ref,
+				patch: { pathname: "/cat/canonical", ref, title },
+				view: null,
+				moved: false,
+				mutable,
+			});
+		return mutable;
+	};
+
+	test("a title-only change keeps the address the page was opened by, edit after edit", async () => {
+		const ref = { path: "cat/article.md" };
+		mockGetPageData.mockResolvedValueOnce({ page: "article", data: { articleProps: { ref, title: "Old" } } });
+
+		goTo("/cat/old-alias");
+		const { result } = renderHook(() => usePageData());
+		await act(async () => {});
+		const loaded = result.current.data;
+
+		let first: { preventGoto?: boolean };
+		await act(async () => {
+			first = retitle(ref, "First");
+		});
+		let second: { preventGoto?: boolean };
+		await act(async () => {
+			second = retitle(ref, "Second");
+		});
+
+		expect(first.preventGoto).toBeUndefined();
+		expect(second.preventGoto).toBeUndefined();
+		// The page data stays the object that was loaded: a new one would reset the article props store
+		// to it and drop what reached the store since. The store takes the title from the editor.
+		expect(result.current.data).toBe(loaded);
+		expect(result.current.data?.path).toBe("/cat/old-alias");
+		expect(document.title).toBe("Second");
+		expect(mockGetPageData).toHaveBeenCalledTimes(1);
+	});
+
+	test("a title-only change lets a read of the same page in flight land", async () => {
+		const ref = { path: "cat/article.md" };
+		const reread = deferred();
+		mockGetPageData
+			.mockResolvedValueOnce({ page: "article", data: { articleProps: { ref, title: "Old" } } })
+			.mockReturnValueOnce(reread.promise);
+
+		goTo("/cat/article");
+		const { result } = renderHook(() => usePageData());
+		await act(async () => {});
+		await act(async () => {
+			void result.current.refresh();
+		});
+		expect(navigationHolds()).toBe(1);
+
+		await act(async () => {
+			retitle(ref, "Edited");
+		});
+		expect(navigationHolds()).toBe(1);
+
+		await act(async () =>
+			reread.resolve({ page: "article", data: { articleProps: { ref, title: "Edited" }, fresh: true } }),
+		);
+
+		expect(navigationHolds()).toBe(0);
+		expect(result.current.data?.data).toMatchObject({ fresh: true });
 	});
 });

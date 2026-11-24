@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { GIT_CALL } from "@utils/budgets";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
 import { GitPom } from "@web/pom/git.pom";
-import { gesCloudTest } from "../fixtures/gesCloud.fixture";
+import { publishTest } from "../fixtures/publish.fixture";
 import { GesCloudPublishDialogPom } from "../pom/publishDialog.pom";
 import { getWorkspaceGroup, readMarkdownFiles } from "../utils/gitlab";
 
@@ -24,34 +24,40 @@ const expectPushed = async (projectPath: string, text: string) => {
 	}).toPass({ timeout: GIT_CALL });
 };
 
-gesCloudTest.describe("GES Cloud publishing a local catalog", () => {
+publishTest.describe("GES Cloud publishing a local catalog", () => {
 	// Every case pushes to the external GitLab through GES, some of them twice.
-	gesCloudTest.describe.configure({ timeout: 240_000 });
+	publishTest.describe.configure({ timeout: 240_000 });
 
-	gesCloudTest("pushes the catalog to a repository of the workspace", async ({ member, createCatalog }) => {
-		const { catalogPage } = await createCatalog();
-		const text = `E2E published paragraph ${uniqueSuffix()}`;
-		await appendParagraph(new ArticleEditorPom(catalogPage), text);
-		const publish = new GesCloudPublishDialogPom(member.page);
+	publishTest(
+		"pushes the catalog to a repository of the workspace",
+		async ({ member, createCatalog, publishCatalog }) => {
+			const { catalogPage } = await createCatalog();
+			const text = `E2E published paragraph ${uniqueSuffix()}`;
+			await appendParagraph(new ArticleEditorPom(catalogPage), text);
+			const publish = new GesCloudPublishDialogPom(member.page);
 
-		const repositoryName = await publish.publish(`E2E Catalog ${uniqueSuffix()}`);
+			const repositoryName = await publishCatalog(`E2E Catalog ${uniqueSuffix()}`);
 
-		await member.page.waitForURL((url) => url.pathname.includes(`/${repositoryName}/`));
-		await expect(publish.trigger).toBeHidden();
-		await expectPushed(`${await getWorkspaceGroup(member.page)}/${repositoryName}`, text);
-	});
+			await member.page.waitForURL((url) => url.pathname.includes(`/${repositoryName}/`));
+			await expect(publish.trigger).toBeHidden();
+			await expectPushed(`${await getWorkspaceGroup(member.page)}/${repositoryName}`, text);
+		},
+	);
 
-	gesCloudTest("publishes a change made after the catalog went out", async ({ member, createCatalog }) => {
-		const { catalogPage } = await createCatalog();
-		const editor = new ArticleEditorPom(catalogPage);
-		await appendParagraph(editor, `E2E first paragraph ${uniqueSuffix()}`);
-		const repositoryName = await new GesCloudPublishDialogPom(member.page).publish(`E2E Catalog ${uniqueSuffix()}`);
-		await member.page.waitForURL((url) => url.pathname.includes(`/${repositoryName}/`));
-		const change = `E2E later paragraph ${uniqueSuffix()}`;
+	publishTest(
+		"publishes a change made after the catalog went out",
+		async ({ member, createCatalog, publishCatalog }) => {
+			const { catalogPage } = await createCatalog();
+			const editor = new ArticleEditorPom(catalogPage);
+			await appendParagraph(editor, `E2E first paragraph ${uniqueSuffix()}`);
+			const repositoryName = await publishCatalog(`E2E Catalog ${uniqueSuffix()}`);
+			await member.page.waitForURL((url) => url.pathname.includes(`/${repositoryName}/`));
+			const change = `E2E later paragraph ${uniqueSuffix()}`;
 
-		await appendParagraph(editor, change);
-		await new GitPom(member.page).publish("E2E change after publishing");
+			await appendParagraph(editor, change);
+			await new GitPom(member.page).publish("E2E change after publishing");
 
-		await expectPushed(`${await getWorkspaceGroup(member.page)}/${repositoryName}`, change);
-	});
+			await expectPushed(`${await getWorkspaceGroup(member.page)}/${repositoryName}`, change);
+		},
+	);
 });

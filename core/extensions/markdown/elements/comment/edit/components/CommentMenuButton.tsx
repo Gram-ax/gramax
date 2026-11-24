@@ -1,6 +1,6 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
 import getCommentButtonReason from "@ext/markdown/elements/comment/edit/logic/getCommentButtonReason";
 import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
@@ -11,7 +11,7 @@ import { memo, useCallback, useEffect, useState } from "react";
 const CommentMenuButton = memo(({ editor }: { editor: Editor }) => {
 	const [isSelected, setIsSelected] = useState(() => !editor.state.selection.empty);
 	const { isActive, disabled, marks } = ButtonStateService.useCurrentAction({ mark: "comment" });
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	useEffect(() => {
 		const onSelectionUpdate = ({ editor }: { editor: Editor }) => {
@@ -29,7 +29,6 @@ const CommentMenuButton = memo(({ editor }: { editor: Editor }) => {
 	const noWrite = !!getEditorContext(editor).noWrite;
 	const isButtonDisabled = !isSelected || Boolean(reason) || noWrite;
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: pre-existing dependency list; changing it here would alter behaviour unrelated to this change
 	const onClickHandler = useCallback(async () => {
 		const res = await FetchService.fetch(apiUrlCreator.getNewCommentId());
 		if (!res.ok) return;

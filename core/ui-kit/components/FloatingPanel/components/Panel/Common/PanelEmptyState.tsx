@@ -1,4 +1,5 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
+import { cn } from "@core-ui/utils/cn";
 import { FeatureIcon } from "@ui-kit/Icon";
 import type { Icon } from "ics-ui-kit/components/icon";
 import { createContext, type HTMLAttributes, useContext } from "react";
@@ -58,6 +59,10 @@ export const PanelEmptyStateTitle = ({ className, ...otherProps }: PanelEmptySta
 	const { title } = panelEmptyStateStyles({ size });
 	return <h2 className={title({ className })} {...otherProps} />;
 };
+
+export const PanelEmptyStateTitleCentered = ({ className, ...otherProps }: PanelEmptyStateTitleProps) => (
+	<PanelEmptyStateTitle className={cn("text-center", className)} {...otherProps} />
+);
 
 export const PanelEmptyStateDescription = ({ className, ...otherProps }: PanelEmptyStateDescriptionProps) => {
 	const size = useContext(PanelEmptyStateSizeContext);

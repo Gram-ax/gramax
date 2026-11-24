@@ -82,7 +82,7 @@ const Drawio = forwardRef((props: DrawioProps, refT: MutableRefObject<HTMLImageE
 					className="w-full bg-[var(--color-diagram-bg)] rounded-[var(--radius-large)] [&_img]:bg-transparent [&_img]:!shadow-none [&_img]:w-full"
 					data-focusable="true"
 				>
-					<div className="drawio flex justify-center px-[0.8em] my-[0.5em]">
+					<div className="drawio flex justify-center px-[0.8em] py-[0.5em]">
 						<Image
 							id={id}
 							modalEdit={openEditor}

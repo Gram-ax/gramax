@@ -1,7 +1,7 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import type ContextService from "@core-ui/ContextServices/ContextService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useValidateSource } from "@ext/git/actions/Source/logic/useValidateSource";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import {
@@ -26,7 +26,7 @@ class SourceDataService implements ContextService {
 		const [sourceDatas, setSourceDatas] = useState<SourceData[]>([]);
 		this._setSourceDataContext = setSourceDatas;
 
-		const apiUrlCreator = ApiUrlCreator.value;
+		const apiUrlCreator = useApiUrlCreator();
 		const currentWorkspace = PageDataContextService.value.workspace.current;
 		const validateSource = useValidateSource();
 		const lastLoadId = useRef(0);

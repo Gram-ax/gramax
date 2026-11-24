@@ -76,40 +76,20 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 			},
 			{
 				type: "button",
-				key: "billing",
+				key: GesCloudOrgSettingsPage.BILLING,
 				icon: "credit-card",
 				label: t("enterprise-cloud.org-settings.pages.billing"),
-				children: [
-					{
-						type: "button",
-						key: GesCloudOrgSettingsPage.SUBSCRIPTION,
-						icon: "credit-card",
-						label: t("enterprise-cloud.org-settings.pages.subscription"),
-					},
-					{
-						type: "button",
-						key: GesCloudOrgSettingsPage.PAYMENT_METHODS,
-						icon: "wallet",
-						label: t("enterprise-cloud.org-settings.pages.payment-methods"),
-					},
-					{
-						type: "button",
-						key: GesCloudOrgSettingsPage.AI_WALLET,
-						icon: "coins",
-						label: t("enterprise-cloud.org-settings.pages.ai-wallet"),
-					},
-					...(subscription?.billingMode === "legal_entity"
-						? [
-								{
-									type: "button" as const,
-									key: GesCloudOrgSettingsPage.DOCUMENTS,
-									icon: "file-text" as const,
-									label: t("enterprise-cloud.org-settings.pages.documents"),
-								},
-							]
-						: []),
-				],
 			},
+			...(subscription?.billingMode === "legal_entity"
+				? [
+						{
+							type: "button" as const,
+							key: GesCloudOrgSettingsPage.DOCUMENTS,
+							icon: "file-text" as const,
+							label: t("enterprise-cloud.org-settings.pages.documents"),
+						},
+					]
+				: []),
 			{
 				type: "button",
 				key: GesCloudOrgSettingsPage.TOKENS,
@@ -169,7 +149,7 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 					<main className="flex flex-col w-full max-w-full overflow-y-auto" ref={scrollContainerRef}>
 						<OrgSettingsHeaderProvider value={{ headerRef }}>
 							<MainContentBodyHeader headerRef={headerRef} />
-							<div className="flex-1">
+							<div className="flex flex-1 flex-col">
 								<ScrollContainerProvider container={scrollContainerRef.current}>
 									{component ? component({ subscription, refreshSubscription }) : null}
 								</ScrollContainerProvider>

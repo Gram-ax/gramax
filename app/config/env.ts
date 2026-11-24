@@ -1,9 +1,12 @@
+import type { MEDIA_STREAM_ENV } from "@ext/media/stream/config";
+
 type Bool = "true" | "false";
 
 export type EnvironmentVariable = {
 	PORT: string;
 	BRANCH: string;
 	BUILD_VERSION: string;
+	CI_COMMIT_SHA: string;
 	GRAMAX_VERSION: string;
 	COOKIE_SECRET: string;
 
@@ -106,7 +109,7 @@ export type EnvironmentVariable = {
 	// DESKTOP ONLY
 	IS_MOBILE: Bool;
 	UPDATE_INSTALLED: string;
-};
+} & Record<(typeof MEDIA_STREAM_ENV)[number], string>;
 
 export const defaultVariables: Partial<EnvironmentVariable> = {
 	GRAMAX_VERSION: "unknown-version",

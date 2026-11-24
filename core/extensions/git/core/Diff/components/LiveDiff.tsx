@@ -1,17 +1,17 @@
 import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import useGetArticleContextData from "@core-ui/ScopedContextWrapper/useGetArticleContextData";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import { setOnlyChangesEnabled } from "@ext/git/core/Diff/components/store/DiffOnlyChangesStore";
 import alignResourceHrefs from "@ext/git/core/Diff/logic/alignResourceHrefs";
 import { getReactNodeRenderers } from "@ext/git/core/Diff/logic/getReactNodeRenderers";
 import useDiff from "@ext/git/core/Diff/logic/hooks/useDiff";
 import { useDiffStyles } from "@ext/git/core/Diff/logic/hooks/useDiffStyles";
 import { disableLiveDiff, parseScope, useLiveDiffStore } from "@ext/git/core/Diff/logic/live/liveDiffStore";
 import { useLiveDiffBinding } from "@ext/git/core/Diff/logic/live/useLiveDiffBinding";
-import { onlyChangesKey, setOnlyChanges } from "@ext/git/core/Diff/logic/onlyChanges";
 import { scrollableParent } from "@ext/git/core/Diff/logic/scrollToDiff";
+import shutdownDiff from "@ext/git/core/Diff/logic/shutdownDiff";
+import { stopVideoUploadsForRevision } from "@ext/markdown/elements/video/edit/logic/videoUploads";
 import type { DiffOptions } from "@gaurussel/tiptap-diff-utility";
 import type { JSONContent } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
@@ -32,18 +32,6 @@ interface LiveDiffProps {
 	revisionContext?: RevisionContext;
 }
 
-const shutdown = (editor: Editor, updateDiffOptions: LiveDiffProps["updateDiffOptions"]) => {
-	if (editor.isDestroyed) return;
-	updateDiffOptions({ enabled: false, baseline: undefined });
-	editor.commands.setDiffEnabled(false);
-	setOnlyChanges(editor.view, false);
-	setOnlyChangesEnabled(false);
-	editor.commands.updateDiffLinesModel([]);
-	editor.commands.updateMovedMarkers([]);
-	editor.commands.updateDiffChanges([]);
-	editor.view.dispatch(editor.state.tr.setMeta(onlyChangesKey, { type: "model", stops: [], keepVisible: [] }));
-};
-
 const touch = (editor: Editor) =>
 	editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true).setMeta("addToHistory", false));
 
@@ -53,7 +41,7 @@ const setScrollTop = (editor: Editor, top: number) => {
 	if (container) container.scrollTop = top;
 };
 
-// Must render inside CommentEditorProvider, otherwise useDiff gets no comment events and never runs.
+// Render inside CommentEditorProvider so comment edits refresh their diff lines.
 // Revisions swap the whole EditorState: replacing the doc via a transaction wipes undo history, even with addToHistory: false.
 const LiveDiff = ({
 	editor,
@@ -64,7 +52,7 @@ const LiveDiff = ({
 	revisionContext,
 }: LiveDiffProps) => {
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const router = useRouter();
 
 	const { session, on } = useLiveDiffBinding({ articlePath, view: "wysiwyg" });
@@ -114,7 +102,7 @@ const LiveDiff = ({
 			setScrollTop(editor, saved.scroll);
 		}
 		releaseEditor();
-		if (!useLiveDiffStore.getState().session) shutdown(editor, updateDiffOptions);
+		if (!useLiveDiffStore.getState().session) shutdownDiff(editor, updateDiffOptions);
 	}, [editor, releaseEditor, updateDiffOptions]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: swap is keyed by revision tree and session id; the rest is read at call time
@@ -156,6 +144,8 @@ const LiveDiff = ({
 					if (mine()) setSwapping(false);
 					return;
 				}
+				// The saved state comes back after the revision: an upload left in it would wait for a file forever.
+				stopVideoUploadsForRevision(editor.view);
 				savedState.current = { editor, state: editor.state, scroll: scrollTop(editor) };
 			}
 			const doc = editor.schema.nodeFromJSON(revisionTree);
@@ -185,7 +175,7 @@ const LiveDiff = ({
 		if (!ready || editor.isDestroyed) return;
 		editor.commands.updateDiffContext({ articlePath: oldArticlePath, oldScope, newScope: newScope ?? null });
 		updateDiffOptions({ enabled: true, baseline: baselineTree, react: getReactNodeRenderers({ oldContext }) });
-		return () => shutdown(editor, updateDiffOptions);
+		return () => shutdownDiff(editor, updateDiffOptions);
 	}, [ready, editor, oldContext, oldArticlePath, oldScope, newScope, updateDiffOptions]);
 
 	useEffect(() => {

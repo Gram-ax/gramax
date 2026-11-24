@@ -42,6 +42,7 @@ export const useCatalogViews = (isOpen: boolean) => {
 	const [items, setItems] = useState<CatalogView[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
 	const updateProps = useCatalogPropsStore((state) => state.update);
+	const catalogName = useCatalogPropsStore((state) => state.data?.name);
 
 	const offsetRef = useRef(0);
 	const hasMoreRef = useRef(true);
@@ -73,11 +74,11 @@ export const useCatalogViews = (isOpen: boolean) => {
 	);
 
 	useEffect(() => {
-		if (!isOpen) return;
+		if (!isOpen || !catalogName) return;
 		offsetRef.current = 0;
 		hasMoreRef.current = true;
 		void getViews(0);
-	}, [isOpen, getViews]);
+	}, [isOpen, catalogName, getViews]);
 
 	const onLoadMore = useCallback(() => void getViews(offsetRef.current), [getViews]);
 

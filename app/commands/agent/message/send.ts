@@ -20,6 +20,7 @@ const messageSend: Command<
 		openCatalogName?: string;
 		openItemPath?: string;
 		useSkill?: string;
+		useSkillWorkspaceId?: string;
 		clientSession?: ClientSessionSnapshot;
 	},
 	{ sessionId: string; error?: "session_not_found" }
@@ -38,6 +39,7 @@ const messageSend: Command<
 		openCatalogName,
 		openItemPath,
 		useSkill,
+		useSkillWorkspaceId,
 		clientSession,
 	}) {
 		const session = await this._app.agentManager.sessions.getOrRestore(sessionId, clientSession);
@@ -65,6 +67,7 @@ const messageSend: Command<
 			openItemPath,
 			useSkill,
 			quote,
+			useSkillWorkspaceId,
 		);
 
 		await this._app.agentManager.sessions.clearDraft(sessionId).catch(() => {});
@@ -94,6 +97,7 @@ const messageSend: Command<
 			openCatalogName: b.openCatalogName ? String(b.openCatalogName) : undefined,
 			openItemPath: b.openItemPath ? String(b.openItemPath) : undefined,
 			useSkill: b.useSkill ? String(b.useSkill) : undefined,
+			useSkillWorkspaceId: b.useSkillWorkspaceId ? String(b.useSkillWorkspaceId) : undefined,
 		};
 	},
 });

@@ -18,8 +18,13 @@ editorTest.describe("HTML", () => {
 		await editor.press("Tab");
 		await editor.clickToolbar("semiBlocks");
 		await sharedPage.getByRole("menuitem", { name: "HTML" }).click();
-		await editor.assertMarkdownContains("<html>");
-		await editor.assertMarkdownContains("</html>");
+		await editor.assertMarkdown(md`
+			- <html>
+
+			  <p>HTML</p>
+
+			  </html>
+		`);
 	});
 
 	editorTest("html via setMarkdown", async ({ editor }) => {

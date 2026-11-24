@@ -1,6 +1,6 @@
 import type ClientGitBranchData from "@ext/git/actions/Branch/model/ClientGitBranchData";
 import type GitBranchData from "@ext/git/core/GitBranch/model/GitBranchData";
-import { getExistingBranchNames, splitBranches } from "./branchSelectors";
+import { getBranchAuthor, getExistingBranchNames, splitBranches } from "./branchSelectors";
 
 const branch = (name: string) => ({ name }) as ClientGitBranchData;
 
@@ -57,5 +57,22 @@ describe("getExistingBranchNames", () => {
 
 	it("skips the unknown current branch", () => {
 		expect(getExistingBranchNames([branch("feature")], null)).toEqual(["feature"]);
+	});
+});
+
+describe("getBranchAuthor", () => {
+	const data = (remoteName: string | null) =>
+		({ name: "docs/new", lastCommitAuthor: "Base Author", remoteName }) as GitBranchData;
+
+	it("names the current user for a local branch, whose tip may still be the commit it was created from", () => {
+		expect(getBranchAuthor(data(null), "Current User")).toBe("Current User");
+	});
+
+	it("keeps the last commit author for a published branch", () => {
+		expect(getBranchAuthor(data("docs/new"), "Current User")).toBe("Base Author");
+	});
+
+	it("falls back to the last commit author when the catalog has no storage user", () => {
+		expect(getBranchAuthor(data(null), undefined)).toBe("Base Author");
 	});
 });

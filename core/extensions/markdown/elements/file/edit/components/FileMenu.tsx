@@ -1,11 +1,12 @@
 import resolveModule from "@app/resolveModule/frontend";
 import Path from "@core/FileProvider/Path/Path";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import { LfsPointerError, type ResourceError } from "@core-ui/ContextServices/ResourceService/errors";
+import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
-import downloadResource from "@core-ui/downloadResource";
+import downloadResource, { downloadServiceResource } from "@core-ui/downloadResource";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import FileTranscription from "@ext/ai/components/Audio/FileTranscription";
 import { useLegacyAiAvailable } from "@ext/ai/components/useLegacyAiAvailable";
 import { ALLOWED_MEDIA_EXTENSIONS as ALLOWED_MEDIA_EXTENSIONS_AI } from "@ext/ai/models/consts";
@@ -25,14 +26,20 @@ interface FileMenuProps {
 	context: Extract<ToolbarContext, { kind: "file" }>;
 }
 
+const ArticleFileTranscription = ({ path }: { path: Path }) => {
+	const isLegacyAiAvailable = useLegacyAiAvailable();
+	return isLegacyAiAvailable && ALLOWED_MEDIA_EXTENSIONS_AI.includes(path.extension.toLowerCase()) ? (
+		<FileTranscription path={path} />
+	) : null;
+};
+
 const FileMenu = ({ editor, context }: FileMenuProps) => {
 	const { resourcePath } = context;
-	const isLegacyAiAvailable = useLegacyAiAvailable();
 	const { isTauri, isWeb, isStatic } = usePlatform();
 	const workspace = WorkspaceService.current();
 	const path = new Path(window.decodeURIComponent(resourcePath));
-	const isMediaFile = isLegacyAiAvailable && ALLOWED_MEDIA_EXTENSIONS_AI.includes(path.extension.toLowerCase());
-	const apiUrlCreator = ApiUrlCreator.value;
+	const resources = ResourceService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const onDelete = () => {
 		if (!editor || editor.isDestroyed) return;
@@ -62,10 +69,12 @@ const FileMenu = ({ editor, context }: FileMenuProps) => {
 	};
 
 	const download = async () => {
+		if (resources.isEmbedded) return downloadServiceResource(resources, path);
 		await downloadResource(apiUrlCreator, path);
 	};
 
 	const openInSupportedApp = async () => {
+		if (resources.isEmbedded) return download();
 		const res = await FetchService.fetch(apiUrlCreator.getResourcePath(path.value));
 		if (!res.ok) return onError(null);
 
@@ -82,13 +91,13 @@ const FileMenu = ({ editor, context }: FileMenuProps) => {
 		<TooltipProvider>
 			<Name downloadResource={download} onError={onError} openInSupportedApp={openInSupportedApp} path={path} />
 			<GlassToolbarSeparator variant="inline" />
-			{isMediaFile && <FileTranscription path={path} />}
-			{(isWeb || isStatic) && (
+			{!resources.isEmbedded && <ArticleFileTranscription path={path} />}
+			{(isWeb || isStatic || resources.isEmbedded) && (
 				<GlassToolbarButton onClick={download} tooltipText={t("download")}>
 					<GlassToolbarIcon icon="download" />
 				</GlassToolbarButton>
 			)}
-			{isTauri && (
+			{isTauri && !resources.isEmbedded && (
 				<GlassToolbarButton onClick={openInSupportedApp} tooltipText={t("open-in-supported-app")}>
 					<GlassToolbarIcon icon="external-link" />
 				</GlassToolbarButton>

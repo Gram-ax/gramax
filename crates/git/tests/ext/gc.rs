@@ -2,6 +2,7 @@ use crate::ext::walk::*;
 use git2::ObjectType;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 use test_utils::git::*;
 use test_utils::*;
 
@@ -502,6 +503,166 @@ fn gc_keeps_index_objects_added_via_external_handle(_sandbox: TempDir, #[with(&_
 		.expect("index-referenced object staged via another handle must survive gc");
 
 	Ok(())
+}
+
+#[rstest]
+fn packs_over_the_limit_merge_and_keep_every_object(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCreds>) -> Result {
+	let mut commits = Vec::new();
+	for i in 0..5 {
+		fs::write(_sandbox.path().join("file"), format!("content {i}"))?;
+		repo.add("file")?;
+		commits.push(repo.commit_debug()?.0);
+		repo.gc(GcOptions {
+			loose_objects_limit: Some(0),
+			..Default::default()
+		})?;
+	}
+	assert_eq!(count_pack_files(repo.repo()), 5);
+
+	repo.gc(GcOptions {
+		pack_files_limit: Some(5),
+		packs_only: true,
+		..Default::default()
+	})?;
+	assert_eq!(count_pack_files(repo.repo()), 5, "at the limit nothing merges");
+	run_midx(_sandbox.path(), "write");
+	run_midx(_sandbox.path(), "verify");
+	let existing = git2::Repository::open(repo.repo().path())?;
+	let existing_odb = existing.odb()?;
+
+	repo.gc(GcOptions {
+		pack_files_limit: Some(2),
+		packs_only: true,
+		..Default::default()
+	})?;
+	assert_eq!(count_pack_files(repo.repo()), 2, "the largest pack and the merged one are left");
+	assert!(!repo.repo().path().join("objects/pack/multi-pack-index").exists());
+	run_midx(_sandbox.path(), "verify");
+	run_midx(_sandbox.path(), "write");
+	run_midx(_sandbox.path(), "verify");
+
+	let reopened = git2::Repository::open(repo.repo().path())?;
+	for commit in commits {
+		existing_odb.read(commit)?;
+		let commit = reopened.find_commit(commit)?;
+		reopened.find_tree(commit.tree_id())?;
+	}
+	Ok(())
+}
+
+#[rstest]
+fn pack_merge_limits_one_pass(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCreds>) -> Result {
+	write_blob_packs(repo.repo(), 40)?;
+	assert_eq!(count_pack_files(repo.repo()), 40);
+
+	repo.gc(GcOptions {
+		pack_files_limit: Some(2),
+		packs_only: true,
+		..Default::default()
+	})?;
+	assert_eq!(count_pack_files(repo.repo()), 9, "one batch merges at most 32 packs");
+	Ok(())
+}
+
+#[rstest]
+fn pack_merge_leaves_large_backlogs_for_offline_maintenance(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCreds>) -> Result {
+	let pack_dir = repo.repo().path().join("objects/pack");
+	for n in 0..1_001 {
+		let pack = pack_dir.join(format!("pack-{n:040x}.pack"));
+		fs::write(&pack, [])?;
+		fs::write(pack.with_extension("idx"), [])?;
+	}
+
+	repo.gc(GcOptions {
+		pack_files_limit: Some(50),
+		packs_only: true,
+		..Default::default()
+	})?;
+	assert_eq!(count_pack_files(repo.repo()), 1_001);
+	Ok(())
+}
+
+#[rstest]
+fn pack_merge_recovers_abandoned_midx_locks(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCreds>) -> Result {
+	write_blob_packs(repo.repo(), 5)?;
+	let options = GcOptions {
+		pack_files_limit: Some(2),
+		packs_only: true,
+		..Default::default()
+	};
+	let pack_dir = repo.repo().path().join("objects/pack");
+	let guard = pack_dir.join("gramax-midx-guard");
+	let marker = pack_dir.join("gramax-midx-owner");
+	let flat_lock = pack_dir.join("multi-pack-index.lock");
+	let chain_dir = pack_dir.join("multi-pack-index.d");
+	let chain_lock = chain_dir.join("multi-pack-index-chain.lock");
+	run_midx(_sandbox.path(), "write");
+
+	repo.gc(GcOptions {
+		pack_files_limit: Some(5),
+		..options.clone()
+	})?;
+	fs::create_dir_all(chain_dir)?;
+	fs::write(&marker, b"gramax pack merge lock v1\n")?;
+	fs::hard_link(&marker, &flat_lock)?;
+	fs::hard_link(&marker, &chain_lock)?;
+	let active_guard = fs::OpenOptions::new().read(true).write(true).open(&guard)?;
+	active_guard.lock()?;
+	assert!(repo.gc(options.clone()).is_err());
+	assert!(flat_lock.exists() && chain_lock.exists());
+	assert_eq!(count_pack_files(repo.repo()), 5);
+	drop(active_guard);
+
+	repo.gc(options.clone())?;
+	assert!(!flat_lock.exists() && !chain_lock.exists());
+	assert_eq!(count_pack_files(repo.repo()), 2);
+	run_midx(_sandbox.path(), "write");
+	run_midx(_sandbox.path(), "verify");
+
+	// A crash after deleting the input packs can leave the repository below the merge threshold.
+	fs::hard_link(&marker, &flat_lock)?;
+	fs::hard_link(&marker, &chain_lock)?;
+	repo.gc(options)?;
+	assert!(!flat_lock.exists() && !chain_lock.exists());
+	Ok(())
+}
+
+#[rstest]
+fn pack_merge_preserves_external_midx_lock(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCreds>) -> Result {
+	write_blob_packs(repo.repo(), 5)?;
+	let pack_dir = repo.repo().path().join("objects/pack");
+	let flat_lock = pack_dir.join("multi-pack-index.lock");
+	fs::write(&flat_lock, [])?;
+
+	let result = repo.gc(GcOptions {
+		pack_files_limit: Some(2),
+		packs_only: true,
+		..Default::default()
+	});
+	assert!(result.is_err());
+	assert_eq!(fs::read(&flat_lock)?, b"");
+	assert_eq!(count_pack_files(repo.repo()), 5);
+	Ok(())
+}
+
+fn write_blob_packs(repo: &git2::Repository, count: usize) -> Result {
+	let pack_dir = repo.path().join("objects/pack");
+	for n in 0..count {
+		let oid = repo.blob(format!("object {n}").as_bytes())?;
+		let mut packbuilder = repo.packbuilder()?;
+		packbuilder.insert_object(oid, None)?;
+		packbuilder.write(&pack_dir, 0o644)?;
+	}
+	Ok(())
+}
+
+fn run_midx(repo: &Path, action: &str) {
+	let output = Command::new("git").args(["multi-pack-index", action]).current_dir(repo).output().unwrap();
+	assert!(
+		output.status.success(),
+		"multi-pack-index {action}: {}",
+		String::from_utf8_lossy(&output.stderr)
+	);
 }
 
 fn count_pack_files(repo: &git2::Repository) -> usize {

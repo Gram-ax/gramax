@@ -7,7 +7,6 @@
 #
 # Формат — стандартный GitLab CODEOWNERS:
 # https://docs.gitlab.com/user/project/codeowners/reference/
-# Статус MR по этому файлу считает `agent/tools/mr-status.ts` в gx/team-workspace.
 
 # У папки `app/` своего владельца нет: команды из `app/commands/` разложены по
 # секциям тех частей продукта, которым они служат. Всё остальное в `app/` —
@@ -65,8 +64,7 @@
 /services/extensions/
 !/services/extensions/localization/
 
-[Auth, git-proxy, diagram-renderer][2] @stanislav @egor.zaidov
-/services/target/auth/
+[git-proxy, diagram-renderer][2] @stanislav @egor.zaidov
 /services/target/git-proxy/
 /services/target/diagram-renderer/
 
@@ -145,7 +143,6 @@
 
 [Docportal, static, CLI, SEO] @stanislav
 /apps/docportal/
-/apps/next/
 /apps/cli/
 /core/extensions/static/
 /core/extensions/seoGenerator/
@@ -188,3 +185,118 @@
 !/core/extensions/localization/locale/locale.en.ts
 !/services/extensions/localization/locale/locale.ru.ts
 !/services/extensions/localization/locale/locale.en.ts
+
+# Зоны риска автомержа (критерий 11, `src/gate/criteria.ts` в gx/merge-bot):
+# MR, который задел их пути, ждет аппрува после последнего коммита автора. Пути —
+# файлы и папки, где уже теряли данные, деньги или доступ; полная карта зон —
+# статья «Зоны риска при мерже» на доске.
+[Risk: деньги] @stanislav @andr
+/services/target/enterprise-cloud/src/Logic/Billing/
+/services/target/enterprise-cloud/src/Logic/Guards/
+/services/target/enterprise-cloud/src/services/organization/billing/
+/services/target/enterprise-cloud/src/services/webhooks/
+/services/target/enterprise-cloud/src/Infrastructure/Yookassa/
+/services/target/enterprise-cloud/src/Infrastructure/TBank/
+/services/target/enterprise-cloud/src/Infrastructure/Nspk/
+/services/target/enterprise-cloud/src/Infrastructure/Scheduler/
+/services/target/enterprise-cloud/src/Infrastructure/DB/SqlDb/migrations/
+/services/target/enterprise-cloud/src/Logic/Proxy/GesCloudAgentChatServiceExtension.ts
+/services/core/Logic/Ai/AiAgentSseUsageCollector.ts
+/services/core/Logic/License/
+/services/core/Logic/Checker/
+/services/core/Logic/PermissionsProvider/
+/services/core/Logic/EditConfig/
+/services/target/enterprise/src/enterprise/services/Check*.ts
+/core/extensions/enterprise-cloud/logic/billing/
+/core/extensions/enterprise-cloud/desktop/gesCloudOpenAcquiring.ts
+/core/extensions/enterprise-cloud/utils/getAcquiringReturnUrl.ts
+
+[Risk: безопасность] @stanislav @andr
+/app/types/Command.ts
+/core/logic/Api/middleware/
+/core/extensions/security/logic/
+/core/extensions/encoder/
+/core/extensions/cookie/
+/core/extensions/publicApi/
+/core/extensions/rules/
+/services/core/Logic/Encoder.ts
+/services/core/Logic/UserEncoder.ts
+/services/target/enterprise/src/sso/
+/services/target/enterprise/src/enterprise/Logic/AccessToken/
+/services/target/enterprise-cloud/src/Logic/Auth/
+/services/target/git-proxy/
+/services/core/OAuth/
+/services/core/Services/GitProxy/
+/services/core/Logic/Proxy/
+/services/core/Logic/SecretsStorage/
+/apps/tauri/src-tauri/permissions/
+/apps/tauri/src-tauri/capabilities/
+/apps/tauri/src-tauri/tauri.conf.json
+/core/extensions/markdown/elements/html/
+/vite.config.ts
+/apps/*/vite.config.ts
+/trivy-secret.yaml
+/app/commands/agent/secrets/
+
+[Risk: потеря данных] @stanislav @andr
+/core/extensions/markdown/core/edit/logic/Formatter/
+/app/commands/article/updateContent.ts
+/core/logic/FileStructue/Article/
+/core/logic/FileStructue/Catalog/reformatCatalog.ts
+/core/components/Article/useSaveArticle.ts
+/core/ui-logic/utils/EditorCallbacks.ts
+/core/extensions/markdown/elements/comment/edit/logic/CommentProvider.ts
+/core/logic/Resource/
+/crates/fs/
+/core/logic/FileProvider/
+/crates/git/src/actions/reset.rs
+/crates/git/src/actions/stash.rs
+/crates/git/src/actions/checkout.rs
+/crates/git/src/ext/lfs.rs
+/crates/git/src/ext/gc.rs
+/crates/git/src/cache.rs
+/core/extensions/git/core/WebStashCache/
+/core/extensions/git/actions/Sync/
+/core/logic/AutoPull/
+/core/logic/GitLfs/
+/core/extensions/enterprise/lfs/
+/app/commands/versionControl/discard.ts
+/app/commands/versionControl/restore.ts
+/app/commands/versionControl/lfs/
+/app/commands/storage/lfsPrune.ts
+/app/commands/storage/runGc.ts
+/app/commands/storage/sync.ts
+/app/commands/storage/removeCloneCatalog.ts
+/app/commands/storage/removeSourceData.ts
+/app/commands/catalog/remove.ts
+/app/commands/workspace/remove.ts
+/app/commands/enterprise/removeFromSpace.ts
+/core/extensions/agent/mcp/tools/gitDiscard.ts
+/core/extensions/agent/mcp/tools/gitRestore.ts
+/core/extensions/agent/mcp/tools/deleteCatalogItem.ts
+/core/logic/utils/YamlFileConfig.ts
+/apps/tauri/src-tauri/src/settings.rs
+/services/core/Logic/FileProvider/
+/services/core/Logic/EnterpriseConfig/Storage/
+/services/core/Logic/db/
+/services/target/cloud/src/logic/
+/core/extensions/Watchers/
+/app/commands/fs/handleEvents.ts
+
+# CI/CD и процесс мержа. CI строит пайплайн MR и выпускает образы; Dockerfile,
+# install-deps.sh и trivy.yaml решают, что в образ попадет и что проверит скан.
+# review-ai идет по скиллам и CLAUDE.md той ветки, которую ревьюит, поэтому они
+# в этой же зоне.
+[Risk: CI/CD и процесс мержа] @stanislav @andr
+/CODEOWNERS
+/.gitlab-ci.yml
+/.ci/
+Dockerfile
+Dockerfile.*
+*.Dockerfile
+.dockerignore
+/install-deps.sh
+/trivy.yaml
+/.claude/
+CLAUDE.md
+CLAUDE.local.md

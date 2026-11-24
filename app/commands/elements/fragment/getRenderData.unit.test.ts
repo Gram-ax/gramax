@@ -23,7 +23,13 @@ const docsReader = () => {
 const fragment = {
 	ref: { path: new Path("tools/fragments/qqqq.md") },
 	getTitle: () => "Qqqq",
-	parsedContent: RwLock.store({ renderTree: { children: ["Qqqq text"] } }),
+	parsedContent: RwLock.store({
+		renderTree: { children: ["Qqqq text"] },
+		dependencies: {
+			list: [{ kind: "article", key: "tools/fragments/qqqq.md", fingerprint: "qqqq" }],
+			complete: true,
+		},
+	}),
 	beginParse: () => () => {},
 	isParseStale: () => false,
 };
@@ -43,7 +49,14 @@ const renderFor = async (user: User, owner: "tools" | "docs") => {
 		resolve: async () => ({ article: fragment, owner: tools }) as unknown as ResolvedArticle,
 	});
 	Reflect.set(getRenderData, "_app", {
-		parserContextFactory: { fromArticle: async () => ({ getCatalog: () => catalog, dependOnScope: () => {} }) },
+		parserContextFactory: {
+			fromArticle: async () => ({
+				getCatalog: () => catalog,
+				dependOnScope: () => {},
+				dependOn: () => {},
+				parsesFromScratch: () => false,
+			}),
+		},
 		wm: { current: () => ({ getCatalog: async () => catalog }) },
 	});
 

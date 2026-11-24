@@ -7,15 +7,11 @@ import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import assert from "assert";
 
 export default class LibGit2MergeRequestCommands extends LibGit2BaseCommands implements MergeRequestCommandsModel {
-	constructor(repoPath: string) {
-		super(repoPath);
-	}
-
 	async list(): Promise<MergeRequest[]> {
 		try {
 			return await git.listMergeRequests({ repoPath: this._repoPath });
 		} catch (error) {
-			throw getGitError(error, { repoPath: this._repoPath });
+			throw getGitError(error, { repositoryPath: this._repoPath });
 		}
 	}
 
@@ -30,7 +26,7 @@ export default class LibGit2MergeRequestCommands extends LibGit2BaseCommands imp
 				creds: this._intoCreds(data),
 			});
 		} catch (error) {
-			throw getGitError(error, { repoPath: this._repoPath });
+			throw getGitError(error, { repositoryPath: this._repoPath });
 		}
 	}
 
@@ -38,7 +34,7 @@ export default class LibGit2MergeRequestCommands extends LibGit2BaseCommands imp
 		try {
 			return await git.getDraftMergeRequest({ repoPath: this._repoPath });
 		} catch (error) {
-			throw getGitError(error, { repoPath: this._repoPath });
+			throw getGitError(error, { repositoryPath: this._repoPath });
 		}
 	}
 }

@@ -18,7 +18,7 @@ const getCommitAuthors: Command<
 		const workspace = this._app.wm.current();
 		const catalog = await workspace.getContextlessCatalog(catalogName);
 		const vc = catalog?.repo?.gvc;
-		if (!vc) return;
+		if (!vc || !(await vc.isInit())) return [];
 
 		const authors = await vc.getCommitAuthors(pathspecs);
 		if (authorFilter) return authors.filter((author) => author.name.includes(authorFilter));

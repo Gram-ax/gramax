@@ -1,15 +1,16 @@
 import type { CheckAnswer } from "@ext/markdown/elements/answer/types";
 import type { Question, QuestionResult } from "@ext/markdown/elements/question/types";
+import { STRUCTURED_SCORERS } from "@ext/quiz/logic/scoreStructured";
 
-interface isAnswersCorrectOptions {
-	// If true, the correct answers ids will be included in the result
+interface IsAnswersCorrectOptions {
 	includeCorrectAnswersIds?: boolean;
 }
 
+// GES has its own copy in services/core/Logic/Quiz/isAnswersCorrect.ts — keep both in sync.
 export const isAnswersCorrect = (
-	questions: Map<string, Question>,
-	answers: CheckAnswer[],
-	options?: isAnswersCorrectOptions,
+	questions: ReadonlyMap<string, Question>,
+	answers: readonly CheckAnswer[],
+	options?: IsAnswersCorrectOptions,
 ): QuestionResult[] => {
 	const { includeCorrectAnswersIds = false } = options || {};
 	const results: QuestionResult[] = [];
@@ -23,6 +24,12 @@ export const isAnswersCorrect = (
 				isCorrect: false,
 			});
 
+			continue;
+		}
+
+		const scoreStructured = STRUCTURED_SCORERS[question.type];
+		if (scoreStructured) {
+			results.push(scoreStructured(question, checkAnswer.answersIds, includeCorrectAnswersIds) as QuestionResult);
 			continue;
 		}
 

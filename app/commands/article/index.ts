@@ -23,9 +23,10 @@ import setContent from "./features/setContent";
 import getNameAfterMove from "./getNameAfterMove";
 import getProps from "./getProps";
 import move from "./move";
+import resolveAllConflicts from "./resolveAllConflicts";
 import resource from "./resource";
-
 import updateContent from "./updateContent";
+import video from "./video";
 
 const article = {
 	features: {
@@ -48,6 +49,7 @@ const article = {
 		app,
 	},
 	resource,
+	video,
 	property: {
 		getProperty,
 		update,
@@ -61,6 +63,7 @@ const article = {
 	create,
 	getProps,
 	updateContent,
+	resolveAllConflicts,
 };
 
 export default article;

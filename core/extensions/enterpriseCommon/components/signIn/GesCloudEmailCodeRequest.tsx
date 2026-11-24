@@ -18,12 +18,17 @@ const getErrorMessage = (error: Exclude<RequestError, null>) =>
 		? t("enterprise-cloud-guest.email-code.errors.invalidEmail")
 		: t("enterprise-cloud-guest.email-code.errors.sendFailed");
 
-const describeError = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : String(error));
+const describeError = (error: unknown): string => {
+	if (!(error instanceof Error)) return String(error);
+	const cause = error.cause instanceof Error ? ` <- ${describeError(error.cause)}` : "";
+	return `${error.name}: ${error.message}${cause}`;
+};
 
-const getThrottleMessage = (reason: GesCloudEmailCodeThrottleReason) =>
-	reason === "serviceBusy"
-		? t("enterprise-cloud-guest.email-code.serviceBusy")
-		: t("enterprise-cloud-guest.email-code.recentlySent");
+const getThrottleMessage = (reason: GesCloudEmailCodeThrottleReason) => {
+	if (reason === "serviceBusy") return t("enterprise-cloud-guest.email-code.serviceBusy");
+	if (reason === "sendLimitReached") return t("enterprise-cloud-guest.email-code.sendLimitReached");
+	return t("enterprise-cloud-guest.email-code.recentlySent");
+};
 
 const getSubmitLabel = (retryAfterSeconds: number, error: RequestError) => {
 	if (retryAfterSeconds > 0)

@@ -1,5 +1,11 @@
 /** @jest-environment node */
+import { createNativeCall } from "@app/resolveModule/rustcall/nativeCall";
 import type { PullOutcome } from "@core/AutoPull/AutoPull";
+import { releasePull, shouldSkipAutoPull, tryAcquirePull, withoutPulls } from "@core/AutoPull/PullDebounce";
+import { Level, traced } from "@ext/loggers/opentelemetry";
+import { context, trace } from "@opentelemetry/api";
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
+import { BasicTracerProvider } from "@opentelemetry/sdk-trace-base";
 import { createHmac } from "crypto";
 import DocportalApiRequest from "../../../logic/DocportalApiRequest";
 import { webhook, webhookRefresh } from "./webhook";
@@ -70,6 +76,117 @@ describe("webhook", () => {
 		await new Promise((r) => setTimeout(r, 0));
 		expect(pull).toHaveBeenCalledTimes(1);
 		expect(pull.mock.calls[0][0]).toBe(catalog);
+	});
+
+	it.each([
+		["error", false],
+		["up-to-date", true],
+	] as const)("sets the auto-pull debounce after a webhook with outcome %s: %s", async (outcome, skipped) => {
+		const catalog = makeCatalog(`debounce-${outcome}`, "git@h:g/r.git", "main");
+		const pull = jest.fn(async (): Promise<PullOutcome> => outcome);
+		await webhook(githubRequest(githubPushBody("https://h/g/r.git")), makeWorkspace([catalog]) as never, { pull });
+		// The webhook acquires the slot before the response, so this waits until the pull records its outcome.
+		await withoutPulls(catalog.name, async () => {});
+		expect(pull).toHaveBeenCalledTimes(1);
+		expect(shouldSkipAutoPull(catalog.name, 60_000)).toBe(skipped);
+	});
+
+	it("passes trace IDs to native default branch lookup during a background pull at important level", async () => {
+		const previousOtel = globalThis.otel;
+		const provider = new BasicTracerProvider();
+		context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+		globalThis.otel = {
+			...previousOtel,
+			traceApi: trace,
+			tracerApi: provider.getTracer("test"),
+			registered: true,
+			logLevel: Level.Important,
+		};
+		try {
+			const defaultBranch = jest.fn(async () => null);
+			const rustCall = createNativeCall({ default_branch: defaultBranch });
+			const catalog = makeCatalog("traced-docs", "git@h:g/r.git", "main");
+			const req = githubRequest(githubPushBody("https://h/g/r.git"));
+			await webhook(req, makeWorkspace([catalog]) as never, {
+				pull: async () => {
+					await traced("default-branch", { level: Level.Full }, () =>
+						rustCall("git.default_branch", { repoPath: "/docs", creds: null }),
+					);
+					return "error";
+				},
+			});
+			await new Promise((resolve) => setTimeout(resolve, 0));
+
+			expect(defaultBranch).toHaveBeenCalledWith(
+				"/docs",
+				null,
+				expect.stringMatching(/^[0-9a-f]{16}$/),
+				expect.stringMatching(/^[0-9a-f]{32}$/),
+			);
+		} finally {
+			globalThis.otel = previousOtel;
+			context.disable();
+			await provider.shutdown();
+		}
+	});
+
+	it("coalesces pushes during catalog maintenance and pulls after the slot is released", async () => {
+		const catalog = makeCatalog("busy-docs", "git@h:g/r.git", "main");
+		const entries = [catalog];
+		const workspace = makeWorkspace(entries) as never;
+		const pull = jest.fn(async (_catalog: unknown): Promise<PullOutcome> => "pulled");
+		const request = () => githubRequest(githubPushBody("https://h/g/r.git"));
+
+		jest.useFakeTimers();
+		expect(tryAcquirePull(catalog.name)).toBe(true);
+		try {
+			for (let i = 0; i < 3; i++) {
+				const response = await webhook(request(), workspace, { pull });
+				expect(await response.json()).toMatchObject({ status: "accepted" });
+			}
+			await jest.advanceTimersByTimeAsync(100);
+			expect(pull).not.toHaveBeenCalled();
+
+			const reloaded = makeCatalog(catalog.name, "git@h:g/r.git", "main");
+			entries[0] = reloaded;
+			releasePull(catalog.name);
+			await jest.advanceTimersByTimeAsync(100);
+			expect(pull).toHaveBeenCalledTimes(1);
+			expect(pull.mock.calls[0][0]).toBe(reloaded);
+		} finally {
+			releasePull(catalog.name);
+			jest.useRealTimers();
+		}
+	});
+
+	it("pulls again when a push arrives during a webhook pull", async () => {
+		const catalog = makeCatalog("active-docs", "git@h:g/r.git", "main");
+		const workspace = makeWorkspace([catalog]) as never;
+		let completeFirstPull: (outcome: PullOutcome) => void;
+		const firstPull = new Promise<PullOutcome>((resolve) => {
+			completeFirstPull = resolve;
+		});
+		const pull = jest.fn(async (): Promise<PullOutcome> => "pulled").mockImplementationOnce(() => firstPull);
+		const request = () => githubRequest(githubPushBody("https://h/g/r.git"));
+
+		jest.useFakeTimers();
+		try {
+			await webhook(request(), workspace, { pull });
+			await jest.advanceTimersByTimeAsync(0);
+			expect(pull).toHaveBeenCalledTimes(1);
+
+			await webhook(request(), workspace, { pull });
+			await jest.advanceTimersByTimeAsync(0);
+			expect(pull).toHaveBeenCalledTimes(1);
+
+			completeFirstPull("pulled");
+			await jest.advanceTimersByTimeAsync(0);
+			expect(pull).toHaveBeenCalledTimes(2);
+		} finally {
+			completeFirstPull("pulled");
+			await jest.advanceTimersByTimeAsync(0);
+			jest.useRealTimers();
+		}
 	});
 
 	it("returns 200 without pull when no catalog matches", async () => {

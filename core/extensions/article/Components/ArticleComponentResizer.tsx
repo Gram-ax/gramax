@@ -26,7 +26,8 @@ interface ArticleComponentResizerProps extends Omit<HTMLAttributes<HTMLDivElemen
 	defaultScale?: Scale;
 	children?: ReactNode;
 	disabled?: boolean;
-	onChange?: (resize: string) => void;
+	/** Null when the size is reset with a double click on the handle: the block goes back to its default width. */
+	onChange?: (resize: string | null) => void;
 	isPrint?: boolean;
 	aspectRatio?: number;
 }
@@ -36,6 +37,14 @@ const MAX_HEIGHT = "75vh";
 const getMaxWidth = (articleWidth: number, aspectRatio?: number) => {
 	const widthLimit = articleWidth ? `${articleWidth}px` : "100%";
 	return aspectRatio ? `min(${widthLimit}, calc(${MAX_HEIGHT} * ${aspectRatio}))` : widthLimit;
+};
+
+// Content with no width of its own would shrink to nothing in a server render and on the first frame.
+const widthBeforeMeasure = (scale: Scale | undefined): string | undefined => {
+	if (!scale) return undefined;
+	if (typeof scale === "string" && scale.endsWith("px")) return `min(${scale}, 100%)`;
+	const share = typeof scale === "string" ? parseFloat(scale) : scale;
+	return `${Math.min(share, 100)}%`;
 };
 
 const styles = tv({
@@ -121,12 +130,11 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 			const aspectRatio = startWidthRef.current / currentHeight;
 			const newHeight = newWidth / aspectRatio;
 
-			const isFloat = hasFloat();
-			const nested = isNested();
+			const inColumn = hasFloat() || isNested();
 
 			const articleMaxWidth = containerWidth;
 			const minWidth = 2.5 * parseFloat(getComputedStyle(object).fontSize);
-			const fullArticleWidth = isFloat || nested ? articleMaxWidth : articleWidth || articleMaxWidth;
+			const fullArticleWidth = inColumn ? articleMaxWidth : articleWidth || articleMaxWidth;
 
 			const snapThreshold = parseFloat(getComputedStyle(document.documentElement).fontSize) * 2;
 			const distanceToMax = Math.abs(newWidth - articleMaxWidth);
@@ -142,7 +150,7 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 				object.style.width = `${effectiveWidth}px`;
 			}
 
-			setIsFullArticle(!nested && effectiveWidth > articleMaxWidth);
+			setIsFullArticle(!inColumn && effectiveWidth > articleMaxWidth);
 		},
 		[getContainer, articleWidth, containerWidth, hasFloat, isNested],
 	);
@@ -159,6 +167,11 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 
 		const finalWidth = object.offsetWidth;
 		onChange(`${finalWidth}px`);
+	}, [onChange]);
+
+	const resetSize = useCallback(() => {
+		setIsResized(false);
+		onChange(null);
 	}, [onChange]);
 
 	const { onPointerDown, onTouchStart, onMouseDown } = useTouchHandler({
@@ -182,8 +195,8 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 			const articleMaxWidth = containerWidth;
 			if (!articleMaxWidth) return false;
 
-			const nested = isNested();
-			const fullArticleWidth = nested ? articleMaxWidth : articleWidth || articleMaxWidth;
+			const inColumn = hasFloat() || isNested();
+			const fullArticleWidth = inColumn ? articleMaxWidth : articleWidth || articleMaxWidth;
 
 			let width: number;
 			if (typeof newScale === "string" && newScale.endsWith("px")) {
@@ -198,14 +211,14 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 
 			width = Math.min(width, fullArticleWidth);
 
-			setIsFullArticle(!nested && width > articleMaxWidth);
+			setIsFullArticle(!inColumn && width > articleMaxWidth);
 			const nextWidth = `${width}px`;
 			if (component.style.width !== nextWidth) component.style.width = nextWidth;
 			return true;
 		};
 
 		applyScale(currentScale);
-	}, [scale, defaultScale, articleWidth, containerWidth, isNested]);
+	}, [scale, defaultScale, articleWidth, containerWidth, hasFloat, isNested]);
 
 	const { resizer, container } = styles();
 	return (
@@ -224,7 +237,10 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 			<div
 				className={cn(className, container())}
 				ref={containerRef}
-				style={{ maxWidth: getMaxWidth(articleWidth, isPrint || scale || isResized ? undefined : aspectRatio) }}
+				style={{
+					width: widthBeforeMeasure(scale ?? defaultScale),
+					maxWidth: getMaxWidth(articleWidth, isPrint || scale || isResized ? undefined : aspectRatio),
+				}}
 				{...rest}
 				{...{ [BLOCK_ANCHOR_ATTR]: "" }}
 			>
@@ -235,6 +251,7 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 						className={cn("resizer", resizer())}
 						data-selected={selected}
 						data-testid="component-resizer"
+						onDoubleClick={resetSize}
 						onMouseDown={onMouseDown}
 						onPointerDown={onPointerDown}
 						onTouchStart={onTouchStart}

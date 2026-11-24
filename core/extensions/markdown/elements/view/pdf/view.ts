@@ -1,6 +1,5 @@
 import type { Article } from "@core/FileStructue/Article/Article";
 import t from "@ext/localization/locale/translate";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { extractNameAndAnchor } from "@ext/markdown/elements/link/word/link";
 import { getViewListContent } from "@ext/markdown/elements/view/pdf/viewList";
 import { getTableWithGrouping, getTableWithoutGrouping } from "@ext/markdown/elements/view/pdf/viewTable";
@@ -11,16 +10,17 @@ import ViewFilter from "@ext/properties/logic/ViewFilter";
 import type { ViewRenderData } from "@ext/properties/models";
 import { Display, getExportDisplay } from "@ext/properties/models/display";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
+import type { JSONContent } from "@tiptap/core";
 import type { Content } from "pdfmake/interfaces";
 
-export async function viewCase(node: Tag, context: pdfRenderContext): Promise<Content> {
+export async function viewCase(node: JSONContent, context: pdfRenderContext): Promise<Content> {
 	const item = context.parserContext.getArticle();
 
-	const defs = node.attributes.defs || [];
-	const orderby = node.attributes.orderby || [];
-	const groupby = node.attributes.groupby || [];
-	const select = node.attributes.select || [];
-	const display = getExportDisplay(node.attributes.display);
+	const defs = node.attrs.defs || [];
+	const orderby = node.attrs.orderby || [];
+	const groupby = node.attrs.groupby || [];
+	const select = node.attrs.select || [];
+	const display = getExportDisplay(node.attrs.display);
 
 	const data = await new ViewFilter(
 		defs,

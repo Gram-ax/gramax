@@ -1,12 +1,10 @@
-function getExtensionOptions({ schema, name, withAttributes = true, withResource = false }) {
+function getExtensionOptions({ schema, name, withAttributes = true }) {
 	const { attrs, ...rest } = schema;
 
 	return {
 		...rest,
 		name: name,
-		...(attrs && withAttributes
-			? { addAttributes: () => (withResource ? { ...attrs, resource: { defualt: null } } : attrs) }
-			: {}),
+		...(attrs && withAttributes ? { addAttributes: () => attrs } : {}),
 	};
 }
 

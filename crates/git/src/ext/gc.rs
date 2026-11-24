@@ -1,6 +1,9 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::fmt::Display;
+use std::fs::{File, OpenOptions};
+use std::io::{self, ErrorKind, Read};
+use std::path::{Path, PathBuf};
 
 use git2::*;
 use itertools::intersperse;
@@ -10,10 +13,17 @@ use crate::creds::Creds;
 use crate::error::OrUtf8Err;
 use crate::error::Result;
 use crate::ext::walk::*;
+use crate::file_lock::{FileLock, FileLockError};
 use crate::prelude::*;
 use crate::time_now;
 
 const TAG: &str = "git:gc";
+const MAX_AUTOMATIC_PACK_FILES: usize = 1_000;
+const MAX_PACKS_PER_MERGE: usize = 32;
+const MAX_OBJECTS_PER_MERGE: usize = 10_000;
+const MAX_PACK_BYTES_PER_MERGE: u64 = 32 * 1024 * 1024;
+const MAX_OBJECT_BYTES_PER_MERGE: usize = 64 * 1024 * 1024;
+const MIDX_OWNER: &[u8] = b"gramax pack merge lock v1\n";
 
 pub trait Gc {
 	fn gc(&self, opts: GcOptions) -> Result<()>;
@@ -26,6 +36,10 @@ pub trait Gc {
 pub struct GcOptions {
 	pub loose_objects_limit: Option<usize>,
 	pub pack_files_limit: Option<usize>,
+	/// Only merges pack files over `pack_files_limit`: no walk over the history and no healthcheck, whose cost
+	/// a repository pulled on a timer cannot pay every time.
+	#[serde(default)]
+	pub packs_only: bool,
 }
 
 #[derive(Debug)]
@@ -94,6 +108,10 @@ impl Display for HealthcheckError {
 
 impl<C: Creds> Gc for Repo<'_, C> {
 	fn gc(&self, opts: GcOptions) -> Result<()> {
+		if opts.packs_only {
+			return self.merge_small_packs(opts.pack_files_limit.unwrap_or(0));
+		}
+
 		let last_gc = self.last_gc()?;
 
 		if let Some(ref last_gc) = last_gc {
@@ -322,6 +340,102 @@ impl<C: Creds> Repo<'_, C> {
 		Ok(unreachable_objects)
 	}
 
+	/// A fetch adds a pack and nothing merges them, while each open repository pays memory and file handles for each
+	/// pack. The largest one stays as it is: rewriting it would take the most memory and win the least.
+	fn merge_small_packs(&self, limit: usize) -> Result<()> {
+		let pack_dir = self.0.commondir().join("objects/pack");
+		let _guard = lock_pack_merge(&pack_dir.join("gramax-midx-guard"))?;
+		let marker_path = pack_dir.join("gramax-midx-owner");
+		let midx_lock_path = pack_dir.join("multi-pack-index.lock");
+		let chain_dir = pack_dir.join("multi-pack-index.d");
+		let chain_lock_path = chain_dir.join("multi-pack-index-chain.lock");
+		for path in [&midx_lock_path, &chain_lock_path] {
+			recover_midx_lock(path)?;
+		}
+
+		let mut packs = list_packs(&pack_dir)?;
+		if packs.len() > MAX_AUTOMATIC_PACK_FILES {
+			warn!(target: TAG, pack_limit = MAX_AUTOMATIC_PACK_FILES, "skipping automatic pack merge for a repository that needs offline compaction");
+			return Ok(());
+		}
+		if packs.len() <= limit {
+			return Ok(());
+		}
+		for path in [&midx_lock_path, &chain_lock_path] {
+			if path.try_exists()? {
+				return Err(FileLockError::WouldBlock(path.display().to_string()).into());
+			}
+		}
+
+		packs.sort_unstable_by_key(|(_, size)| *size);
+		packs.pop();
+
+		let odb = self.0.odb()?;
+		let mut selected = Vec::new();
+		let mut objects = HashSet::new();
+		let mut pack_bytes_left = MAX_PACK_BYTES_PER_MERGE;
+		let mut objects_left = MAX_OBJECTS_PER_MERGE;
+		let mut object_bytes_left = MAX_OBJECT_BYTES_PER_MERGE;
+		for (pack, size) in packs.into_iter().take(MAX_PACKS_PER_MERGE) {
+			if size > pack_bytes_left || objects_left == 0 {
+				break;
+			}
+			let Some(oids) = read_pack_index(&pack.with_extension("idx"), objects_left)? else {
+				continue;
+			};
+			objects_left -= oids.len();
+			let new_objects = oids.into_iter().filter(|oid| !objects.contains(oid)).collect::<Vec<_>>();
+			let mut object_bytes = 0usize;
+			for oid in &new_objects {
+				let (size, _) = odb.read_header(*oid)?;
+				object_bytes = object_bytes.saturating_add(size);
+				if object_bytes > object_bytes_left {
+					break;
+				}
+			}
+			if object_bytes > object_bytes_left {
+				continue;
+			}
+
+			pack_bytes_left -= size;
+			object_bytes_left -= object_bytes;
+			objects.extend(new_objects);
+			selected.push(pack);
+		}
+		if selected.len() < 2 || objects.is_empty() {
+			return Ok(());
+		}
+
+		let mut packbuilder = self.0.packbuilder()?;
+		packbuilder.set_threads(2);
+		for oid in &objects {
+			packbuilder.insert_object(*oid, None)?;
+		}
+
+		packbuilder.write(&pack_dir, 0o644)?;
+		let merged_name = packbuilder.name().or_utf8_err()?;
+		let merged_pack = pack_dir.join(format!("pack-{merged_name}.pack"));
+
+		std::fs::write(&marker_path, MIDX_OWNER)?;
+		std::fs::create_dir_all(&chain_dir)?;
+		{
+			let _midx_lock = lock_midx(&marker_path, midx_lock_path)?;
+			let _chain_lock = lock_midx(&marker_path, chain_lock_path)?;
+
+			// Invalidate both index layouts before removing packs. Per-pack indexes remain usable.
+			remove_if_present(&pack_dir.join("multi-pack-index"))?;
+			remove_if_present(&chain_dir.join("multi-pack-index-chain"))?;
+			odb.refresh()?;
+			for pack in selected.iter().filter(|pack| **pack != merged_pack) {
+				remove_pack(pack);
+			}
+		}
+		odb.refresh()?;
+
+		info!(target: TAG, "merged {} packs into {merged_name}: {} objects", selected.len(), objects.len());
+		Ok(())
+	}
+
 	fn repack(&self, objects: &HashSet<Oid>) -> Result<()> {
 		let start = time_now();
 		self.ensure_objects_dir_exists()?;
@@ -380,7 +494,9 @@ impl<C: Creds> Repo<'_, C> {
 
 		if let Ok(removed_objects) = gc_res {
 			file.write_all(format!("\nremoved objects: {}\n", removed_objects.len()).as_bytes())?;
-			file.write_all(removed_objects.iter().map(|o| format!("{o}\n")).collect::<Vec<_>>().join("\n").as_bytes())?;
+			for oid in removed_objects {
+				writeln!(file, "{oid}")?;
+			}
 		}
 		Ok(())
 	}
@@ -402,5 +518,86 @@ impl<C: Creds> Repo<'_, C> {
 		}
 
 		Ok(())
+	}
+}
+
+fn list_packs(pack_dir: &std::path::Path) -> Result<Vec<(std::path::PathBuf, u64)>> {
+	let mut packs = Vec::new();
+	for entry in std::fs::read_dir(pack_dir)?.filter_map(|entry| entry.ok()) {
+		let path = entry.path();
+		if path.extension().is_some_and(|ext| ext == "pack") && !path.with_extension("keep").exists() && path.with_extension("idx").is_file() {
+			packs.push((path, entry.metadata()?.len()));
+			if packs.len() > MAX_AUTOMATIC_PACK_FILES {
+				break;
+			}
+		}
+	}
+	Ok(packs)
+}
+
+/// The object names of a version 2 pack index: a header, a 256-entry fanout whose last entry is the object count, names.
+fn read_pack_index(path: &Path, max_objects: usize) -> Result<Option<Vec<Oid>>> {
+	const NAMES_OFFSET: usize = 8 + 256 * 4;
+	const OID_SIZE: usize = 20;
+
+	let mut file = std::fs::File::open(path)?;
+	let mut header = [0; NAMES_OFFSET];
+	file.read_exact(&mut header)?;
+	if !header.starts_with(b"\xfftOc\0\0\0\x02") {
+		return Err(git2::Error::from_str(&format!("unsupported pack index {}", path.display())).into());
+	}
+	let count = u32::from_be_bytes(header[NAMES_OFFSET - 4..].try_into().unwrap()) as usize;
+	if count > max_objects {
+		return Ok(None);
+	}
+
+	let mut names = vec![0; count * OID_SIZE];
+	file.read_exact(&mut names)?;
+	let oids = names.chunks_exact(OID_SIZE).map(Oid::from_bytes).collect::<std::result::Result<_, _>>()?;
+	Ok(Some(oids))
+}
+
+// The kernel releases the guard when the process dies, including on SIGKILL.
+fn lock_pack_merge(path: &Path) -> io::Result<File> {
+	let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
+	file.try_lock().map_err(io::Error::from)?;
+	Ok(file)
+}
+
+fn recover_midx_lock(path: &Path) -> Result<()> {
+	let file = match File::open(path) {
+		Ok(file) => file,
+		Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+		Err(err) => return Err(err.into()),
+	};
+	let mut marker = Vec::new();
+	file.take(MIDX_OWNER.len() as u64 + 1).read_to_end(&mut marker)?;
+	if marker == MIDX_OWNER {
+		remove_if_present(path)?;
+	}
+	Ok(())
+}
+
+// A hard link publishes the owner marker atomically, so a crash cannot leave an empty Git lock.
+fn lock_midx(marker_path: &Path, path: PathBuf) -> Result<FileLock> {
+	std::fs::hard_link(marker_path, &path)?;
+	Ok(FileLock::Lock { path })
+}
+
+fn remove_if_present(path: &Path) -> std::io::Result<()> {
+	match std::fs::remove_file(path) {
+		Err(err) if err.kind() == ErrorKind::NotFound => Ok(()),
+		result => result,
+	}
+}
+
+/// The index goes first: a pack without one is invisible to readers, an index without its pack is an error for them.
+fn remove_pack(pack: &std::path::Path) {
+	for ext in ["idx", "pack", "rev", "bitmap", "mtimes"] {
+		let path = pack.with_extension(ext);
+		if let Err(err) = remove_if_present(&path) {
+			error!(target: TAG, "failed to remove {}: {err}", path.display());
+			return;
+		}
 	}
 }

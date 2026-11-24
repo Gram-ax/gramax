@@ -10,34 +10,40 @@ import type { BaseEditorContext, EditorContext, EditorPasteHandler } from "@core
 import { span } from "@ext/loggers/opentelemetry";
 import { getClipboardOrigin } from "@ext/markdown/elements/copyArticles/handlers/clipboardOrigin";
 import { paste } from "@ext/markdown/elements/copyArticles/handlers/paste";
-import imageHandlePaste from "@ext/markdown/elements/image/edit/logic/imageHandlePaste";
+import imageHandlePaste, { clipboardHasRichText } from "@ext/markdown/elements/image/edit/logic/imageHandlePaste";
+import videoHandlePaste from "@ext/markdown/elements/video/edit/logic/videoHandlePaste";
+import { videoUploadTargetOf } from "@ext/markdown/elements/video/edit/logic/videoUpload";
+import { withoutVideoPlaceholders } from "@ext/markdown/elements/video/edit/logic/videoUploads";
 import NavigationEvents, { type ItemRenamePatch } from "@ext/navigation/NavigationEvents";
 import { useCallback } from "react";
+
+type PasteArgs = Omit<Parameters<typeof paste>[0], "origin"> & { pageDataContext: PageDataContext };
+
+/** A fragment copied in Gramax comes with its files; otherwise `pasteFiles` takes the files of the clipboard. */
+export const pasteFragmentOrFiles = ({ pageDataContext, ...args }: PasteArgs, pasteFiles: () => boolean): boolean => {
+	if (!args.event.clipboardData) return false;
+	const pasted = paste({ ...args, origin: getClipboardOrigin(pageDataContext) });
+	if (pasted || args.event.clipboardData.files.length === 0) return pasted;
+	return pasteFiles();
+};
 
 export const createHandlePasteCallback = (
 	resourceService: ResourceServiceType,
 	pageDataContext: PageDataContext,
 ): EditorPasteHandler => {
-	return (view, event, _slice, apiUrlCreator, articleProps, catalogProps) => {
-		if (!event.clipboardData) return false;
-		if (event.clipboardData.files.length !== 0)
-			return imageHandlePaste(view, event, articleProps.fileName, resourceService);
-
-		return paste({
-			view,
-			event,
-			apiUrlCreator,
-			resourceService,
-			catalogProps,
-			origin: getClipboardOrigin(pageDataContext),
+	return (view, event, _slice, apiUrlCreator, articleProps, catalogProps) =>
+		pasteFragmentOrFiles({ view, event, apiUrlCreator, resourceService, catalogProps, pageDataContext }, () => {
+			const images = imageHandlePaste(view, event, articleProps.fileName, resourceService);
+			const target = videoUploadTargetOf({ apiUrlCreator, articleProps, resourceService, catalogProps });
+			const videos = !clipboardHasRichText(event) && videoHandlePaste(view, event, target);
+			return images || videos;
 		});
-	};
 };
 
 export const createOnUpdateCallback = (): ((editorContext: EditorContext) => Promise<void>) => {
 	return useCallback(async (editorContext: EditorContext) => {
 		const { editor, apiUrlCreator } = editorContext;
-		const json = editor.getJSON();
+		const json = withoutVideoPlaceholders(editor.state).toJSON();
 		json.content.shift();
 		const articleContentEdit = JSON.stringify(json);
 		const url = apiUrlCreator.updateArticleContent();
@@ -84,44 +90,52 @@ export const createUpdateTitleFunction = () => {
 		if (!res.ok) return;
 		const data: UpdateItemPropsResult = await res.json();
 
-		if (fileName) {
-			if (!data?.pathname) return;
-			const { pathname, ref, fileName: savedFileName, logicPath } = data;
-			const patch: ItemRenamePatch = { ref, pathname, fileName: savedFileName, logicPath, title };
-
-			// Announced before the url is replaced, so the page follows the move in place: re-reading it
-			// for the new path would remount the article view and take the open editor with it.
-			const mutable: { preventGoto?: boolean } = {};
-			await NavigationEvents.emit("item-rename", {
-				from: articleProps.ref,
-				patch,
-				shownTitle: data.shownTitle,
-				view: context.view ?? null,
-				mutable,
-			}).catch((error) => span()?.recordException(error as Error));
-
-			// The file has already moved; an address left behind 404s on the next reload.
-			if (!mutable.preventGoto) await router.pushPath(pathname, undefined, { replace: true, keepSticky: true });
+		if (!fileName) {
+			// The title changed but the file did not, so nothing re-reads the page — and without this
+			// the navigation tree, the links and the article header all keep the title the article was
+			// opened with until the reader switches to another one.
+			const patch: ItemRenamePatch = {
+				ref: articleProps.ref,
+				pathname: articleProps.pathname,
+				fileName: requestedFileName,
+				logicPath: articleProps.logicPath,
+				title,
+			};
+			await announceRename(context, patch, false, data?.shownTitle);
 			return patch;
 		}
 
-		const patch: ItemRenamePatch = {
-			ref: articleProps.ref,
-			pathname: articleProps.pathname,
-			fileName: requestedFileName,
-			logicPath: articleProps.logicPath,
-			title,
-		};
-		await NavigationEvents.emit("item-rename", {
-			from: articleProps.ref,
-			patch,
-			shownTitle: data?.shownTitle,
-			view: context.view ?? null,
-			mutable: {},
-		}).catch((error) => span()?.recordException(error as Error));
+		if (!data?.pathname) return;
+		const { pathname, ref, fileName: savedFileName, logicPath } = data;
+		const patch: ItemRenamePatch = { ref, pathname, fileName: savedFileName, logicPath, title };
 
+		// Announced before the url is replaced, so the page follows the move in place: re-reading it
+		// for the new path would remount the article view and take the open editor with it.
+		const { preventGoto } = await announceRename(context, patch, true, data.shownTitle);
+
+		// The file has already moved; an address left behind 404s on the next reload.
+		if (!preventGoto) await router.pushPath(pathname, undefined, { replace: true, keepSticky: true });
 		return patch;
 	};
+};
+
+/** Tells everyone holding the article by its old name what it became. Listeners may veto the goto. */
+const announceRename = async (
+	context: BaseEditorContext,
+	patch: ItemRenamePatch,
+	moved: boolean,
+	shownTitle: string | undefined,
+): Promise<{ preventGoto?: boolean }> => {
+	const mutable: { preventGoto?: boolean } = {};
+	await NavigationEvents.emit("item-rename", {
+		from: context.articleProps.ref,
+		patch,
+		shownTitle,
+		view: context.view ?? null,
+		moved,
+		mutable,
+	}).catch((error) => span()?.recordException(error as Error));
+	return mutable;
 };
 
 const GetBrotherFileNames = async (

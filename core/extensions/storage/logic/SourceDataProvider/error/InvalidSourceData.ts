@@ -5,16 +5,11 @@ export const InvalidSourceDataErrorCode = "invalid-source-data";
 
 export class InvalidSourceData extends DefaultError {
 	constructor(sourceName: string, cause?: Error) {
-		super(
-			"Invalid source data message",
-			cause,
-			{
-				errorCode: InvalidSourceDataErrorCode,
-				sourceName,
-			},
-			false,
-			"Invalid source data",
-		);
+		// Technical message for logs; the reader's copy is in `InvalidSourceDataError.tsx`.
+		super(`Source data for '${sourceName}' failed validation`, cause, {
+			errorCode: InvalidSourceDataErrorCode,
+			sourceName,
+		});
 	}
 
 	get type() {

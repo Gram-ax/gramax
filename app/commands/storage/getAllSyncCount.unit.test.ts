@@ -34,7 +34,7 @@ const syncCountOf = async (failures: { fetch?: Error; count?: Error }) => {
 			? jest.fn().mockRejectedValue(failures.count)
 			: jest.fn().mockResolvedValue({ pull: 0, push: 0, hasChanges: false }),
 	};
-	const workspace = { getAllCatalogs: () => new Map([["catalog", { repo: { storage } }]]) };
+	const workspace = { getAllCatalogs: () => new Map([["catalog", { repo: { storage }, behavior: {} }]]) };
 	Reflect.set(getAllSyncCount, "_app", {
 		wm: { current: () => workspace },
 		rp: { getSourceData: () => ({ isInvalid: false }) },
@@ -70,13 +70,14 @@ describe("storage/getAllSyncCount error text", () => {
 		expect(text).not.toMatch(/[<>]/);
 	});
 
-	test("a classified git error that quotes libgit2 leaves the call arguments out", async () => {
+	test("a branch deleted from the storage is named by its short name, without libgit2's text and arguments", async () => {
 		const error = fetchError("reference 'refs/heads/gone' not found", 1, 4, 3);
 		expect(error).toBeInstanceOf(GitError);
 
 		const text = await errorMessageOf(error);
-		expect(text).toContain("reference 'refs/heads/gone' not found");
-		expect(text).not.toMatch(/Args|jane@example.com/);
+		expect(text).toBe(t("git.error.not-found.remote-branch", { what: "gone" }));
+		expect(text).toContain("gone");
+		expect(text).not.toMatch(/Args|refs\/heads|jane@example.com/);
 	});
 
 	test.each([
@@ -178,14 +179,17 @@ describe("storage/getAllSyncCount while a pull or a reload holds a catalog", () 
 		}
 	};
 
-	test.each([true, false])("keeps the catalog's counts in the answer (fetch requested: %s)", async (shouldFetch) => {
-		catalogStorage();
-		await getAllSyncCount.do({ ctx: {} as never });
+	test.each([true, false])(
+		"answers with the catalog's last counts, marked held (fetch requested: %s)",
+		async (shouldFetch) => {
+			catalogStorage();
+			await getAllSyncCount.do({ ctx: {} as never });
 
-		const counts = await countsWithHeldSlot({ shouldFetch });
+			const counts = await countsWithHeldSlot({ shouldFetch });
 
-		expect(counts.catalog).toEqual(count);
-	});
+			expect(counts.catalog).toEqual({ ...count, held: true });
+		},
+	);
 
 	test("reads nothing from the repository of the held catalog", async () => {
 		const storage = catalogStorage();
@@ -199,14 +203,141 @@ describe("storage/getAllSyncCount while a pull or a reload holds a catalog", () 
 		expect(storage.updateSyncCount).not.toHaveBeenCalled();
 	});
 
-	test("leaves out a held catalog it has not counted yet, without reading its repository", async () => {
+	test("answers a held catalog it has not counted yet as held, without reading its repository", async () => {
 		const storage = catalogStorage();
 
-		expect(await countsWithHeldSlot({ shouldFetch: true, resetSyncCount: true })).toEqual({});
+		expect(await countsWithHeldSlot({ shouldFetch: true, resetSyncCount: true })).toEqual({
+			catalog: { held: true },
+		});
 
 		expect(storage.getSourceName).not.toHaveBeenCalled();
 		expect(storage.fetch).not.toHaveBeenCalled();
 		expect(storage.updateSyncCount).not.toHaveBeenCalled();
 		expect(storage.getSyncCount).not.toHaveBeenCalled();
+	});
+});
+
+describe("storage/getAllSyncCount of a catalog with unpublished changes", () => {
+	const local = { pull: 0, push: 0, changed: 2, hasChanges: true };
+
+	const countsOf = async (failure: { invalidSource?: boolean; fetch?: Error }) => {
+		const storage = {
+			getSourceName: jest.fn().mockResolvedValue("git.example"),
+			fetch: failure.fetch ? jest.fn().mockRejectedValue(failure.fetch) : jest.fn().mockResolvedValue(undefined),
+			updateSyncCount: jest.fn(),
+			getSyncCount: jest.fn().mockResolvedValue(local),
+		};
+		const workspace = { getAllCatalogs: () => new Map([["catalog", { repo: { storage }, behavior: {} }]]) };
+		Reflect.set(getAllSyncCount, "_app", {
+			wm: { current: () => workspace },
+			rp: { getSourceData: () => ({ isInvalid: !!failure.invalidSource }) },
+		});
+		return (await getAllSyncCount.do({ ctx: {} as never, shouldFetch: true, resetSyncCount: true })).catalog;
+	};
+
+	test.each([
+		["is not connected", { invalidSource: true }, t("storage-not-connected")],
+		[
+			"cannot be reached",
+			{ fetch: fetchError("failed to resolve address for git.example", 1, 12, 0) },
+			t("git.error.network.message"),
+		],
+		[
+			"refuses the token",
+			{ fetch: new InvalidSourceData("git.example", new Error("Invalid source data")) },
+			t("unable-to-get-sync-count"),
+		],
+	])("keeps its local changes next to the error when the storage %s", async (_, failure, errorMessage) => {
+		expect(await countsOf(failure)).toEqual({ ...local, errorMessage });
+	});
+
+	test("keeps only the error when the local count fails too", async () => {
+		const storage = {
+			getSourceName: jest.fn().mockResolvedValue("git.example"),
+			getSyncCount: jest.fn().mockRejectedValue(new TypeError("x is undefined")),
+		};
+		const workspace = { getAllCatalogs: () => new Map([["catalog", { repo: { storage }, behavior: {} }]]) };
+		Reflect.set(getAllSyncCount, "_app", {
+			wm: { current: () => workspace },
+			rp: { getSourceData: () => ({ isInvalid: true }) },
+		});
+
+		expect((await getAllSyncCount.do({ ctx: {} as never })).catalog).toEqual({
+			errorMessage: t("storage-not-connected"),
+		});
+	});
+
+	test("a count overlapping another one marks the catalog held instead of passing off an older count", async () => {
+		let changed = 0;
+		let finishSlowCount: () => void = () => undefined;
+		const storage = {
+			getSourceName: jest.fn().mockResolvedValue("git.example"),
+			fetch: jest.fn().mockResolvedValue(undefined),
+			updateSyncCount: jest.fn().mockResolvedValue(undefined),
+			getSyncCount: jest.fn(async () => ({ pull: 0, push: 0, changed, hasChanges: changed > 0 })),
+		};
+		const workspace = { getAllCatalogs: () => new Map([["catalog", { repo: { storage }, behavior: {} }]]) };
+		Reflect.set(getAllSyncCount, "_app", {
+			wm: { current: () => workspace },
+			rp: { getSourceData: () => ({ isInvalid: false }) },
+		});
+		await getAllSyncCount.do({ ctx: {} as never, resetSyncCount: true });
+
+		changed = 1;
+		storage.updateSyncCount.mockImplementationOnce(
+			() => new Promise<void>((resolve) => (finishSlowCount = resolve)),
+		);
+		const slow = getAllSyncCount.do({ ctx: {} as never, shouldFetch: true, resetSyncCount: true });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const overlapping = await getAllSyncCount.do({ ctx: {} as never, resetSyncCount: true });
+		finishSlowCount();
+		await slow;
+
+		expect(overlapping.catalog).toEqual({ pull: 0, push: 0, changed: 0, hasChanges: false, held: true });
+	});
+});
+
+describe("storage/getAllSyncCount of a catalog kept out of lists, when it cannot count as usual", () => {
+	const local = { pull: 0, push: 0, changed: 2, hasChanges: true };
+
+	const unlistedCatalog = (sourceInvalid: boolean) => {
+		const storage = {
+			getSourceName: jest.fn().mockResolvedValue("git.example"),
+			updateSyncCount: jest.fn(),
+			getSyncCount: jest.fn().mockResolvedValue(local),
+		};
+		const workspace = {
+			getAllCatalogs: () => new Map([["catalog", { repo: { storage }, behavior: { unlisted: true } }]]),
+		};
+		Reflect.set(getAllSyncCount, "_app", {
+			wm: { current: () => workspace },
+			rp: { getSourceData: () => ({ isInvalid: sourceInvalid }) },
+		});
+	};
+
+	test("stays marked next to its storage error", async () => {
+		unlistedCatalog(true);
+
+		expect((await getAllSyncCount.do({ ctx: {} as never })).catalog).toEqual({
+			...local,
+			errorMessage: t("storage-not-connected"),
+			unlisted: true,
+		});
+	});
+
+	test("stays marked while a pull holds it", async () => {
+		unlistedCatalog(false);
+		await getAllSyncCount.do({ ctx: {} as never });
+
+		expect(tryAcquirePull("catalog")).toBe(true);
+		try {
+			expect((await getAllSyncCount.do({ ctx: {} as never })).catalog).toEqual({
+				...local,
+				unlisted: true,
+				held: true,
+			});
+		} finally {
+			releasePull("catalog");
+		}
 	});
 });

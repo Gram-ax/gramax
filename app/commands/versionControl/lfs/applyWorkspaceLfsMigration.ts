@@ -2,6 +2,7 @@ import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
 import { applyWorkspaceLfsMigration as applyCore } from "@ext/enterprise/lfs/workspaceLfsMigration";
+import toMergeData from "@ext/git/actions/MergeConflictHandler/logic/toMergeData";
 import MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
@@ -36,16 +37,15 @@ const applyWorkspaceLfsMigration: Command<{ ctx: Context; catalogName: string },
 			// divergence is still there, so it is re-prompted after the user resolves them.
 			await catalog.repo.storage.fetch(data, false, false);
 			if ((await catalog.repo.storage.getSyncCount()).pull) {
-				const { mergeData: mergeFiles } = await catalog.repo.sync({ data });
-				if (mergeFiles.length) {
+				const { conflicts } = await catalog.repo.sync({ data });
+				if (conflicts.paths.length) {
 					const state = await catalog.repo.getState();
 					return {
-						mergeData: {
-							ok: false,
-							mergeFiles,
-							reverseMerge: (state.inner as RepositoryMergeConflictState).data?.reverseMerge,
-							caller: MergeConflictCaller.Sync,
-						},
+						mergeData: toMergeData(
+							conflicts,
+							MergeConflictCaller.Sync,
+							(state.inner as RepositoryMergeConflictState).data?.reverseMerge,
+						),
 					};
 				}
 			}

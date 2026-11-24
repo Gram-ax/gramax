@@ -45,6 +45,7 @@ const getIdAndProvider = (article: Article) => {
 export const getRenderSrc = (context: PrivateParserContext, src: string) => {
 	const env = getExecutingEnvironment();
 	const catalog = context.getCatalog();
+	if (!catalog) return;
 
 	if (env === "static" || env === "cli") {
 		const path = context.getResourceManager().getAbsolutePath(new Path(src)).value;
@@ -52,7 +53,7 @@ export const getRenderSrc = (context: PrivateParserContext, src: string) => {
 		if (env === "static") return new Path(getVersionPrefix()).join(new Path(path)).value;
 		if (env === "cli") return replacePathIfNeeded(path, catalog);
 	}
-	if (env !== "next") return;
+	if (env !== "docportal") return;
 	// A portal finds a catalog read from a git scope by its name only when it is a published version.
 	if (hasScopeSeparator(catalog.name) && !catalog.props.resolvedVersion) return;
 

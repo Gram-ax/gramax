@@ -1,7 +1,7 @@
 import useCatalogDeleteOptions from "@components/Actions/useCatalogDeleteOptions";
 import { renderHook } from "@testing-library/react";
 
-type Env = "web" | "tauri" | "next";
+type Env = "web" | "tauri" | "docportal";
 
 const mockState = {
 	env: "web" as Env,
@@ -15,7 +15,7 @@ jest.mock("@core-ui/hooks/usePlatform", () => ({
 	usePlatform: () => ({
 		isWeb: mockState.env === "web",
 		isTauri: mockState.env === "tauri",
-		isNext: mockState.env === "next",
+		isDocportal: mockState.env === "docportal",
 		environment: mockState.env,
 	}),
 }));
@@ -87,13 +87,13 @@ describe("catalog delete options", () => {
 	});
 
 	test("a DocPortal keeps the old single deletion for the workspace owner", () => {
-		Object.assign(mockState, { env: "next", canConfigureWorkspace: true });
+		Object.assign(mockState, { env: "docportal", canConfigureWorkspace: true });
 
 		expect(optionsOf(true)).toEqual({ plain: true, fromDevice: false, fromSpace: false });
 	});
 
 	test("a DocPortal offers no deletion to who does not configure the workspace", () => {
-		Object.assign(mockState, { env: "next", canConfigureWorkspace: false });
+		Object.assign(mockState, { env: "docportal", canConfigureWorkspace: false });
 
 		expect(optionsOf(true)).toEqual({ plain: false, fromDevice: false, fromSpace: false });
 	});

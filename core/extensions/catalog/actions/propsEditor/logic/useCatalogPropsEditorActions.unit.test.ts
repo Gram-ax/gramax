@@ -23,15 +23,12 @@ const mockApiUrlCreator = {
 	getAttachmentsMigrationStats: () => "stats-url",
 	enableAutoLfsAttachments: () => "enable-url",
 };
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: {
-		get value() {
-			return mockApiUrlCreator;
-		},
-	},
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const getCreator = () => {
+		return mockApiUrlCreator;
+	};
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 let mockCatalogData: any;
 const mockUpdateCatalogPropsStore = jest.fn();

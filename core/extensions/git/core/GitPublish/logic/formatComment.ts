@@ -1,9 +1,57 @@
 import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import type { RestoredArticles } from "@ext/git/core/RestoreFromRevision/restorePending";
 import t from "@ext/localization/locale/translate";
+import { FileStatus } from "@ext/Watchers/model/FileStatus";
+
+type Action = "added" | "modified" | "deleted" | "renamed" | "restored";
+
+const ACTIONS: Action[] = ["restored", "deleted", "added", "renamed", "modified"];
+const NAMES_IN_TITLE = 3;
+
+const actionOf = (status: FileStatus, restored: boolean): Action => {
+	if (restored) return "restored";
+	if (status === FileStatus.new) return "added";
+	if (status === FileStatus.delete) return "deleted";
+	if (status === FileStatus.rename) return "renamed";
+	return "modified";
+};
+
+/**
+ * The first line names the articles, by what happened to them: History lists commits by it and a notification
+ * carries it. "Update 43 files" told nobody that a section was deleted.
+ */
+const formatTitle = (
+	articles: { title: string; action: Action; path: string; oldPath?: string }[],
+	restored: RestoredArticles,
+) => {
+	if (articles.length === 1) {
+		const [{ title, action, path, oldPath }] = articles;
+		// An article renamed after it was returned is marked under the path it was returned to.
+		return t(`git.publish.comment-article.${action}`)
+			.replace("{{title}}", title)
+			.replace("{{date}}", restored[path] ?? (oldPath && restored[oldPath]) ?? "");
+	}
+	const groups = ACTIONS.map((action) => ({ action, titles: articles.filter((a) => a.action === action) }))
+		.filter((group) => group.titles.length)
+		.map(({ action, titles }) => {
+			const shown = titles
+				.slice(0, NAMES_IN_TITLE)
+				.map((a) => t("git.publish.comment-quote").replace("{{title}}", a.title));
+			const more = titles.length - shown.length;
+			const list = more
+				? `${shown.join(", ")} ${t("git.publish.comment-more").replace("{{count}}", String(more))}`
+				: shown.join(", ");
+			return `${t(`git.publish.comment-group.${action}`)}: ${list}`;
+		})
+		.join("; ");
+	return groups.charAt(0).toUpperCase() + groups.slice(1);
+};
 
 interface FormatCommentData {
 	path: string;
 	oldPath: string;
+	title: string;
+	action: Action;
 	resources: {
 		path: string;
 		oldPath: string;
@@ -15,7 +63,7 @@ const formatPath = ({ path, oldPath }: { path?: string; oldPath?: string }) => {
 	return path ?? oldPath;
 };
 
-const formatComment = (data: DiffTree, selectedFilePaths: Set<string>) => {
+const formatComment = (data: DiffTree, selectedFilePaths: Set<string>, restored: RestoredArticles = {}) => {
 	if (!data) return "";
 	const newSelectedFilePaths = new Set(selectedFilePaths);
 	const formatCommentData: FormatCommentData[] = [];
@@ -41,6 +89,8 @@ const formatComment = (data: DiffTree, selectedFilePaths: Set<string>) => {
 		formatCommentData.push({
 			path: item.filepath.new,
 			oldPath: item.filepath.old,
+			title: item.type === "item" ? item.name : "",
+			action: actionOf(item.overview.status, item.filepath.new in restored || item.filepath.old in restored),
 			resources,
 		});
 
@@ -62,6 +112,12 @@ const formatComment = (data: DiffTree, selectedFilePaths: Set<string>) => {
 	});
 
 	// In the interface language: the comment is prefilled for the user to read and edit.
+	const articles = formatCommentData.filter((data) => data.title && data.path.endsWith(".md"));
+	if (articles.length) {
+		const title = formatTitle(articles, restored);
+		if (paths.length === 1) return title;
+		return `${title}\n\n${paths.map((data) => `${data.prefix}${data.path}`).join("\n")}`;
+	}
 	if (paths.length === 1) return t("git.publish.comment-one-file").replace("{{path}}", paths[0].path);
 	const title = t("git.publish.comment-files").replace("{{count}}", String(paths.length));
 	return `${title}\n\n${paths.map((data) => `${data.prefix}${data.path}`).join("\n")}`;

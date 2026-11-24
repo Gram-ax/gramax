@@ -573,8 +573,16 @@ const applyInlineThresholds = (
 	});
 };
 
+export interface CollapseDeletedOptions {
+	gutter?: boolean;
+}
+
 // `getThreshold` is a getter read on every view update so threshold changes apply without remounting the editor.
-const collapseDeleted = (getChanges: () => DiffChange[] | undefined, getThreshold?: () => number | undefined) =>
+const collapseDeleted = (
+	getChanges: () => DiffChange[] | undefined,
+	getThreshold?: () => number | undefined,
+	{ gutter = true }: CollapseDeletedOptions = {},
+) =>
 	new Plugin<Set<string>>({
 		key: collapseDeletedKey,
 		state: {
@@ -599,6 +607,16 @@ const collapseDeleted = (getChanges: () => DiffChange[] | undefined, getThreshol
 			},
 		},
 		view: (view) => {
+			const clickTargets = gutter
+				? `.${MARKER_CLASS}, .${COLUMN_MARKER_CLASS}, .${CELL_COLLAPSED_CLASS}, ${TOP_LEVEL_DELETED}, .${INLINE_COLLAPSIBLE_CLASS}`
+				: `.${INLINE_COLLAPSIBLE_CLASS}`;
+			const keyTargets = gutter
+				? `.${MARKER_CLASS}, .${COLUMN_MARKER_CLASS}, .${INLINE_COLLAPSIBLE_CLASS}`
+				: `.${INLINE_COLLAPSIBLE_CLASS}`;
+			const pressTargets = gutter
+				? `.${MARKER_CLASS}, .${COLUMN_MARKER_CLASS}, .${CELL_COLLAPSED_CLASS}, .${INLINE_COLLAPSED_CLASS}`
+				: `.${INLINE_COLLAPSED_CLASS}`;
+
 			let cleared = false;
 			let renderedChanges: DiffChange[] | undefined;
 			let renderedThreshold: number | undefined;
@@ -617,6 +635,8 @@ const collapseDeleted = (getChanges: () => DiffChange[] | undefined, getThreshol
 				cleared = false;
 
 				const expanded = collapseDeletedKey.getState(target.state) ?? new Set<string>();
+				if (!gutter) return applyInlineThresholds(target, changes, expanded, threshold);
+
 				const { runs, shifts } = markDeletedBlocks(target, expanded);
 				applyDeletedColumns(target, expanded);
 				applyInlineThresholds(target, changes, expanded, threshold);
@@ -636,9 +656,7 @@ const collapseDeleted = (getChanges: () => DiffChange[] | undefined, getThreshol
 			const onClick = (event: MouseEvent) => {
 				if (event.button !== 0) return;
 
-				const target = (event.target as HTMLElement)?.closest<HTMLElement>(
-					`.${MARKER_CLASS}, .${COLUMN_MARKER_CLASS}, .${CELL_COLLAPSED_CLASS}, ${TOP_LEVEL_DELETED}, .${INLINE_COLLAPSIBLE_CLASS}`,
-				);
+				const target = (event.target as HTMLElement)?.closest<HTMLElement>(clickTargets);
 				if (!target) return;
 				const isMarker =
 					target.classList.contains(MARKER_CLASS) || target.classList.contains(COLUMN_MARKER_CLASS);
@@ -655,9 +673,7 @@ const collapseDeleted = (getChanges: () => DiffChange[] | undefined, getThreshol
 			// Capture phase: ProseMirror's own keydown handler on the same element would split a block on Enter.
 			const onKeyDown = (event: KeyboardEvent) => {
 				if (!isActivationKey(event) || !(event.target instanceof Element)) return;
-				const marker = event.target.closest<HTMLElement>(
-					`.${MARKER_CLASS}, .${COLUMN_MARKER_CLASS}, .${INLINE_COLLAPSIBLE_CLASS}`,
-				);
+				const marker = event.target.closest<HTMLElement>(keyTargets);
 				const key = marker?.dataset.diffKey;
 				if (!key) return;
 
@@ -667,9 +683,7 @@ const collapseDeleted = (getChanges: () => DiffChange[] | undefined, getThreshol
 			};
 
 			const onMouseDown = (event: MouseEvent) => {
-				const marker = (event.target as HTMLElement)?.closest(
-					`.${MARKER_CLASS}, .${COLUMN_MARKER_CLASS}, .${CELL_COLLAPSED_CLASS}, .${INLINE_COLLAPSED_CLASS}`,
-				);
+				const marker = (event.target as HTMLElement)?.closest(pressTargets);
 				if (marker) event.preventDefault();
 			};
 

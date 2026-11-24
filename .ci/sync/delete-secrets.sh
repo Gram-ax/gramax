@@ -30,6 +30,10 @@ if [ "$DELETE_PLUGINS" = true ]; then
     files_to_delete+=("./plugins")
 fi
 
+# The e2e baseline screenshots live in Git LFS; the mirror has no CI to compare them in.
+files_to_delete+=("./e2e-pw/.gitattributes")
+files_to_delete+=($(find ./e2e-pw -type d -name '*-snapshots'))
+
 files_to_delete+=($(find . -name '*.npmrc'))
 files_to_delete+=($(find . -name '*.pem'))
 

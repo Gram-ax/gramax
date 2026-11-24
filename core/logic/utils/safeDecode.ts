@@ -1,4 +1,4 @@
-// Next already decodes most segments; fallback avoids URIError on stray % sequences
+// The router already decodes most segments; fallback avoids URIError on stray % sequences
 const safeDecode = (value?: string) => {
 	if (!value) return "";
 	try {

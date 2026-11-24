@@ -1,5 +1,5 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import InlineProperty from "@ext/markdown/elements/inlineProperty/edit/components/InlineProperty";
 import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
@@ -16,7 +16,7 @@ const InlinePropertyComponent = ({ node, updateAttributes, extension, editor, se
 	const isSelected = selected && editor.state.selection instanceof NodeSelection;
 	const { setArticleProperties, properties } = PropertyServiceProvider.value;
 	const articleProps = ArticlePropsService.value;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const onUpdate = useCallback(
 		(newBind: string) => {

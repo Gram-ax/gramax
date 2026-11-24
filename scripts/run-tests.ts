@@ -1,8 +1,10 @@
 #!/usr/bin/env bun
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { type Subprocess, spawn } from "bun";
+import { parseTestRunArgs } from "./jest/testRunArgs";
 import { acquireMachineLock, type MachineLock } from "./testRunner/machineLock";
 import {
 	canInspectProcesses,
@@ -37,28 +39,16 @@ const MOCK_SERVER_LOCK = "/tmp/gramax-test-mock-server.lock";
 process.env.ROOT_PATH = join(ROOT, "app/test/docs");
 process.env.PRODUCTION = "false";
 process.env.VITE_ENVIRONMENT = "test";
+process.env.COOKIE_SECRET ??= randomBytes(32).toString("hex");
 // OTel spans go straight to stderr (not via console), so jest's console muting doesn't catch them — in CI int tests blew the 4 MB job-log limit.
-if (!process.env.DEBUG_JEST) process.env.GRAMAX_LOG_LEVEL = "off";
-
-const TEST_TYPES: Record<string, { match: string; env?: Record<string, string> }> = {
-	unit: { match: "**/*.unit.test.ts?(x)" },
-	int: { match: "**/*.int.test.ts?(x)" },
-	ges: { match: "**/*.ges.test.ts", env: { JEST_INCLUDE_GES: "1", NODE_TLS_REJECT_UNAUTHORIZED: "0" } },
-};
-
-const rawArgs = process.argv.slice(2);
-const noServerIdx = rawArgs.findIndex((a) => a === "--no-server" || a === "-n");
-const useServer = noServerIdx === -1;
-if (!useServer) rawArgs.splice(noServerIdx, 1);
-
-const jestArgs = ["--reporters=default", "--reporters=jest-junit", "--ci", "--runInBand", "--forceExit", "-u"];
-const type = rawArgs[0] ? TEST_TYPES[rawArgs[0]] : undefined;
-if (type) {
-	jestArgs.push("--testMatch", type.match);
-	if (type.env) Object.assign(process.env, type.env);
-	rawArgs.shift();
+// Native tracing starts before JS can push GRAMAX_LOG_LEVEL to it; disable its default info filter too.
+if (!process.env.DEBUG_JEST) {
+	process.env.GRAMAX_LOG_LEVEL = "off";
+	process.env.RUST_LOG ??= "off";
 }
-jestArgs.push(...rawArgs);
+
+const { useServer, env, jestArgs } = parseTestRunArgs(process.argv.slice(2));
+Object.assign(process.env, env);
 
 // `node_modules/.bin/jest` starts with `#!/usr/bin/env node`. Where `node` is bun (the
 // oven/bun image symlinks it), jest needs a preload shim to start at all — so run it

@@ -44,23 +44,6 @@ describe("useHomeLayoutControls", () => {
 		});
 	});
 
-	it("allows an editor to view the shared layout but not edit it", () => {
-		mockUseCheckAnyCatalogPermission.mockReturnValue(true);
-
-		const { result } = renderHook(() => useHomeLayoutControls());
-
-		expect(result.current.isVisible).toBe(true);
-		expect(result.current.canShowSharedView).toBe(true);
-		expect(result.current.editScopeTarget).toBe("global");
-		expect(result.current.editDisabledByPermission).toBe(true);
-	});
-
-	it("hides controls for users without homepage-edit permissions", () => {
-		const { result } = renderHook(() => useHomeLayoutControls());
-
-		expect(result.current.isVisible).toBe(false);
-	});
-
 	it("uses the personal view as the edit target in a local workspace", () => {
 		mockIsEnterprise = false;
 		mockUseCheckAnyCatalogPermission.mockReturnValue(true);

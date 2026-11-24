@@ -37,6 +37,11 @@ use crate::error::ShowError;
 #[cfg(target_family = "unix")]
 const MAX_OPEN_FILES: u64 = 8192;
 
+// Decorations are the window builder's call: a state saved while Windows windows had a frame would restore it.
+#[cfg(not(target_os = "android"))]
+const WINDOW_STATE_FLAGS: tauri_plugin_window_state::StateFlags =
+	tauri_plugin_window_state::StateFlags::all().difference(tauri_plugin_window_state::StateFlags::DECORATIONS);
+
 #[macro_export]
 macro_rules! include_script {
   ($path: literal) => {
@@ -101,6 +106,8 @@ pub fn run() {
 
 		app.handle().setup_update_schedule();
 
+		crate::updater::check_last_install(app.handle());
+
 		let app_updater = app.handle().clone();
 		std::thread::spawn(move || {
 			use crate::updater::UpdaterExt;
@@ -138,6 +145,7 @@ impl<R: Runtime> AppBuilder for Builder<R> {
 		let app = app.plugin(
 			tauri_plugin_window_state::Builder::new()
 				.with_filename("gramax-windows-state")
+				.with_state_flags(WINDOW_STATE_FLAGS)
 				.with_filter(|label| !plugin_browser_session::is_browser_session_label(label))
 				.build(),
 		);

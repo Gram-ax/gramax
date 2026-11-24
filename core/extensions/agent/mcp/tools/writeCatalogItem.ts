@@ -26,9 +26,8 @@ export async function runWriteCatalogItem({
 	sessionId,
 }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { catalogName, itemPath, content, headingId } = input as WriteCatalogItemInput;
-	if (AgentResourcesProvider.isSystemCatalog(catalogName)) {
-		return fail("System catalog is read-only");
-	}
+	const readOnlyError = AgentResourcesProvider.readOnlyError(catalogName);
+	if (readOnlyError) return fail(readOnlyError);
 	let parser: AgentArticleParser | undefined;
 	try {
 		const catalog = await app.wm.current().getCatalog(catalogName, ctx);

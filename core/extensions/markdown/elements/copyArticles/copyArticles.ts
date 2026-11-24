@@ -3,10 +3,11 @@ import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { getClipboardOrigin } from "@ext/markdown/elements/copyArticles/handlers/clipboardOrigin";
 import type { ClipboardSource } from "@ext/markdown/elements/copyArticles/handlers/copy";
+import { cancelPendingPaste, mapPendingPaste } from "@ext/markdown/elements/copyArticles/handlers/paste/pendingPaste";
 import { handleCopy, handleCut } from "@ext/markdown/elements/copyArticles/plugins/copyCutHandlers";
 import { headingPaste } from "@ext/markdown/elements/copyArticles/plugins/headingPaste";
 import { pasteBetweenMark } from "@ext/markdown/elements/copyArticles/plugins/pasteBetweenMark";
-import { resourcePaste } from "@ext/markdown/elements/copyArticles/plugins/resourcePaste";
+import { restoreDeletedFiles } from "@ext/markdown/elements/copyArticles/plugins/restoreDeletedFiles";
 import {
 	transformPasted,
 	transformPastedHTML,
@@ -21,11 +22,16 @@ const selectNodes = (editor: Editor): boolean => {
 	const { doc, selection } = editor.state;
 	if (doc.childCount < 2) return false;
 
-	const { $from } = selection;
-	const isFirstNode = editor.state.doc.firstChild === $from.parent;
-	const firstNodeSize = doc.firstChild.nodeSize;
-	const from = isFirstNode ? 1 : firstNodeSize;
-	const to = isFirstNode ? 1 + doc.firstChild.content.size : doc.content.size;
+	const title = doc.firstChild;
+	const inTitle = title === selection.$from.parent;
+	const titleTaken = selection.from === 1 && selection.to === 1 + title.content.size;
+	// Ctrl+A in the title takes the title alone -- but only while there is something left to take.
+	// An article whose body holds no text at all (a lone HTML block, a lone image) gives the caret
+	// nowhere to go but the empty title, so that branch selected an empty range and the shortcut
+	// looked broken; the same happened on a second press once the title was already selected.
+	const selectTitle = inTitle && title.content.size > 0 && !titleTaken;
+	const from = selectTitle ? 1 : title.nodeSize;
+	const to = selectTitle ? 1 + title.content.size : doc.content.size;
 
 	editor.commands.setTextSelection({
 		from: from,
@@ -35,10 +41,6 @@ const selectNodes = (editor: Editor): boolean => {
 	return true;
 };
 
-/**
- * Coordinates of the article the copy is taken from. Images are fetched only once they near the viewport, so
- * the clipboard payload cannot always carry their bytes; paste re-reads the missing ones from here.
- */
 const getClipboardSource = (context: EditorContextValue, resourceService: ResourceServiceType): ClipboardSource => {
 	const { apiUrlCreator, catalogProps, articleProps, pageDataContext } = context;
 	return {
@@ -79,9 +81,12 @@ const CopyArticles = Extension.create<CopyArticlesOptions>({
 		return {
 			"Mod-a": () => selectNodes(this.editor),
 			"Mod-A": () => selectNodes(this.editor),
-			"Mod-Z": () => this.editor.commands.undo(),
+			// Keys are matched by case: "Mod-z" is a plain Cmd/Ctrl+Z (other layouts through the keyCode), "Mod-Z" -- with Caps Lock.
+			"Mod-z": () => cancelPendingPaste(this.editor.view) || this.editor.commands.undo(),
+			"Mod-Z": () => cancelPendingPaste(this.editor.view) || this.editor.commands.undo(),
 			"Mod-Y": () => this.editor.commands.redo(),
-			"Shift-Mod-Z": () => this.editor.commands.redo(),
+			// Unhandled, prosemirror-keymap retries the chord without Shift and finds undo.
+			"Shift-Mod-Z": () => this.editor.commands.redo() || true,
 		};
 	},
 
@@ -117,6 +122,7 @@ const CopyArticles = Extension.create<CopyArticlesOptions>({
 								resourceService,
 								this.editor.storage.comment?.comments,
 								getClipboardSource(context, resourceService),
+								context.apiUrlCreator ?? this.options.apiUrlCreator,
 							);
 							return true;
 						},
@@ -133,6 +139,7 @@ const CopyArticles = Extension.create<CopyArticlesOptions>({
 								resourceService,
 								this.editor.storage.comment?.comments,
 								getClipboardSource(context, resourceService),
+								context.apiUrlCreator ?? this.options.apiUrlCreator,
 							);
 							return true;
 						},
@@ -145,12 +152,13 @@ const CopyArticles = Extension.create<CopyArticlesOptions>({
 					},
 				},
 				appendTransaction: (transactions: Transaction[], oldState, newState) => {
+					mapPendingPaste(this.editor.view, transactions);
 					const titleTr = headingPaste(transactions, oldState, newState);
 					if (titleTr) return titleTr;
 
-					const resourceService =
-						getEditorContext(this.editor).resourceService ?? this.options.resourceService;
-					if (resourceService) resourcePaste(transactions, resourceService);
+					const context = getEditorContext(this.editor);
+					const resourceService = context.resourceService ?? this.options.resourceService;
+					if (resourceService) restoreDeletedFiles(transactions, resourceService);
 					return null;
 				},
 			}),

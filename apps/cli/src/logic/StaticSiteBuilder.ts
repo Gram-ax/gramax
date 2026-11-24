@@ -7,6 +7,7 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import { resolveHtmlLang } from "@core-ui/getPageLanguage";
 import { joinTitles } from "@core-ui/getPageTitle";
+import { unsavedBuiltCatalogs } from "@ext/serach/modulith/BuiltCatalogs";
 import { createModulithFileProviders, createModulithService } from "@ext/serach/modulith/createModulithService";
 import { RemoteModulithSearchClient } from "@ext/serach/modulith/search/RemoteModulithSearchClient";
 import type { LfsPointerPuller } from "@ext/static/logic/LfsPointerPuller";
@@ -25,7 +26,11 @@ import {
 	type StaticConfig,
 } from "./initialDataUtils/types";
 import renderDescriptionMetaTag from "./renderDescriptionMetaTag";
-import StaticContentCopier, { type CopyTemplatesFunction, type StaticFileProvider } from "./StaticContentCopier";
+import StaticContentCopier, {
+	type CopyTemplatesFunction,
+	type StaticFileProvider,
+	type StaticVideoFiles,
+} from "./StaticContentCopier";
 import StaticRenderer, { STATIC_WORKSPACE_PATH } from "./StaticRenderer";
 import generateStaticSeo from "./StaticSeoGenerator";
 
@@ -80,6 +85,7 @@ interface StaticSiteBuilderParams {
 		fp?: () => { cacheFileProvider: DiskFileProvider; articleStorageFileProvider: DiskFileProvider };
 		tree: () => DirectoryInfoBasic | Promise<DirectoryInfoBasic>;
 	};
+	videos: StaticVideoFiles;
 	/** Without it an LFS file whose object is not on the machine is copied as its pointer. */
 	lfs?: LfsPointerPuller;
 }
@@ -100,7 +106,8 @@ class StaticSiteBuilder {
 		const siteRoot = targetDir.join(site.prefix);
 		const sitePath = site.prefix.join(new Path(site.name));
 
-		const directoryCopier = new StaticContentCopier(this._params.fp, this._params.app, this._params.lfs);
+		const { fp, app, videos, lfs } = this._params;
+		const directoryCopier = new StaticContentCopier(fp, app, videos, lfs);
 		const { zipFilename } = await logStepWithErrorSuppression("Copying directory", () =>
 			directoryCopier.copyCatalog(catalog, siteRoot, site.name),
 		);
@@ -170,6 +177,8 @@ class StaticSiteBuilder {
 			wm: this._params.app.wm,
 			resourceParseClient: undefined,
 			localClient: client,
+			builtCatalogsStorage: unsavedBuiltCatalogs,
+			parseCacheStorage: undefined,
 			remoteClient: await this._createRemoteSearchClient(aiEnabled),
 			tablesManager: this._params.app.tablesManager,
 			resourceSearchEnabled: this._params.app.conf.search.resourceSearchEnabled,

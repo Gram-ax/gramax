@@ -3,19 +3,24 @@ import { useGetResource } from "@core-ui/ContextServices/ResourceService/hooks/u
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import {
+	ResourceServiceContext,
 	ResourceStoreProvider,
 	type ResourceStoreProviderProps,
 	useResourceStoreContext,
 } from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
-import { loadInternalData } from "@core-ui/ContextServices/ResourceService/utils/utils";
+import {
+	getNoParentResource,
+	loadExternalData,
+	loadInternalData,
+} from "@core-ui/ContextServices/ResourceService/utils/utils";
 import { act, render } from "@testing-library/react";
 import { createElement, Fragment, type ReactElement } from "react";
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { value: {} },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 jest.mock("@core-ui/ContextServices/ResourceService/utils/utils", () => {
 	const { LfsPointerError } = jest.requireActual("@core-ui/ContextServices/ResourceService/errors");
@@ -309,4 +314,41 @@ describe("resource delivery", () => {
 
 		expect(ResourceService.pendingLoads.size).toBe(0);
 	});
+});
+
+test("uses the host loader without requiring an embedded flag", async () => {
+	const loadResource = jest.fn(async () => ({ buffer: Buffer.from("host bytes") }));
+	const value = { loadResource } as unknown as ResourceServiceType;
+	render(
+		createElement(
+			ResourceStoreProvider,
+			null,
+			createElement(ResourceServiceContext.Provider, { value }, createElement(Probe, { src: "host.png" })),
+		),
+	);
+	await act(() => Promise.resolve());
+	expect(reportFor("host.png").buffers).toEqual(["host bytes"]);
+	expect(loadResource).toHaveBeenCalledWith("host.png", { haveParentPath: true, signal: expect.any(AbortSignal) });
+	expect(loadInternalData).not.toHaveBeenCalled();
+});
+
+test("the article service routes external and absolute resources and forwards cancellation", async () => {
+	render(createElement(ResourceStoreProvider, null, createElement(Capture)));
+	const service = serviceValues.at(-1);
+	const signal = new AbortController().signal;
+	jest.mocked(loadExternalData).mockResolvedValueOnce({ buffer: Buffer.from("external") });
+	jest.mocked(getNoParentResource).mockResolvedValueOnce({ buffer: Buffer.from("absolute") });
+	expect((await service.loadResource("https://example.org/image.png", { signal })).buffer.toString()).toBe(
+		"external",
+	);
+	expect(loadExternalData).toHaveBeenCalledWith("https://example.org/image.png", signal);
+	expect((await service.loadResource("image.png", { haveParentPath: false, signal })).buffer.toString()).toBe(
+		"absolute",
+	);
+	expect(getNoParentResource).toHaveBeenCalledWith(
+		expect.objectContaining({ value: "image.png" }),
+		expect.anything(),
+		signal,
+	);
+	expect(loadInternalData).not.toHaveBeenCalled();
 });

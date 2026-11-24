@@ -2,6 +2,8 @@ use opentelemetry_sdk::trace::SpanData;
 use serde::Deserialize;
 use serde::Serialize;
 
+pub mod updater_log;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OtelSpan {

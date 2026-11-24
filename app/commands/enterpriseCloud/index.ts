@@ -6,6 +6,7 @@ import enableCloud from "./enableCloud";
 import getCatalogRepositoryName from "./getCatalogRepositoryName";
 import getUnpublishedCatalogs from "./getUnpublishedCatalogs";
 import initNewCatalog from "./initNewCatalog";
+import loadWidget from "./loadWidget";
 import prepareNewCatalog from "./prepareNewCatalog";
 import saveSections from "./saveSections";
 import setGesCloudUrl from "./setGesCloudUrl";
@@ -13,6 +14,7 @@ import switchOrganization from "./switchOrganization";
 import syncWorkspace from "./syncWorkspace";
 
 const enterpriseCloud = {
+	loadWidget,
 	addWorkspace,
 	getCatalogRepositoryName,
 	getUnpublishedCatalogs,

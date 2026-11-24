@@ -23,6 +23,8 @@ interface SelectableTableProps<T> {
 	rowSelection: RowSelectionState;
 	onRowSelectionChange: (value: RowSelectionState | ((prev: RowSelectionState) => RowSelectionState)) => void;
 	rowVersions?: Map<string, number>;
+	selectable?: boolean;
+	renderEmptyState?: (searchValue: string) => ReactNode;
 }
 
 export const SelectableTable = <T,>(props: SelectableTableProps<T>) => {
@@ -40,6 +42,7 @@ export const SelectableTable = <T,>(props: SelectableTableProps<T>) => {
 		sortable = true,
 		rowVersions,
 		rowSelection,
+		renderEmptyState,
 	} = props;
 
 	const { table, allColumns, searchValue, handleSearchChange } = useSelectableTable(props);
@@ -71,17 +74,21 @@ export const SelectableTable = <T,>(props: SelectableTableProps<T>) => {
 					<div className="flex items-center gap-3 flex-shrink-0 ml-auto">{toolbarActions}</div>
 				</div>
 			)}
-			<TableComponent<T>
-				columns={allColumns}
-				isLoading={isLoading}
-				isLoadingMore={isLoadingMore}
-				onBottomReached={onBottomReached}
-				onRowClick={onRowClickWrap}
-				rowSelection={rowSelection}
-				rowVersions={rowVersions}
-				sortable={sortable}
-				table={table}
-			/>
+			{!isLoading && !isLoadingMore && table.getRowModel().rows.length === 0 && renderEmptyState ? (
+				renderEmptyState(searchValue)
+			) : (
+				<TableComponent<T>
+					columns={allColumns}
+					isLoading={isLoading}
+					isLoadingMore={isLoadingMore}
+					onBottomReached={onBottomReached}
+					onRowClick={onRowClickWrap}
+					rowSelection={rowSelection}
+					rowVersions={rowVersions}
+					sortable={sortable}
+					table={table}
+				/>
+			)}
 			{isLoadingMore && (
 				<p className="mt-2 text-xs text-muted-foreground animate-pulse">{t("enterprise.admin.loading-more")}</p>
 			)}

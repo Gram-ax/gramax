@@ -41,17 +41,16 @@ export const SessionContextUsage = ({ sending }: Props) => {
 					</span>
 					<div className="flex flex-col">
 						<span className="text-inverse-secondary-fg text-xs">
-							{t("agent.usage.tooltip-percent")
-								.replace("{{used}}", String(usedPercent))
-								.replace("{{left}}", String(leftPercent))}
+							{t("agent.usage.tooltip-percent", { used: usedPercent, left: leftPercent })}
 						</span>
 						<span className="text-inverse-secondary-fg text-xs">
-							{t("agent.usage.tooltip-tokens")
-								.replace("{{used}}", formatTokenCount(usage?.contextTokensUsed ?? 0))
-								.replace("{{total}}", formatTokenCount(contextWindowTokens))}
+							{t("agent.usage.tooltip-tokens", {
+								used: formatTokenCount(usage?.contextTokensUsed ?? 0),
+								total: formatTokenCount(contextWindowTokens),
+							})}
 						</span>
 					</div>
-					{getExecutingEnvironment() !== "next" && (
+					{getExecutingEnvironment() !== "docportal" && (
 						<Button
 							className="p-0 h-5 text-inverse-muted lg:hover:text-inverse-primary-fg"
 							onClick={openModal}

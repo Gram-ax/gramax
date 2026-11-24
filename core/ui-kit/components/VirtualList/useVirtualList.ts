@@ -11,6 +11,7 @@ export type VirtualListOptions<T> = {
 	scrollToKey?: string;
 	scrollToAlign?: ScrollToAlign;
 	pinnedKeys?: string[];
+	measureItems?: boolean;
 };
 
 const observeOffset: typeof observeElementOffset<HTMLElement> = (instance, callback) => {
@@ -36,6 +37,7 @@ export const useVirtualList = <T>({
 	scrollToKey,
 	scrollToAlign = "auto",
 	pinnedKeys,
+	measureItems = false,
 	getItemKeys,
 }: VirtualListOptions<T> & { getItemKeys?: (item: T) => string[] }) => {
 	const listRef = useRef<HTMLDivElement>(null);
@@ -74,8 +76,20 @@ export const useVirtualList = <T>({
 		useAnimationFrameWithResizeObserver: true,
 	});
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: row sizes may change with the tree or the root font size
-	useLayoutEffect(() => virtualizer.measure(), [estimateSize, virtualizer]);
+	const measuredRows = useRef<{ key: string; size: number }[]>();
+	useLayoutEffect(() => {
+		if (measureItems) return;
+		const rows = items.map((_, index) => ({ key: getKey(index), size: estimateSize(index) }));
+		const previous = measuredRows.current;
+		if (
+			previous?.length === rows.length &&
+			rows.every((row, index) => row.key === previous[index].key && row.size === previous[index].size)
+		)
+			return;
+		// measure() triggers a render; an equivalent callback must not restart that cycle.
+		measuredRows.current = rows;
+		virtualizer.measure();
+	}, [items, estimateSize, getKey, virtualizer, measureItems]);
 
 	useEffect(() => {
 		const list = listRef.current;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 export enum MicrophonePermission {
 	granted = "granted",
@@ -31,7 +31,7 @@ export const useMicrophone = (): [MicrophoneState, MicrophoneActions] => {
 	});
 
 	const isMicrophoneSupported = useCallback((): boolean => {
-		return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+		return !!navigator.mediaDevices?.getUserMedia;
 	}, []);
 
 	const checkPermission = useCallback(async (): Promise<PermissionState> => {
@@ -68,7 +68,7 @@ export const useMicrophone = (): [MicrophoneState, MicrophoneActions] => {
 			}));
 			return false;
 		}
-	}, [state.permission]);
+	}, []);
 
 	const startRecording = useCallback(async (): Promise<MediaStream> => {
 		if (state.permission !== MicrophonePermission.granted) {
@@ -104,6 +104,7 @@ export const useMicrophone = (): [MicrophoneState, MicrophoneActions] => {
 		if (state.stream) state.stream.getTracks().forEach((track) => (track.enabled = !track.enabled));
 	}, [state.stream]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: mount-only; the cleanup stops the stream on unmount
 	useEffect(() => {
 		const initMicrophoneState = async () => {
 			const supported = isMicrophoneSupported();
@@ -134,13 +135,10 @@ export const useMicrophone = (): [MicrophoneState, MicrophoneActions] => {
 		};
 	}, []);
 
-	const actions: MicrophoneActions = {
-		requestAccess,
-		startRecording,
-		stopRecording,
-		toggleMicrophone,
-		checkPermission,
-	};
+	const actions: MicrophoneActions = useMemo(
+		() => ({ requestAccess, startRecording, stopRecording, toggleMicrophone, checkPermission }),
+		[requestAccess, startRecording, stopRecording, toggleMicrophone, checkPermission],
+	);
 
 	return [state, actions];
 };

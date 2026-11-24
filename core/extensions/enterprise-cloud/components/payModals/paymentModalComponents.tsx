@@ -4,6 +4,7 @@ import t from "@ext/localization/locale/translate";
 import { Button, type ButtonProps, LoadingButtonTemplate } from "@ui-kit/Button";
 import { Dialog, DialogBody, DialogContent } from "@ui-kit/Dialog";
 import { FormHeader } from "@ui-kit/Form";
+import { InlineError } from "@ui-kit/InlineError";
 import type { ReactNode } from "react";
 
 interface PayModalLayoutProps {
@@ -20,7 +21,7 @@ export const PayModalLayout = ({ open, title, error, onOpenChange, children, des
 		<DialogContent data-modal-root>
 			<FormHeader description={description} icon="credit-card" title={title} />
 			<DialogBody>
-				{error && <div className="mb-3 text-destructive text-sm">{error}</div>}
+				{error && <InlineError className="mb-3" title={error} />}
 				<div className="flex flex-col gap-4">{children}</div>
 			</DialogBody>
 		</DialogContent>

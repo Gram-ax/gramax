@@ -2,7 +2,6 @@ node_modules/
 .vite-cache
 **/.cache/
 **/node_modules/
-**/.next/
 **/tauri/**/apps/
 **/tauri/**/gen/**/build/
 **/tauri/**/gen/**/.gradle/

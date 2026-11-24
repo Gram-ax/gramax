@@ -51,5 +51,7 @@ export type ResourceParseProgressOutMessage = {
 export type ResourceParseErrorOutMessage = {
 	type: "error";
 	requestId: string;
+	parseFailed?: boolean;
+	hash?: string;
 	error: SimpleError;
 };

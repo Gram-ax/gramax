@@ -1,4 +1,5 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import t from "@ext/localization/locale/translate";
 import {
 	AlertDialog,
 	AlertDialogCancel,
@@ -10,7 +11,6 @@ import {
 } from "@ui-kit/AlertDialog";
 import { Button } from "@ui-kit/Button";
 import type { ToolsError } from "../../model/types";
-import { tui } from "../locale";
 import { useLeadsIntoTools } from "../store/useLeadsIntoTools";
 import { useReloadOffer } from "../store/useReloadOffer";
 import { useWorkspaceToolsActions } from "../store/useWorkspaceToolsActions";
@@ -29,14 +29,14 @@ const useShownFailure = (): Shown | null => {
 
 const useToolsLink = (): string | null => {
 	const state = useEnabledToolsState();
-	const currentCatalog = ApiUrlCreatorService.value.catalogName;
+	const currentCatalog = useApiUrlCreator().catalogName;
 	const leadsIntoTools = useLeadsIntoTools();
 	if (!state || !leadsIntoTools || currentCatalog === state.catalogName) return null;
 	return state.links.catalog;
 };
 
 const explain = ({ failure, isRefusal }: Shown): string =>
-	isRefusal && failure.code === "network" ? tui("reload-refused.network") : failure.message;
+	isRefusal && failure.code === "network" ? t("workspace-tools.reload-refused.network") : failure.message;
 
 export const WorkspaceToolsErrorModal = () => {
 	const shown = useShownFailure();
@@ -51,7 +51,7 @@ export const WorkspaceToolsErrorModal = () => {
 	// The primary action comes last; Close stays the default focus either way.
 	const closeButton = (
 		<AlertDialogCancel onClick={close} variant={reloadOffer === "primary" ? "outline" : "primary"}>
-			{tui("error.close")}
+			{t("workspace-tools.error.close")}
 		</AlertDialogCancel>
 	);
 
@@ -61,7 +61,11 @@ export const WorkspaceToolsErrorModal = () => {
 				<div className="contents" data-testid="workspace-tools-error-modal">
 					<AlertDialogHeader>
 						<AlertDialogTitle>
-							{tui(shown.isRefusal ? "reload-refused.title" : "error.title")}
+							{t(
+								shown.isRefusal
+									? "workspace-tools.reload-refused.title"
+									: "workspace-tools.error.title",
+							)}
 						</AlertDialogTitle>
 						<AlertDialogDescription>{explain(shown)}</AlertDialogDescription>
 					</AlertDialogHeader>
@@ -76,7 +80,7 @@ export const WorkspaceToolsErrorModal = () => {
 								}}
 								variant="outline"
 							>
-								{tui("error.goto")}
+								{t("workspace-tools.error.goto")}
 							</Button>
 						)}
 						{reloadOffer && (
@@ -88,7 +92,7 @@ export const WorkspaceToolsErrorModal = () => {
 								}}
 								variant={reloadOffer === "primary" ? "primary" : "outline"}
 							>
-								{tui("reload")}
+								{t("workspace-tools.reload.action")}
 							</Button>
 						)}
 						{reloadOffer !== "primary" && closeButton}

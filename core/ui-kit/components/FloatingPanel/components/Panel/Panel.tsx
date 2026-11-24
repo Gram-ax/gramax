@@ -1,9 +1,7 @@
 import { useCallback } from "react";
-import { PANEL_DEFAULT_HEIGHT, PANEL_DEFAULT_WIDTH } from "../../constants";
 import { usePanelDrag } from "../../hooks/usePanelDrag";
 import { useFloatingPanelStore } from "../../store/useFloatingPanelStore";
-import type { PanelId, SideZoneSide } from "../../types/FloatingPanelTypes";
-import { clampPosition } from "../../utils/clampPosition";
+import type { PanelId } from "../../types/FloatingPanelTypes";
 import { DockedPanelView } from "./Docked/DockedPanelView";
 import { FloatingPanelView } from "./Floating/FloatingPanelView";
 
@@ -22,23 +20,9 @@ export const Panel = ({ id, onClose, presenceState }: PanelProps) => {
 	const interactionDisabled = useFloatingPanelStore((state) => state.panels[id].interactionDisabled);
 	const animationOrigin = useFloatingPanelStore((state) => state.panels[id].animationOrigin);
 	const bringToFront = useFloatingPanelStore((state) => state.bringToFront);
-	const dockPanel = useFloatingPanelStore((state) => state.dockPanel);
-	const undockPanel = useFloatingPanelStore((state) => state.undockPanel);
-	const maximizePanel = useFloatingPanelStore((state) => state.maximizePanel);
-	const restorePanel = useFloatingPanelStore((state) => state.restorePanel);
-	const resetSizeAndPosition = useFloatingPanelStore((state) => state.resetSizeAndPosition);
 	const drag = usePanelDrag(id);
 
 	const handleActivate = useCallback(() => bringToFront(id), [bringToFront, id]);
-	const handleDock = (side: SideZoneSide) => dockPanel(id, side);
-	const handleUndock = () =>
-		undockPanel(
-			id,
-			position ?? clampPosition({ x: 0, y: 0 }, { width: PANEL_DEFAULT_WIDTH, height: PANEL_DEFAULT_HEIGHT }),
-		);
-	const handleMaximize = () => maximizePanel(id);
-	const handleRestore = () => restorePanel(id);
-	const handleResetSize = () => resetSizeAndPosition(id);
 
 	if (dockedSide) {
 		return (
@@ -48,7 +32,6 @@ export const Panel = ({ id, onClose, presenceState }: PanelProps) => {
 				interactionDisabled={interactionDisabled}
 				onClose={onClose}
 				onDragStart={handleActivate}
-				onUndock={handleUndock}
 				title={title}
 				zIndex={zIndex}
 			/>
@@ -66,10 +49,6 @@ export const Panel = ({ id, onClose, presenceState }: PanelProps) => {
 			isMaximized={isMaximized}
 			onActivate={handleActivate}
 			onClose={onClose}
-			onDock={handleDock}
-			onMaximize={handleMaximize}
-			onResetSize={handleResetSize}
-			onRestore={handleRestore}
 			position={position}
 			presenceState={presenceState}
 			title={title}

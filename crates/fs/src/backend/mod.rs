@@ -32,6 +32,15 @@ pub trait Fs: Send + Sync {
 		Ok(bytes)
 	}
 
+	/// Read at most `length` bytes starting at `offset`; fewer when the file ends first.
+	/// Default impl reads the whole file; backends that can seek should override.
+	fn read_range(&self, path: &Path, offset: u64, length: usize) -> Result<Vec<u8>> {
+		let bytes = self.read(path)?;
+		let start = usize::try_from(offset).unwrap_or(usize::MAX).min(bytes.len());
+		let end = start.saturating_add(length).min(bytes.len());
+		Ok(bytes[start..end].to_vec())
+	}
+
 	/// Read frontmatter region (from start of file through closing `---\n` fence inclusive).
 	/// Empty result means no frontmatter at start. Full file returned when fence unterminated.
 	/// Default impl reads whole file and truncates; backends may override with streaming.
@@ -53,6 +62,8 @@ pub trait Fs: Send + Sync {
 	fn read_link(&self, path: &Path) -> Result<PathBuf>;
 
 	fn write(&self, _path: &Path, _data: &[u8], _compress: Option<CompressOptions>) -> Result<()>;
+	/// Appends to a file that already exists.
+	fn append(&self, _path: &Path, _data: &[u8]) -> Result<()>;
 	fn mv(&self, _from: &Path, _to: &Path) -> Result<()>;
 	fn copy(&self, _from: &Path, _to: &Path) -> Result<()>;
 	fn make_dir(&self, _path: &Path, _recursive: bool) -> Result<()>;

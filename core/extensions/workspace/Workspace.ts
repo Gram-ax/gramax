@@ -20,6 +20,7 @@ import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog
 import FileStructure from "@core/FileStructue/FileStructure";
 import ItemExtensions from "@core/FileStructue/Item/ItemExtensions";
 import isCatalogDirName from "@core/FileStructue/isCatalogDirName";
+import type { OperationSettledListener, OperationState } from "@core/Operations/Operation";
 import type YamlFileConfig from "@core/utils/YamlFileConfig";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { getGitErrorCode, getReadableErrorText } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
@@ -29,6 +30,7 @@ import type Repository from "@ext/git/core/Repository/Repository";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import t from "@ext/localization/locale/translate";
 import { addEvent, Level, trace, traced } from "@ext/loggers/opentelemetry";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import type SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import type { FsEventDto } from "@ext/Watchers/FsEvent";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -134,6 +136,15 @@ export class Workspace {
 
 	async config(_forceUpdate = false) {
 		return Promise.resolve(this._config.inner());
+	}
+
+	async isGitServerUnderMaintenance(): Promise<boolean> {
+		return Promise.resolve(false);
+	}
+
+	/** Groups of words the search treats as the same; only a GES workspace on the portal has them. */
+	searchSynonyms(): string[][] {
+		return [];
 	}
 
 	yaml() {
@@ -378,7 +389,7 @@ export class Workspace {
 	@trace({ level: Level.Important, omitArgs: true })
 	async cloneCatalog({ path, name, source, credentials }: CloneCatalogArgs): Promise<CloneCatalogResult> {
 		const folder = normalizeCatalogFolder(path);
-		const folderName = this._fs.catalogRegistry.resolve(folder)?.name ?? folder.nameWithExtension;
+		const folderName = this._nameAt(folder);
 		assert(folderName === name, `the catalog in '${folder.value}' is named '${folderName}', not '${name}'`);
 
 		const sourceKey = JSON.stringify(source);
@@ -393,6 +404,19 @@ export class Workspace {
 		} finally {
 			this._clones.delete(folder.value);
 		}
+	}
+
+	/** The clone or the recovery going in `folder`, in this window or in another. */
+	goingCloneAt(folder: Path): OperationState | null {
+		return this._rp.findGoingCloneAt(this._fs.fp.default().rootPath.join(folder));
+	}
+
+	onCloneSettled(clone: OperationState, listener: OperationSettledListener): void {
+		this._rp.onCloneSettled(clone, listener);
+	}
+
+	private _nameAt(folder: Path): string {
+		return this._fs.catalogRegistry.resolve(folder)?.name ?? folder.nameWithExtension;
 	}
 
 	@trace({ level: Level.Internal })
@@ -463,9 +487,10 @@ export class Workspace {
 			return { ok: false, error: t("catalog.error.no-source-data").replace("{{source}}", source.sourceName) };
 
 		const data = { name: source.repositoryName, group: source.group, source: sourceData };
-		const progress = await this._rp.clone(
+		const outcome = await this._rp.clone(
 			this._fs,
 			path,
+			cloneSubject(this._path, name),
 			data,
 			false,
 			source.branch,
@@ -476,9 +501,8 @@ export class Workspace {
 			},
 		);
 
-		if (progress.type === "error") return cloneFailure(progress.data.error);
-		if (progress.type !== "finish" || progress.data.isCancelled)
-			return { ok: false, error: t("git.clone.error.cannot-clone") };
+		if (outcome.status === "error") return cloneFailure(outcome.error);
+		if (outcome.status === "cancelled") return { ok: false, error: t("git.clone.error.cannot-clone") };
 		return { ok: true };
 	}
 

@@ -18,19 +18,26 @@ editorTest.describe("Link", () => {
 		await editor.type("Hello");
 		await editor.press("ControlOrMeta+Shift+ArrowLeft");
 
+		// biome-ignore lint/plugin: the inline toolbar's role is not an ARIA role, so getByRole cannot reach it
 		const inlineToolbar = catalogPage.raw.locator('[role="article-inline-toolbar"]');
 		await expect(inlineToolbar).toBeVisible();
-		await inlineToolbar.locator('[data-qa="link-button"]').click();
+		await inlineToolbar.getByRole("button", { name: "Link", exact: true }).click();
 
 		const linkInput = catalogPage.raw.getByPlaceholder("Enter link or search for articles");
 		await expect(linkInput).toBeVisible();
+
+		await editorTest.step("current article in link menu has selected state", async () => {
+			await expect.soft(catalogPage.raw.getByRole("option", { name: "Untitled", selected: true })).toBeVisible();
+		});
+
 		await linkInput.fill(linkExample);
 
 		await catalogPage.raw.keyboard.press("ArrowDown");
-		await catalogPage.raw.locator('[data-slot="command-item"][data-selected="true"]').click();
+		await catalogPage.raw.getByRole("option", { selected: true }).click();
 
 		await editor.press("Backspace");
 
+		// biome-ignore lint/plugin: the link toolbar's role is not an ARIA role, so getByRole cannot reach it
 		const linkToolbar = catalogPage.raw.locator('[role="link-toolbar"]');
 		await expect(linkToolbar).toContainText(linkExample);
 	});
@@ -43,19 +50,21 @@ editorTest.describe("Link", () => {
 			await editor.type(textWithExtra);
 			await editor.press("ControlOrMeta+Shift+ArrowLeft");
 
+			// biome-ignore lint/plugin: the inline toolbar's role is not an ARIA role, so getByRole cannot reach it
 			const inlineToolbar = catalogPage.raw.locator('[role="article-inline-toolbar"]');
 			await expect(inlineToolbar).toBeVisible();
-			await inlineToolbar.locator('[data-qa="link-button"]').click();
+			await inlineToolbar.getByRole("button", { name: "Link", exact: true }).click();
 
 			const linkInput = catalogPage.raw.getByPlaceholder("Enter link or search for articles");
 			await expect(linkInput).toBeVisible();
 			await linkInput.fill(linkExample);
 
 			await catalogPage.raw.keyboard.press("ArrowDown");
-			await catalogPage.raw.locator('[data-slot="command-item"][data-selected="true"]').click();
+			await catalogPage.raw.getByRole("option", { selected: true }).click();
 
 			await editor.press("Backspace");
 
+			// biome-ignore lint/plugin: the link toolbar's role is not an ARIA role, so getByRole cannot reach it
 			const linkToolbar = catalogPage.raw.locator('[role="link-toolbar"]');
 			await expect(linkToolbar).toContainText(linkExample);
 
@@ -70,6 +79,7 @@ editorTest.describe("Link", () => {
 
 		await editor.assertMarkdownContains(linkExample);
 
+		// biome-ignore lint/plugin: the link toolbar's role is not an ARIA role, so getByRole cannot reach it
 		const linkToolbar = catalogPage.raw.locator('[role="link-toolbar"]');
 		await expect(linkToolbar).toBeVisible();
 		await expect(linkToolbar).toHaveText(linkExample);
@@ -77,23 +87,6 @@ editorTest.describe("Link", () => {
 		await editor.press("Backspace");
 
 		await expect(linkToolbar).toHaveText(linkExample.slice(0, -1));
-	});
-
-	editorTest("current article in link menu has selected state", async ({ editor, catalogPage }) => {
-		await editor.type("Hello");
-		await editor.press("ControlOrMeta+Shift+ArrowLeft");
-
-		const inlineToolbar = catalogPage.raw.locator('[role="article-inline-toolbar"]');
-		await expect(inlineToolbar).toBeVisible();
-		await inlineToolbar.locator('[data-qa="link-button"]').click();
-
-		await expect(catalogPage.raw.getByPlaceholder("Enter link or search for articles")).toBeVisible();
-
-		await expect(
-			catalogPage.raw.locator('[data-slot="command-item"][data-selected="true"]', {
-				hasText: "Untitled",
-			}),
-		).toBeVisible();
 	});
 });
 
@@ -122,93 +115,66 @@ const headingLinkTest = editorTest.extend({
 });
 
 headingLinkTest.describe("Link headings submenu", () => {
-	headingLinkTest("opening an article's headings submenu lists its headings", async ({ editor, catalogPage }) => {
-		await editor.type("Hello");
-		await editor.press("ControlOrMeta+Shift+ArrowLeft");
-
-		const inlineToolbar = catalogPage.raw.locator('[role="article-inline-toolbar"]');
-		await expect(inlineToolbar).toBeVisible();
-		await inlineToolbar.locator('[data-qa="link-button"]').click();
-
-		await expect(catalogPage.raw.getByPlaceholder("Enter link or search for articles")).toBeVisible();
-
-		const articleRow = catalogPage.raw.locator('[data-slot="command-item"]', { hasText: HEADING_ARTICLE_TITLE });
-		await expect(articleRow).toBeVisible();
-		await articleRow.locator("button").click();
-
-		const headingsMenu = catalogPage.raw.locator('[data-testid="dropdown-content"]');
-		await expect(headingsMenu).toBeVisible();
-		await expect(headingsMenu).toContainText(FIRST_HEADING);
-		await expect(headingsMenu).toContainText(SECOND_HEADING);
-		await expect(headingsMenu).not.toContainText("No links");
-	});
-
 	headingLinkTest(
-		"picking a heading applies a link that points at that exact heading",
+		"a heading picked from an article's submenu becomes a link that opens scrolled to it",
 		async ({ editor, catalogPage }) => {
 			await editor.type("Hello");
 			await editor.press("ControlOrMeta+Shift+ArrowLeft");
 
+			// biome-ignore lint/plugin: the inline toolbar's role is not an ARIA role, so getByRole cannot reach it
 			const inlineToolbar = catalogPage.raw.locator('[role="article-inline-toolbar"]');
 			await expect(inlineToolbar).toBeVisible();
-			await inlineToolbar.locator('[data-qa="link-button"]').click();
+			await inlineToolbar.getByRole("button", { name: "Link", exact: true }).click();
 
 			await expect(catalogPage.raw.getByPlaceholder("Enter link or search for articles")).toBeVisible();
 
-			const articleRow = catalogPage.raw.locator('[data-slot="command-item"]', {
-				hasText: HEADING_ARTICLE_TITLE,
+			const headingsMenu = catalogPage.raw.getByTestId("dropdown-content");
+
+			await headingLinkTest.step("opening an article's headings submenu lists its headings", async () => {
+				const articleRow = catalogPage.raw.getByRole("option", { name: HEADING_ARTICLE_TITLE });
+				await expect(articleRow).toBeVisible();
+				// biome-ignore lint/plugin: the chevron that opens the headings submenu has no accessible name yet
+				await articleRow.locator("button").click();
+
+				await expect(headingsMenu).toBeVisible();
+				await expect.soft(headingsMenu).toContainText(FIRST_HEADING);
+				await expect(headingsMenu).toContainText(SECOND_HEADING);
+				await expect.soft(headingsMenu).not.toContainText("No links");
 			});
-			await expect(articleRow).toBeVisible();
-			await articleRow.locator("button").click();
 
-			const headingsMenu = catalogPage.raw.locator('[data-testid="dropdown-content"]');
-			await expect(headingsMenu).toBeVisible();
-			await headingsMenu.getByText(SECOND_HEADING, { exact: true }).click();
+			await headingLinkTest.step(
+				"picking a heading applies a link that points at that exact heading",
+				async () => {
+					await headingsMenu.getByText(SECOND_HEADING, { exact: true }).click();
 
-			// The href must carry the exact heading anchor (built from the heading text, see
-			// getChildTextId), not just a bare link to the article.
-			await editor.assertMarkdownContains(/\[Hello\]\([^)]*#second-heading\)/);
-		},
-	);
+					// The href must carry the exact heading anchor (built from the heading text, see
+					// getChildTextId), not just a bare link to the article.
+					await editor.assertMarkdownContains(/\[Hello\]\([^)]*#second-heading\)/);
+				},
+			);
 
-	headingLinkTest(
-		"opening the applied heading link navigates to and scrolls to that heading",
-		async ({ editor, catalogPage }) => {
-			await editor.type("Hello");
-			await editor.press("ControlOrMeta+Shift+ArrowLeft");
+			await headingLinkTest.step(
+				"opening the applied heading link navigates to and scrolls to that heading",
+				async () => {
+					// Picking a heading closes the search popover and re-selects the mark; nudging the
+					// selection (same trick the other link tests use) is what makes the view toolbar reappear.
+					await editor.press("Backspace");
 
-			const inlineToolbar = catalogPage.raw.locator('[role="article-inline-toolbar"]');
-			await expect(inlineToolbar).toBeVisible();
-			await inlineToolbar.locator('[data-qa="link-button"]').click();
+					// biome-ignore lint/plugin: the link toolbar's role is not an ARIA role, so getByRole cannot reach it
+					const linkToolbar = catalogPage.raw.locator('[role="link-toolbar"]');
+					await expect(linkToolbar).toBeVisible();
+					await linkToolbar.getByText(HEADING_ARTICLE_TITLE, { exact: false }).click();
 
-			await expect(catalogPage.raw.getByPlaceholder("Enter link or search for articles")).toBeVisible();
+					// GoToArticle does a client-side navigation carrying the "#second-heading" anchor in the URL.
+					await expect(catalogPage.raw).toHaveURL(/#second-heading/);
 
-			const articleRow = catalogPage.raw.locator('[data-slot="command-item"]', {
-				hasText: HEADING_ARTICLE_TITLE,
-			});
-			await expect(articleRow).toBeVisible();
-			await articleRow.locator("button").click();
-
-			const headingsMenu = catalogPage.raw.locator('[data-testid="dropdown-content"]');
-			await expect(headingsMenu).toBeVisible();
-			await headingsMenu.getByText(SECOND_HEADING, { exact: true }).click();
-
-			// Picking a heading closes the search popover and re-selects the mark; nudging the
-			// selection (same trick the other link tests use) is what makes the view toolbar reappear.
-			await editor.press("Backspace");
-
-			const linkToolbar = catalogPage.raw.locator('[role="link-toolbar"]');
-			await expect(linkToolbar).toBeVisible();
-			await linkToolbar.getByText(HEADING_ARTICLE_TITLE, { exact: false }).click();
-
-			// GoToArticle does a client-side navigation carrying the "#second-heading" anchor in the URL.
-			await expect(catalogPage.raw).toHaveURL(/#second-heading/);
-
-			// useScrollToArticleAnchor reads that anchor and scrollIntoView()s the matching heading
-			// inside the [data-testid="article-scroll-container"] — this is what actually proves the
-			// link doesn't just point at the article, but opens scrolled to the right heading.
-			const scrollContainer = catalogPage.raw.locator('[data-testid="article-scroll-container"]');
-			await expect(scrollContainer.locator("#second-heading")).toBeInViewport();
+					// useScrollToArticleAnchor reads that anchor and scrollIntoView()s the matching heading
+					// inside the article scroll container — this is what actually proves the link doesn't
+					// just point at the article, but opens scrolled to the right heading.
+					const scrollContainer = catalogPage.raw.getByTestId("article-scroll-container");
+					await expect(scrollContainer.getByRole("heading", { name: SECOND_HEADING })).toBeInViewport();
+				},
+			);
 		},
 	);
 });

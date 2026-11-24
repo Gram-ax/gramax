@@ -9,7 +9,7 @@ import { type MicrophoneActions, type MicrophoneState, useMicrophone } from "@co
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import useWatch from "@core-ui/hooks/useWatch";
 import type { AudioHistoryItem } from "@ext/ai/models/types";
-import { createContext, type MutableRefObject, type ReactElement, useContext, useRef } from "react";
+import { createContext, type MutableRefObject, type ReactElement, useContext, useMemo, useRef } from "react";
 
 export type AudioRecorderServiceType = {
 	micState: MicrophoneState;
@@ -47,15 +47,14 @@ class AudioRecorderService implements ContextService {
 			if (isActive(recorderState)) window.onbeforeunload = () => true;
 			else window.onbeforeunload = undefined;
 		}, [recorderState.state]);
+
+		const value = useMemo(
+			() => ({ micState, micActions, recorderState, recorderActions, startTime, recordedAudio }),
+			[micState, micActions, recorderState, recorderActions],
+		);
 		//biome-ignore-end lint/correctness/useHookAtTopLevel: expected
 
-		return (
-			<AudioRecorderContext.Provider
-				value={{ micState, micActions, recorderState, recorderActions, startTime, recordedAudio }}
-			>
-				{children}
-			</AudioRecorderContext.Provider>
-		);
+		return <AudioRecorderContext.Provider value={value}>{children}</AudioRecorderContext.Provider>;
 	}
 
 	Provider({

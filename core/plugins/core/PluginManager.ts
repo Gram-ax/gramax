@@ -1,11 +1,11 @@
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import type { PluginProps } from "@gramax/sdk";
 import type { Plugin } from "@plugins/api/sdk";
-import { getDeps } from "@plugins/api/sdk/core";
 import { EsModuleShimsLoader } from "@plugins/core/EsModuleShimsLoader";
-import { PluginContainer, ServiceKey } from "@plugins/core/PluginContainer";
+import { PluginContainer } from "@plugins/core/PluginContainer";
 import { injectPluginStyles } from "@plugins/core/PluginStyleManager";
 import { SdkDependencyLoader } from "@plugins/core/SdkDependencyLoader";
+import { ServiceKey } from "@plugins/core/ServiceKey";
 import type { PluginAssetFile, PluginMetadata } from "@plugins/types";
 
 export type RawPluginsType = {
@@ -79,7 +79,7 @@ export class PluginManager {
 				this.container.get(ServiceKey.Locales).registerLocale(plugin.metadata.id, plugin.locale);
 			}
 
-			pluginInstance._setContainer(plugin.metadata.id);
+			pluginInstance._setContainer(plugin.metadata.id, this.container);
 			await Promise.resolve(pluginInstance.onload());
 			// Inject styles only after successful onload to avoid a flash from broken plugins
 			removeStyles = injectPluginStyles(plugin.metadata.id, plugin.assets);
@@ -122,7 +122,7 @@ export class PluginManager {
 		this.container.get(ServiceKey.Extensions).remove(pluginId);
 		this.container.get(ServiceKey.Locales).remove(pluginId);
 		this.container.get(ServiceKey.Menus).remove(pluginId);
-		getDeps().pluginCommands.remove(pluginId);
+		this.container.get(ServiceKey.Commands).remove(pluginId);
 
 		const tokens = this.container.get(ServiceKey.Events).pluginEventTokens.get(pluginId);
 		if (tokens) {

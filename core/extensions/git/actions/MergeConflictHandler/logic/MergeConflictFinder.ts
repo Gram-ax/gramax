@@ -1,3 +1,5 @@
+import { scanConflictRegions, sideText } from "@ext/markdown/elements/gitConflict/logic/conflictMarkers";
+
 export interface MergeConflictData {
 	/**
 	 * Content after `<<<<<<<` and before `=======`. Can be empty.
@@ -10,6 +12,11 @@ export interface MergeConflictData {
 	bottomText: string;
 
 	/**
+	 * Content between `|||||||` and `=======`, written only by a three-way conflict.
+	 */
+	baseText?: string;
+
+	/**
 	 * Revision of the top text. Example: `<<<<<<< HEAD`, top revision is `HEAD`. Can be empty.
 	 */
 	topRevision: string;
@@ -20,22 +27,11 @@ export interface MergeConflictData {
 	bottomRevision: string;
 }
 
-export const mergeConflictRegExp =
-	/<<<<<<< ?([^\r\n]*?)\r?\n([\s\S]*?)(\r?\n?)=======\r?\n([\s\S]*?)(\r?\n?)>>>>>>> ?(.*)(\r?\n?)/g;
-
-export const findMergeConflict = (text: string): MergeConflictData[] => {
-	const conflicts: MergeConflictData[] = [];
-	let match: RegExpExecArray;
-
-	// biome-ignore lint/suspicious/noAssignInExpressions: expected
-	while ((match = mergeConflictRegExp.exec(text)) !== null) {
-		conflicts.push({
-			topRevision: match[1],
-			topText: match[2],
-			bottomText: match[4],
-			bottomRevision: match[6],
-		});
-	}
-
-	return conflicts;
-};
+export const findMergeConflict = (text: string): MergeConflictData[] =>
+	scanConflictRegions(text).map((region) => ({
+		bottomRevision: region.bottomLabel,
+		bottomText: sideText(region.bottomLines),
+		topRevision: region.topLabel,
+		topText: sideText(region.topLines),
+		...(region.baseLines === undefined ? {} : { baseText: sideText(region.baseLines) }),
+	}));

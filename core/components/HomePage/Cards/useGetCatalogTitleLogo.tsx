@@ -1,16 +1,16 @@
 import resolveModule from "@app/resolveModule/frontend";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
-import { useSetting } from "@ext/settings/logic/hooks";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import CloudApi from "@ext/static/logic/CloudApi";
 import getCloudLoginByLocation from "@ext/static/logic/getCloudLoginByLocation";
 import Theme from "@ext/Theme/Theme";
+import { useTheme } from "@ext/Theme/useTheme";
 import { useState } from "react";
 
 const useGetCatalogTitleLogo = (catalogName: string, deps: Array<unknown> = []) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
-	const [theme] = useSetting("general.theme");
+	const apiUrlCreator = useApiUrlCreator();
+	const theme = useTheme();
 	const { isStatic } = usePlatform();
 
 	const cloudServiceUrl = PageDataContextService.value?.conf.cloudServiceUrl;

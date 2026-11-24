@@ -1,7 +1,9 @@
 import { expect, type Page } from "@playwright/test";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
 import { changeBars, changeCounter, diffPanel, expandDeletions, seamIsDrawn } from "@web/utils/diffSeam";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { ARTICLE_TEXT, ARTICLE_TITLE, prepareLinkedCatalog, remoteCatalogUrl } from "../git/catalog-setup";
 
 test.use({ isolated: false });
@@ -35,7 +37,9 @@ const articleScroll = (page: Page, top?: number) =>
 let catalogName: string;
 
 test.describe("diff from the publish panel", () => {
-	test("links a fresh catalog to its repository", async ({ catalogPage, sharedPage, tempRepoName }) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareLinkedCatalog(catalogPage, sharedPage, { name: catalogName });
 		await catalogPage.git().closePublish();
@@ -141,6 +145,7 @@ test.describe("diff from the publish panel", () => {
 		await expect(diffPanel(sharedPage)).toBeVisible({ timeout: 60_000 });
 		// Inline highlights and deleted blocks are decoration elements with no role of their own.
 		await expect(
+			// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 			article
 				.locator(".diff-inline-inserted, .diff-inline-replaced, .diff-deleted-block, .diff-inline-deleted")
 				.first(),
@@ -199,6 +204,7 @@ test.describe("diff from the publish panel", () => {
 		const prose = editor.proseMirror;
 		await sharedPage.getByTestId("tb-history").click();
 		// The revision list item exposes no role or test id; it belongs to the revisions feature.
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		const revisions = sharedPage.locator('[data-qa="qa-revision-item"]');
 		await expect(revisions.nth(1)).toBeVisible({ timeout: 60_000 });
 		// Items are labeled by article title, not commit message, and indices shift: probe them in turn.
@@ -247,6 +253,7 @@ test.describe("diff from the publish panel", () => {
 		await sharedPage.getByTestId("tb-diff-toggler").click();
 		await expect(diffPanel(sharedPage)).toBeVisible({ timeout: 60_000 });
 		await sharedPage.getByRole("button", { name: "Source text" }).click();
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		await expect(sharedPage.locator(".monaco-diff-editor")).toBeVisible({ timeout: 60_000 });
 		// Monaco renders lines in spans with invisible separators between them.
 		const squash = (text: string) => text.replace(/[\s\u00a0\u200b-\u200f\u2060\ufeff]+/g, "");
@@ -259,12 +266,14 @@ test.describe("diff from the publish panel", () => {
 				),
 			)
 			.toContain(squash(TOOLBAR_EDIT));
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		await expect(sharedPage.locator(APP_ALERTS)).toHaveCount(0);
 		await sharedPage.getByRole("button", { name: "Source text" }).click();
 		await expect(editor.proseMirror).toBeVisible({
 			timeout: 60_000,
 		});
 		await expect(diffPanel(sharedPage)).toBeVisible({ timeout: 60_000 });
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		await expect(sharedPage.locator(APP_ALERTS)).toHaveCount(0);
 		await sharedPage.getByTestId("tb-diff-toggler").click();
 		await expect(diffPanel(sharedPage)).toHaveCount(0);
@@ -272,6 +281,7 @@ test.describe("diff from the publish panel", () => {
 		await catalogPage.goto(`${remoteCatalogUrl(catalogName)}?mode=markdown`);
 		await catalogPage.waitForLoad();
 		// Monaco's panes expose no roles of their own.
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		const monaco = sharedPage.locator(".monaco-editor").first();
 		await expect(monaco).toBeVisible({ timeout: 60_000 });
 		await listen();
@@ -285,17 +295,20 @@ test.describe("diff from the publish panel", () => {
 					.map((line) => line.textContent ?? "")
 					.join("\n");
 			}, root);
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		await monaco.locator(".view-lines").click();
 		await sharedPage.keyboard.press("ControlOrMeta+End");
 		await sharedPage.keyboard.type(" markdown-edit");
 		await expect.poll(() => monacoText(".monaco-editor")).toContain("markdown-edit");
 
 		await sharedPage.getByTestId("tb-diff-toggler").click();
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		await expect(sharedPage.locator(".monaco-diff-editor")).toBeVisible({ timeout: 60_000 });
 		expect(called).not.toContain("page/getPageData");
 		const modifiedText = () => monacoText(".monaco-diff-editor .editor.modified");
 		await expect.poll(modifiedText).toContain("markdown-edit");
 
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		await sharedPage.locator(".monaco-diff-editor .editor.modified .view-lines:not([monaco-view-zone])").click();
 		await sharedPage.keyboard.type(" zz-probe");
 		await expect.poll(modifiedText).toContain("zz-probe");
@@ -307,7 +320,9 @@ test.describe("diff from the publish panel", () => {
 			.not.toContain("markdown-edit");
 
 		await sharedPage.getByTestId("tb-diff-toggler").click();
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		await expect(sharedPage.locator(".monaco-diff-editor")).toHaveCount(0);
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		await expect(sharedPage.locator(".monaco-editor").first()).toBeVisible({ timeout: 60_000 });
 		expect(called).not.toContain("page/getPageData");
 	});
@@ -358,6 +373,7 @@ test.describe("diff from the publish panel", () => {
 		await expect.poll(() => seamIsDrawn(sharedPage), { timeout: 60_000 }).toBe(true);
 		expect(await expandDeletions(sharedPage)).toBeGreaterThan(0);
 		// Old content is marked only by its class, and an image with an empty alt has no role.
+		// biome-ignore lint/plugin: written on release before the rule, the element has no accessible name to select by yet
 		const image = editor.proseMirror.locator(".diff-deleted-block img").first();
 		await expect(image).toBeVisible({ timeout: 60_000 });
 		await expect

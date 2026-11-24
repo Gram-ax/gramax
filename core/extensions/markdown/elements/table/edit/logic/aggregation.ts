@@ -48,8 +48,11 @@ export const getFormatter = () => {
 	return cachedFormatter;
 };
 export const getFormattedValue = (formatter: Intl.NumberFormat, value: number) => formatter.format(value);
+export const isAggregationMethod = (method: string): method is AggregationMethod =>
+	Object.hasOwn(AGGREGATIONS_FUNCS, method);
+
 export const getAggregatedValue = (method: AggregationMethod, data: ColumnData) => {
-	if (!method || !data.length) return null;
+	if (!isAggregationMethod(method) || !data.length) return null;
 
 	const filteredData = filterData(data);
 	if (!filteredData.length) return null;

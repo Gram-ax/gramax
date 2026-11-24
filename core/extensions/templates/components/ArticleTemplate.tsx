@@ -16,10 +16,12 @@ const ArticleTemplate = ({ item }: ArticleTemplateProps) => {
 	const { templates } = TemplateService.value;
 
 	useEffect(() => {
-		const listener = () => TemplateService.closeItem();
-		const clickToken = NavigationEvents.on("item-click", listener);
-		const createToken = NavigationEvents.on("item-create", listener);
-		const deleteToken = NavigationEvents.on("item-delete", listener);
+		const leave = () => TemplateService.closeItem({ refresh: false });
+		const clickToken = NavigationEvents.on("item-click", ({ isCurrentLink }) =>
+			TemplateService.closeItem({ refresh: isCurrentLink }),
+		);
+		const createToken = NavigationEvents.on("item-create", leave);
+		const deleteToken = NavigationEvents.on("item-delete", leave);
 
 		return () => {
 			NavigationEvents.off(clickToken);

@@ -112,6 +112,10 @@ export default Placeholder.configure({
 			return t("editor.tabs.empty-placeholder");
 		}
 
+		if (parent.type.name === "step" && isParagraph && parent.childCount === 1) {
+			return t("editor.scenario.step-text");
+		}
+
 		if (
 			parent.type.name === blockFieldEditName &&
 			isParagraph &&

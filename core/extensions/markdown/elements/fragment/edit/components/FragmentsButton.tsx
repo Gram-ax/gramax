@@ -1,10 +1,10 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { RequestStatus, useApi } from "@core-ui/hooks/useApi";
 import useMediaQuery from "@core-ui/hooks/useMediaQuery";
+import { useApiUrlCreator, useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { cssMedia } from "@core-ui/utils/cssUtils";
 import BaseRightExtensions from "@ext/articleProvider/components/BaseRightExtensions";
 import {
@@ -42,7 +42,8 @@ interface FragmentsButtonProps {
 }
 
 const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const [fragmentsList, setFragmentsList] = useState<ProviderItemProps[]>([]);
 	const reopenFragmentIdRef = useRef<string>(null);
 	const { selectedID } = FragmentService.value;
@@ -65,7 +66,6 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 		parse: "json",
 	});
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
 	const insertFragment = useCallback(
 		async (ref: FragmentReference) => {
 			const res = await FetchService.fetch<FragmentRenderData>(
@@ -92,6 +92,7 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 
 	const onDelete = useCallback(
 		(id: string) => {
+			const apiUrlCreator = getApiUrlCreator();
 			if (selectedID === id) {
 				void FetchService.fetch(apiUrlCreator.clearArticlesContentWithFragment(id));
 				FragmentService.closeItem();
@@ -104,11 +105,12 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 			});
 			FragmentUpdateService.clearContent(id);
 		},
-		[selectedID],
+		[selectedID, getApiUrlCreator],
 	);
 
 	const onMarkdownChange = useCallback(
 		async (id: string) => {
+			const apiUrlCreator = getApiUrlCreator();
 			await FragmentUpdateService.updateContent(id, apiUrlCreator);
 			if (selectedID === id) {
 				reopenFragmentIdRef.current = id;
@@ -116,7 +118,7 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 			}
 			void getFragments();
 		},
-		[selectedID, getFragments],
+		[selectedID, getFragments, getApiUrlCreator],
 	);
 
 	const preDelete = useCallback(async (id: string) => {

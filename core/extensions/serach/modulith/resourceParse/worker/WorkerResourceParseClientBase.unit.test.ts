@@ -3,8 +3,10 @@ import { type ResourceParseWorker, WorkerResourceParseClientBase } from "./Worke
 
 class ImmediateResourceParseClient extends WorkerResourceParseClientBase {
 	readonly posted: { message: ResourceParseWorkerInMessage; transfer?: Transferable[] }[] = [];
+	workersCreated = 0;
 
 	protected override _createWorker(): ResourceParseWorker {
+		this.workersCreated++;
 		return {
 			postMessage: (message, transfer) => {
 				this.posted.push({ message, transfer });
@@ -34,5 +36,64 @@ describe("WorkerResourceParseClientBase", () => {
 		await client.parseResource("article" as never, "report.pdf", "pdf", data);
 
 		expect(client.posted[0].transfer).toEqual([]);
+	});
+
+	const parseTimes = async (client: ImmediateResourceParseClient, times: number) => {
+		for (let i = 0; i < times; i++) {
+			await client.parseResource("article" as never, "report.pdf", "pdf", Buffer.from(new ArrayBuffer(16)));
+		}
+	};
+
+	it("replaces a worker after twenty tasks by default", async () => {
+		const client = new ImmediateResourceParseClient();
+
+		await parseTimes(client, 21);
+
+		expect(client.workersCreated).toBe(2);
+	});
+
+	const unlimited = { idleTimeoutMs: Number.POSITIVE_INFINITY, maxTasks: Number.POSITIVE_INFINITY };
+
+	it("keeps one worker when a platform lifts the task limit", async () => {
+		const client = new ImmediateResourceParseClient(unlimited);
+
+		await parseTimes(client, 21);
+
+		expect(client.workersCreated).toBe(1);
+	});
+
+	it("keeps an idle worker when a platform lifts the idle timeout", async () => {
+		const client = new ImmediateResourceParseClient(unlimited);
+
+		await parseTimes(client, 1);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		await parseTimes(client, 1);
+
+		expect(client.workersCreated).toBe(1);
+	});
+
+	it("names the failure of a worker request in its error", async () => {
+		class FailingClient extends ImmediateResourceParseClient {
+			protected override _createWorker(): ResourceParseWorker {
+				return {
+					...super._createWorker(),
+					postMessage: (message) =>
+						void this._handleMessage({
+							type: "error",
+							requestId: message.requestId,
+							error: { name: "IO", message: "disk is gone" },
+						}),
+				};
+			}
+		}
+
+		const parse = new FailingClient().parseResource(
+			"article" as never,
+			"report.pdf",
+			"pdf",
+			Buffer.from(new ArrayBuffer(16)),
+		);
+
+		await expect(parse).rejects.toThrow("disk is gone");
 	});
 });

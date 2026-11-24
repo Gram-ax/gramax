@@ -29,7 +29,7 @@ const fetchCmd: Command<{ ctx: Context; catalogName: string }, void> = Command.c
 			const sourceName = await storage.getSourceName();
 			const data =
 				rp.getSourceData(ctx, sourceName) ??
-				(getExecutingEnvironment() === "next"
+				(getExecutingEnvironment() === "docportal"
 					? getAutoPullSourceData(sourceName, await storage.getType())
 					: null);
 			if (!data) return;

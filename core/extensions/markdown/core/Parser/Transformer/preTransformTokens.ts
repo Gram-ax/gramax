@@ -1,5 +1,6 @@
 import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import blockCommentTransformer from "@ext/markdown/elements/comment/edit/logic/blockCommentTransformer";
+import saltOutOfGalleries from "@ext/markdown/elements/gallery/edit/logic/saltOutOfGalleries";
 import htmlTransform from "@ext/markdown/elements/html/edit/logic/htmlTransform";
 import htmlTagTransform from "@ext/markdown/elements/htmlTag/logic/htmlTagTransform";
 import imageTransform from "@ext/markdown/elements/image/edit/logic/imageTransform";
@@ -28,6 +29,7 @@ const preTransformTokens = async ({
 		imageTransform,
 		htmlTagTransform,
 		htmlTransform,
+		saltOutOfGalleries,
 	];
 
 	await parser.events.emit("get-pre-transformers", {

@@ -16,11 +16,11 @@ jest.mock("@ext/errorHandlers/client/ErrorConfirmService", () => ({
 	__esModule: true,
 	default: { notify: jest.fn() },
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	__esModule: true,
-	default: { value: {} },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const apiUrlCreator = {};
+	const getCreator = () => apiUrlCreator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 const answer = (status: number, message: string) => (): FakeResponse => ({
 	ok: status < 300,

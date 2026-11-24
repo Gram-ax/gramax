@@ -9,10 +9,11 @@ jest.mock("@core/Api/useRouter", () => ({
 		setPreventNextPushRefresh: jest.fn(),
 	}),
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	__esModule: true,
-	default: { value: { setArticleContent: jest.fn(() => "set-content"), getArticleDiffUrl: jest.fn() } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { setArticleContent: jest.fn(() => "set-content"), getArticleDiffUrl: jest.fn() };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ContextServices/views/articleView/ArticleViewService", () => ({
 	__esModule: true,
 	default: { setDefaultView: jest.fn() },

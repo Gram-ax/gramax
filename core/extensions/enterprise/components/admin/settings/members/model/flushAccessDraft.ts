@@ -1,54 +1,51 @@
 import type { SettingsContextType } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
 import {
+	type AccessSave,
+	savesGroups,
+	savesResources,
+	savesUsers,
+} from "@ext/enterprise/components/admin/settings/members/model/AccessSave";
+import {
 	type AccessSnapshot,
 	applyAccessChanges,
 } from "@ext/enterprise/components/admin/settings/members/model/applyAccessChanges";
 import type { ResourcesSettings } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import { deepEqual } from "@ext/enterprise/utils/deepEqual";
 
-export type AccessDraftMutators = Pick<
-	SettingsContextType,
-	"addResource" | "deleteResources" | "addGroup" | "renameGroup" | "deleteGroups" | "update" | "ensureLoaded"
->;
+export type AccessDraftMutators = Pick<SettingsContextType, "saveAccess" | "ensureLoaded">;
 
 export const flushAccessDraft = async (base: AccessSnapshot, draft: AccessSnapshot, m: AccessDraftMutators) => {
-	const { upserts, deletes } = diffResources(base.resources, draft.resources);
-	let resourcesChanged = false;
-	for (const resource of upserts) {
-		await m.addResource(resource);
-		resourcesChanged = true;
-	}
+	const save = diffAccess(base, draft);
+	const groupsChanged = savesGroups(save);
+	const resourcesChanged = savesResources(save);
+	if (!groupsChanged && !resourcesChanged && !save.workspace && !save.editors && !savesUsers(save)) return;
 
-	if (deletes.length) {
-		await m.deleteResources(deletes);
-		resourcesChanged = true;
-	}
-
-	const baseGroups = base.groups;
-	const nextGroups = draft.groups;
-	let groupsChanged = false;
-	for (const [groupId, data] of Object.entries(nextGroups)) {
-		const previous = baseGroups[groupId];
-		if (!previous || !deepEqual(previous.members, data.members)) {
-			await m.addGroup({ groupId, groupValue: data.members ?? [], groupName: data.name });
-			groupsChanged = true;
-		} else if (previous.name !== data.name) {
-			await m.renameGroup(groupId, data.name);
-			groupsChanged = true;
-		}
-	}
-	if (draft.workspace && !deepEqual(base.workspace, draft.workspace)) await m.update("workspace", draft.workspace);
-
-	const groupDeletes = Object.keys(baseGroups).filter((id) => !(id in nextGroups));
-	if (groupDeletes.length) {
-		await m.deleteGroups(groupDeletes);
-		groupsChanged = true;
-	}
-
-	if (draft.editors && !deepEqual(base.editors, draft.editors)) await m.update("editors", draft.editors);
+	await m.saveAccess(save);
 	if (groupsChanged) await m.ensureLoaded("groups", true);
 	if (resourcesChanged) await m.ensureLoaded("resources", true);
+};
+
+const diffAccess = (base: AccessSnapshot, draft: AccessSnapshot): AccessSave => {
+	const groups: AccessSave["groups"] = { upserts: [], renames: [], deletes: [], archives: [] };
+	for (const [groupId, data] of Object.entries(draft.groups)) {
+		const previous = base.groups[groupId];
+		if (!previous || !deepEqual(previous.members, data.members)) {
+			groups.upserts.push({ groupId, groupValue: data.members ?? [], groupName: data.name });
+		} else if (previous.name !== data.name) {
+			groups.renames.push({ groupId, groupName: data.name });
+		}
+		if (!!previous?.archived !== !!data.archived) groups.archives.push({ groupId, archived: !!data.archived });
+	}
+	groups.deletes = Object.keys(base.groups).filter((id) => !(id in draft.groups));
+
+	return {
+		resources: diffResources(base.resources, draft.resources),
+		groups,
+		workspace: draft.workspace && !deepEqual(base.workspace, draft.workspace) ? draft.workspace : undefined,
+		editors: draft.editors && !deepEqual(base.editors, draft.editors) ? draft.editors : undefined,
+		users: { deletes: draft.removedUsers ?? [] },
+	};
 };
 
 export const collectChangedResources = (base: AccessSnapshot, changes: AccessChange[]): ResourcesSettings[] =>

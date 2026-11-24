@@ -38,6 +38,9 @@ export const getStaticModules = (): DynamicModules => {
 		getPdfjs,
 		updateCheck: () => undefined,
 		updateInstallFromCache: () => undefined,
+		updateInstall: () => undefined,
+		getAppVersion: () => undefined,
+		showLogs: () => undefined,
 	};
 };
 

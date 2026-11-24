@@ -16,27 +16,25 @@ catalogTest.describe("Plugin lifecycle", () => {
 		await catalogPage.raw.reload({ waitUntil: "domcontentloaded" });
 	});
 
-	catalogTest("loads and sets window state on boot", async ({ catalogPage }) => {
-		await expect
-			.poll(() => catalogPage.raw.evaluate(() => (window as TestWindow).__trackerPlugin?.loaded))
-			.toBe(true);
-	});
+	catalogTest("loads on boot, fires article:open and persists across a page reload", async ({ catalogPage }) => {
+		await catalogTest.step("loads and sets window state on boot", async () => {
+			await expect
+				.poll(() => catalogPage.raw.evaluate(() => (window as TestWindow).__trackerPlugin?.loaded))
+				.toBe(true);
+		});
 
-	catalogTest("persists across a page reload", async ({ catalogPage }) => {
-		await expect
-			.poll(() => catalogPage.raw.evaluate(() => (window as TestWindow).__trackerPlugin?.loaded))
-			.toBe(true);
+		await catalogTest.step("fires article:open event when article is rendered", async () => {
+			await expect
+				.poll(() => catalogPage.raw.evaluate(() => (window as TestWindow).__trackerPlugin?.articleOpenFired))
+				.toBe(true);
+		});
 
-		await catalogPage.raw.reload({ waitUntil: "domcontentloaded" });
+		await catalogTest.step("persists across a page reload", async () => {
+			await catalogPage.raw.reload({ waitUntil: "domcontentloaded" });
 
-		await expect
-			.poll(() => catalogPage.raw.evaluate(() => (window as TestWindow).__trackerPlugin?.loaded))
-			.toBe(true);
-	});
-
-	catalogTest("fires article:open event when article is rendered", async ({ catalogPage }) => {
-		await expect
-			.poll(() => catalogPage.raw.evaluate(() => (window as TestWindow).__trackerPlugin?.articleOpenFired))
-			.toBe(true);
+			await expect
+				.poll(() => catalogPage.raw.evaluate(() => (window as TestWindow).__trackerPlugin?.loaded))
+				.toBe(true);
+		});
 	});
 });

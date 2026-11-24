@@ -1,3 +1,4 @@
+import { useIsWindowsDesktop } from "@core-ui/hooks/useIsWindowsDesktop";
 import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import t from "@ext/localization/locale/translate";
 import SectionHeader from "@ext/settings/components/SectionHeader";
@@ -6,8 +7,11 @@ import { Divider } from "@ui-kit/Divider";
 import { Field } from "@ui-kit/Field";
 import ExportLogsButton from "./ExportLogsButton";
 import LogLevelSelect from "./LogLevelSelect";
+import ShowLogsButton from "./ShowLogsButton";
 
 const DiagnosticsSection = () => {
+	const isWindowsDesktop = useIsWindowsDesktop();
+
 	return (
 		<SectionContainer
 			header={
@@ -32,7 +36,12 @@ const DiagnosticsSection = () => {
 			/>
 			<Divider />
 			<Field
-				control={() => <ExportLogsButton className="w-fit" endIcon="chevron-down" iconClassName="text-muted" />}
+				control={() => (
+					<div className="flex flex-wrap gap-2">
+						<ExportLogsButton className="w-fit" endIcon="chevron-down" iconClassName="text-muted" />
+						{isWindowsDesktop && <ShowLogsButton />}
+					</div>
+				)}
 				description={t("app-settings.diagnostics.troubleshooting.description")}
 				labelClassName="w-[30%] shrink-0"
 				layout="horizontal"

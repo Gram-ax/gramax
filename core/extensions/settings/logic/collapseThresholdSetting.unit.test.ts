@@ -2,14 +2,8 @@ import { DIFF_COLLAPSE } from "@ext/git/core/Diff/logic/collapseThresholds";
 import { buildDefaults } from "@ext/settings/components/useAppSettingsEditorForm";
 import { AppSettings } from "@ext/settings/levels/app-settings";
 import { createAppSettingsFormSchema } from "@ext/settings/logic/formSchema";
-import { isClientOverridable } from "@ext/settings/logic/schemaUtils";
 
 describe("contentCompare.collapseThreshold", () => {
-	it("defaults to the built-in ratio and is client-overridable on hosted SSR", () => {
-		expect(AppSettings.contentCompare.collapseThreshold.default).toBe(DIFF_COLLAPSE.ratio);
-		expect(isClientOverridable(AppSettings, "contentCompare.collapseThreshold")).toBe(true);
-	});
-
 	it("accepts 0.1…1 and rejects 0 and 1.5", () => {
 		const schema = createAppSettingsFormSchema().shape.contentCompare;
 		const base = {

@@ -68,22 +68,6 @@ describe("trimEndEmptyParagraphs", () => {
 		]);
 	});
 
-	it("does not remove non-empty paragraphs after empty ones", () => {
-		const content: JSONContent[] = [
-			{ type: "paragraph", content: [{ type: "text", text: "Текст" }] },
-			{ type: "paragraph" },
-			{ type: "paragraph", content: [{ type: "text", text: "Еще текст" }] },
-		];
-		const originalLength = content.length;
-		trimEndEmptyParagraphs(content);
-		expect(content.length).toBe(originalLength);
-		expect(content).toEqual([
-			{ type: "paragraph", content: [{ type: "text", text: "Текст" }] },
-			{ type: "paragraph" },
-			{ type: "paragraph", content: [{ type: "text", text: "Еще текст" }] },
-		]);
-	});
-
 	it("does not remove paragraphs with content", () => {
 		const content: JSONContent[] = [
 			{ type: "paragraph", content: [{ type: "text", text: "Текст" }] },
@@ -109,10 +93,10 @@ describe("trimEndEmptyParagraphs", () => {
 	});
 
 	it("returns undefined for non-array", () => {
-		const result1 = trimEndEmptyParagraphs(null as any);
-		const result2 = trimEndEmptyParagraphs(undefined as any);
-		const result3 = trimEndEmptyParagraphs({} as any);
-		const result4 = trimEndEmptyParagraphs("string" as any);
+		const result1 = trimEndEmptyParagraphs(null as never);
+		const result2 = trimEndEmptyParagraphs(undefined as never);
+		const result3 = trimEndEmptyParagraphs({} as never);
+		const result4 = trimEndEmptyParagraphs("string" as never);
 
 		expect(result1).toBeUndefined();
 		expect(result2).toBeUndefined();

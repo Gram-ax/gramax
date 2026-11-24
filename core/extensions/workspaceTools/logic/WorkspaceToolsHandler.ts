@@ -4,10 +4,10 @@ import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type CatalogEntry from "@core/FileStructue/Catalog/CatalogEntry";
 import type GitStorage from "@ext/git/core/GitStorage/GitStorage";
+import t from "@ext/localization/locale/translate";
 import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
 import type { FsEventDto } from "@ext/Watchers/FsEvent";
 import type { CatalogFsChanged, Workspace } from "@ext/workspace/Workspace";
-import { tw } from "../locale/tw";
 import { GROUP_FOLDER, TOOLS_FOLDER } from "../model/constants";
 import { cloneOnServer, ensureOnServer } from "./ensureTools";
 import { reloadTools } from "./reloadTools";
@@ -34,7 +34,8 @@ export default class WorkspaceToolsHandler implements EventHandlerCollection {
 
 	mount(): void {
 		this._runtime = ToolsRuntime.of(this._workspace);
-		if (getExecutingEnvironment() === "next") this._runtime.onServerMissing = () => void this._ensureOnServer();
+		if (getExecutingEnvironment() === "docportal")
+			this._runtime.onServerMissing = () => void this._ensureOnServer();
 		this._runtime.onBroken = () => this._onBroken();
 
 		const events = this._workspace.events;
@@ -67,7 +68,7 @@ export default class WorkspaceToolsHandler implements EventHandlerCollection {
 	}
 
 	private async _register(mutableEntries: { entries: CatalogEntry[] }, repository: ToolsRepository): Promise<void> {
-		this._workspace.reserveCatalogName(repository.name, () => tw("reserved-name"));
+		this._workspace.reserveCatalogName(repository.name, () => t("workspace-tools.reserved-name"));
 		await this._workspace.registerCatalog(mutableEntries, {
 			path: this._runtime.folder,
 			name: repository.name,
@@ -82,7 +83,7 @@ export default class WorkspaceToolsHandler implements EventHandlerCollection {
 		if (!entry) return;
 		this._runtime.watch(entry);
 		void this._whenIdle(() => this._checkOrigin());
-		if (getExecutingEnvironment() === "next") void this._ensureOnServer();
+		if (getExecutingEnvironment() === "docportal") void this._ensureOnServer();
 	}
 
 	private _onConfigUpdated(): Promise<void> {
@@ -119,7 +120,7 @@ export default class WorkspaceToolsHandler implements EventHandlerCollection {
 		const runtime = this._runtime;
 		const onDisk = await runtime.read(() => runtime.isOnDisk(), null);
 		if (onDisk) await this._checkOrigin();
-		else if (onDisk === false && getExecutingEnvironment() === "next") void this._ensureOnServer();
+		else if (onDisk === false && getExecutingEnvironment() === "docportal") void this._ensureOnServer();
 	}
 
 	private async _whenIdle(run: () => Promise<void>): Promise<void> {
@@ -173,7 +174,7 @@ export default class WorkspaceToolsHandler implements EventHandlerCollection {
 	}
 
 	private _onBroken(): void {
-		if (getExecutingEnvironment() === "next") void this._reloadOnServer();
+		if (getExecutingEnvironment() === "docportal") void this._reloadOnServer();
 	}
 
 	/** The server keeps no unpublished work: it reloads a broken or wrong repository without asking. */
@@ -200,8 +201,8 @@ export default class WorkspaceToolsHandler implements EventHandlerCollection {
 				return await originPathOf(storage);
 			}, null);
 			if (origin === null || origin.toLowerCase() === repository.path.toLowerCase()) return;
-			this._runtime.fail("mismatch", tw("error-mismatch"));
-			if (getExecutingEnvironment() === "next") void this._reloadOnServer();
+			this._runtime.fail("mismatch", t("workspace-tools.error-mismatch"));
+			if (getExecutingEnvironment() === "docportal") void this._reloadOnServer();
 		} catch (e) {
 			addEvent("workspace-tools-origin-unknown", Level.Internal, { error: String(e) });
 		}

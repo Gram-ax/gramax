@@ -3,7 +3,9 @@ import type GesCloudOrgSettingsPage from "@ext/enterprise-cloud/types/GesCloudOr
 export type GesCloudAnalyticsEvent =
 	| { name: "catalog_created"; props: { catalog: string } }
 	| { name: "catalog_opened"; props: { catalog: string } }
-	| { name: "org_settings_tab_opened"; props: { tab: GesCloudOrgSettingsPage } };
+	| { name: "org_settings_tab_opened"; props: { tab: GesCloudOrgSettingsPage } }
+	| { name: "agent_message_sent"; props: { model: string } }
+	| { name: "ai_wallet_topup_amount_changed"; props: { amount: number; source: "preset" | "input" } };
 
 export type GesCloudTrackedAnalyticsEvent = GesCloudAnalyticsEvent & { occurredAt: number };
 

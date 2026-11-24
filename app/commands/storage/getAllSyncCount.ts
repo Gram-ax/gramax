@@ -9,29 +9,42 @@ import { LibGit2Error } from "@ext/git/core/GitCommands/errors/LibGit2Error";
 import getGitErrorText from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import t from "@ext/localization/locale/translate";
+import { InvalidSourceData } from "@ext/storage/logic/SourceDataProvider/error/InvalidSourceData";
+import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import type Storage from "@ext/storage/logic/Storage";
 import { Command } from "../../types/Command";
 
-type SyncCount = {
+export type SyncCount = {
 	pull?: number;
 	push?: number;
 	changed?: number;
 	hasChanges?: boolean;
 	errorMessage?: string;
 	unlisted?: boolean;
+	/** Not counted by this request: a pull or a reload held the catalog. The counts, if any, are older. */
+	held?: boolean;
 };
 
-type SyncCounts = {
+export type SyncCounts = {
 	[catalogName: string]: SyncCount;
 };
 
-// Storage.fetch counts the changes after fetching; only a failure of the fetch itself has text to show.
 const isFetchFailure = (err: unknown): boolean =>
 	(err instanceof GitError && err.props.caller === "fetch") ||
 	(err instanceof LibGit2Error && err.command === "fetch");
 
-// A pull or a reload holds the catalog's folder, and any git call there breaks its clone. The answer replaces the
-// client's whole map, so a held catalog answers with the count its storage gave last.
+// Storage.fetch counts the changes right after fetching, so what it throws can be the count's own failure.
+const fetchFailureText = async (storage: Storage, data: SourceData): Promise<string | undefined> => {
+	try {
+		await storage.fetch(data, false, false);
+	} catch (err) {
+		if (isFetchFailure(err)) return getGitErrorText(err, t("unable-to-get-sync-count"));
+		if (err instanceof InvalidSourceData) return t("unable-to-get-sync-count");
+		throw err;
+	}
+};
+
+// A pull or a reload holds the catalog's folder, and any git call there breaks its clone.
 const lastCounts = new WeakMap<Storage, SyncCount>();
 
 const getAllSyncCount: Command<{ ctx: Context; shouldFetch?: boolean; resetSyncCount?: boolean }, SyncCounts> =
@@ -46,7 +59,7 @@ const getAllSyncCount: Command<{ ctx: Context; shouldFetch?: boolean; resetSyncC
 			const { rp, wm } = this._app;
 			const workspace = wm.current();
 
-			const res = {};
+			const res: SyncCounts = {};
 
 			const entries = Array.from(workspace.getAllCatalogs().entries());
 
@@ -54,26 +67,28 @@ const getAllSyncCount: Command<{ ctx: Context; shouldFetch?: boolean; resetSyncC
 				const storage = entry.repo?.storage;
 				if (!storage) return;
 
+				const listed = (count: SyncCount) => (entry.behavior.unlisted ? { ...count, unlisted: true } : count);
+
 				if (!tryAcquirePull(name)) {
-					const count = lastCounts.get(storage);
-					if (count) res[name] = entry.behavior.unlisted ? { ...count, unlisted: true } : count;
+					res[name] = listed({ ...lastCounts.get(storage), held: true });
 					return;
 				}
 
 				try {
 					const data = rp.getSourceData(ctx, await storage.getSourceName());
-					const invalidData = !data || data.isInvalid;
+					const errorMessage =
+						!data || data.isInvalid
+							? t("storage-not-connected")
+							: shouldFetch
+								? await fetchFailureText(storage, data)
+								: undefined;
+					// Stays as the answer if the local count fails as well.
+					if (errorMessage) res[name] = { errorMessage };
 
-					if (invalidData) {
-						res[name] = { errorMessage: t("storage-not-connected") };
-						return;
-					}
-
-					if (shouldFetch) await storage.fetch(data, false, false);
 					if (resetSyncCount) await storage.updateSyncCount();
 					const count = await storage.getSyncCount();
 					lastCounts.set(storage, count);
-					res[name] = entry.behavior.unlisted ? { ...count, unlisted: true } : count;
+					res[name] = listed(errorMessage ? { ...count, errorMessage } : count);
 				} catch (err) {
 					if (res[name]) return;
 

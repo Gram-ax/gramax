@@ -10,13 +10,13 @@ import { useWorkspaceToolsStore } from "../store/useWorkspaceToolsStore";
 import { answer, toolsState } from "../testUtils/toolsState";
 import { WorkspaceToolsAccountItem } from "./WorkspaceToolsAccountItem";
 
-const mockApp = { isNext: false, isLogged: true };
+const mockApp = { isDocportal: false, isLogged: true };
 const mockPushPath = jest.fn();
 const mockApi = { ensure: jest.fn<Promise<ApiResult<WorkspaceToolsState>>, [boolean?]>() };
 
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: mockPushPath }) }));
 jest.mock("@core-ui/hooks/usePlatform", () => ({
-	usePlatform: () => ({ isNext: mockApp.isNext, isWeb: !mockApp.isNext, isTauri: false }),
+	usePlatform: () => ({ isDocportal: mockApp.isDocportal, isWeb: !mockApp.isDocportal, isTauri: false }),
 }));
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -34,16 +34,21 @@ jest.mock("../api/workspaceToolsApi", () => ({
 	DISABLED_STATE: { enabled: false },
 	useWorkspaceToolsApi: () => mockApi,
 }));
-jest.mock("@ext/localization/locale/translate", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: (key: string) => key,
-	getCurrentLanguage: () => "ru",
-}));
+jest.mock("@ext/localization/locale/translate", () => {
+	const actual = jest.requireActual("@ext/localization/locale/translate");
+	return {
+		...actual,
+		// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+		__esModule: true,
+		default: (key: string, values?: Record<string, string | number>) =>
+			key.startsWith("workspace-tools.") ? actual.default(key, values, "ru") : key,
+		getCurrentLanguage: () => "ru",
+	};
+});
 
 const TOOLS = "workspace-tools";
 const OPEN = "Общие материалы";
-const HINT = "Фрагменты и шаблоны, общие для всех каталогов пространства";
+const HINT = "Фрагменты, шаблоны и скиллы, общие для всех каталогов пространства";
 const noLinks = { catalog: null, fragments: null, templates: null };
 const notThere = () => toolsState({ status: "absent", onDisk: false, links: noLinks });
 
@@ -81,7 +86,7 @@ const clickOpen = async () => {
 
 beforeEach(() => {
 	jest.clearAllMocks();
-	Object.assign(mockApp, { isNext: false, isLogged: true });
+	Object.assign(mockApp, { isDocportal: false, isLogged: true });
 	act(() => useWorkspaceToolsStore.setState({ dismissedErrorSeq: null, loadingCount: 0, workspace: null }));
 	setState(toolsState());
 });
@@ -132,7 +137,7 @@ describe("Workspace tools in the account menu on DocPortal", () => {
 		],
 		["are not there", notThere()],
 	])("are never offered, as DocPortal does not show the tools catalog, when the tools %s", async (_, state) => {
-		mockApp.isNext = true;
+		mockApp.isDocportal = true;
 		setState(state);
 
 		await renderIn("docs");

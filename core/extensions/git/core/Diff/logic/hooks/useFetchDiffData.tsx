@@ -1,5 +1,5 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import type {
 	DiffItemContentData,
 	DiffItemContentScope,
@@ -21,7 +21,7 @@ const useFetchDiffData = (props: UseFetchDiffDataProps) => {
 	const oldScope = props.oldScope || "HEAD";
 	const { isAdded, isDeleted, newPath, oldPath, isResource } = props;
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	return useCallback(
 		async (onlyNew: boolean) => {

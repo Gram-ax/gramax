@@ -15,7 +15,7 @@ import {
  */
 
 export const itemMatches = (item: HomeItem, kind: HomeItemKind, rawId: string) =>
-	kind === "catalog" ? item.type === "catalog" && item.name === rawId : item.type === "folder" && item.id === rawId;
+	kind === "catalog" ? item.type === "catalog" && item.name === rawId : item.type === kind && item.id === rawId;
 
 /** Every id in use anywhere in the layout — sections and folders share one id space (`findContainer` looks up folders across all sections). */
 export const allLayoutIds = (sections: HomeSections): string[] =>

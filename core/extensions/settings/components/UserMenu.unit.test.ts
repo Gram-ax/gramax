@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import UserMenu from "./UserMenu";
 
-const mockPlatform = { isNext: false, isTauri: false, isWeb: true };
+const mockPlatform = { isDocportal: false, isTauri: false, isWeb: true };
 const mockSession = { isCurrentEnterpriseSession: false, shouldOpenTauriGesModal: false };
 const mockOnLogoutClick = jest.fn();
 const mockRelocateToUrl = jest.fn();
@@ -17,11 +17,13 @@ jest.mock("@components/HomePage/HomeLayoutControls", () => ({
 }));
 jest.mock("@components/HomePage/leaveEditModeGuard", () => ({ leaveEditModeGuard: jest.fn().mockResolvedValue(true) }));
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({}) }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	value: {
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {
 		getAuthUrl: (_router: unknown, isLogged: boolean) => (isLogged ? "/api/auth/logout" : "/api/auth/login"),
-	},
-}));
+	};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ContextServices/ModalToOpenService/ModalToOpenService", () => ({
 	setValue: jest.fn(),
 }));
@@ -73,7 +75,19 @@ jest.mock("@ui-kit/Dropdown", () => {
 	const Element = ({ children }: { children?: ReactNode }) => React.createElement("div", null, children);
 	return {
 		DropdownMenu: Element,
-		DropdownMenuContent: Element,
+		DropdownMenuContent: ({
+			children,
+			onCloseAutoFocus,
+		}: {
+			children?: ReactNode;
+			onCloseAutoFocus?: () => void;
+		}) =>
+			React.createElement(
+				"div",
+				null,
+				children,
+				React.createElement("button", { onClick: onCloseAutoFocus, type: "button" }, "Close menu"),
+			),
 		DropdownMenuGroup: Element,
 		DropdownMenuItem: ({ children, onSelect }: { children?: ReactNode; onSelect?: () => void }) =>
 			React.createElement("button", { onClick: onSelect, type: "button" }, children),
@@ -93,7 +107,7 @@ jest.mock("./ThemeMenuItem", () => ({ ThemeMenuItem: () => null }));
 
 describe("UserMenu", () => {
 	afterEach(() => {
-		mockPlatform.isNext = false;
+		mockPlatform.isDocportal = false;
 		mockSession.isCurrentEnterpriseSession = false;
 		jest.clearAllMocks();
 	});
@@ -111,7 +125,7 @@ describe("UserMenu", () => {
 	});
 
 	it("signs the portal reader out through the portal logout route", () => {
-		mockPlatform.isNext = true;
+		mockPlatform.isDocportal = true;
 		mockSession.isCurrentEnterpriseSession = true;
 		render(createElement(UserMenu));
 
@@ -121,13 +135,17 @@ describe("UserMenu", () => {
 		expect(mockOnLogoutClick).not.toHaveBeenCalled();
 	});
 
-	it("opens the workspace sign-out in the editor", () => {
+	it("opens the workspace sign-out in the editor after the menu closes", () => {
 		mockSession.isCurrentEnterpriseSession = true;
 		render(createElement(UserMenu));
 
 		fireEvent.click(screen.getByText("sing-out"));
 
-		expect(mockOnLogoutClick).toHaveBeenCalled();
+		expect(mockOnLogoutClick).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByRole("button", { name: "Close menu" }));
+
+		expect(mockOnLogoutClick).toHaveBeenCalledTimes(1);
 		expect(mockRelocateToUrl).not.toHaveBeenCalled();
 	});
 });

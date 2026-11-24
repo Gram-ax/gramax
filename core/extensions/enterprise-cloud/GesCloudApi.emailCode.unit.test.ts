@@ -1,6 +1,7 @@
 /**
  * @jest-environment node
  */
+import { GesError } from "@ext/enterprise/errors/GesError";
 import { GesCloudApi } from "./GesCloudApi";
 
 const GES_CLOUD_URL = "https://app.gramax.test";
@@ -18,11 +19,16 @@ describe("GesCloudApi email code", () => {
 
 	describe("sendEmailCode", () => {
 		it("posts the email and reports a sent code", async () => {
-			const fetchMock = mockFetchResponse(200, { codeLength: 6, retryAfterSeconds: 60 });
+			const fetchMock = mockFetchResponse(200, { codeLength: 6, scope: "emailBlock", retryAfterSeconds: 900 });
 
 			const result = await new GesCloudApi(GES_CLOUD_URL).sendEmailCode("user@example.com");
 
-			expect(result).toEqual({ resultType: "sent", codeLength: 6, retryAfterSeconds: 60 });
+			expect(result).toEqual({
+				resultType: "sent",
+				codeLength: 6,
+				throttleReason: "sendLimitReached",
+				retryAfterSeconds: 900,
+			});
 			expect(fetchMock).toHaveBeenCalledWith(
 				`${GES_CLOUD_URL}/enterprise-cloud/sso/email/send`,
 				expect.objectContaining({
@@ -35,6 +41,7 @@ describe("GesCloudApi email code", () => {
 
 		it.each([
 			["email", "tooFrequent"],
+			["emailBlock", "sendLimitReached"],
 			["service", "serviceBusy"],
 		])("reports the remaining time when the %s limit is reached", async (scope, reason) => {
 			mockFetchResponse(429, { scope, retryAfterSeconds: 42 });
@@ -58,7 +65,9 @@ describe("GesCloudApi email code", () => {
 		it("throws on a server error", async () => {
 			mockFetchResponse(500, { message: "Failed to send email code" });
 
-			await expect(new GesCloudApi(GES_CLOUD_URL).sendEmailCode("user@example.com")).rejects.toThrow("500");
+			await expect(new GesCloudApi(GES_CLOUD_URL).sendEmailCode("user@example.com")).rejects.toEqual(
+				new GesError("unavailable"),
+			);
 		});
 	});
 
@@ -120,7 +129,7 @@ describe("GesCloudApi email code", () => {
 					code: "012345",
 					client: "desktop",
 				}),
-			).rejects.toThrow("500");
+			).rejects.toEqual(new GesError("unavailable"));
 		});
 	});
 });

@@ -6,10 +6,12 @@ import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceSe
 import useModalHistoryEntry from "@core-ui/hooks/useModalHistoryEntry";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import namedCause from "@ext/errorHandlers/logic/namedCause";
 import t from "@ext/localization/locale/translate";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import type { BpmnModelerInstance } from "@ext/markdown/elements/diagrams/diagrams/bpmn/BpmnModelerCanvas";
 import getBpmnDiagram from "@ext/markdown/elements/diagrams/diagrams/bpmn/getBpmnDiagram";
+import { reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
 import getNaturalSize from "@ext/markdown/elements/diagrams/logic/getNaturalSize";
 import type { Editor } from "@tiptap/core";
 import { Button } from "@ui-kit/Button";
@@ -39,7 +41,10 @@ const BpmnEditor = ({ editor, src, onClose }: BpmnEditorProps) => {
 	const [loadError, setLoadError] = useState<Error>(null);
 
 	const onResource = useCallback((buffer: Buffer, resourceError?: ResourceError) => {
-		if (resourceError) return setLoadError(resourceError);
+		if (resourceError) {
+			reportDiagramError(resourceError, { type: "Bpmn", phase: "editor-resource" });
+			return setLoadError(resourceError);
+		}
 		// Перечитать файл после «Сохранить» значит сбросить масштаб, выделение и историю отмен.
 		setInitialXml((loaded) => loaded ?? buffer.toString());
 	}, []);
@@ -61,7 +66,13 @@ const BpmnEditor = ({ editor, src, onClose }: BpmnEditorProps) => {
 
 		const saved = await setResource(src, xml, undefined, true);
 		if (!saved) {
-			ErrorConfirmService.notify(new DefaultError(t("diagram.error.save-failed")));
+			ErrorConfirmService.notify(
+				new DefaultError(
+					t("diagram.error.save-failed"),
+					namedCause("ResourceService.setResource", `the resource was not written: '${src}'`),
+					{ titleTemplate: { key: "diagram.error.save-failed-title", values: {} } },
+				),
+			);
 			return false;
 		}
 

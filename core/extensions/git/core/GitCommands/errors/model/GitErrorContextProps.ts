@@ -3,4 +3,6 @@ export default interface GitErrorContextProps {
 	branchName: string;
 	hash: string;
 	filePath: string;
+	/** The failure proved the repository broken and sent the catalog to recovery. */
+	repositoryBroken: boolean;
 }

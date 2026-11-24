@@ -10,6 +10,10 @@ export class FocusItemsCollector {
 		return this._items[0];
 	}
 
+	isFirst(id: SearchItemRowId) {
+		return this._map.get(id)?.index === 0;
+	}
+
 	get(id: SearchItemRowId, delta?: number): CollectableFocusItem {
 		const index = this.getIndex(id, delta);
 		if (index === undefined) return undefined;
@@ -22,6 +26,11 @@ export class FocusItemsCollector {
 
 		const newIndex = Math.min(Math.max(0, index), this._items.length - 1);
 		return this._items[newIndex];
+	}
+
+	findLink(url: Url): LinkFocusItem | undefined {
+		const href = url.toString();
+		return this._items.find((item): item is LinkFocusItem => item.type === "link" && item.url.toString() === href);
 	}
 
 	getIndex(id: SearchItemRowId, delta?: number): number | undefined {

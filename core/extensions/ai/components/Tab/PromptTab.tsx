@@ -1,7 +1,7 @@
 import TabWrapper from "@components/Layouts/LeftNavigationTabs/TabWrapper";
 import generateUniqueID from "@core/utils/generateUniqueID";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { promptStore, usePromptStore } from "@ext/ai/components/Tab/PromptStore";
 import ItemList from "@ext/articleProvider/components/ItemList";
 import PopoverUtility from "@ext/articleProvider/logic/PopoverUtility";
@@ -19,7 +19,7 @@ interface PromptTab {
 const PromptTab = ({ show }: PromptTab) => {
 	const tabWrapperRef = useRef<HTMLDivElement>(null);
 	const [height, setHeight] = useState(0);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { selectedIds, items } = usePromptStore((s) => ({ selectedIds: s.selectedIds, items: s.items }), "shallow");
 
 	const addNewNote = useCallback(async () => {

@@ -26,14 +26,12 @@ import {
 	type UserMember,
 } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import {
-	getGroupRules,
 	isMixedRole,
 	limitRepositoryEditorRoles,
 	MIXED_ROLE,
 	useGroupRoleRules,
 	useGuestRoleRules,
 } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
-import { resolveSsoGroupRole } from "@ext/enterprise/components/admin/settings/members/model/ssoGroupRoleRestrictions";
 import { buildBulkRepoChanges } from "@ext/enterprise/components/admin/settings/resources/model/buildBulkRepoChanges";
 import { useRowSelectionWithData } from "@ext/enterprise/components/admin/ui-kit/table/useRowSelection";
 import { deepEqual } from "@ext/enterprise/utils/deepEqual";
@@ -47,7 +45,7 @@ interface UseBulkRepoCardArgs {
 	onClose: () => void;
 }
 
-const getBulkRepoGroupRules = (row: BulkAccessRow<GroupMember, GesRepo>) => getGroupRules(row.ent.source);
+const isArchivedGroupRow = (row: BulkAccessRow<GroupMember, GesRepo>) => !!row.ent.isArchived;
 
 export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 	const { repos, aggregate, onApply, onClose } = args;
@@ -65,7 +63,7 @@ export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 		for (const repo of repos) {
 			const groupAccess = aggregate.repoAccesses.get(repo.id)?.groups ?? [];
 			for (const ga of groupAccess) {
-				const role = resolveSsoGroupRole(ga.group.source, ga.role);
+				const role = ga.role;
 				let ex = res.get(ga.group.id);
 				if (!ex) {
 					ex = {
@@ -104,7 +102,7 @@ export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 		getEntId: getGroupRowId,
 		getContId: getRepoRowId,
 		roleRules: groupRoleRules,
-		getRoleRules: getBulkRepoGroupRules,
+		isDisabled: isArchivedGroupRow,
 	});
 
 	const groupColumns = useMemo(
@@ -113,6 +111,8 @@ export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 				getId: (row) => row.ent.id,
 				getLabel: (row) => row.ent.name,
 				getSource: (row) => row.ent.source,
+				getRole: (row) => row.role,
+				isArchived: isArchivedGroupRow,
 			}),
 			...groupBaseColumns,
 		],
@@ -132,7 +132,8 @@ export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 	}, [selectedGroups, removeGroupRepos]);
 
 	const addSelectedGroupsToAll = useCallback(() => {
-		addGroupsToAll(selectedGroups);
+		// An archived group stays where it is: spreading it to more catalogs is a change it does not take.
+		addGroupsToAll(selectedGroups.filter((row) => !isArchivedGroupRow(row)));
 	}, [selectedGroups, addGroupsToAll]);
 
 	const isGroupApplyToAllDisabled = useMemo(

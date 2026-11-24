@@ -3,7 +3,7 @@ export const confirmsCaptionRemoval = (hasSignature: boolean, caption: string | 
 
 const toggleSignature = (
 	prev: boolean,
-	input: HTMLInputElement,
+	input: HTMLTextAreaElement,
 	updateAttributes: (attributes: { title: string }) => void,
 ): boolean => {
 	const newValue = !prev;

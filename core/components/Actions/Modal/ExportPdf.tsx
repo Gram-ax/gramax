@@ -1,3 +1,5 @@
+import ExportOptionsFields, { DescriptionWithLink } from "@components/Actions/Modal/ExportOptions/ExportOptionsFields";
+import { getExportScope, useExportForm } from "@components/Actions/Modal/ExportOptions/useExportForm";
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
@@ -7,47 +9,26 @@ import { useExportPdf } from "@ext/print/components/useExportPdf";
 import { usePdfFile } from "@ext/print/components/usePdfFile";
 import type { PdfPrintParams } from "@ext/print/types";
 import { nextFrame } from "@ext/print/utils/pagination/scheduling";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, AlertIcon, AlertTitle } from "@ui-kit/Alert";
 import { Button } from "@ui-kit/Button";
-import { CheckboxField } from "@ui-kit/Checkbox";
-import { Collapsible, CollapsibleContent } from "@ui-kit/Collapsible";
 import { Dialog, DialogBody, DialogContent } from "@ui-kit/Dialog";
-import { Form, FormField, FormFooter, FormHeader, FormStack } from "@ui-kit/Form";
+import { Form, FormFooter, FormHeader, FormStack } from "@ui-kit/Form";
 import { Loader } from "@ui-kit/Loader";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
-import { type DOMAttributes, useRef, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { z } from "zod";
+import { type DOMAttributes, useRef } from "react";
 
 interface ExportPdfProps {
 	onClose?: () => void;
 	catalogProps: ClientCatalogProps;
 	itemRefPath: string;
 	isCategory: boolean;
+	isCategoryItem: boolean;
 	title: string;
 	apiUrlCreator: ApiUrlCreator;
 	templates: string[];
 }
 
-const localStorageProvider = {
-	getProps: (): PdfPrintParams => {
-		const props = localStorage.getItem("exportPdfProps") as unknown as string;
-		const defaults = { titlePage: false, tocPage: false, titleNumber: false, articleTitle: true };
-		return props ? { ...defaults, ...JSON.parse(props) } : defaults;
-	},
-	setProps: (props: PdfPrintParams) => {
-		localStorage.setItem("exportPdfProps", JSON.stringify(props));
-	},
-};
-
 const ExportPdf = (props: ExportPdfProps) => {
-	const { templates, onClose, isCategory, catalogProps, itemRefPath, title, apiUrlCreator } = props;
-	const savedProps = localStorageProvider.getProps();
-	const defaultValues = {
-		...savedProps,
-		template: templates.includes(savedProps.template) ? savedProps.template : undefined,
-	};
+	const { templates, onClose, isCategory, isCategoryItem, catalogProps, itemRefPath, title, apiUrlCreator } = props;
 	const pdfFile = usePdfFile(title);
 	const {
 		open,
@@ -63,70 +44,22 @@ const ExportPdf = (props: ExportPdfProps) => {
 		cancelTaskRef,
 	} = useExportPdf({ onClose, savesToFile: pdfFile !== null });
 	const exportAbortRef = useRef<AbortController | null>(null);
-	const type = !itemRefPath ? "catalog" : isCategory ? "category" : "article";
-	const [useTemplate, setUseTemplate] = useState(Boolean(defaultValues.template));
+	const type = getExportScope(itemRefPath, isCategory);
+	const { form, useTemplate, onUseTemplateChange, toExportParams } = useExportForm("exportPdfProps", type, templates);
 
-	const schema = z.object({
-		titlePage: z.boolean(),
-		tocPage: z.boolean(),
-		titleNumber: z.boolean(),
-		articleTitle: z.boolean(),
-		template: z.string().optional(),
-	});
-
-	const form = useForm<z.infer<typeof schema>>({
-		resolver: zodResolver(schema),
-		defaultValues,
-		mode: "onChange",
-	});
-
-	const documentOptions = [
-		{
-			name: "titlePage" as const,
-			label: t("export.pdf.form.titlePage"),
-			description: t("export.pdf.form.titlePageDescription"),
-		},
-		{
-			name: "tocPage" as const,
-			label: t("export.pdf.form.tocPage"),
-			description: t("export.pdf.form.tocPageDescription"),
-		},
-		{
-			name: "titleNumber" as const,
-			label: t("export.pdf.form.titleNumber"),
-			description: t("export.pdf.form.titleNumberDescription"),
-		},
-	];
-
-	// A title page would repeat the article's title, a table of contents would list only it, numbering numbers articles.
-	const articleOptions = [
-		{
-			name: "articleTitle" as const,
-			label: t("export.pdf.form.articleTitle"),
-			description: t("export.pdf.form.articleTitleDescription"),
-		},
-	];
-
-	const checkboxConfig = type === "article" ? articleOptions : documentOptions;
-
-	const exportPdf = form.handleSubmit(async (params: PdfPrintParams) => {
+	const exportPdf = form.handleSubmit(async (values) => {
 		const destination =
 			pdfFile &&
 			(await chooseDestination(() => pdfFile.chooseDestination(() => void exportPdf())).catch(handleError));
 		if (pdfFile && !destination) return;
 
-		const template = useTemplate && templates.includes(params.template) ? params.template : undefined;
-		const exportParams: PdfPrintParams =
-			type === "article"
-				? { titlePage: false, tocPage: false, titleNumber: false, articleTitle: params.articleTitle, template }
-				: { ...params, articleTitle: true, template };
+		const exportParams: PdfPrintParams = toExportParams(values);
 		exportAbortRef.current?.abort();
 		cancelTaskRef.current?.();
 
 		const exportController = new AbortController();
 		exportAbortRef.current = exportController;
 
-		localStorageProvider.setProps({ ...params, template });
 		setIsExporting(true);
 		handleProgress({ stage: "exporting", ratio: 0 });
 		await nextFrame();
@@ -181,19 +114,13 @@ const ExportPdf = (props: ExportPdfProps) => {
 		<Dialog className="print:hidden" onOpenChange={onOpenChange} open={open}>
 			<DialogContent data-modal-root>
 				<Form asChild {...form}>
-					<form onSubmit={formSubmit}>
+					<form className="contents ui-kit" onSubmit={formSubmit}>
 						<FormHeader
 							description={
-								<div>
-									{t("export.pdf.form.description")}{" "}
-									<a
-										href="https://gram.ax/resources/docs/collaboration/export-docx-pdf/app"
-										rel="noreferrer"
-										target="_blank"
-									>
-										{t("more")}
-									</a>
-								</div>
+								<DescriptionWithLink
+									link="https://gram.ax/resources/docs/collaboration/export-docx-pdf/app"
+									text={t("export.form.description")}
+								/>
 							}
 							icon="file-text"
 							title={t(`export.pdf.form.title.${type}`)}
@@ -201,96 +128,19 @@ const ExportPdf = (props: ExportPdfProps) => {
 						<DialogBody>
 							<FormStack>
 								<div className="flex flex-col gap-6">
-									<div className="space-y-3">
-										<div className="space-y-5 lg:space-y-4">
-											{checkboxConfig.map((cfg) => (
-												<Controller
-													control={form.control}
-													key={cfg.name}
-													name={cfg.name}
-													render={({ field: { value, onChange, name } }) => (
-														<CheckboxField
-															checked={!!value}
-															className="items-start"
-															description={cfg.description}
-															disabled={isExporting}
-															label={cfg.label}
-															name={name}
-															onCheckedChange={(checked) => onChange(!!checked)}
-														/>
-													)}
-												/>
-											))}
-											{templates?.length > 0 && (
-												<CheckboxField
-													checked={useTemplate}
-													className="items-start"
-													description={t("export.pdf.form.templateDescription.body")}
-													disabled={isExporting}
-													label={t("export.pdf.form.template")}
-													name="useTemplate"
-													onCheckedChange={(checked) => {
-														const shouldUseTemplate = !!checked;
-														setUseTemplate(shouldUseTemplate);
-														if (!shouldUseTemplate) form.setValue("template", undefined);
-													}}
-												/>
-											)}
-										</div>
-
-										{templates?.length > 0 && (
-											<Collapsible open={useTemplate}>
-												<CollapsibleContent>
-													<FormField
-														control={({ field }) => (
-															<Select
-																onValueChange={field.onChange}
-																value={field.value || undefined}
-															>
-																<SelectTrigger
-																	disabled={isExporting}
-																	onClear={
-																		field.value
-																			? () => field.onChange(undefined)
-																			: undefined
-																	}
-																	type="button"
-																>
-																	<SelectValue placeholder={t("no-selected")} />
-																</SelectTrigger>
-																<SelectContent>
-																	{templates.map((template) => (
-																		<SelectItem
-																			data-qa={"qa-clickable"}
-																			key={template}
-																			value={template}
-																		>
-																			{template}
-																		</SelectItem>
-																	))}
-																</SelectContent>
-															</Select>
-														)}
-														description={
-															<div>
-																{t("export.pdf.form.templateDescription.body")}{" "}
-																<a
-																	href="https://gram.ax/resources/docs/collaboration/export-docx-pdf/add-custom-template/pdf"
-																	rel="noreferrer"
-																	target="_blank"
-																>
-																	{t("more")}
-																</a>
-															</div>
-														}
-														layout="vertical"
-														name="template"
-														title={t("export.pdf.form.template")}
-													/>
-												</CollapsibleContent>
-											</Collapsible>
-										)}
-									</div>
+									<ExportOptionsFields
+										articleTitleDescription={t("export.pdf.form.articleTitleDescription")}
+										disabled={isExporting}
+										form={form}
+										frontPages={{ tocPageDescription: t("export.pdf.form.tocPageDescription") }}
+										isCategoryItem={isCategoryItem}
+										onUseTemplateChange={onUseTemplateChange}
+										scope={type}
+										templateDescription={t("export.pdf.form.templateDescription")}
+										templateDocsLink="https://gram.ax/resources/docs/collaboration/export-docx-pdf/add-custom-template/pdf"
+										templates={templates}
+										useTemplate={useTemplate}
+									/>
 									{!pdfFile && (
 										<Alert>
 											<AlertIcon icon="file" />

@@ -43,7 +43,7 @@ const TemplateContentWarning = ({ initialIsOpen, onClose, action, templateName }
 				<AlertDialogHeader>
 					<AlertDialogIcon icon="alert-circle" />
 					<AlertDialogTitle>
-						{t("template.warning.content.name").replace("{{template}}", templateName)}
+						{t("template.warning.content.name", { template: templateName })}
 					</AlertDialogTitle>
 					<AlertDialogDescription>{t("template.warning.content.body")}</AlertDialogDescription>
 				</AlertDialogHeader>

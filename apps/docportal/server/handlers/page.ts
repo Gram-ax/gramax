@@ -2,12 +2,24 @@ import type { PageProps } from "@components/Pages/models/Pages";
 import Path from "@core/FileProvider/Path/Path";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import lucideIcons from "@dynamicImports/lucide-icons";
-import { getAliasRedirect } from "../../../next/logic/aliasRedirect";
-import { getNodeQuery } from "../../../next/logic/pageQueryUtils";
+import { acceptLanguageToUiLanguage, overriddenLanguage } from "@ext/localization/core/model/Language";
+import { getByPath } from "@ext/settings/logic/schemaUtils";
 import { prependBasePath } from "../../client/logic/basePath";
+import { resolveUiLanguage, toUiLanguage } from "../../shared/uiLanguage";
+import { getAliasRedirect } from "../logic/aliasRedirect";
+import { getNodeQuery } from "../logic/pageQueryUtils";
+import { readSettingsCookie } from "../logic/readSettingsCookie";
 import { renderHtml } from "../ssr/ssr";
 import type ServerContext from "../types/ServerContext";
 import withContext from "../utils/withContext";
+
+const UI_LANGUAGE_HEADER = "x-gramax-ui-language";
+
+const getPageUiLanguage = (headers: Record<string, string>) =>
+	toUiLanguage(headers[UI_LANGUAGE_HEADER]) ??
+	toUiLanguage(getByPath<unknown>(readSettingsCookie(headers.cookie), "general.language")) ??
+	toUiLanguage(overriddenLanguage) ??
+	resolveUiLanguage(acceptLanguageToUiLanguage(headers["accept-language"]));
 
 const isNaturalPath = (path: string) => {
 	const newPath = new Path(path);
@@ -47,8 +59,9 @@ const page = async (serverContext: ServerContext) => {
 		const isAdmin = path.pathname === "/admin" || path.pathname === "/admin/";
 
 		const nodeQuery = getNodeQuery(Object.fromEntries(path.searchParams), path.pathname);
+		req.headers[UI_LANGUAGE_HEADER] = getPageUiLanguage(req.headers);
 		const ctx = await app.contextFactory.fromNode({ req, res, query: nodeQuery });
-		const data = await withContext<PageProps>(ctx, () =>
+		const data: PageProps = await withContext(ctx, () =>
 			commands.page.getPageData.do({ path: fullPath, ctx, options: { mode: "read" } }),
 		);
 
@@ -66,7 +79,7 @@ const page = async (serverContext: ServerContext) => {
 			);
 
 		await lucideIcons();
-		const html = renderHtml(isAdmin, data, req.headers.cookie);
+		const html = withContext(ctx, () => renderHtml(isAdmin, data, req.headers.cookie));
 		// The admin page is drawn over the page data of `/admin`, which finds no catalog of that name.
 		const status = isAdmin ? 200 : articleProps?.errorCode || 200;
 		return res.mergeInto(new Response(html, { status, headers: { "Content-Type": "text/html" } }));

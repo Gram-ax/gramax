@@ -1,4 +1,5 @@
 import ConfluenceServerAPI from "@ext/confluence/core/api/ConfluenceServerAPI";
+import { resolveConfluenceServerUrl } from "@ext/confluence/core/server/logic/confluenceServerUrl";
 import convertHTMLUnsupportedNode from "@ext/confluence/core/server/logic/convertHTMLUnsupportedNode";
 import type ConfluenceServerSourceData from "@ext/confluence/core/server/model/ConfluenceServerSourceData.schema";
 import type HTMLNodeConverter from "@ext/confluence/core/server/model/HTMLNodeConverter";
@@ -9,7 +10,7 @@ const pageLink: HTMLNodeConverter = async (pageLinkNode, ctx) => {
 	const pageData = await new ConfluenceServerAPI(ctx.data as ConfluenceServerSourceData).getPageData(title);
 	if (!pageData?.link) return convertHTMLUnsupportedNode(pageLinkNode, ctx.confluencePageUrl);
 
-	const link = ctx.data.domain + pageData.link;
+	const link = resolveConfluenceServerUrl(ctx.data.domain, pageData.link);
 	const plainTextBody = pageLinkNode.querySelector("ac\\:plain-text-link-body");
 	const textContent = plainTextBody?.innerHTML.replace(/<!--|-->/g, "").replace(/\[CDATA\[|\]\]/g, "");
 

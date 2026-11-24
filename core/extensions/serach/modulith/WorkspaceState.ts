@@ -12,6 +12,8 @@ import { Lock, MultiLock, SemaphoreLock } from "@ics/article-search-utils";
 
 export const CATALOG_PARALLEL_LIMIT = 5;
 
+export type IndexingProgress = { progress: ProgressManager; resourceProgress: ProgressManager };
+
 export class WorkspaceState {
 	private readonly _indexingLock = new Lock();
 	private readonly _resourceIndexingLock = new MultiLock();
@@ -21,7 +23,11 @@ export class WorkspaceState {
 	private readonly _catalogReindexPending = new Set<string>();
 	private readonly _indexingProgressManager = new DefaultProgressManager();
 	private readonly _resourceIndexingProgressManager = new DefaultProgressManager();
+	private readonly _refreshProgressManager = new DefaultProgressManager();
+	private _indexVersion = 0;
 	private readonly _indexedCatalogs = new Set<string>();
+	/** Changes seen per catalog: a pass that saw a change land meanwhile has not indexed it. */
+	private readonly _catalogChanges = new Map<string, number>();
 	private readonly _indexingCatalogs = new Set<string>();
 	private readonly _failedCatalogs = new Set<string>();
 	private _indexingStarted = false;
@@ -47,6 +53,21 @@ export class WorkspaceState {
 
 	get resourceIndexingProgressManager(): ProgressManager {
 		return this.resourceSearchEnabled ? this._resourceIndexingProgressManager : NullProgressManager.instance();
+	}
+
+	/** A first build reports progress to the search dialog; refreshing a built index only tells the healthcheck. */
+	progressManagers(firstBuild: boolean): IndexingProgress {
+		return firstBuild
+			? { progress: this.indexingProgressManager, resourceProgress: this.resourceIndexingProgressManager }
+			: { progress: this._refreshProgressManager, resourceProgress: NullProgressManager.instance() };
+	}
+
+	get indexVersion(): number {
+		return this._indexVersion;
+	}
+
+	bumpIndexVersion(): void {
+		this._indexVersion++;
 	}
 
 	get resourceParsingLock(): MultiLock {
@@ -80,14 +101,21 @@ export class WorkspaceState {
 		return this._indexedCatalogs.has(catalogName);
 	}
 
-	markIndexedCatalog(catalogName: string): void {
-		this._indexedCatalogs.add(catalogName);
+	/** What `markIndexedCatalog` compares with: take it when a pass starts. */
+	catalogChanges(catalogName: string): number {
+		return this._catalogChanges.get(catalogName) ?? 0;
+	}
+
+	/** A pass that started at `changesAtStart` and saw a change land meanwhile leaves the catalog for the next one. */
+	markIndexedCatalog(catalogName: string, changesAtStart = this.catalogChanges(catalogName)): void {
+		if (changesAtStart === this.catalogChanges(catalogName)) this._indexedCatalogs.add(catalogName);
 		this._indexingCatalogs.delete(catalogName);
 		this._failedCatalogs.delete(catalogName);
 	}
 
 	resetIndexedCatalog(catalogName: string): void {
 		this._indexedCatalogs.delete(catalogName);
+		this._catalogChanges.set(catalogName, this.catalogChanges(catalogName) + 1);
 	}
 
 	startCatalogHealthcheck(catalogName: string): void {
@@ -120,8 +148,15 @@ export class WorkspaceState {
 	private _indexingHealth(): SearchRuntimeHealth {
 		return {
 			phase: "indexing",
-			progress: this._indexingProgressManager.getTotalProgress(),
-			lastProgressAt: this._indexingProgressManager.getLastProgressAt() ?? this._lastIndexingActivityAt,
+			progress: (this._indexingProgressManager.hasProgresses()
+				? this._indexingProgressManager
+				: this._refreshProgressManager
+			).getTotalProgress(),
+			lastProgressAt: latest(
+				this._indexingProgressManager.getLastProgressAt(),
+				this._refreshProgressManager.getLastProgressAt(),
+				this._lastIndexingActivityAt,
+			),
 		};
 	}
 
@@ -147,3 +182,8 @@ export class WorkspaceState {
 		return new CombinedProgressManager(pms);
 	}
 }
+
+const latest = (...times: (number | undefined)[]): number | undefined => {
+	const known = times.filter((time) => time !== undefined);
+	return known.length ? Math.max(...known) : undefined;
+};

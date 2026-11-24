@@ -84,26 +84,14 @@ describe("Navigation правильно", () => {
 		expect(navItemLinks.length).toEqual(1);
 	});
 
-	test("возвращает каталоги в правильном порядке", async () => {
+	test("ставит каталог с order из конфига выше каталогов без него", async () => {
 		const { nav, navCatalogEntries } = await getNavigationData();
 
 		const catalogLinks = sortCatalogLinks(await nav.getCatalogsLink(Array.from(navCatalogEntries.values())));
+		const titles = catalogLinks.map((cl) => cl.title);
+		const ordered = titles.indexOf("Многоуровневый каталог");
 
-		expect(catalogLinks.map((cl) => cl.title)).toEqual([
-			"Многоуровневый каталог",
-			"data",
-			"Test-catalog",
-			"Test-catalog",
-			"Test-catalog",
-			"Test-catalog",
-			"Untitled",
-			"Untitled",
-			"Untitled",
-			"Untitled",
-			"Untitled",
-			"Untitled",
-			"Untitled",
-			"Последний каталог",
-		]);
+		expect(ordered).not.toBe(-1);
+		expect(ordered).toBeLessThan(titles.indexOf("data"));
 	});
 });

@@ -1,52 +1,28 @@
-import { GRAMAX_EDITOR_URL } from "@app/config/const";
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import type Context from "@core/Context/Context";
-import type { Article } from "@core/FileStructue/Article/Article";
-import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
-import Healthcheck, { type CatalogErrors } from "../../../core/extensions/healthcheck/logic/Healthcheck";
+import type { HealthcheckResult } from "@ext/healthcheck/logic/errorCheckLevels";
+import runHealthcheck from "@ext/healthcheck/logic/runHealthcheck";
 import { Command } from "../../types/Command";
 
-const healthcheck: Command<{ ctx: Context; catalogName: string }, CatalogErrors> = Command.create({
-	path: "healthcheck",
+const healthcheck: Command<{ ctx: Context; catalogName: string; filePaths?: string[] }, HealthcheckResult> =
+	Command.create({
+		path: "healthcheck",
 
-	kind: ResponseKind.json,
+		kind: ResponseKind.json,
 
-	middlewares: [new AuthorizeMiddleware()],
+		middlewares: [new AuthorizeMiddleware()],
 
-	async do({ ctx, catalogName }) {
-		const { wm, sitePresenterFactory, parserContextFactory } = this._app;
-		const workspace = wm.current();
+		async do({ ctx, catalogName, filePaths }) {
+			const catalog = await this._app.wm.current().getCatalog(catalogName, ctx);
+			if (!catalog) return;
+			return await runHealthcheck(this._app, ctx, catalog, filePaths);
+		},
 
-		const catalog = await workspace.getCatalog(catalogName, ctx);
-		const fp = workspace.getFileProvider();
-
-		if (!catalog) return;
-
-		await sitePresenterFactory.fromContext(ctx).parseAllItems(catalog);
-
-		const commentProvider = catalog.customProviders.commentProvider;
-		const articles = catalog.getContentItems();
-
-		const getParserContextFromArticle = (article: Article) =>
-			parserContextFactory.fromArticle(
-				article,
-				catalog,
-				convertContentToUiLanguage(ctx.contentLanguage || catalog?.props?.language),
-			);
-
-		await commentProvider.parseCatalogComments(articles, getParserContextFromArticle);
-
-		const editorUrl = this._app.settings.resolveServices(workspace)?.["web-editor"]?.endpoint || GRAMAX_EDITOR_URL;
-		const healthcheck = new Healthcheck(fp, catalog, editorUrl.replace(/\/+$/, ""));
-
-		return await healthcheck.checkCatalog();
-	},
-
-	params(ctx, q) {
-		const catalogName = q.catalogName;
-		return { ctx, catalogName };
-	},
-});
+		params(ctx, q, body) {
+			const { filePaths } = (body ?? {}) as { filePaths?: string[] };
+			return { ctx, catalogName: q.catalogName, filePaths };
+		},
+	});
 
 export default healthcheck;

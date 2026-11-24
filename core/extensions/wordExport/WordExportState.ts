@@ -1,3 +1,4 @@
+import type Context from "@core/Context/Context";
 import type { ItemFilter } from "@core/FileStructue/Catalog/Catalog";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
@@ -7,7 +8,6 @@ import docx from "@dynamicImports/docx";
 import type UiLanguage from "@ext/localization/core/model/Language";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import { createParagraph } from "@ext/wordExport/createParagraph";
-import type { ExportType } from "@ext/wordExport/ExportType";
 import type { OrderedListStarts } from "@ext/wordExport/lists/orderedListStarts";
 import { NON_BREAKING_SPACE } from "@ext/wordExport/options/wordExportSettings";
 import { createContent } from "@ext/wordExport/TextWordGenerator";
@@ -26,13 +26,13 @@ export class WordSerializerState {
 		private _resourceManager: ResourceManager,
 		private _linkResourceManager: LinkResourceManager,
 		private _language: UiLanguage,
-		private _exportType: ExportType,
 		private readonly _titlesMap: Map<string, TitleInfo>,
 		private readonly _orderedListStarts: OrderedListStarts,
 		private readonly _articleName: string,
 		private readonly _order: string,
 		private _catalog: ContextualCatalog<CatalogProps>,
 		private _itemsFilter: ItemFilter[],
+		private readonly _ctx: Context,
 	) {}
 
 	async renderInline(parent: Tag | JSONContent, addOptions?: AddOptionsWord): Promise<ParagraphChild[]> {
@@ -60,13 +60,13 @@ export class WordSerializerState {
 						resourceManager: this._resourceManager,
 						linkResourceManager: this._linkResourceManager,
 						language: this._language,
-						exportType: this._exportType,
 						titlesMap: this._titlesMap,
 						orderedListStarts: this._orderedListStarts,
 						articleName: this._articleName,
 						order: this._order,
 						catalog: this._catalog,
 						itemsFilter: this._itemsFilter,
+						ctx: this._ctx,
 					},
 				});
 			}),
@@ -106,7 +106,6 @@ export class WordSerializerState {
 			addOptions,
 			wordRenderContext: {
 				parserContext: this._parserContext,
-				exportType: this._exportType,
 				resourceManager: this._resourceManager,
 				linkResourceManager: this._linkResourceManager,
 				language: this._language,
@@ -116,6 +115,7 @@ export class WordSerializerState {
 				order: this._order,
 				catalog: this._catalog,
 				itemsFilter: this._itemsFilter,
+				ctx: this._ctx,
 			},
 		});
 	}

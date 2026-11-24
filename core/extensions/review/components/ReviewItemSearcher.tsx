@@ -7,7 +7,8 @@ import { PopoverInput } from "@ui-kit/Input";
 import { useState } from "react";
 
 export const ReviewItemSearcher = () => {
-	const { setSearchQuery } = useReviewStore((s) => ({
+	const { searchQuery, setSearchQuery } = useReviewStore((s) => ({
+		searchQuery: s.searchQuery,
 		setSearchQuery: s.setSearchQuery,
 	}));
 
@@ -17,6 +18,10 @@ export const ReviewItemSearcher = () => {
 	useWatch(() => {
 		setSearchQuery(debouncedSearch);
 	}, [debouncedSearch]);
+
+	useWatch(() => {
+		if (!searchQuery) setSearchInput("");
+	}, [searchQuery]);
 
 	return (
 		<div className="pb-1.5 px-3">

@@ -3,7 +3,7 @@ import type Path from "@core/FileProvider/Path/Path";
 import type ResourceManager from "@core/Resource/ResourceManager";
 import type { Crop, ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
 import { BaseImageProcessor } from "@ext/markdown/elements/image/export/BaseImageProcessor";
-import type { GetImageByPathOptions } from "@ext/markdown/elements/image/export/NextImageProcessor";
+import type { GetImageByPathOptions } from "@ext/markdown/elements/image/export/NodeImageProcessor";
 import { ImageDimensionsFinder } from "@ext/markdown/elements/image/word/ImageDimensionsFinder";
 import { MAX_WIDTH } from "@ext/pdfExport/config";
 
@@ -16,6 +16,7 @@ export class PDFImageExporter {
 		crop?: Crop,
 		objects?: ImageObject[],
 		scale?: number,
+		pngOrJpegOnly?: boolean,
 	) {
 		const options: GetImageByPathOptions = {
 			path,
@@ -26,12 +27,34 @@ export class PDFImageExporter {
 			crop,
 			objects,
 			scale,
+			pngOrJpegOnly,
 		};
 		const { imageBuffer, size } = await resolveModule("getImageByPath")(options);
 
 		const base64 = PDFImageExporter._bufferToBase64(imageBuffer);
 
 		return { base64, size };
+	}
+
+	/** pdfmake embeds PNG and JPEG only: an image of another format would fail the whole document. */
+	static async getEmbeddableImageByPath(
+		path: Path,
+		resourceManager: ResourceManager,
+		maxWidth: number,
+		maxHeight: number,
+	) {
+		if (path.extension?.toLowerCase() === "svg")
+			return PDFImageExporter.getImageFromSvgPath(path, resourceManager, maxWidth);
+		return PDFImageExporter.getImageByPath(
+			path,
+			resourceManager,
+			maxWidth,
+			maxHeight,
+			undefined,
+			undefined,
+			undefined,
+			true,
+		);
 	}
 
 	static async getImageFromDiagramString(svgCode: string, fitContent = false, maxWidth?: number) {

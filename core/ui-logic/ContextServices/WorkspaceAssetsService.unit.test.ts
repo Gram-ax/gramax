@@ -9,20 +9,18 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	default: { fetch: jest.fn() },
 }));
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: {
-		value: {
-			getHomeLogo: (path: string, theme: string) => ({
-				pathname: `/api/workspace/assets/homeLogo/get`,
-				path,
-				theme,
-			}),
-			getCustomStyleAsset: (path: string) => ({ pathname: `/api/workspace/assets/getCustomStyle`, path }),
-		},
-	},
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const apiUrlCreator = {
+		getHomeLogo: (path: string, theme: string) => ({
+			pathname: `/api/workspace/assets/homeLogo/get`,
+			path,
+			theme,
+		}),
+		getCustomStyleAsset: (path: string) => ({ pathname: `/api/workspace/assets/getCustomStyle`, path }),
+	};
+	const getCreator = () => apiUrlCreator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 
 const mockFetch = FetchService.fetch as jest.MockedFunction<typeof FetchService.fetch>;
 

@@ -4,5 +4,8 @@ export { usePanelScope } from "./panel/usePanelScope";
 export { WorkspaceToolsManage } from "./picker/WorkspaceToolsManage";
 export { WorkspaceToolsPicker } from "./picker/WorkspaceToolsPicker";
 export { useWorkspaceToolsStatus } from "./root/useWorkspaceToolsStatus";
+export { useIsWorkspaceTemplate } from "./store/useIsWorkspaceTemplate";
+export { useOpenNamedTool, useOpenTool } from "./store/useOpenTool";
 export { useToolsEnabled } from "./store/useWorkspaceToolsStore";
+export { useToolTitle } from "./tree/useToolTitle";
 export { WorkspaceToolsRoot } from "./WorkspaceToolsRoot";

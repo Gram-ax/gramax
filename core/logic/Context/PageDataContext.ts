@@ -16,6 +16,7 @@ export type ClientSettings =
 
 interface PageDataContext {
 	domain: string;
+	installationId: string | null;
 	isLogged: boolean;
 	isArticle: boolean;
 	pdfTemplates: string[];
@@ -23,6 +24,7 @@ interface PageDataContext {
 	user: {
 		info: UserInfo;
 		sessionExpired?: boolean;
+		isGuest: boolean;
 	};
 	language: {
 		content: ContentLanguage;
@@ -40,6 +42,7 @@ interface PageDataContext {
 		cloudServiceUrl: string;
 		isRelease: boolean;
 		isReadOnly: boolean;
+		isCatalogReadOnly?: boolean;
 		isProduction: boolean;
 		forceUiLangSync: boolean;
 		enterpriseCloud: EnterpriseCloudConfig;

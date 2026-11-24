@@ -15,35 +15,18 @@ viewTest.describe("Catalog views", () => {
 		await expect(viewItem).toBeVisible();
 		await viewItem.click();
 
-		closeViewsPopover();
+		await closeViewsPopover();
 		await expect(sharedPage.getByText("Second children category one")).toBeVisible();
 
 		await expect(sharedPage.getByText("123")).toBeVisible();
 		await expect(sharedPage.getByText("John Smith")).not.toBeVisible();
 	});
 
-	viewTest("apply temporary view filtering correctly", async ({ catalogPage, sharedPage, openViewsPopover }) => {
-		await openViewsPopover();
-
-		const dropdown = new Dropdown(sharedPage, sharedPage.getByTestId("catalog-view-add-property-trigger").nth(0));
-		await dropdown.open();
-
-		await dropdown.assertHasItem({ title: "Assignee" });
-		await dropdown.findItemByTitle("Assignee").then((item) => item.click());
-
-		const shouldClickTextButtons = ["John Smith", "Elizabeth Swann"];
-
-		const popoverLocator = sharedPage.getByRole("dialog");
-		for (const textButton of shouldClickTextButtons) {
-			await popoverLocator.getByText(textButton).click();
-		}
-
-		const leftNavigationLayout = catalogPage.articleTree;
-		await expect(leftNavigationLayout.getByText("First children category one")).not.toBeVisible();
-		await expect(leftNavigationLayout.getByText("Firt children category two")).not.toBeVisible();
-	});
-
 	viewTest("save temporary view correctly", async ({ catalogPage, sharedPage, openViewsPopover }) => {
+		const leftNavigationLayout = catalogPage.articleTree;
+		await expect(leftNavigationLayout.getByText("First children category one")).toBeVisible();
+		await expect(leftNavigationLayout.getByText("Firt children category two")).toBeVisible();
+
 		await openViewsPopover();
 
 		const dropdown = new Dropdown(sharedPage, sharedPage.getByTestId("catalog-view-add-property-trigger").nth(0));
@@ -59,9 +42,11 @@ viewTest.describe("Catalog views", () => {
 			await popoverLocator.getByText(textButton).click();
 		}
 
-		const leftNavigationLayout = catalogPage.articleTree;
 		await expect(leftNavigationLayout.getByText("First children category one")).not.toBeVisible();
 		await expect(leftNavigationLayout.getByText("Firt children category two")).not.toBeVisible();
+		// Articles of the assignees left in the filter stay.
+		await expect.soft(leftNavigationLayout.getByText("Second children category one")).toBeVisible();
+		await expect.soft(leftNavigationLayout.getByText("Third children category one")).toBeVisible();
 
 		await popoverLocator.getByRole("button", { name: "Save" }).click();
 

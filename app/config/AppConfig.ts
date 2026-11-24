@@ -157,10 +157,9 @@ export const getConfig = (): AppConfig => {
 		paths: getPaths(),
 		services: getServices(),
 		isReadOnly:
-			getExecutingEnvironment() === "next" ||
+			getExecutingEnvironment() === "docportal" ||
 			getExecutingEnvironment() === "static" ||
-			getExecutingEnvironment() === "cli" ||
-			getExecutingEnvironment() === "docportal",
+			getExecutingEnvironment() === "cli",
 
 		portalAi: {
 			enabled: aiEnabled,
@@ -229,15 +228,11 @@ export const getConfig = (): AppConfig => {
 		allowedGramaxUrls: (env("ALLOWED_GRAMAX_URLS") || null)?.split(",").map((origin) => origin.trim()) || [],
 
 		versioning: {
-			enabled: ["next", "tauri", "web"].includes(getExecutingEnvironment()),
+			enabled: ["docportal", "tauri", "web"].includes(getExecutingEnvironment()),
 		},
 	} as AppConfig;
 
-	if (getExecutingEnvironment() === "next" && !global.config.tokens.cookie) {
-		console.warn("WARNING: You need to set COOKIE_SECRET if you run gramax in production.");
-	}
-
-	if (getExecutingEnvironment() === "next" && !global.config.tokens.healthcheck) {
+	if (getExecutingEnvironment() === "docportal" && !global.config.tokens.healthcheck) {
 		console.warn("WARNING: You need to set HEALTHCHECK_TOKEN if you run gramax in production.");
 	}
 

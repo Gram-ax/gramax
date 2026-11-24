@@ -37,6 +37,8 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 	const isAdd = !group;
 	const isSystemOrSso = !isAdd && (!group || isSystemGroup(group));
 	const isSso = group?.source === GroupSource.SSO_GROUPS;
+	const isArchived = !!group?.isArchived;
+	const isArchivedRow = useCallback(() => isArchived, [isArchived]);
 
 	const { ssoUsersEnabled } = useSettings();
 
@@ -45,13 +47,13 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 	const [submitAttempted, setSubmitAttempted] = useState(false);
 
 	const wasWorkspaceOwner = group?.isWorkspaceOwner ?? false;
-	const [isOwner, setIsOwner] = useState(isSso ? false : wasWorkspaceOwner);
+	const [isOwner, setIsOwner] = useState(wasWorkspaceOwner);
 	const groupId = isAdd ? name.trim() : group.id;
 
 	const accessPickerState = useOpenState({ keyBase: "access" });
 	const userPickerState = useOpenState({ keyBase: "user" });
 
-	const { roleRules } = useGroupRoleRules(group?.source);
+	const { roleRules } = useGroupRoleRules();
 	const originalAccesses = useMemo(
 		() => (group ? (aggregate.groupAccesses.get(group.id) ?? []) : []),
 		[group, aggregate],
@@ -60,7 +62,7 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 	const [accessRowsMap, setAccessRowsMap] = useState(() => {
 		const res = new Map<string, MemberAccess>();
 		originalAccesses.forEach((x) => {
-			res.set(x.resourceId, isSso ? { ...x, role: "reader" } : x);
+			res.set(x.resourceId, x);
 		});
 		return res;
 	});
@@ -75,6 +77,7 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 		rowsMap: accessRowsMap,
 		setRowsMap: setAccessRowsMap,
 		roleRules,
+		isDisabled: isArchivedRow,
 	});
 
 	const accessRows = useMemo(() => [...accessRowsMap.values()], [accessRowsMap]);
@@ -148,7 +151,9 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 		[ssoUsersEnabled],
 	);
 
-	const buildChanges = useCallback(() => {
+	const buildChanges = useCallback((): AccessChange[] => {
+		// An archived group opens read-only: the one thing its card can save is the restore.
+		if (isArchived) return [{ kind: "setGroupArchived", groupId: group.id, archived: false }];
 		return buildGroupChanges({
 			isAdd,
 			id: groupId,
@@ -174,15 +179,17 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 		group?.source,
 		group?.name,
 		name,
+		isArchived,
+		group?.id,
 	]);
 
-	const isDuplicate = useCallback(
-		(id: string) => {
+	const findDuplicate = useCallback(
+		(id: string): GroupMember | undefined => {
 			const trimmed = id.trim();
-			if (!trimmed) return false;
+			if (!trimmed) return undefined;
 			return (
-				(isAdd && aggregate.groupsById.has(trimmed)) ||
-				aggregate.groups.some((existing) => existing.id !== group?.id && existing.name === trimmed)
+				(isAdd ? aggregate.groupsById.get(trimmed) : undefined) ??
+				aggregate.groups.find((existing) => existing.id !== group?.id && existing.name === trimmed)
 			);
 		},
 		[aggregate.groupsById, aggregate.groups, group?.id, isAdd],
@@ -192,10 +199,16 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 		(id: string) => {
 			const trimmed = id.trim();
 			if (!trimmed) return t("enterprise.admin.groups.errors.name-required");
-			if (isDuplicate(trimmed)) return t("enterprise.admin.groups.errors.exists");
+			const duplicate = findDuplicate(trimmed);
+			if (duplicate)
+				return t(
+					duplicate.isArchived
+						? "enterprise.admin.groups.archive.exists"
+						: "enterprise.admin.groups.errors.exists",
+				);
 			return null;
 		},
-		[isDuplicate],
+		[findDuplicate],
 	);
 
 	const handleNameBlur = useCallback(() => {
@@ -231,14 +244,16 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 	});
 
 	return {
+		readOnly: isArchived,
 		data: {
 			name,
 			setName: handleNameChange,
 			nameError,
 			onNameBlur: handleNameBlur,
-			nameReadonly: isSystemOrSso,
+			nameReadonly: isSystemOrSso || isArchived,
 			isWorkspaceOwner: isOwner,
-			isWorkspaceOwnerDisabled: isSso,
+			isSso,
+			isWorkspaceOwnerDisabled: isArchived,
 			setWorkspaceOwner: setIsOwner,
 		},
 		access: {

@@ -7,6 +7,8 @@ type DeferOpts = { onDone: (pathname: string) => void; onFinally: (pathname?: st
 const mockDeferOpts: DeferOpts[] = [];
 const mockRouter = { path: "/gx/catalog/article", pushPath: jest.fn() };
 const mockPage = { catalogName: "catalog", articlePath: "catalog/article.md" };
+const mockEditor = { isDestroyed: false, view: {} };
+const mockStopVideoUploadsForRevision = jest.fn();
 let mockAttached = false;
 
 jest.mock("@core-ui/hooks/useApi", () => ({
@@ -27,6 +29,10 @@ jest.mock("@ext/git/core/Diff/logic/live/liveDiffStore", () => ({
 	disableLiveDiff: jest.fn(),
 	useLiveDiffAttached: () => mockAttached,
 }));
+jest.mock("@core-ui/stores/EditorStore", () => ({ getEditorStore: () => ({ editor: mockEditor }) }));
+jest.mock("@ext/markdown/elements/video/edit/logic/videoUploads", () => ({
+	stopVideoUploadsForRevision: (...args: unknown[]) => mockStopVideoUploadsForRevision(...args),
+}));
 
 const opening = () => revisionCatalogStore.getState().openingRevision;
 const lastDeferOpts = () => mockDeferOpts[mockDeferOpts.length - 1];
@@ -35,6 +41,7 @@ describe("useGotoRevision", () => {
 	beforeEach(() => {
 		mockDeferOpts.length = 0;
 		mockRouter.pushPath.mockClear();
+		mockStopVideoUploadsForRevision.mockClear();
 		mockPage.catalogName = "catalog";
 		mockPage.articlePath = "catalog/article.md";
 		mockAttached = false;
@@ -48,6 +55,7 @@ describe("useGotoRevision", () => {
 		expect(opening()).toBe("c1");
 
 		act(() => lastDeferOpts().onDone("gx/catalog:commit-c1/article"));
+		expect(mockStopVideoUploadsForRevision).toHaveBeenCalledWith(mockEditor.view);
 		expect(mockRouter.pushPath).toHaveBeenCalledWith("gx/catalog:commit-c1/article", { diff: "1" });
 		expect(opening()).toBe("c1");
 
@@ -62,6 +70,7 @@ describe("useGotoRevision", () => {
 		act(() => void result.current("head"));
 		act(() => lastDeferOpts().onDone("gx/catalog/article"));
 
+		expect(mockStopVideoUploadsForRevision).not.toHaveBeenCalled();
 		expect(opening()).toBeNull();
 	});
 

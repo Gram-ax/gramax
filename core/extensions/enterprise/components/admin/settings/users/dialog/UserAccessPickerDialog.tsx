@@ -84,15 +84,9 @@ const EnterpriseUserAccessPickerDialogContent = (props: UserAccessPickerDialogCo
 					<AddUserSheet
 						existingKeys={existingIds}
 						onCreate={(id: string) => {
-							actions.createNew(id);
-							setCreatedUsers((prev) => [
-								...prev,
-								{
-									value: id,
-									isEditor: false,
-									isWorkspaceOwner: false,
-								},
-							]);
+							const user: UserMember = { value: id, isEditor: false, isWorkspaceOwner: false };
+							actions.createNew(user);
+							setCreatedUsers((prev) => [...prev, user]);
 						}}
 						onOpenChange={setAddNewOpen}
 						open={addNewOpen}

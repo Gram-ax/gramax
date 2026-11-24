@@ -1,4 +1,6 @@
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { prepareLinkedCatalog, remoteCatalogUrl } from "../catalog-setup";
 
 test.use({ isolated: false });
@@ -9,7 +11,9 @@ const BRANCH = "dev";
 let catalogName: string;
 
 test.describe("create a branch", () => {
-	test("links a fresh catalog to its repository", async ({ catalogPage, sharedPage, tempRepoName }) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareLinkedCatalog(catalogPage, sharedPage, { name: catalogName });
 
@@ -25,14 +29,34 @@ test.describe("create a branch", () => {
 		await git.assertCurrentBranch(BRANCH);
 	});
 
-	test("the new branch is listed next to master", async ({ catalogPage }) => {
+	test("the new branch is listed next to master and goes away once deleted", async ({ catalogPage, sharedPage }) => {
 		await catalogPage.goto(remoteCatalogUrl(catalogName, undefined, BRANCH));
-
 		const git = catalogPage.git();
-		await git.assertCurrentBranch(BRANCH);
-		await git.assertBranchListed("master");
 
-		await git.switchBranch("master");
-		await git.assertBranchListed(BRANCH);
+		await test.step("the new branch is listed next to master", async () => {
+			await git.assertCurrentBranch(BRANCH);
+			await git.assertBranchListed("master");
+
+			await git.switchBranch("master");
+			await git.assertBranchListed(BRANCH);
+		});
+
+		await test.step("nothing is left to publish after the checkout", async () => {
+			await git.assertNothingToPublish();
+			await git.closePublish();
+		});
+
+		await test.step("the branch disappears from the list once deleted", async () => {
+			await git.deleteBranch(BRANCH);
+			await git.assertBranchNotListed(BRANCH);
+		});
+
+		await test.step("the branch is still gone after a reload", async () => {
+			// `goto` on the address already open does nothing, so the reload is made by hand.
+			await sharedPage.reload();
+			await catalogPage.waitForLoad();
+			await git.assertCurrentBranch("master");
+			await git.assertBranchNotListed(BRANCH);
+		});
 	});
 });

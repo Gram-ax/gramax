@@ -88,12 +88,12 @@ describe("applyGroupWorkspaceOwner", () => {
 		expect(workspace.access).toEqual({ workspaceOwner: { gxGroups: ["qa"], users: [] } });
 	});
 
-	it("does not grant workspaceOwner to an sso group", () => {
+	it("grants workspaceOwner to an sso group", () => {
 		const workspace = makeWorkspace(owner({ gxGroups: ["dev"] }));
 
 		applyGroupWorkspaceOwner(workspace, "sso-dev", GroupSource.SSO_GROUPS, true);
 
-		expect(workspace.access).toEqual({ workspaceOwner: { gxGroups: ["dev"], users: [] } });
+		expect(workspace.access).toEqual({ workspaceOwner: { gxGroups: ["dev"], ssoGroups: ["sso-dev"], users: [] } });
 	});
 
 	it("revokes an sso group", () => {

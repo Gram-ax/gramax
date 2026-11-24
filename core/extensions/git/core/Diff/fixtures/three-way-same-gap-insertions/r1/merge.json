@@ -1,0 +1,11 @@
+{
+	"note": "Two different paragraphs inserted into the same gap. Order is a decision, and the merge has no way to make it.",
+	"merged": ["Release notes", "First paragraph.", "Second paragraph.", "Third paragraph."],
+	"conflicts": [
+		{
+			"base": [],
+			"mine": ["Mine note."],
+			"incoming": ["Incoming note."]
+		}
+	]
+}

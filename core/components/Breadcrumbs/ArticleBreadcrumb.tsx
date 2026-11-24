@@ -8,9 +8,14 @@ import { DeleteItemButton } from "@ext/item/actions/DeleteItemButton";
 import ItemMenu from "@ext/item/EditMenu";
 import { useCurrentItemActions } from "@ext/item/useCurrentItemActions";
 import t from "@ext/localization/locale/translate";
+import {
+	isReadOnlyGroup,
+	useNavigationTreeStore,
+} from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
 import { isGroupNode } from "@ext/navigation/catalog/SidebarNavigation/utils/isGroupNode";
 import NavigationDropdown from "@ext/navigation/components/NavigationDropdown";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
+import { ArticleTemplatesDropdown } from "@ext/templates/components/TemplatePicker/ArticleTemplatesDropdown";
 import { IconButton } from "@ui-kit/Button";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { useMemo, useRef } from "react";
@@ -42,6 +47,8 @@ const ArticleBreadcrumb = ({ className, itemLinks, hasPreview, showActions = tru
 	);
 
 	const { itemLink, setItemLink, isDeleteOnly, isMenuVisible } = useCurrentItemActions(itemLinks, showActions);
+	const isReadOnlyItem = useNavigationTreeStore((s) => !!itemLink && isReadOnlyGroup(s, itemLink.ref.path));
+	const showTemplates = isMenuVisible && !isDeleteOnly && !isReadOnlyItem;
 
 	return (
 		<ComponentVariantProvider variant="glass">
@@ -54,6 +61,13 @@ const ArticleBreadcrumb = ({ className, itemLinks, hasPreview, showActions = tru
 				ref={breadcrumbRef}
 			>
 				{breadcrumbItems.length > 0 && <CollapsibleBreadcrumb items={breadcrumbItems} />}
+				{showTemplates && (
+					<ArticleTemplatesDropdown
+						className="ml-auto"
+						itemRefPath={itemLink.ref.path}
+						key={itemLink.ref.path}
+					/>
+				)}
 				{isMenuVisible && (
 					<div className={EXPANDED_RIGHT_NAVIGATION_CONTENT_CLASS_NAME}>
 						<div className={actionsClassName} data-qa="qa-article-actions">

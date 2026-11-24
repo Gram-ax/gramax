@@ -5,8 +5,8 @@ import { useWatchClient } from "@core-ui/hooks/useWatch";
 // biome-ignore lint/style/noRestrictedImports: legacy styled component, migrate to Tailwind later
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
-import { useSetting } from "@ext/settings/logic/hooks";
 import Theme from "@ext/Theme/Theme";
+import { useTheme } from "@ext/Theme/useTheme";
 import { useState } from "react";
 import DarkLogo from "./logos/gramax-logo-dark.svg";
 import LightLogo from "./logos/gramax-logo-light.svg";
@@ -21,7 +21,7 @@ const useCustomLogo = (theme: Theme) => {
 const AppLoader = ({ className }: { className?: string }) => {
 	const { isTauri } = usePlatform();
 	const [show, setShow] = useState(!isTauri);
-	const [theme] = useSetting("general.theme");
+	const theme = useTheme();
 	const { logo, custom } = useCustomLogo(theme);
 
 	useWatchClient(() => {

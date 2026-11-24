@@ -4,8 +4,8 @@ import { useGetTotalCommentsByPathname } from "@ext/markdown/elements/comment/ed
 import type { ItemLink } from "../../../../../navigation/NavigationLinks";
 
 export const CommentCountNavExtension = ({ item }: { item: ItemLink }) => {
-	const { isNext, isStatic, isStaticCli } = usePlatform();
-	if (isNext || isStatic || isStaticCli) return null;
+	const { isDocportal, isStatic, isStaticCli } = usePlatform();
+	if (isDocportal || isStatic || isStaticCli) return null;
 
 	const total = useGetTotalCommentsByPathname(item.pathname);
 	return <VersionControlCommentCountSrc className="ml-[var(--distance-i-span)]" count={total} />;

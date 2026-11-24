@@ -7,7 +7,7 @@ import { BaseImageProcessor } from "@ext/markdown/elements/image/export/BaseImag
 import type {
 	GetImageByPathOptions,
 	GetImageByPathResult,
-} from "@ext/markdown/elements/image/export/NextImageProcessor";
+} from "@ext/markdown/elements/image/export/NodeImageProcessor";
 import { ImageDimensionsFinder } from "@ext/markdown/elements/image/word/ImageDimensionsFinder";
 import Annotation from "@ext/markdown/elements/image/word/imageEditor/Annotation";
 import Square from "@ext/markdown/elements/image/word/imageEditor/Square";
@@ -16,7 +16,8 @@ import { MAX_HEIGHT, SCALE } from "@ext/wordExport/options/wordExportSettings";
 
 export class WebImageProccessor extends BaseImageProcessor {
 	static async getImageByPath(options: GetImageByPathOptions): Promise<GetImageByPathResult> {
-		const { path, resourceManager, defaultValue, maxWidth, maxHeight, crop, objects, scale } = options;
+		const { path, resourceManager, defaultValue, maxWidth, maxHeight, crop, objects, scale, pngOrJpegOnly } =
+			options;
 
 		if (path.extension === "svg+xml") return await this.getImageFromSvgPath(path, resourceManager);
 
@@ -49,7 +50,22 @@ export class WebImageProccessor extends BaseImageProcessor {
 			defaultValue,
 		);
 
-		return { imageBuffer: finalImageBuffer, size: newSize };
+		const encoded =
+			pngOrJpegOnly && !this.isPngOrJpeg(finalImageBuffer) ? await this._toPng(finalImageBuffer) : null;
+		return { imageBuffer: encoded ?? finalImageBuffer, size: newSize };
+	}
+
+	private static async _toPng(imageBuffer: Buffer): Promise<Buffer> {
+		const image = await this._createImageFromBuffer(imageBuffer);
+		const canvas = document.createElement("canvas");
+		canvas.width = image.naturalWidth;
+		canvas.height = image.naturalHeight;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error(t("word.error.canvas-error"));
+		ctx.drawImage(image, 0, 0);
+		const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+		if (!blob) throw new Error(t("word.error.canvas-to-blob-error"));
+		return Buffer.from(await blob.arrayBuffer());
 	}
 
 	private static _createImageFromBuffer(buffer: Buffer): Promise<HTMLImageElement> {

@@ -33,12 +33,17 @@ class CloudApi {
 		await this._api("/api/reset-cookie", {}, false);
 	}
 
-	async getServerState(): Promise<boolean> {
+	/**
+	 * Any HTTP status counts as reachable. The cause is unwrapped from `_api`'s `DefaultError`,
+	 * whose message repeats the sentence the caller shows.
+	 */
+	async getServerState(): Promise<{ reachable: boolean; cause?: Error }> {
 		try {
 			await this._api("/api/auth-status", {}, false);
-			return true;
+			return { reachable: true };
 		} catch (e) {
-			return !!(e instanceof NetworkApiError);
+			if (e instanceof NetworkApiError) return { reachable: true };
+			return { reachable: false, cause: ((e as Error)?.cause as Error) ?? (e as Error) };
 		}
 	}
 

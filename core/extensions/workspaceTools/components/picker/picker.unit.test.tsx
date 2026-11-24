@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { ToolsTreeNode, WorkspaceToolsState } from "../../model/types";
 import { useWorkspaceToolsStore } from "../store/useWorkspaceToolsStore";
 import { toolsState } from "../testUtils/toolsState";
+import { useToolsExpansionStore } from "../tree/useToolsRows";
 import { type ManageItemTools, WorkspaceToolsManage } from "./WorkspaceToolsManage";
 import { WorkspaceToolsPicker } from "./WorkspaceToolsPicker";
 
@@ -22,14 +23,19 @@ const tree: ToolsTreeNode[] = [
 	{ id: "empty", title: "Пустой фрагмент", description: "", selectable: false, children: [] },
 ];
 
-jest.mock("@ext/localization/locale/translate", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: (key: string) => key,
-	getCurrentLanguage: () => "ru",
-}));
+jest.mock("@ext/localization/locale/translate", () => {
+	const actual = jest.requireActual("@ext/localization/locale/translate");
+	return {
+		...actual,
+		// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+		__esModule: true,
+		default: (key: string, values?: Record<string, string | number>) =>
+			key.startsWith("workspace-tools.") ? actual.default(key, values, "ru") : key,
+		getCurrentLanguage: () => "ru",
+	};
+});
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: jest.fn() }) }));
-jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isNext: false, isWeb: true }) }));
+jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isDocportal: false, isWeb: true }) }));
 jest.mock("@ext/security/logic/Permission/components/PermissionService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
@@ -68,6 +74,7 @@ const setState = (state: WorkspaceToolsState = toolsState()) =>
 
 afterEach(() => {
 	mockTree.nodes = tree;
+	act(() => useToolsExpansionStore.setState({ opened: { fragment: {}, template: {}, skill: {} } }));
 });
 
 describe("WorkspaceToolsPicker", () => {
@@ -148,7 +155,8 @@ describe("WorkspaceToolsManage", () => {
 		await act(async () => {
 			fireEvent.focus(dot);
 		});
-		const [tooltip] = await screen.findAllByText(/неопубликованные изменения во фрагментах или шаблонах/);
+		const [tooltip] = await screen.findAllByText(/В общих материалах \(/);
+		expect(tooltip.textContent).toContain("(шаблоны, фрагменты, скиллы и др.) есть неопубликованные изменения.");
 		expect(tooltip.textContent).not.toMatch(/\d/);
 	});
 });
@@ -342,7 +350,7 @@ describe("the manage item with unpublished changes", () => {
 		await renderInMenu(<WorkspaceToolsManage catalogItem={catalogItem} />);
 
 		const item = screen.getByRole("menuitem", {
-			description: /неопубликованные изменения во фрагментах или шаблонах/,
+			description: /В общих материалах \(/,
 		});
 		expect(item.textContent).toBe("Управление фрагментами");
 	});
@@ -352,5 +360,70 @@ describe("the manage item with unpublished changes", () => {
 		await renderInMenu(<WorkspaceToolsManage catalogItem={catalogItem} />);
 
 		expect(screen.getByRole("menuitem").hasAttribute("aria-describedby")).toBe(false);
+	});
+});
+
+describe("the picker of workspace skills", () => {
+	const renderSkillsPicker = (catalogEmpty: boolean, onSelect = jest.fn()) =>
+		renderInMenu(
+			<WorkspaceToolsPicker
+				catalogEmpty={catalogEmpty}
+				catalogItems={!catalogEmpty && <span>catalog list</span>}
+				onSelect={onSelect}
+				query=""
+				type="skill"
+			/>,
+		);
+
+	test("says in the words of a skill why an empty one cannot be attached, and does not attach it", async () => {
+		mockTree.nodes = [{ id: "draft", title: "Черновик", description: "", selectable: false, children: [] }];
+		setState();
+		const onSelect = jest.fn();
+		await renderSkillsPicker(false, onSelect);
+
+		const empty = screen.getByRole("menuitem", {
+			name: "Черновик",
+			description: "Нельзя подключить пустой скилл",
+		});
+		fireEvent.click(empty);
+
+		expect(onSelect).not.toHaveBeenCalled();
+	});
+
+	test("is one row saying there are no skills when neither group has any", async () => {
+		mockTree.nodes = [];
+		setState();
+		await renderSkillsPicker(true);
+
+		await waitFor(() => expect(screen.queryByTestId("picker-group-workspace")).toBeNull());
+		expect(screen.queryByTestId("picker-group-catalog")).toBeNull();
+		expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Нет скиллов"]);
+	});
+
+	test("keeps a section closed until it is clicked, though the fragments section of that name is open", async () => {
+		mockTree.nodes = [
+			{
+				id: "releases",
+				title: "Релизы",
+				description: "",
+				selectable: false,
+				children: [{ id: "note", title: "Заметка о релизе", description: "", selectable: true, children: [] }],
+			},
+		];
+		setState();
+		act(() =>
+			useToolsExpansionStore.setState({ opened: { fragment: { "/releases": true }, template: {}, skill: {} } }),
+		);
+		const onSelect = jest.fn();
+		await renderSkillsPicker(false, onSelect);
+		expect(screen.getByRole("menuitem", { name: "Релизы" }).getAttribute("aria-expanded")).toBe("false");
+		expect(screen.queryByTestId("workspace-tools-node-note")).toBeNull();
+
+		fireEvent.click(screen.getByRole("menuitem", { name: "Релизы" }));
+
+		expect(onSelect).not.toHaveBeenCalled();
+		expect(screen.getByRole("menuitem", { name: "Релизы" }).getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(screen.getByTestId("workspace-tools-node-note"));
+		expect(onSelect).toHaveBeenCalledWith({ id: "note", type: "workspace", branch: "master" }, "Заметка о релизе");
 	});
 });

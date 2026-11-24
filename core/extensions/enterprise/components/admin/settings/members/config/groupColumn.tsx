@@ -1,5 +1,7 @@
 import { GroupTypeBadge } from "@ext/enterprise/components/admin/settings/components/GroupTypeBadge";
+import { ArchivedBadge } from "@ext/enterprise/components/admin/settings/members/components/ArchivedBadge";
 import { WorkspaceOwnerBadge } from "@ext/enterprise/components/admin/settings/members/components/WorkspaceOwnerBadge";
+import type { RoleValue } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
 import type { GroupSource } from "@ext/enterprise/components/admin/settings/workspace/components/access/components/group/types/GroupTypes";
 import t from "@ext/localization/locale/translate";
 import type { ColumnDef } from "@ui-kit/DataTable";
@@ -11,7 +13,9 @@ export interface GroupColumnOptions<T> {
 	getLabel: (row: T) => string;
 	getId: (row: T) => string;
 	getSource?: (row: T) => GroupSource;
+	getRole?: (row: T) => RoleValue;
 	isWorkspaceOwner?: (row: T) => boolean;
+	isArchived?: (row: T) => boolean;
 }
 
 export const groupColumn = <T,>(opts: GroupColumnOptions<T>): ColumnDef<T> => ({
@@ -26,8 +30,14 @@ export const groupColumn = <T,>(opts: GroupColumnOptions<T>): ColumnDef<T> => ({
 		return (
 			<div className="flex items-center gap-1.5">
 				<span>{label}</span>
-				{opts.getSource && <GroupTypeBadge group={{ id: opts.getId(item), source: opts.getSource(item) }} />}
+				{opts.getSource && (
+					<GroupTypeBadge
+						group={{ id: opts.getId(item), source: opts.getSource(item) }}
+						role={opts.getRole?.(item)}
+					/>
+				)}
 				{opts.isWorkspaceOwner?.(item) && <WorkspaceOwnerBadge />}
+				{opts.isArchived?.(item) && <ArchivedBadge />}
 			</div>
 		);
 	},

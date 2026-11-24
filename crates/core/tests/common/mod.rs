@@ -7,6 +7,7 @@ use gramaxfs::backend::DiskFs;
 
 pub fn opts() -> ScanOpts {
 	ScanOpts {
+		ignore_workdir: false,
 		exclude_dirs: vec![".git".into(), "node_modules".into(), ".storage".into()],
 		category_index_filename: vec!["category.yaml".into()],
 		docroot_filenames: vec!["docroot.yaml".into()],

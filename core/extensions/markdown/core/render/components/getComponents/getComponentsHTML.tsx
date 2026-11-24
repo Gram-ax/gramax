@@ -93,7 +93,7 @@ const getComponentsHTML = (
 		tabs: HTMLTabs,
 		gallery: HTMLGallery,
 		tab: html.getNullComponent(unSupportedElements.tab),
-		Video: HTMLVideo,
+		Video: HTMLVideo(html),
 		Heading: HTMLHeading,
 		drawio: HTMLDrawio(html),
 		Bpmn: HTMLBpmn,

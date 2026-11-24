@@ -1,8 +1,8 @@
 import type Path from "@core/FileProvider/Path/Path";
 import safeDecode from "@core/utils/safeDecode";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import downloadResource from "@core-ui/downloadResource";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { formatBytes } from "@core-ui/utils/formatBytes";
 import t from "@ext/localization/locale/translate";
 import { useFilePreviewModalContext } from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewModalContext";
@@ -23,8 +23,8 @@ const getFileIcon = (path: Path) => {
 };
 
 export const FilePreviewModalHeader = (): ReactElement => {
-	const { closeModal, file, openInSupportedApp, path } = useFilePreviewModalContext();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const { closeModal, file, openInSupportedApp, path, downloadResource: download } = useFilePreviewModalContext();
+	const apiUrlCreator = useApiUrlCreator();
 	const { isTauri } = usePlatform();
 	const fileSize = file.size ? formatBytes(file.size, 1) : null;
 
@@ -63,7 +63,7 @@ export const FilePreviewModalHeader = (): ReactElement => {
 				<IconButton
 					aria-label={t("download").toString()}
 					icon="download"
-					onClick={() => downloadResource(apiUrlCreator, path)}
+					onClick={download ?? (() => downloadResource(apiUrlCreator, path))}
 					title={t("download").toString()}
 					type="button"
 					variant="text"

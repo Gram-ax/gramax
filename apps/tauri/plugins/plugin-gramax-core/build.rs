@@ -54,6 +54,7 @@ const COMMANDS: &[&str] = &[
 	"git_file_stat",
 	"git_file_exists",
 	"git_read_dir_stats",
+	"git_list_files",
 	"list_merge_requests",
 	"create_or_update_merge_request",
 	"get_draft_merge_request",
@@ -74,7 +75,14 @@ const COMMANDS: &[&str] = &[
 	"scan_catalog",
 	"watch_workspace",
 	"unwatch_workspace",
-	"has_merge_conflicts"
+	"has_merge_conflicts",
+	"lfs_object_file",
+	"lfs_pointer",
+	"read_file_range",
+	"media_listen",
+	"media_respond",
+	"running_operations",
+	"attach_operation"
 ];
 
 fn main() {
@@ -100,7 +108,11 @@ fn assert_permissions_cover_commands() {
 		.map(|(list, _)| list)
 		.expect("permissions/default.toml has no `commands.allow` list");
 
-	let allowed: Vec<&str> = list.split(',').filter_map(|line| line.trim().strip_prefix('"')).filter_map(|line| line.strip_suffix('"')).collect();
+	let allowed: Vec<&str> = list
+		.split(',')
+		.filter_map(|line| line.trim().strip_prefix('"'))
+		.filter_map(|line| line.strip_suffix('"'))
+		.collect();
 
 	let missing: Vec<&str> = COMMANDS.iter().filter(|command| !allowed.contains(command)).copied().collect();
 	let unknown: Vec<&str> = allowed.iter().filter(|command| !COMMANDS.contains(command)).copied().collect();

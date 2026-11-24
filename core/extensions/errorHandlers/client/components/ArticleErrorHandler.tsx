@@ -1,29 +1,15 @@
-import AlertError from "@components/AlertError";
+import ArticlePageError from "@components/Article/ArticlePageError";
+import { detailsRecord } from "@ext/errorHandlers/client/components/ErrorDetails";
 import ErrorHandler from "@ext/errorHandlers/client/components/ErrorHandler";
-import t from "@ext/localization/locale/translate";
-import Header from "@ext/markdown/elements/heading/render/components/Header";
+
+// `detailsRecord` reads page data through a hook, which a class component cannot call.
+const ArticleRenderFailure = ({ error }: { error: Error }) => (
+	<ArticlePageError error={{ kind: "unknown", reason: detailsRecord({ cause: error }) ?? error.message }} />
+);
 
 class ArticleErrorHandler extends ErrorHandler {
 	override renderError() {
-		return (
-			<>
-				<Header copyLinkIcon={false} level={1}>
-					{t("article.error.render-failed")}
-				</Header>
-				<div className="article">
-					<div className="article-body">
-						<AlertError
-							error={{
-								message: t("app.error.command-failed.body"),
-								stack: this.state.error.stack,
-							}}
-							isHtmlMessage={true}
-							title={t("app.error.something-went-wrong")}
-						/>
-					</div>
-				</div>
-			</>
-		);
+		return <ArticleRenderFailure error={this.state.error} />;
 	}
 }
 

@@ -3,7 +3,7 @@ import { PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { navigationTreeStore, useNavigationTreeStore } from "../store/navigationTreeStore";
-import { AUTO_EXPAND_DELAY_MS, DRAG_ACTIVATION_DISTANCE } from "../utils/constants";
+import { AUTO_EXPAND_DELAY_MS, DRAG_ACTIVATION_DISTANCE, NAVIGATION_SCROLL_AREA_SELECTOR } from "../utils/constants";
 import { getNavigationAutoScrollDelta } from "../utils/navigationAutoScroll";
 import { invalidateNavigationCollisionDetection } from "../utils/navigationCollisionDetection";
 
@@ -16,14 +16,18 @@ export const useNavigationDndBase = (containerRef: RefObject<HTMLDivElement | nu
 	}));
 	const autoExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const autoExpandTargetRef = useRef<string | null>(null);
+	const pointerXRef = useRef<number | null>(null);
 	const pointerYRef = useRef<number>(0);
 	const hasPointerPositionRef = useRef(false);
 	const autoScrollFrameRef = useRef<number | null>(null);
 
 	useEffect(() => {
 		const onPointerMove = (e: PointerEvent) => {
-			pointerYRef.current = e.clientY;
-			hasPointerPositionRef.current = true;
+			if (typeof e.clientX === "number") pointerXRef.current = e.clientX;
+			if (typeof e.clientY === "number") {
+				pointerYRef.current = e.clientY;
+				hasPointerPositionRef.current = true;
+			}
 		};
 		window.addEventListener("pointermove", onPointerMove);
 		return () => window.removeEventListener("pointermove", onPointerMove);
@@ -41,7 +45,7 @@ export const useNavigationDndBase = (containerRef: RefObject<HTMLDivElement | nu
 		if (autoScrollFrameRef.current !== null) return;
 
 		const tick = () => {
-			const scrollContainer = containerRef.current?.closest<HTMLElement>('[data-sidebar="content"]');
+			const scrollContainer = containerRef.current?.closest<HTMLElement>(NAVIGATION_SCROLL_AREA_SELECTOR);
 			if (!scrollContainer) {
 				autoScrollFrameRef.current = null;
 				return;
@@ -101,15 +105,22 @@ export const useNavigationDndBase = (containerRef: RefObject<HTMLDivElement | nu
 	}, [cancelAutoExpand, stopAutoScroll, setDragging, setDragTarget]);
 
 	const trackPointer = useCallback(({ activatorEvent, delta }: Pick<DragMoveEvent, "activatorEvent" | "delta">) => {
+		const pointerX =
+			pointerXRef.current !== null
+				? pointerXRef.current
+				: activatorEvent && "clientX" in activatorEvent && typeof activatorEvent.clientX === "number"
+					? activatorEvent.clientX + (delta?.x ?? 0)
+					: null;
 		const pointerY = hasPointerPositionRef.current
 			? pointerYRef.current
 			: activatorEvent && "clientY" in activatorEvent && typeof activatorEvent.clientY === "number"
-				? activatorEvent.clientY + delta.y
+				? activatorEvent.clientY + (delta?.y ?? 0)
 				: pointerYRef.current;
 
+		pointerXRef.current = pointerX;
 		pointerYRef.current = pointerY;
 		hasPointerPositionRef.current = true;
-		return pointerY;
+		return { x: pointerX, y: pointerY };
 	}, []);
 
 	return {

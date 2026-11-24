@@ -1,4 +1,4 @@
-import { createCanonicalChanges, IGNORED_MARKS } from "@ext/git/core/Diff/logic/canonicalChanges";
+import { createCanonicalChanges, IGNORED_ATTRS, IGNORED_MARKS } from "@ext/git/core/Diff/logic/canonicalChanges";
 import compareDocuments from "@ext/git/core/Diff/logic/compareDocuments";
 import normalizeForDiff from "@ext/git/core/Diff/logic/normalizeForDiff";
 import DocCreator from "@ext/git/core/Diff/logic/test/utils/DocCreator";
@@ -16,6 +16,7 @@ const OPTIONS = {
 	sensitivity: AppSettings.contentCompare.sensitivity.default,
 	minMatchLength: AppSettings.contentCompare.minMatchLength.default,
 	ignoreMarks: IGNORED_MARKS,
+	ignoreAttrs: IGNORED_ATTRS,
 	normalize: normalizeForDiff,
 };
 const doc = (content: JSONContent[]) => Node.fromJSON(schema, { type: "doc", content });
@@ -95,5 +96,36 @@ describe("canonical change set", () => {
 				expect(shape(adopted)).toEqual(shape(compareDocuments(fixtureBefore, fixtureAfter, schema, OPTIONS)));
 			});
 		}
+	});
+
+	describe("fragment resolved attributes", () => {
+		const fragment = (attrs: Record<string, unknown>): JSONContent => ({
+			type: "fragment",
+			attrs: { id: "frag", title: "Title", content: [{ name: "p", children: ["old"] }], ...attrs },
+		});
+
+		it("ignores changes in resolved fragment attrs", () => {
+			const prev = doc([DocCreator.p("Heading"), fragment({ title: "Old", content: [{ text: "old" }] })]);
+			const next = doc([DocCreator.p("Heading"), fragment({ title: "New", content: [{ text: "new" }] })]);
+			expect(compareDocuments(prev, next, schema, OPTIONS)).toEqual([]);
+			expect(libraryChanges(prev, next)).toEqual([]);
+		});
+
+		it("reports a change when fragment reference id changes", () => {
+			const prev = doc([DocCreator.p("Heading"), fragment({ id: "frag-a" })]);
+			const next = doc([DocCreator.p("Heading"), fragment({ id: "frag-b" })]);
+			expect(compareDocuments(prev, next, schema, OPTIONS)).toHaveLength(1);
+			expect(libraryChanges(prev, next)).toHaveLength(1);
+		});
+
+		it("keeps original fragment content on deleted fragment nodeA", () => {
+			const content = [{ name: "p", children: ["old body"] }];
+			const prev = doc([DocCreator.p("Heading"), fragment({ content })]);
+			const next = doc([DocCreator.p("Heading")]);
+			const changes = compareDocuments(prev, next, schema, OPTIONS);
+			expect(changes).toHaveLength(1);
+			expect(changes[0].type).toBe("deleted");
+			expect(changes[0].nodeA?.attrs.content).toEqual(content);
+		});
 	});
 });

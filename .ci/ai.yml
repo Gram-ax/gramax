@@ -1,6 +1,72 @@
+# `claude -p` for the AI jobs below, with the run's spend in the job log.
+# Plain `claude -p` printed the reply and nothing else, so what a run cost and
+# how far it took the subscription's limits was invisible — and these jobs
+# draw on the same subscription as the team agent. `ai_claude <args>` runs the
+# same command with its stream captured to a temp file (the stream carries
+# every tool result: never into the cache or an artifact), prints the reply as
+# before, then:
+#   token-spend mode=<job> turns=… in=… out=… cache_read=… cache_write=… cost_usd=…
+#     — the team agent's own line (agent/run.ts formatTokenSpend), so one grep
+#       over job logs covers both; cost_usd is the CLI's total_cost_usd
+#   claude-run is_error=… duration_s=… models=<model>:<cost_usd>,…
+#   claude-limits status=… five_hour=…% resets=… seven_day=…% resets=… account=…
+#     — the last rate_limit_event of the run; `none reported` without one
+# and returns claude's own exit code, so a failed run still fails the job.
+#
+# `ai_pick_account`, run inside the workspace clone, picks the subscription
+# account: with several CLAUDE_CODE_OAUTH_TOKEN_<NAME>_<MAX20|MAX5|PRO> CI
+# variables it probes each one and keeps the account with the most room
+# (gx/team-workspace agent/daemon/README.md «Token pool»), prints one
+# `claude-account picked=… candidates=…` line, and leaves the job holding that
+# one token in CLAUDE_CODE_OAUTH_TOKEN. No such variables, or a workspace
+# without the tool → nothing changes.
+.ai-claude-run: &ai-claude-run
+  - |
+    ai_pick_account() {
+      AI_CLAUDE_ACCOUNT=""
+      ai_pick=""
+      [ -f agent/tools/claude-token.ts ] && { ai_pick="$(bun agent/tools/claude-token.ts pick)" || ai_pick=""; }
+      if [ -n "$ai_pick" ]; then
+        ai_var="$(printf '%s' "$ai_pick" | cut -f1)"
+        AI_CLAUDE_ACCOUNT="$(printf '%s' "$ai_pick" | cut -f2-)"
+        CLAUDE_CODE_OAUTH_TOKEN="$(printenv "$ai_var")"
+        export CLAUDE_CODE_OAUTH_TOKEN AI_CLAUDE_ACCOUNT
+      fi
+      # Picked or not, the pool's variables go: claude never reads them, and
+      # the run must not hold the other accounts' tokens.
+      for ai_v in $(env | sed -n 's/^\(CLAUDE_CODE_OAUTH_TOKEN_[A-Za-z0-9_]*\)=.*/\1/p'); do
+        [ "$ai_v" = CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR ] || unset "$ai_v"
+      done
+    }
+    ai_claude() {
+      ai_stream="$(mktemp)"
+      ai_rc=0
+      claude "$@" --output-format stream-json --verbose > "$ai_stream" || ai_rc=$?
+      jq -rRs --arg job "$CI_JOB_NAME" --arg account "${AI_CLAUDE_ACCOUNT:-}" '
+        [split("\n")[] | fromjson? | select(type == "object")] as $ev
+        | ([$ev[] | select(.type == "result")] | last) as $r
+        | ([$ev[] | select(.type == "rate_limit_event") | .rate_limit_info] | last) as $l
+        | (if $r == null then "(no result: claude exited before its last message)" else ($r.result // "") end),
+          (if $r == null then "token-spend mode=\($job) usage=unavailable"
+           else "token-spend mode=\($job) turns=\($r.num_turns // "?") in=\($r.usage.input_tokens // 0) out=\($r.usage.output_tokens // 0) cache_read=\($r.usage.cache_read_input_tokens // 0) cache_write=\($r.usage.cache_creation_input_tokens // 0) cost_usd=\($r.total_cost_usd // "?")"
+           end),
+          (if $r == null then empty
+           else "claude-run is_error=\($r.is_error // false) duration_s=\((($r.duration_ms // 0) / 1000) | floor) models=\([($r.modelUsage // {}) | to_entries[] | "\(.key):\(.value.costUSD // "?")"] | join(","))"
+           end),
+          (if $l == null then "claude-limits none reported"
+           else "claude-limits status=\($l.status // "?") " + ([($l.unifiedWindows // {}) | to_entries[]
+             | "\(.key)=\(if .value.utilization == null then "?" else ((.value.utilization * 100) | round | tostring) + "%" end) resets=\(if .value.resetsAt == null then "?" else (.value.resetsAt | if . > 1e11 then . / 1000 else . end | floor | todate) end)"] | join(" "))
+           end) + (if $account == "" then "" else " account=\($account)" end)
+      ' "$ai_stream" || echo "token-spend mode=$CI_JOB_NAME usage=unreadable"
+      rm -f "$ai_stream"
+      return "$ai_rc"
+    }
+
 review-ai:
   stage: ai
-  interruptible: false
+  # A new push cancels the review of the old commit: only a verdict on the
+  # author's last commit counts.
+  interruptible: true
   tags:
     - kubernetes01-gramax-5ghz
   image: $CI_REGISTRY_IMAGE/ai:$USE_IMAGE_TAG
@@ -12,24 +78,34 @@ review-ai:
     IS_SANDBOX: '1'
     GITLAB_HOST: $CI_SERVER_HOST
     GITLAB_TOKEN: $AI_GITLAB_TOKEN
+    # mr-note.sh, which the review posts its comments with, takes this token first.
+    GITLAB_CLAUDE_ACCESS_TOKEN: $AI_GITLAB_TOKEN
+    # With GIT_STRATEGY none the job dir has no origin to find GitLab by.
+    GITLAB_API_URL: $CI_API_V4_URL
     CLAUDE_CODE_OAUTH_TOKEN: $CLAUDE_CODE_OAUTH_TOKEN
     AI_MODEL: opus
     AI_PROMPT: 'Review the current merge request following the merge-request skill conventions. Prefer inline comments on the exact lines; use a summary note only for cross-file points. Maintain persistent review context across runs: first run = full review, later runs = resume saved state, read new MR comments, and review only the new commits.'
-  # Persists review memory across runs on the same MR. Artifacts are per-pipeline
-  # and don't survive the next commit's pipeline; cache keyed by MR IID does, so it
-  # is the primitive that gives the AI job cross-run context.
   rules:
     - !reference [.rules, default-pipeline-guards]
+    # The author or an agent plays this job in the existing MR pipeline,
+    # without runtime variables. No review verdict means the merge gate waits.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: manual
       allow_failure: true
-  cache:
-    key: 'ai-review-${CI_MERGE_REQUEST_IID}'
-    when: on_success
+  # The verdict merge-gate counts: this run's, on this commit. Kept when the run
+  # is red too: a verdict with blockers is the one that matters most. The review's
+  # memory (.ai-review/) lives here as well: the next run restores it with
+  # review-memory.ts, and only from a run whose commit left the CI and the
+  # reviewer instructions as they are on its merge base with develop.
+  artifacts:
+    when: always
+    expire_in: 30 days
     paths:
+      - review-verdict.json
+      - review-provenance.json
       - .ai-review/
-    policy: pull-push
   script:
+    - *ai-claude-run
     - |
       set -eu
 
@@ -38,15 +114,39 @@ review-ai:
 
       git config --global url."https://oauth2:${AI_GITLAB_TOKEN}@${CI_SERVER_HOST}/".insteadOf "https://${CI_SERVER_HOST}/"
 
+      # The verdict is written and checked by the merge criteria's own code, at the
+      # gx/merge-bot commit the owners of `*` pinned: merge-gate reads the file with
+      # that same code, so the two never disagree on its format.
+      if [ -z "${MERGE_GATE_REF:-}" ]; then
+        echo "MERGE_GATE_REF is not set: the project CI variable pins the gx/merge-bot commit of the merge criteria" >&2
+        exit 2
+      fi
+      git init -q "$CI_PROJECT_DIR/gate"
+      git -C "$CI_PROJECT_DIR/gate" fetch -q --depth 1 "https://${CI_SERVER_HOST}/gx/merge-bot.git" "$MERGE_GATE_REF"
+      git -C "$CI_PROJECT_DIR/gate" checkout -q FETCH_HEAD
+      printf '{"gate_ref":"%s"}\n' "$(git -C "$CI_PROJECT_DIR/gate" rev-parse HEAD)" > "$CI_PROJECT_DIR/review-provenance.json"
+
+      # A marker and a bot push alone cannot prove a clean merge. If Git or
+      # GitLab cannot verify it, review the commit in full instead of skipping it.
+      if bun "$CI_PROJECT_DIR/gate/src/gate/queue-merge.ts" --project "$CI_PROJECT_PATH" --queue-bot "${MERGE_QUEUE_BOT_LOGIN:-}" "$CI_MERGE_REQUEST_IID" "$CI_COMMIT_SHA"; then
+        echo "review-ai: verified clean merge of develop by the queue"
+        exit 0
+      fi
+
       git clone --depth 1 "https://${CI_SERVER_HOST}/gx/team-workspace.git" workspace
       cd workspace
 
       ./init.sh --depth 1
+      ai_pick_account
 
-      git -C gramax fetch origin "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
+      # This pipeline's commit, not the branch tip: review-memory.ts trusts a run by
+      # the pipeline's commit, so the instructions followed must be that commit's.
+      git -C gramax fetch origin "$CI_COMMIT_SHA"
       git -C gramax checkout -B "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" FETCH_HEAD
 
       export AI_HEAD_SHA="$(git -C gramax rev-parse HEAD)"
+
+      bun "$CI_PROJECT_DIR/gate/src/gate/review-memory.ts" restore --project "$CI_PROJECT_PATH" --iid "$CI_MERGE_REQUEST_IID" --target "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --repo "$PWD/gramax" --into "$AI_CONTEXT_DIR" --skip-pipeline "$CI_PIPELINE_ID"
 
       AI_LAST_REVIEWED_SHA=""
       [ -f "$AI_CONTEXT_DIR/last-reviewed-sha" ] && AI_LAST_REVIEWED_SHA="$(cat "$AI_CONTEXT_DIR/last-reviewed-sha")"
@@ -78,12 +178,20 @@ review-ai:
 
       AI_PROMPT="You're running inside CI in headless mode. Use your ci skill, then do this: ${AI_PROMPT}"
 
+      # The verdict is the review's last step. Built here, not in variables: it
+      # needs the head the job has just resolved.
+      AI_PROMPT="${AI_PROMPT} The last step, after the review and nothing after it: write the verdict with bun ${CI_PROJECT_DIR}/gate/src/gate/review-verdict.ts post --file ${CI_PROJECT_DIR}/review-verdict.json --project ics/doc-reader --iid ${CI_MERGE_REQUEST_IID} --head ${AI_HEAD_SHA} --blockers N --user-visible yes|no --risk-zone yes|no --tests ok|missing|n/a. blockers: your own findings, from this run or an earlier one, that block the merge (correctness, regression, architecture, a missing test) and that the code at the head still has, whether their threads are resolved or not; check each earlier finding against the code at the head, not against its thread. A thread the author resolved without a fix does not lift the blocker: reopen it, or open a new thread on the finding, and count it. An author's reply in a thread does not lift a blocker either; only a commit that fixes it does, and then you resolve the thread. A finding that a commit fixed is not a blocker. user-visible: yes when the MR adds or changes what a user sees: a component, a string in locale.*.ts, a menu item, a setting, new behaviour; a fix that restores the behaviour the requirements or the documentation describe is no; in doubt, yes. risk-zone: yes when the MR deletes or overwrites user data, touches money, or adds an access check in a new place; in doubt, yes. tests: missing when a bug fix has no test that is red on develop, or a feature has no tests on the criteria of its task; n/a for texts, styles and CI; otherwise ok."
+
       echo "Running Claude with following prompt:\n${AI_PROMPT}"
 
-      claude --allow-dangerously-skip-permissions --dangerously-skip-permissions \
+      ai_claude --allow-dangerously-skip-permissions --dangerously-skip-permissions \
         -p "$AI_PROMPT" ${AI_MODEL:+--model "$AI_MODEL"}
 
       echo "$AI_HEAD_SHA" > "$AI_CONTEXT_DIR/last-reviewed-sha"
+
+      # The last command: a run that forgot its verdict, or left blockers, ends
+      # red here, and its last line says which.
+      bun "$CI_PROJECT_DIR/gate/src/gate/review-verdict.ts" check --file "$CI_PROJECT_DIR/review-verdict.json" --head "$AI_HEAD_SHA"
 
   after_script:
     - ./gramax/.ci/metrics/push-ci-job-duration-metrics.sh || true
@@ -132,6 +240,7 @@ fix-pipelines-ai:
       when: manual
       allow_failure: true
   script:
+    - *ai-claude-run
     - |
       set -eu
 
@@ -141,6 +250,7 @@ fix-pipelines-ai:
       cd workspace
 
       ./init.sh --depth 50
+      ai_pick_account
 
       BRANCH="${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-$CI_COMMIT_BRANCH}"
       git -C gramax fetch origin "$BRANCH"
@@ -150,7 +260,7 @@ fix-pipelines-ai:
 
       echo "Running Claude with following prompt:\n${AI_PROMPT}"
 
-      claude --allow-dangerously-skip-permissions --dangerously-skip-permissions \
+      ai_claude --allow-dangerously-skip-permissions --dangerously-skip-permissions \
         -p "$AI_PROMPT" ${AI_MODEL:+--model "$AI_MODEL"}
 
   after_script:

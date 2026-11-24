@@ -1,11 +1,17 @@
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
 import Path from "@core/FileProvider/Path/Path";
+import type GitError from "@ext/git/core/GitCommands/errors/GitError";
 import { healthcheckEvents } from "@ext/git/core/GitCommands/errors/HealthcheckEvents";
+import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
+import BareRepository from "@ext/git/core/Repository/BareRepository";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import type Repository from "@ext/git/core/Repository/Repository";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import { Level, traced } from "@ext/loggers/opentelemetry";
 import type { Workspace } from "@ext/workspace/Workspace";
+
+const isBranchNotFound = (error: Error) =>
+	(error as GitError).props?.errorCode === GitErrorCode.CurrentBranchNotFoundError;
 
 export default class RepositoryHealthcheckHandler implements EventHandlerCollection {
 	private _events = [];
@@ -44,6 +50,8 @@ export default class RepositoryHealthcheckHandler implements EventHandlerCollect
 		const catalog = await this._workspace.getContextlessCatalog(name);
 
 		if (!catalog || catalog.repo instanceof BrokenRepository) return;
+		// A bare repository whose branch was pruned on fetch moves itself to the default branch.
+		if (catalog.repo instanceof BareRepository && isBranchNotFound(error)) return;
 
 		const path = catalog.repo.path;
 		// Git calls made here (the healthcheck, opening the repository) report the same event when they fail:

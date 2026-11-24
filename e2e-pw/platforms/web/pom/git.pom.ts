@@ -14,17 +14,21 @@ export class GitPom {
 		return this._page.getByRole("button", { name: "Current branch" });
 	}
 
+	/** By test id, not by name: the same button renames itself while the catalog holds a conflict. */
 	get publishTrigger(): Locator {
-		return this._page.getByRole("button", { name: "Publish changes" });
+		return this._page.getByTestId("publish-trigger");
 	}
 
 	get connectStorageTrigger(): Locator {
 		return this._page.getByRole("button", { name: "Connect storage" });
 	}
 
-	/** Named after `t("sync")`; the counters live inside it as bare digits, without names of their own. */
+	/**
+	 * By test id, not by name: a conflict puts a modal over the catalog, and Radix marks everything
+	 * outside it `aria-hidden`, so a role query stops matching the button while the alert is up.
+	 */
 	get syncTrigger(): Locator {
-		return this._page.getByRole("button", { name: "Synchronize" });
+		return this._page.getByTestId("sync-trigger");
 	}
 
 	/** The alert a conflicting sync raises before anything can be resolved. */
@@ -40,21 +44,25 @@ export class GitPom {
 		return this._page.getByRole("alertdialog", { name: "Synchronize changes?" });
 	}
 
+	/**
+	 * The resolver dialog this feature replaced. Nothing opens it any more — an article is decided in
+	 * itself and a file that is not an article in its own view — and the specs assert it stays hidden.
+	 */
 	get conflictResolver(): Locator {
 		return this._page.getByRole("dialog", { name: "Resolve conflict" });
 	}
 
 	get publishTab(): Locator {
-		return this._page.locator('[data-floating-panel-id="publish"]');
+		return this._page.getByRole("dialog", { name: "Publish", exact: true });
 	}
 
 	get branchTab(): Locator {
-		return this._page.locator('[data-floating-panel-id="branch"]');
+		return this._page.getByRole("dialog", { name: "Branches", exact: true });
 	}
 
-	/** The label grows a file count while there are pending changes ("Publish 3"). */
+	/** The main part of the publish button: it stays in place and only disables while the publish runs. */
 	get publishButton(): Locator {
-		return this.publishTab.getByTestId("publish-submit");
+		return this.publishTab.getByTestId("publish-main");
 	}
 
 	get commitMessageInput(): Locator {
@@ -261,7 +269,16 @@ export class GitPom {
 		const dialog = this._page.getByRole("dialog", { name: "Create merge request" });
 		await expect(dialog).toBeVisible();
 		const approverInput = dialog.getByPlaceholder(/^(Add user|Enter an email and press Enter)$/);
+		// Without GES the reviewers are picked from the repository's commit authors, not typed in.
+		const authorPicker = dialog.getByRole("button", { name: "Add user" });
 		for (const email of approverEmails) {
+			await expect(authorPicker.or(approverInput)).toBeVisible({ timeout: GIT_UI });
+			if (await authorPicker.isVisible()) {
+				await authorPicker.click();
+				await this._page.getByRole("menuitemcheckbox", { name: email }).click();
+				await this._page.keyboard.press("Escape");
+				continue;
+			}
 			await approverInput.fill(email);
 			await approverInput.press("Enter");
 			await expect(dialog.getByText(email, { exact: true })).toBeVisible();
@@ -277,14 +294,15 @@ export class GitPom {
 		// under the loop's, so a stuck attempt gives up in time for the next one.
 		await expect(async () => {
 			if (!(await this.publishTab.isVisible())) {
-				// Ждём триггер, а не бьём вслепую: иначе клик упирается в actionTimeout и попытка
-				// сгорает целиком, хотя кнопка появилась бы через долю секунды. Клику при этом
-				// оставлен свой потолок (из develop) — застрявшая попытка обязана успеть сдаться
-				// до конца цикла ретрая.
+				// Wait for the trigger instead of swinging blind: a click would otherwise sit out the
+				// actionTimeout and burn the whole attempt on a button that was a fraction of a second
+				// away. The click keeps a ceiling of its own, from develop: an attempt that gets stuck
+				// has to give up before the retry cycle ends.
 				await expect(this.publishTrigger).toBeVisible({ timeout: 2000 });
 				await this.publishTrigger.click({ timeout: 5000 });
 			}
-			// Граница одной попытки внутри toPass ниже: без неё первая же попытка съест весь бюджет ретрая.
+			// The bound on one attempt inside the toPass below: without it the first attempt eats the whole
+			// retry budget.
 			await expect(this.publishTab).toBeVisible({ timeout: 2000 });
 		}).toPass({ timeout: GIT_UI });
 	}
@@ -294,12 +312,19 @@ export class GitPom {
 		await expect(this.publishTab).toBeHidden();
 	}
 
-	/** Commits and pushes everything the publish tab lists. The tab closes once the push is done. */
-	async publish(message: string): Promise<void> {
+	/**
+	 * Commits and pushes everything the publish tab lists. The tab closes once the push is done.
+	 * Without a message the one Gramax offers is published.
+	 */
+	async publish(message?: string): Promise<void> {
 		await this.openPublish();
 
-		await expect(this.commitMessageInput).toBeEnabled({ timeout: GIT_CALL });
-		await this.commitMessageInput.fill(message);
+		if (message !== undefined) {
+			const wasExtended = await this.setDiffExtendedMode(true);
+			await expect(this.commitMessageInput).toBeEnabled({ timeout: GIT_CALL });
+			await this.commitMessageInput.fill(message);
+			if (!wasExtended) await this.setDiffExtendedMode(false);
+		}
 
 		await expect(this.publishButton).toBeEnabled({ timeout: GIT_CALL });
 		await this.publishButton.click();
@@ -322,6 +347,10 @@ export class GitPom {
 	 */
 	async clickSync(): Promise<void> {
 		await expect(this.syncTrigger).toBeVisible({ timeout: GIT_CALL });
+		// The app may have asked for the same sync first: `PullHandler` opens on its own as soon as the
+		// remote moves ahead of a catalog that has local changes, and its modal takes the clicks the
+		// toolbar button would get. Answering it runs the sync the caller asked for.
+		if (await this.syncPrompt.isVisible()) return this.confirmSyncPrompt();
 		await this.syncTrigger.click();
 	}
 
@@ -351,22 +380,16 @@ export class GitPom {
 		await expect(this.syncPrompt).toBeHidden();
 	}
 
-	/** Moves from the "Failed to synchronize changes" alert into the resolver proper. */
+	/**
+	 * Moves from the "Failed to synchronize changes" alert into the publish panel.
+	 *
+	 * There is no separate resolver dialog any more: an article is decided in itself, and a file that
+	 * is not an article is opened from this panel into its own side-by-side view.
+	 */
 	async openSyncConflictResolver(): Promise<void> {
 		await expect(this.syncConflictAlert).toBeVisible({ timeout: GIT_PUBLISH });
 		await this.syncConflictAlert.getByRole("button", { name: "Resolve conflict" }).click();
-		await expect(this.conflictResolver).toBeVisible({ timeout: GIT_PUBLISH });
-	}
-
-	/**
-	 * Confirms the resolution and waits for the dialog to go.
-	 *
-	 * The editor inside the dialog is torn down the moment the request starts, so only the dialog
-	 * closing means the resolution finished — leaving earlier cancels it mid-flight.
-	 */
-	async confirmConflictResolution(): Promise<void> {
-		await this.conflictResolver.getByRole("button", { name: "Confirm" }).click();
-		await expect(this.conflictResolver).toBeHidden({ timeout: GIT_PUBLISH });
+		await expect(this.publishTab).toBeVisible({ timeout: GIT_PUBLISH });
 	}
 
 	/** Declines the conflict alert, which is what runs the abort path on the backend. */
@@ -376,11 +399,24 @@ export class GitPom {
 		await expect(this.syncConflictAlert).toBeHidden({ timeout: GIT_PUBLISH });
 	}
 
-	/** Advanced mode lists article resources as their own rows instead of folding them into the article. */
-	async toggleDiffExtendedMode(): Promise<void> {
+	/**
+	 * Advanced mode lists article resources as their own rows and shows the commit message box.
+	 * The switch is persisted across pages, so it is set rather than flipped; returns the state it had.
+	 */
+	async setDiffExtendedMode(on: boolean): Promise<boolean> {
 		await this.publishTab.getByTestId("diff-extended-mode-trigger").click();
-		await this._page.getByRole("menuitem", { name: "Advanced mode" }).click();
-		await this._page.keyboard.press("Escape");
+		const menu = this._page.getByRole("menu", { name: "Actions" });
+		const item = menu.getByRole("menuitem", { name: "Advanced mode" });
+		const was = (await item.getByRole("switch").getAttribute("aria-checked")) === "true";
+		if (was !== on) await item.click();
+
+		// An open menu hides the whole tab from the accessibility tree, and under load one Escape has
+		// been seen to leave it open. Retry the pair, as `openPublish` does.
+		await expect(async () => {
+			if (await menu.isVisible()) await this._page.keyboard.press("Escape");
+			await expect(menu).toBeHidden({ timeout: 2000 });
+		}).toPass({ timeout: GIT_UI });
+		return was;
 	}
 
 	private _modal(): Locator {

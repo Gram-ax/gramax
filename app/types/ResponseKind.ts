@@ -8,4 +8,6 @@ export enum ResponseKind {
 	redirect = "redirect",
 	html = "html",
 	stream = "stream",
+	/** A file served by HTTP byte ranges; the command answers with a `ByteRangeBody` (`@core/Api/byteRange`). */
+	byteRange = "byteRange",
 }

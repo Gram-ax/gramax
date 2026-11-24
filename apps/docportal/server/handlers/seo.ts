@@ -3,8 +3,12 @@ import SecurityRules from "@ext/security/logic/SecurityRules";
 import SEOGenerator from "@ext/seoGenerator/SEOGenerator";
 import type ServerContext from "../types/ServerContext";
 
+const isSeoRoute = (pathname: string) =>
+	pathname === "/sitemap.xml" || pathname === "/robots.txt" || pathname.startsWith("/api/sitemap/");
+
 const seo = async (serverContext: ServerContext) => {
 	const { req, res, path, app } = serverContext;
+	if (!isSeoRoute(path.pathname)) return;
 
 	const ctx = await app.contextFactory.fromNode({ req, res });
 	const workspace = app.wm.current();

@@ -70,7 +70,7 @@ export const Changes = ({
 		if (!changes?.data) return;
 
 		const pathnames = changes.data.reduce((acc, entry) => {
-			if (entry.type === "item") acc.push(entry.pathname);
+			if (entry.type === "item" && entry.pathname) acc.push(entry.pathname);
 			return acc;
 		}, [] as string[]);
 

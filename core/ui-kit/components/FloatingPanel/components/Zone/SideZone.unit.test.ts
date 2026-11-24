@@ -78,10 +78,10 @@ describe("SideZone", () => {
 		expect(useFloatingPanelStore.getState().sideZoneWidths.right).toBe(900);
 	});
 
-	it("clamps the current width when the available width shrinks", () => {
+	it("keeps the preferred width when the available width shrinks", () => {
 		useFloatingPanelStore.getState().setSideZoneWidth("right", 1000);
 
-		render(
+		const { container } = render(
 			createElement(SideZone, {
 				isOver: false,
 				maxWidth: 900,
@@ -90,6 +90,22 @@ describe("SideZone", () => {
 			}),
 		);
 
-		expect(useFloatingPanelStore.getState().sideZoneWidths.right).toBe(900);
+		expect((container.firstElementChild as HTMLElement).style.width).toBe("900px");
+		expect(useFloatingPanelStore.getState().sideZoneWidths.right).toBe(1000);
+	});
+
+	it("uses the available width as the resize minimum when it is narrower than the zone minimum", () => {
+		const { container } = render(
+			createElement(SideZone, {
+				isOver: false,
+				maxWidth: 92,
+				panels: [],
+				side: "right",
+			}),
+		);
+		const resizable = container.firstElementChild as HTMLElement;
+
+		expect(resizable.style.width).toBe("92px");
+		expect(resizable.style.minWidth).toBe("92px");
 	});
 });

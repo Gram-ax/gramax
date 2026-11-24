@@ -14,7 +14,7 @@ export const ChatSessionError = () => {
 		<AgentErrorAlert
 			action={{ label: t("agent.error.retry"), onClick: sessionError.retry }}
 			className="mb-2"
-			text={getAgentSessionErrorText(getExecutingEnvironment() === "next", !!(enabled && gesCloudUrl))}
+			text={getAgentSessionErrorText(getExecutingEnvironment() === "docportal", !!(enabled && gesCloudUrl))}
 		/>
 	);
 };

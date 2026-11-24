@@ -4,8 +4,10 @@ import { cn } from "@core-ui/utils/cn";
 // biome-ignore lint/style/noRestrictedImports: unable to fix this at now
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
+import { isEmbeddedEditor } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import { NodeProperty } from "@ext/properties/components/Helpers/NodeProperty";
 import type { PropertyID, PropertyValue } from "@ext/properties/models";
+import { useCurrentEditor } from "@tiptap/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
 import { ToggleGroupItem } from "@ui-kit/ToggleGroup";
@@ -45,6 +47,8 @@ const TabCase = (props: TabCaseProps) => {
 	} = props;
 	const [isEditing, setIsEditing] = useState(false);
 	const [isOpen, setIsOpen] = useState(false);
+	const { editor } = useCurrentEditor();
+	const showProperties = !isEmbeddedEditor(editor);
 
 	const nameRef = useRef<string>(name);
 
@@ -97,18 +101,20 @@ const TabCase = (props: TabCaseProps) => {
 					<Icon icon="pen" />
 					{t("rename")}
 				</DropdownMenuItem>
-				<NodeProperty
-					isSubMenu
-					onDelete={(property: PropertyID) => onPropertyDelete?.(idx, property)}
-					onSubmit={(property: PropertyID, value?: string) => onPropertyAdd(idx, property, value)}
-					properties={getTabProperties?.(idx)}
-					trigger={
-						<>
-							<Icon icon="tag" />
-							{t("properties.name")}
-						</>
-					}
-				/>
+				{showProperties && (
+					<NodeProperty
+						isSubMenu
+						onDelete={(property: PropertyID) => onPropertyDelete?.(idx, property)}
+						onSubmit={(property: PropertyID, value?: string) => onPropertyAdd(idx, property, value)}
+						properties={getTabProperties?.(idx)}
+						trigger={
+							<>
+								<Icon icon="tag" />
+								{t("properties.name")}
+							</>
+						}
+					/>
+				)}
 				<DropdownMenuItem onSelect={() => onRemoveClick?.(idx)} type="danger">
 					<Icon icon="trash" />
 					{t("delete")}

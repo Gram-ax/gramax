@@ -14,7 +14,7 @@ import PublishButton from "./PublishButton";
 
 const LeftNavigationBottom = () => {
 	const isOffline = useIsOffline();
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const { isReadOnly } = PageDataContextService.value.conf;
 	const isStorageConnected = useIsStorageConnected();
 	const { catalogName, repositoryError } = useCatalogPropsStore(
@@ -22,12 +22,12 @@ const LeftNavigationBottom = () => {
 		"shallow",
 	);
 	const isRevision = !!getCommitOidFromPathname(catalogName);
-	const isPublishDisabled = isOffline || (!isNext && isReadOnly);
+	const isPublishDisabled = isOffline || (!isDocportal && isReadOnly);
 	const publishDisabledReason = isRevision ? t("git.publish.error.at-revision") : t("git.publish.error.main-branch");
 	const actionsToolbar = (
-		<GlassToolbar className={isNext ? "w-fit" : "w-fit pr-1"} variant={isNext ? "single" : "default"}>
+		<GlassToolbar className={isDocportal ? "w-fit" : "w-fit pr-1"} variant={isDocportal ? "single" : "default"}>
 			<Sync disable={isOffline} />
-			{!isNext && (
+			{!isDocportal && (
 				<>
 					<GlassToolbarSeparator />
 					<PublishButton
@@ -35,7 +35,7 @@ const LeftNavigationBottom = () => {
 						disabledReason={
 							isOffline
 								? t("disabled-reason.publish-offline")
-								: !isNext && isReadOnly
+								: !isDocportal && isReadOnly
 									? publishDisabledReason
 									: undefined
 						}
@@ -63,7 +63,7 @@ const LeftNavigationBottom = () => {
 			) : (
 				actionsToolbar
 			)}
-			{isOffline && !isNext && (
+			{isOffline && !isDocportal && (
 				<GlassToolbar variant="single">
 					<OfflineButton />
 				</GlassToolbar>

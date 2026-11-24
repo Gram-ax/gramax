@@ -4,15 +4,18 @@ import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import t from "@ext/localization/locale/translate";
 import { TemplatePickerItems } from "@ext/templates/components/TemplatePicker/TemplatePickerItems";
 import { useTemplatePicker } from "@ext/templates/components/TemplatePicker/useTemplatePicker";
+import { useToolTitle } from "@ext/workspaceTools/components"; // workspace-tools seam
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTriggerButton } from "@ui-kit/Dropdown";
 import { Skeleton } from "@ui-kit/Skeleton";
 import { useEffect } from "react";
 
 const useSelectedTemplateTitle = (templates: ProviderItemProps[]) => {
 	const templateId = useArticlePropsStore((state) => state.data.template);
+	const workspaceTitle = useToolTitle("template", templateId);
 	const selected = templateId && templates.find((template) => template.id === templateId);
-	if (!selected) return t("template.no-template");
-	return selected.title || t("article.no-name");
+	if (selected) return selected.title || t("article.no-name");
+	if (workspaceTitle !== undefined) return workspaceTitle || t("article.no-name");
+	return t("template.no-template");
 };
 
 interface ArticleTemplatesDropdownProps {

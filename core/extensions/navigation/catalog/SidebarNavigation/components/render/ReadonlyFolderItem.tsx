@@ -3,15 +3,12 @@ import Url from "@core-ui/ApiServices/Types/Url";
 import { NavigationCollapseChevron } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationCollapseChevron";
 import { NavigationIndicator } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationIndicator";
 import { NavigationItemLink } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationItemLink";
+import { NavigationRowTitle } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationRowTitle";
 import { NavigationTreeItemActions } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationTreeItemActions";
 import { ReadonlyMenuRow } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/ReadonlyMenuButton";
-import {
-	NAVIGATION_HOVER_ID_ATTR,
-	NAVIGATION_ROW_SELECTOR,
-} from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
+import { NAVIGATION_HOVER_ID_ATTR } from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { SidebarMenuItem, SidebarMenuSubButton, SidebarMenuSubItem } from "@ui-kit/Sidebar";
-import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import type { MouseEvent } from "react";
 
 interface ReadonlyFolderItemProps {
@@ -29,13 +26,13 @@ export const ReadonlyFolderItem = ({ data, level, open, isNested, isSelected, on
 
 	const body = (
 		<>
-			<span className="flex min-w-0 flex-1 items-center gap-2">
-				<TextOverflowTooltip offsetBoundarySelector={NAVIGATION_ROW_SELECTOR} side="right">
-					{data?.title || data?.external || <>&nbsp;</>}
-				</TextOverflowTooltip>
+			<span className="flex min-w-0 items-center gap-2">
+				<NavigationRowTitle>{data?.title || data?.external || <>&nbsp;</>}</NavigationRowTitle>
+			</span>
+			<span className="order-2 flex shrink-0">
 				<NavigationCollapseChevron open={open} />
 			</span>
-			<NavigationTreeItemActions itemLink={data} />
+			<NavigationTreeItemActions itemLink={data} keepChevronInPlace />
 		</>
 	);
 

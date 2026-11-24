@@ -8,6 +8,7 @@ import CommentMenuButton from "@ext/markdown/elements/comment/edit/components/Co
 import { FileMenuButton } from "@ext/markdown/elements/file/edit/components/FileMenuButton";
 import FragmentLinkMenuButton from "@ext/markdown/elements/fragment-link/edit/components/FragmentLinkMenuButton";
 import LinkMenuButton from "@ext/markdown/elements/link/edit/components/LinkMenuButton";
+import { isEmbeddedEditor } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type { Editor } from "@tiptap/core";
 import { GlassToolbarGroup, GlassToolbarSeparator } from "@ui-kit/GlassToolbar";
 
@@ -27,46 +28,42 @@ interface InlineMenuGroupProps {
 	buttons?: InlineMenuGroupButtons;
 }
 
-const InlineMenuGroup = ({ editor, onClick, buttons }: InlineMenuGroupProps) => {
-	const {
-		link = true,
-		file = true,
-		code = true,
-		comment = true,
-		prettify = true,
-		discuss = true,
-		fragmentLink = true,
-	} = buttons || {};
+const ArticleInlineActions = ({ editor, buttons }: InlineMenuGroupProps) => {
 	const isLegacyAiAvailable = useLegacyAiAvailable();
 	const { showToggle: isAgentChatEnabled } = useAgentChatVisibility();
 	const { isCommentSupported } = useSupportedElements();
+	const hasDiscuss = isAgentChatEnabled && (buttons?.discuss ?? true);
+	const hasComment = isCommentSupported && (buttons?.comment ?? true);
+	const hasPrettify = isLegacyAiAvailable && (buttons?.prettify ?? true);
+	if (!hasDiscuss && !hasComment && !hasPrettify) return null;
+	return (
+		<>
+			<GlassToolbarSeparator variant="inline" />
+			<GlassToolbarGroup>
+				{hasDiscuss && <DiscussInChat editor={editor} />}
+				{hasComment && <CommentMenuButton editor={editor} />}
+				{hasPrettify && <TextPrettify editor={editor} />}
+			</GlassToolbarGroup>
+		</>
+	);
+};
 
-	const hasDiscuss = isAgentChatEnabled && discuss;
-	const hasComment = isCommentSupported && comment;
-	const hasPrettify = isLegacyAiAvailable && prettify;
-	const isLastGroupAvailable = hasDiscuss || hasComment || hasPrettify;
+const InlineMenuGroup = ({ editor, onClick, buttons }: InlineMenuGroupProps) => {
+	const { link = true, file = true, code = true, fragmentLink = true } = buttons || {};
+	const isEmbedded = isEmbeddedEditor(editor);
+	const hasFragmentLink = fragmentLink && !isEmbedded;
 
 	return (
 		<>
-			{(link || code || file || fragmentLink) && (
+			{(link || code || file || hasFragmentLink) && (
 				<GlassToolbarGroup>
 					{link && <LinkMenuButton editor={editor} onClick={onClick} />}
 					{code && <CodeMenuButton editor={editor} isInline />}
 					{file && <FileMenuButton editor={editor} onSave={onClick} />}
-					{fragmentLink && <FragmentLinkMenuButton editor={editor} />}
+					{hasFragmentLink && <FragmentLinkMenuButton editor={editor} />}
 				</GlassToolbarGroup>
 			)}
-			{isLastGroupAvailable && (
-				<>
-					<GlassToolbarSeparator variant="inline" />
-
-					<GlassToolbarGroup>
-						{hasDiscuss && <DiscussInChat editor={editor} />}
-						{hasComment && <CommentMenuButton editor={editor} />}
-						{hasPrettify && <TextPrettify editor={editor} />}
-					</GlassToolbarGroup>
-				</>
-			)}
+			{!isEmbedded && <ArticleInlineActions buttons={buttons} editor={editor} />}
 		</>
 	);
 };

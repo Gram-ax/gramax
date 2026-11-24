@@ -34,8 +34,8 @@ resizerTest.describe("Table resizing", () => {
 			expect(after[1]! - before[1]!).toBeGreaterThanOrEqual(DRAG - TOLERANCE);
 			expect(after[1]! - before[1]!).toBeLessThanOrEqual(DRAG + TOLERANCE);
 
-			// And nothing else on the row moves. A column with no width of its own is held by the
-			// share the table hands it, so dragging one border cannot re-fit the rest of the table.
+			// And nothing else on the row moves: an empty column laid out by content is as narrow as it
+			// gets, and the table grows by the distance dragged instead of taking it from the others.
 			expect([after[0], after[2]]).toEqual([before[0], before[2]]);
 
 			// Only that column is written. The other two are laid out by the browser exactly as they
@@ -50,8 +50,8 @@ resizerTest.describe("Table resizing", () => {
 	resizerTest(
 		"the table is laid out after a reload exactly as the drag left it",
 		async ({ editor, dragResizer, renderedWidths, sharedPage, catalogPage }) => {
-			// Cells of unequal length: a column left to its content is the width of its text, and
-			// that is what makes a table that lost its shares look nothing like the one before it.
+			// Cells of unequal length: a column left to its content is the width of its text, so a reload
+			// that dropped the width would lay the table out differently.
 			await editor.setMarkdown(md`
 			| Группа | Элемент | Пример |
 			|---|---|---|
@@ -68,8 +68,8 @@ resizerTest.describe("Table resizing", () => {
 			// The article is rendered again from scratch here, which outlasts the action timeout.
 			await sharedPage.getByTestId("table").waitFor({ timeout: 30_000 });
 
-			// Every column comes back the width the drag left it -- the written one from the article,
-			// the rest from the share the table hands a column that has none.
+			// Every column comes back the width the drag left it -- the written one from the article, the
+			// rest from their content.
 			expect(await renderedWidths()).toEqual(afterDrag);
 		},
 	);
@@ -80,7 +80,8 @@ resizerTest.describe("Table resizing", () => {
 			const markedForDeletion = () =>
 				sharedPage
 					.getByTestId("table")
-					.locator("td")
+					// The open menu hides the rest of the page from assistive technology, the cells included.
+					.getByRole("cell", { includeHidden: true })
 					.evaluateAll(
 						(cells: HTMLElement[]) => cells.filter((cell) => cell.classList.contains("delete")).length,
 					);
@@ -134,13 +135,14 @@ resizerTest.describe("Table resizing", () => {
 
 	resizerTest(
 		"the column menu resets one width, and every width of the table at once",
-		async ({ editor, dragResizer, colWidths, getCell, sharedPage }) => {
+		async ({ editor, dragResizer, colWidths, renderedWidths, getCell, sharedPage }) => {
 			await editor.setMarkdown(md`
 			||||
 			|-|-|-|
 			||||
 			||||
 		`);
+			const before = await renderedWidths();
 
 			// A drag writes only the column it moved, so two of them are needed for a table that has
 			// more than one width to drop.
@@ -166,6 +168,8 @@ resizerTest.describe("Table resizing", () => {
 				const widths = await colWidths();
 				expect(widths[1]).toBeNull();
 				expect(widths.filter((width) => width !== null)).toHaveLength(1);
+				// The column goes back to the width of its content, whatever the column before it still holds.
+				await expect.poll(async () => (await renderedWidths())[1]).toBe(before[1]);
 			});
 
 			await resizerTest.step("the rest of the table", async () => {

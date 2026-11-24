@@ -7,9 +7,15 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import type { QuizTestCreate } from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
+import EnterpriseUser from "@ext/enterprise/EnterpriseUser";
 import type { CheckAnswer } from "@ext/markdown/elements/answer/types";
+import { pickSettings } from "@ext/markdown/elements/question/logic/questionAttrs";
 import { getArticleId, getTestId } from "@ext/quiz/logic/getIds";
 import { getQuizResult } from "@ext/quiz/logic/getQuizResult";
+import { restrictToGuest } from "@ext/quiz/logic/guestQuestions";
+import { assertRequiredAnswered, restrictToVisible } from "@ext/quiz/logic/restrictToVisible";
+import { toReaderResult } from "@ext/quiz/logic/toReaderResult";
+import { assertValidAnswers } from "@ext/quiz/logic/validateAnswers";
 import type { QuizResult } from "@ext/quiz/models/types";
 import assert from "assert";
 
@@ -43,7 +49,12 @@ const get: Command<{ ctx: Context; catalogName: string; articlePath: Path; answe
 			if (!questions) return { passed: false, questions: [] };
 
 			const quizSettings = article.props.quiz;
-			const results = getQuizResult(questions, answers, quizSettings);
+			const isGuest = ctx.user instanceof EnterpriseUser && ctx.user.isGuest;
+			const submitted = isGuest ? restrictToGuest(questions, answers) : { questions, answers };
+			assertRequiredAnswered(submitted.questions, submitted.answers);
+			const visible = restrictToVisible(submitted.questions, submitted.answers);
+			assertValidAnswers(visible.questions, visible.answers);
+			const results = getQuizResult(visible.questions, visible.answers, quizSettings);
 
 			const gvc = catalog.repo.gvc;
 			if (!gvc) return results;
@@ -66,13 +77,28 @@ const get: Command<{ ctx: Context; catalogName: string; articlePath: Path; answe
 						id: question.id,
 						type: question.type,
 						required: question.required,
+						multiple: question.multiple,
+						showIf: question.showIf,
 						title: question.title,
+						...pickSettings(question),
 						answers: Object.values(question.answers).map((answer) => ({
 							id: answer.id,
 							title: answer.title,
 							correct: answer.correct,
+							showIf: answer.showIf,
+							correctPosition: answer.correctPosition,
+							correctColumn: answer.correctColumn,
+							type: answer.type,
+							label: answer.label,
+							format: answer.format,
+							required: answer.required,
 						})),
 					})),
+					settings: {
+						mode: quizSettings?.mode,
+						recipients: quizSettings?.recipients,
+						countOfCorrectAnswers: quizSettings?.countOfCorrectAnswers,
+					},
 				};
 
 				await this._commands.enterprise.quiz.test.add.do({
@@ -88,20 +114,11 @@ const get: Command<{ ctx: Context; catalogName: string; articlePath: Path; answe
 				answer: {
 					test_id: testId,
 					user_mail: ctx.user.info.mail,
-					answers: answers,
-					score: results.countOfCorrectAnswers,
-					successful: results.passed,
+					answers: visible.answers,
 				},
 			});
 
-			return {
-				passed: results.passed,
-				countOfCorrectAnswers: article.props.quiz?.countOfCorrectAnswers
-					? results.countOfCorrectAnswers
-					: undefined,
-				questions: article.props.quiz?.countOfCorrectAnswers ? results.questions : [],
-				selectedAnswers: answers,
-			};
+			return toReaderResult(results, article.props.quiz, visible.answers);
 		},
 
 		params(ctx, q, body) {

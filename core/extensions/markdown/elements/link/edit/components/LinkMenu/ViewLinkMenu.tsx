@@ -1,6 +1,6 @@
 import GoToArticle from "@components/Actions/GoToArticle";
-import { getClientDomain } from "@core/utils/getClientDomain";
 import { useCtrlKey } from "@core-ui/hooks/useCtrlKey";
+import { useEditorUrl } from "@core-ui/hooks/useEditorUrl";
 import useMediaQuery from "@core-ui/hooks/useMediaQuery";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
@@ -10,7 +10,6 @@ import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import type { LinkMenuMode } from "@ext/markdown/elements/link/edit/components/LinkMenu/LinkMenu";
 import { getLinkToHeading } from "@ext/markdown/elements/link/edit/logic/getLinkToHeading";
-import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 import { GlassToolbar, GlassToolbarIcon, GlassToolbarText, GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
 import type { IconCode } from "@ui-kit/Icon";
 import { type ComponentProps, type HTMLAttributes, memo, useState } from "react";
@@ -43,15 +42,15 @@ const TooltipToolbarButton = (props: ComponentProps<typeof GlassToolbarToggleBut
 const CopyButton = (props: HTMLAttributes<HTMLButtonElement> & { href: string }) => {
 	const { href } = props;
 	const [isCopied, setIsCopied] = useState(false);
-	const webEditorUrl = getCachedSetting("services.web-editor.endpoint");
+	const editorUrl = useEditorUrl();
 
 	const onClickHandler = () => {
 		let linkToCopy: string;
 
 		if (URL.canParse(href)) linkToCopy = new URL(href).href;
-		else linkToCopy = getClientDomain(webEditorUrl) + href;
+		else linkToCopy = editorUrl + href;
 
-		tryCopyToClipboard(linkToCopy, { showPopover: false }).then((copied) => copied && setIsCopied(true));
+		void tryCopyToClipboard(linkToCopy, { showPopover: false }).then((copied) => copied && setIsCopied(true));
 	};
 
 	return (

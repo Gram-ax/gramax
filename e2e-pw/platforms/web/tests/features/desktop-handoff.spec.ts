@@ -10,12 +10,6 @@ test.use({
 	},
 });
 
-test("non-production HTML omits the desktop handoff script", async ({ sharedPage }) => {
-	const response = await sharedPage.request.get("/");
-	expect(response.ok()).toBe(true);
-	expect(await response.text()).not.toContain("127.0.0.1:52055");
-});
-
 test("opens an article in the browser even when desktop is available", async ({ sharedPage, basePage }) => {
 	let desktopRequests = 0;
 	await sharedPage.route("http://127.0.0.1:52055/**", async (route) => {

@@ -28,11 +28,13 @@ const ArticleAgentSkill = ({ item }: ArticleAgentSkillProps) => {
 	const knownSecretNames = useAgentSecretNames();
 
 	useEffect(() => {
-		const closeItem = () => AgentSkillService.closeItem();
+		const leave = () => AgentSkillService.closeItem({ refresh: false });
 		const tokens = [
-			NavigationEvents.on("item-click", closeItem),
-			NavigationEvents.on("item-create", closeItem),
-			NavigationEvents.on("item-delete", closeItem),
+			NavigationEvents.on("item-click", ({ isCurrentLink }) =>
+				AgentSkillService.closeItem({ refresh: isCurrentLink }),
+			),
+			NavigationEvents.on("item-create", leave),
+			NavigationEvents.on("item-delete", leave),
 		];
 		return () => tokens.forEach((token) => NavigationEvents.off(token));
 	}, []);

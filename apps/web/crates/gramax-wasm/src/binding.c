@@ -17,22 +17,19 @@ EM_JS(void, _em_lfs_http_set_header, (int connId, const char *header, const char
   Module.em_lfs_http_set_header(connId, headerString, valueString);
 });
 
-EM_ASYNC_JS(int, _em_lfs_http_send, (int connId, const char *body, size_t len), {
-  if (len > 0) {
-    const bytes = wasmMemory.buffer.slice(body, body + len);
-    const sharedView = new Uint8Array(bytes);
-    const regularBuffer = new ArrayBuffer(sharedView.length);
-    const regularView = new Uint8Array(regularBuffer);
-    regularView.set(sharedView);
-
-    return await Module.em_lfs_http_send(connId, regularView);
-  }
-  
-  const bodyString = body > 0 ? UTF8ToString(body) : null;
-  return await Module.em_lfs_http_send(connId, bodyString);
+EM_JS(void, _em_lfs_http_upload_start, (int connId, const char *body, size_t len), {
+  Module.em_lfs_http_upload_start(connId, new Uint8Array(wasmMemory.buffer, body >>> 0, len >>> 0).slice());
 });
 
-EM_JS(int, _em_http_write, (int connId, const char *ptr, size_t len), {
+EM_ASYNC_JS(int, _em_lfs_http_upload_wait, (int connId), {
+  return await Module.em_lfs_http_upload_wait(connId);
+});
+
+EM_JS(double, _em_lfs_http_upload_sent, (int connId), {
+  return Module.em_lfs_http_upload_sent(connId);
+});
+
+EM_JS(int, _em_http_write,(int connId, const char *ptr, size_t len), {
   return Module.em_http_write(connId, ptr, len);
 });
 
@@ -48,8 +45,16 @@ void em_lfs_http_set_header(int connId, const char *header, const char *value) {
   _em_lfs_http_set_header(connId, header, value);
 }
 
-int em_lfs_http_send(int connId, const char *body, size_t len) {
-  return _em_lfs_http_send(connId, body, len);
+void em_lfs_http_upload_start(int connId, const char *body, size_t len) {
+  _em_lfs_http_upload_start(connId, body, len);
+}
+
+int em_lfs_http_upload_wait(int connId) {
+  return _em_lfs_http_upload_wait(connId);
+}
+
+double em_lfs_http_upload_sent(int connId) {
+  return _em_lfs_http_upload_sent(connId);
 }
 
 int em_http_read(int connId, const char *ptr, size_t len) {

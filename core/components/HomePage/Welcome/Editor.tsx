@@ -3,12 +3,12 @@ import getLogo from "@components/HomePage/logos/getLogo";
 import { getSrc } from "@components/HomePage/logos/utils";
 import { EmptyWelcome } from "@components/HomePage/Welcome/Empty";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import IsReadOnlyHOC from "@core-ui/HigherOrderComponent/IsReadOnlyHOC";
 import { useBreakpoint } from "@core-ui/hooks/useBreakpoint";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { cn } from "@core-ui/utils/cn";
 // biome-ignore lint/style/noRestrictedImports: legacy styled component, migrate to Tailwind later
@@ -20,7 +20,7 @@ import { useIsGesCloudMode } from "@ext/enterprise-cloud/utils/useIsGesCloudMode
 import t from "@ext/localization/locale/translate";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import { editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
-import { useSetting } from "@ext/settings/logic/hooks";
+import { useTheme } from "@ext/Theme/useTheme";
 import { Button, RichButton } from "@ui-kit/Button";
 import { ContentDivider } from "@ui-kit/Divider";
 import { Loader } from "@ui-kit/Loader";
@@ -99,12 +99,12 @@ export const TopContainerWrapper = styled.div`
 `;
 
 export const Logo = memo(({ isMobile }: { isMobile: boolean }) => {
-	const [theme] = useSetting("general.theme");
+	const theme = useTheme();
 	return <img className={cn(!isMobile && "w-12 h-12", isMobile && "w-11 h-11")} src={getSrc(getLogo(theme, true))} />;
 });
 
 const WorkspacePath = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	return (
 		<div className="container">

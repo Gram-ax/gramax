@@ -1,3 +1,4 @@
+import t from "@ext/localization/locale/translate";
 import {
 	AlertDialog,
 	AlertDialogCancel,
@@ -8,7 +9,6 @@ import {
 	AlertDialogTitle,
 } from "@ui-kit/AlertDialog";
 import { Button } from "@ui-kit/Button";
-import { tui } from "../locale";
 import { useWorkspaceToolsActions } from "../store/useWorkspaceToolsActions";
 import { useWorkspaceToolsStore } from "../store/useWorkspaceToolsStore";
 
@@ -26,21 +26,21 @@ export const WorkspaceToolsReloadConfirm = () => {
 			<AlertDialogContent status="warning">
 				<div className="contents" data-testid="workspace-tools-reload-confirm">
 					<AlertDialogHeader>
-						<AlertDialogTitle>{tui("reload.title")}</AlertDialogTitle>
+						<AlertDialogTitle>{t("workspace-tools.reload.title")}</AlertDialogTitle>
 						<AlertDialogDescription>
 							{unpublished === null
-								? tui("reload.description-uncounted")
-								: tui("reload.description", { count: unpublished })}
+								? t("workspace-tools.reload.description-uncounted")
+								: t("workspace-tools.reload.description", { count: unpublished })}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel onClick={cancel}>{tui("reload.cancel")}</AlertDialogCancel>
+						<AlertDialogCancel onClick={cancel}>{t("workspace-tools.reload.cancel")}</AlertDialogCancel>
 						<Button
 							onClick={() => void reload(unpublished === null ? "unknown" : String(unpublished))}
 							status="warning"
 							variant="primary"
 						>
-							{tui("reload")}
+							{t("workspace-tools.reload.action")}
 						</Button>
 					</AlertDialogFooter>
 				</div>

@@ -100,10 +100,4 @@ describe("useBulkLinkedDraft", () => {
 			expect(result.current.rows).toEqual([row("u1", ["repo-1", "repo-2"]), second]);
 		});
 	});
-
-	it("exposes the coverage column", () => {
-		const { result } = render([]);
-
-		expect(result.current.columns.map((x) => x.id)).toEqual(["coverage"]);
-	});
 });

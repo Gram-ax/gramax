@@ -30,9 +30,8 @@ const DuplicateArticleDialog = ({ articleName, targetCatalogName, onResolve }: D
 					<AlertDialogTitle>{t("article.move.duplicate.title")}</AlertDialogTitle>
 					<AlertDialogDescription
 						dangerouslySetInnerHTML={{
-							__html: t("article.move.duplicate.description")
-								.replace("{{articleName}}", articleName)
-								.replace("{{targetCatalogName}}", targetCatalogName),
+							// biome-ignore lint/style/useNamingConvention: __html is React's own key for dangerouslySetInnerHTML
+							__html: t("article.move.duplicate.description", { articleName, targetCatalogName }),
 						}}
 					></AlertDialogDescription>
 				</AlertDialogHeader>

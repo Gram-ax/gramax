@@ -1,6 +1,7 @@
-import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import { cssMedia } from "@core-ui/utils/cssUtils";
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
+import { Loader } from "@ui-kit/Loader";
 
 const StyledDiv = styled.div`
 	height: 100%;
@@ -14,9 +15,11 @@ const StyledDiv = styled.div`
 	}
 `;
 
+export const ARTICLE_LOADING_SELECTOR = "[data-article-loading]";
+
 const ArticleLoadingView = () => (
-	<StyledDiv>
-		<SpinnerLoader />
+	<StyledDiv data-article-loading="">
+		<Loader size="xl" />
 	</StyledDiv>
 );
 

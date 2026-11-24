@@ -21,4 +21,12 @@ describe("ItemDragInsertionLine", () => {
 		expect(lineOf(DropMode.Before, true)).not.toBeNull();
 		expect(lineOf(DropMode.After, true)).not.toBeNull();
 	});
+
+	test("after with depthDelta shifts the insertion line left by indent steps", () => {
+		const el = render(
+			createElement(ItemDragInsertionLine, { depthDelta: 2, dropMode: DropMode.After }),
+		).container.querySelector<HTMLElement>('[data-sidebar="drag-insertion-line"]');
+
+		expect(el?.style.left).toBe("-35.5px");
+	});
 });

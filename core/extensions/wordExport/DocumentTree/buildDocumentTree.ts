@@ -6,6 +6,7 @@ import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog
 import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+import { isChildListOnly } from "@ext/export/isChildListOnly";
 import { resolveLanguage } from "@ext/localization/core/model/Language";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
@@ -27,6 +28,7 @@ const buildDocumentTree = async (
 	parserContextFactory: ParserContextFactory,
 	filters: ItemFilter[],
 	titlesMap: Map<string, TitleInfo>,
+	hideChildLinks = false,
 	level: number = 0,
 	number: string = "",
 ) => {
@@ -46,8 +48,9 @@ const buildDocumentTree = async (
 	if (!isCatalog) {
 		try {
 			await parseContent(item as Article, catalog, ctx, parser, parserContextFactory);
+			const hideContent = hideChildLinks && (await isChildListOnly(item));
 			const parsedData = await (item as Article).parsedContent.read(async (p) => ({
-				content: filter.getSupportedTree(p?.renderTree),
+				content: hideContent ? withoutChildren(p.renderTree as Tag) : filter.getSupportedTree(p?.renderTree),
 				resourceManager: p?.parsedContext?.getResourceManager(),
 				linkResourceManager: p?.parsedContext?.getLinkManager(),
 				parserContext: await parserContextFactory.fromArticle(item as Article, catalog, resolveLanguage()),
@@ -84,37 +87,36 @@ const buildDocumentTree = async (
 					parserContextFactory,
 					filters,
 					titlesMap,
+					hideChildLinks,
 					level + 1,
 					`${number}${index + 1}.`,
 				);
 			}) || [],
 		);
 
-		const contentAsTag = heading.content as Tag;
-		addViewTag(contentAsTag);
+		if (!hideChildLinks) addViewTag(heading.content as Tag);
 	} else heading.children = [];
 
 	return heading;
 };
 
-const addViewTag = (content: any) => {
-	if (typeof content === "object" && content !== null) {
-		const children = "children" in content ? content.children : content.content;
-		content.children = children ?? [];
-		if (content.children.length === 0) {
-			content.children.push(
-				new Tag("View", {
-					defs: [
-						{
-							name: SystemProperties.hierarchy,
-							value: ["none"],
-						},
-					],
-					display: Display.List,
-				}),
-			);
-		}
-	}
+const withoutChildren = (tree: Tag) => new Tag(tree.name, tree.attributes, []);
+
+const addViewTag = (content: Tag) => {
+	if (typeof content !== "object" || content === null) return;
+	content.children ??= [];
+	if (content.children.length) return;
+	content.children.push(
+		new Tag("View", {
+			defs: [
+				{
+					name: SystemProperties.hierarchy,
+					value: ["none"],
+				},
+			],
+			display: Display.List,
+		}),
+	);
 };
 
 export default buildDocumentTree;

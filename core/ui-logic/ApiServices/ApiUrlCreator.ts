@@ -2,6 +2,8 @@ import type { CatalogMoveConflictResolution } from "@app/commands/catalog/move";
 import type { Router } from "@core/Api/Router";
 import type CustomArticle from "@core/SitePresenter/customArticles/model/CustomArticle";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import type { NotificationsFilters, NotificationsTab } from "@ext/enterprise/notifications/center/types";
+import type { ExportParams } from "@ext/export/ExportParams";
 import { getNewCommitOidFromPathname } from "@ext/git/actions/Revisions/logic/utils/getCommitOidFromPathname";
 import type { GcOptions, TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type { DiffItemContentScope } from "@ext/git/core/GitDiffItemCreator/DiffItemContent/DiffItemContent";
@@ -74,6 +76,11 @@ export default class ApiUrlCreator {
 		);
 	}
 
+	/** The search metrics and the suggestions of GES, asked through the portal; `endpoint` is added by the caller. */
+	public getSearchMetrics(endpoint?: string, query?: Record<string, string>) {
+		return Url.fromBasePath("/api/search/metrics", this._basePath, { ...(endpoint ? { endpoint } : {}), ...query });
+	}
+
 	public getPlugins(workspacePath: WorkspacePath) {
 		return Url.fromBasePath(`/api/workspace/assets/plugin/getAll`, this._basePath, { path: workspacePath });
 	}
@@ -103,6 +110,27 @@ export default class ApiUrlCreator {
 
 	public getHomeLogo(workspacePath: WorkspacePath, theme: Theme) {
 		return Url.fromBasePath("/api/workspace/assets/homeLogo/get", this._basePath, { theme, path: workspacePath });
+	}
+
+	public getCloudWidgetContent(workspacePath: WorkspacePath, id: string, hash: string) {
+		return Url.fromBasePath("/api/enterpriseCloud/loadWidget", this._basePath, { path: workspacePath, id, hash });
+	}
+
+	public getHomeWidgetResource(workspacePath: WorkspacePath, id: string, name: string) {
+		return Url.fromBasePath("/api/workspace/assets/widgets/getResource", this._basePath, {
+			path: workspacePath,
+			id,
+			name,
+		});
+	}
+
+	public setHomeWidgetResource(workspacePath: WorkspacePath, id: string, name: string, force: boolean) {
+		return Url.fromBasePath("/api/workspace/assets/widgets/setResource", this._basePath, {
+			path: workspacePath,
+			id,
+			name,
+			force: String(force),
+		});
 	}
 
 	public getDocportalHomeLogo(theme: Theme, isMobile = false) {
@@ -136,6 +164,47 @@ export default class ApiUrlCreator {
 			// A reader of this article may read the files of a fragment it shows, though not the catalog they come from.
 			hostCatalogName: isFragment ? this._catalogName : undefined,
 			hostArticlePath: isFragment ? this._articlePath : undefined,
+		});
+	}
+
+	public getVideoUrl(
+		src: string,
+		catalogName?: string,
+		itemId?: string,
+		providerType?: ArticleProviderType,
+		scope?: string,
+	) {
+		const isFragment = providerType === "fragment";
+		return Url.fromBasePath(`/api/article/video/getUrl`, this._basePath, {
+			catalogName: catalogName ?? this._catalogName,
+			articlePath: itemId || this._articlePath,
+			src,
+			providerType,
+			scope,
+			hostCatalogName: isFragment ? this._catalogName : undefined,
+			hostArticlePath: isFragment ? this._articlePath : undefined,
+		});
+	}
+
+	/** A catalog video by byte ranges, as a portal serves it; with `download`, as a file to save. */
+	public getVideoFile(
+		src: string,
+		catalogName?: string,
+		itemId?: string,
+		providerType?: ArticleProviderType,
+		scope?: string,
+		download?: boolean,
+	) {
+		const isFragment = providerType === "fragment";
+		return Url.fromBasePath(`/api/article/video/getFile`, this._basePath, {
+			catalogName: catalogName ?? this._catalogName,
+			articlePath: itemId || this._articlePath,
+			src,
+			providerType,
+			scope,
+			hostCatalogName: isFragment ? this._catalogName : undefined,
+			hostArticlePath: isFragment ? this._articlePath : undefined,
+			download: download ? "true" : undefined,
 		});
 	}
 
@@ -237,6 +306,62 @@ export default class ApiUrlCreator {
 			catalogName: this._catalogName,
 			src,
 			providerType,
+		});
+	}
+
+	public copyArticleResources(itemId?: string, providerType?: ArticleProviderType) {
+		return Url.fromBasePath(`/api/article/resource/copy`, this._basePath, {
+			articlePath: itemId || this._articlePath,
+			catalogName: this._catalogName,
+			providerType,
+		});
+	}
+
+	public rememberCopiedResources() {
+		return Url.fromBasePath(`/api/article/resource/remember`, this._basePath);
+	}
+
+	public restoreArticleResource(src: string, itemId?: string, providerType?: ArticleProviderType) {
+		return Url.fromBasePath(`/api/article/resource/restore`, this._basePath, {
+			articlePath: itemId || this._articlePath,
+			catalogName: this._catalogName,
+			src,
+			providerType,
+		});
+	}
+
+	public trashArticleVideo(src: string, itemId?: string, providerType?: ArticleProviderType) {
+		return Url.fromBasePath(`/api/article/video/trash`, this._basePath, {
+			articlePath: itemId || this._articlePath,
+			catalogName: this._catalogName,
+			src,
+			providerType,
+		});
+	}
+
+	public restoreArticleVideo(src: string, itemId?: string, providerType?: ArticleProviderType) {
+		return Url.fromBasePath(`/api/article/video/restore`, this._basePath, {
+			articlePath: itemId || this._articlePath,
+			catalogName: this._catalogName,
+			src,
+			providerType,
+		});
+	}
+
+	public bringArticleVideo(
+		src: string,
+		from: { catalogName: string; articlePath: string; providerType?: ArticleProviderType },
+		itemId?: string,
+		providerType?: ArticleProviderType,
+	) {
+		return Url.fromBasePath(`/api/article/video/bring`, this._basePath, {
+			articlePath: itemId || this._articlePath,
+			catalogName: this._catalogName,
+			providerType,
+			src,
+			fromCatalogName: from.catalogName,
+			fromArticlePath: from.articlePath,
+			fromProviderType: from.providerType,
 		});
 	}
 
@@ -387,6 +512,34 @@ export default class ApiUrlCreator {
 		});
 	}
 
+	public getInitEnterpriseCatalogUrl(repositoryName: string) {
+		return Url.fromBasePath(`api/enterprise/initNewCatalog`, this._basePath, { repositoryName });
+	}
+
+	public getPrepareEnterpriseCatalogUrl(
+		oldCatalogName: string,
+		newCatalogTitle: string,
+		newRepositoryName: string,
+		group?: string,
+	) {
+		return Url.fromBasePath(`api/enterprise/prepareNewCatalog`, this._basePath, {
+			oldCatalogName,
+			newCatalogTitle,
+			newRepositoryName,
+			...(group ? { group } : {}),
+		});
+	}
+
+	public getEnterpriseCatalogRepositoryNameUrl(
+		oldCatalogName: string,
+		query: { catalogTitle: string } | { repositoryName: string; group?: string },
+	) {
+		return Url.fromBasePath(`api/enterprise/getCatalogRepositoryName`, this._basePath, {
+			oldCatalogName,
+			...Object.fromEntries(Object.entries(query).filter(([, value]) => value)),
+		});
+	}
+
 	public getDisableCloudUrl() {
 		return Url.fromBasePath(`api/enterpriseCloud/disableCloud`, this._basePath);
 	}
@@ -409,6 +562,10 @@ export default class ApiUrlCreator {
 
 	public getSyncGesCloudWorkspaceUrl() {
 		return Url.fromBasePath(`api/enterpriseCloud/syncWorkspace`, this._basePath);
+	}
+
+	public getGesVersionUrl() {
+		return Url.fromBasePath(`api/enterprise/gesVersion`, this._basePath);
 	}
 
 	public getCloneEnterpriseCatalogsUrl() {
@@ -446,12 +603,19 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`api/auth/sso`, this._basePath, { data, sign, from });
 	}
 
-	public getPrintableContentUrl(catalogName: string, isCategory?: boolean, itemPath?: string, titleNumber?: boolean) {
+	public getPrintableContentUrl(
+		catalogName: string,
+		isCategory?: boolean,
+		itemPath?: string,
+		titleNumber?: boolean,
+		hideChildLinks?: boolean,
+	) {
 		return Url.fromBasePath(`/api/item/getPrintableContent`, this._basePath, {
 			catalogName,
 			isCategory: isCategory?.toString?.(),
 			itemPath,
 			titleNumber: titleNumber?.toString(),
+			hideChildLinks: hideChildLinks?.toString(),
 		});
 	}
 
@@ -469,12 +633,15 @@ export default class ApiUrlCreator {
 		});
 	}
 
-	public getWordSaveUrl(isCategory: boolean, itemPath?: string, wordTemplateName?: string) {
+	public getWordSaveUrl(isCategory: boolean, itemPath: string, params: ExportParams) {
 		return Url.fromBasePath(`/api/word`, this._basePath, {
 			itemPath,
 			catalogName: this._catalogName,
 			isCategory: isCategory ? "true" : "false",
-			wordTemplateName,
+			wordTemplateName: params.template,
+			titleNumber: String(params.titleNumber),
+			articleTitle: String(params.articleTitle ?? true),
+			hideChildLinks: String(params.hideChildLinks ?? false),
 		});
 	}
 
@@ -541,11 +708,27 @@ export default class ApiUrlCreator {
 		});
 	}
 
+	public resolveAllArticleConflictsUrl() {
+		return Url.fromBasePath(`/api/article/resolveAllConflicts`, this._basePath, {
+			catalogName: this._catalogName,
+		});
+	}
+
 	public getVersionControlDiscardUrl(articlePath?: string) {
 		return Url.fromBasePath(`/api/versionControl/discard`, this._basePath, {
 			catalogName: this._catalogName,
 			articlePath,
 		});
+	}
+
+	public getUndoDiscardUrl() {
+		return Url.fromBasePath(`/api/versionControl/undoDiscard`, this._basePath, {
+			catalogName: this._catalogName,
+		});
+	}
+
+	public getVersionControlRestoreUrl() {
+		return Url.fromBasePath(`/api/versionControl/restore`, this._basePath, { catalogName: this._catalogName });
 	}
 
 	public getVersionControlDiffTreeUrl(oldScope: TreeReadScope, newScope?: TreeReadScope) {
@@ -656,16 +839,12 @@ export default class ApiUrlCreator {
 		});
 	}
 
-	public getCloneProgress(path: string) {
-		return Url.fromBasePath(`/api/storage/getCloneProgress`, this._basePath, {
-			path,
-		});
+	public getOperationsWatchUrl() {
+		return Url.fromBasePath(`/api/operations/watch`, this._basePath);
 	}
 
-	public cancelClone(path: string) {
-		return Url.fromBasePath(`/api/storage/cancelClone`, this._basePath, {
-			path,
-		});
+	public getOperationCancelUrl(id: string) {
+		return Url.fromBasePath(`/api/operations/cancel`, this._basePath, { id });
 	}
 
 	public getStorageUrl() {
@@ -779,17 +958,6 @@ export default class ApiUrlCreator {
 			branch: encodeURIComponent(branch),
 			catalogName: this._catalogName,
 		});
-	}
-
-	public getShareLinkUrl(filePath: string) {
-		return Url.fromBasePath(`/api/catalog/share/getShareLink`, this._basePath, {
-			catalogName: this._catalogName,
-			filePath,
-		});
-	}
-
-	public getShareLinkDataUrl() {
-		return Url.fromBasePath(`/api/catalog/share/getShareLinkData`, this._basePath);
 	}
 
 	public getHealthcheckUrl() {
@@ -968,6 +1136,38 @@ export default class ApiUrlCreator {
 		});
 	}
 
+	public getFileConflict(path: string) {
+		return Url.fromBasePath(`/api/versionControl/mergeConflict/getFileConflict`, this._basePath, {
+			catalogName: this._catalogName,
+			path,
+		});
+	}
+
+	public resolveFileConflict(path: string, side: "mine" | "incoming") {
+		return Url.fromBasePath(`/api/versionControl/mergeConflict/resolveFileConflict`, this._basePath, {
+			catalogName: this._catalogName,
+			path,
+			side,
+		});
+	}
+
+	public getArticleConflictState() {
+		return Url.fromBasePath(`/api/versionControl/mergeConflict/getArticleConflictState`, this._basePath, {
+			catalogName: this._catalogName,
+			path: this._articlePath,
+		});
+	}
+
+	public resolveArticleDispute(dispute: "deletion" | "placement" | { property: string }, side: "mine" | "incoming") {
+		const params = typeof dispute === "string" ? { dispute } : { dispute: "property", key: dispute.property };
+		return Url.fromBasePath(`/api/versionControl/mergeConflict/resolveArticleDispute`, this._basePath, {
+			catalogName: this._catalogName,
+			path: this._articlePath,
+			side,
+			...params,
+		});
+	}
+
 	public validateMerge() {
 		return Url.fromBasePath(`/api/versionControl/mergeConflict/validateMerge`, this._basePath, {
 			catalogName: this._catalogName,
@@ -990,14 +1190,6 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`/api/mergeRequests/merge`, this._basePath, {
 			catalogName: this._catalogName,
 			validateMerge: validateMerge?.toString(),
-		});
-	}
-
-	public getVideoUrl(path: string) {
-		return Url.fromBasePath("/api/elements/video/getUrl", this._basePath, {
-			path: path,
-			catalogName: this._catalogName,
-			articlePath: this._articlePath,
 		});
 	}
 
@@ -1062,9 +1254,10 @@ export default class ApiUrlCreator {
 		});
 	}
 
-	public getWorkspaceCatalogList(path: WorkspacePath) {
+	public getWorkspaceCatalogList(path: WorkspacePath, onlyReady = false) {
 		return Url.fromBasePath(`/api/workspace/getUninitializedCatalogList`, this._basePath, {
 			workspacePath: path,
+			onlyReady: onlyReady ? "true" : undefined,
 		});
 	}
 
@@ -1134,6 +1327,44 @@ export default class ApiUrlCreator {
 			catalogName: this._catalogName,
 			path: itemPath,
 		});
+	}
+
+	public getNotificationsSummary() {
+		return Url.fromBasePath(`/api/enterprise/notifications/summary`, this._basePath);
+	}
+
+	public getNotificationsHistory(tab: NotificationsTab, cursor?: string, filters: NotificationsFilters = {}) {
+		return Url.fromBasePath(`/api/enterprise/notifications/history`, this._basePath, {
+			tab,
+			...(cursor && { cursor }),
+			...(filters.from && { from: filters.from }),
+			...(filters.to && { to: filters.to }),
+			...(filters.actors && { actors: filters.actors.join(",") }),
+			...(filters.catalogs && { catalogs: filters.catalogs.join(",") }),
+		});
+	}
+
+	public getNotificationFilterOptions() {
+		return Url.fromBasePath(`/api/enterprise/notifications/filters`, this._basePath);
+	}
+
+	public markNotificationsRead() {
+		return Url.fromBasePath(`/api/enterprise/notifications/markRead`, this._basePath);
+	}
+
+	public markAllNotificationsRead() {
+		return Url.fromBasePath(`/api/enterprise/notifications/markAllRead`, this._basePath);
+	}
+
+	public readArticleNotifications(catalogName: string, articlePath: string) {
+		return Url.fromBasePath(`/api/enterprise/notifications/readArticle`, this._basePath, {
+			catalogName,
+			articlePath,
+		});
+	}
+
+	public resolveNotification(resourceId: string, path: string) {
+		return Url.fromBasePath(`/api/enterprise/notifications/resolve`, this._basePath, { resourceId, path });
 	}
 
 	public updateNotifications(itemPath: string) {
@@ -1212,10 +1443,24 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath("/api/article/features/getCustomArticle", this._basePath, { name });
 	}
 
+	public checkItemFiles(articlePath: string) {
+		return Url.fromBasePath(`/api/item/checkFiles`, this._basePath, {
+			catalogName: this._catalogName,
+			articlePath,
+		});
+	}
+
 	public removeItem(articlePath: string) {
 		return Url.fromBasePath(`/api/item/remove`, this._basePath, {
 			catalogName: this._catalogName,
 			articlePath: articlePath,
+			currentArticlePath: this._articlePath,
+		});
+	}
+
+	public removeItems() {
+		return Url.fromBasePath(`/api/item/remove`, this._basePath, {
+			catalogName: this._catalogName,
 			currentArticlePath: this._articlePath,
 		});
 	}
@@ -1232,15 +1477,6 @@ export default class ApiUrlCreator {
 		return Url.fromBasePath(`/api/item/getPermission`, this._basePath, {
 			catalogName: this._catalogName,
 			path,
-		});
-	}
-
-	public getShareTicket(group: string, date: string) {
-		return Url.fromBasePath(`/api/catalog/share/getShareTicket`, this._basePath, {
-			catalogName: this._catalogName,
-			path: this._articlePath,
-			group,
-			date,
 		});
 	}
 
@@ -1655,6 +1891,10 @@ export default class ApiUrlCreator {
 
 	public getMailLoginOTPUrl() {
 		return Url.fromBasePath(`/api/auth/mailLoginOTP`, this._basePath);
+	}
+
+	public searchQuizUsers(query: string) {
+		return Url.fromBasePath(`/api/quiz/users/search`, this._basePath, { query });
 	}
 
 	public isAnsweredTest() {

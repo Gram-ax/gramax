@@ -41,6 +41,7 @@ interface ReviewStore {
 	setGrouping: (grouping: ReviewGrouping) => void;
 	setPathnameToTitle: (map: Record<string, string>) => void;
 	setSearchQuery: (query: string) => void;
+	resetFilters: () => void;
 
 	getCurrentItem: () => ReviewListItem;
 	getNextItem: () => ReviewListItem;
@@ -71,6 +72,7 @@ const store = create<ReviewStore>()(
 			setGrouping: (grouping) => set({ grouping }),
 			setPathnameToTitle: (map) => set({ pathnameToTitle: map }),
 			setSearchQuery: (searchQuery) => set({ searchQuery }),
+			resetFilters: () => set({ filters: {}, searchQuery: "" }),
 
 			getCurrentItem: () => get().currentItem,
 			getNextItem: () => {
@@ -96,6 +98,12 @@ const store = create<ReviewStore>()(
 		},
 	),
 );
+
+export const resolveGrouping = (grouping: ReviewGrouping, scope: ReviewScope): ReviewGrouping =>
+	scope === "article" && grouping === "article" ? "none" : grouping;
+
+export const hasActiveFilters = (filters: ReviewFilters) =>
+	Boolean(filters.afterDate || filters.beforeDate || filters.authors?.length);
 
 export const useReviewStore = <T>(selector: (state: ReviewStore) => T): T => {
 	return useStoreWithEqualityFn(store, selector, shallow);

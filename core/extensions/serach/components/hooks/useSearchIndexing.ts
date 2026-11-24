@@ -1,7 +1,7 @@
 import { isAbortError } from "@core/utils/isAbortError";
 import { readNDJson } from "@core/utils/readNDJson";
 import type { SearchGateway } from "@ext/serach/components/model/searchGateway";
-import type { ProgressItem, ResourceFilter } from "@ext/serach/Searcher";
+import type { IndexingStreamItem, ResourceFilter } from "@ext/serach/Searcher";
 import { useEffect, useRef, useState } from "react";
 
 const COMPLETE = 1;
@@ -12,7 +12,7 @@ export interface UseSearchIndexingArgs {
 	reindexOnOpen: boolean;
 	catalogName?: string;
 	resourceFilter: ResourceFilter;
-	onComplete?: () => void;
+	onIndexUpdated: () => void;
 }
 
 export interface UseSearchIndexingResult {
@@ -23,6 +23,7 @@ export interface UseSearchIndexingResult {
 export const useSearchIndexing = (args: UseSearchIndexingArgs): UseSearchIndexingResult => {
 	const { enabled, reindexOnOpen, catalogName, resourceFilter } = args;
 	const [progress, setProgress] = useState(COMPLETE);
+	const progressRef = useRef(COMPLETE);
 	const inProgress = progress !== COMPLETE;
 
 	const argsRef = useRef(args);
@@ -33,22 +34,44 @@ export const useSearchIndexing = (args: UseSearchIndexingArgs): UseSearchIndexin
 
 		const controller = new AbortController();
 
+		const updateProgress = (value: number) => {
+			if (Object.is(progressRef.current, value)) return;
+			progressRef.current = value;
+			setProgress(value);
+		};
+
+		let announcedVersion = -1;
+		const announce = (version: number) => {
+			if (version <= announcedVersion || controller.signal.aborted) return;
+			announcedVersion = version;
+			argsRef.current.onIndexUpdated();
+		};
+
+		// A reindex that ends before the stream's first poll leaves it no change to see, so its own answer counts too.
+		const bringIndexUpToDate = async () => {
+			const refresh = await argsRef.current.gateway.resetIndex(catalogName);
+			if (refresh?.changed) announce(refresh.version);
+		};
+
 		const run = async () => {
 			const { gateway } = argsRef.current;
 			try {
-				if (reindexOnOpen) void gateway.resetIndex(catalogName);
+				if (reindexOnOpen) void bringIndexUpToDate();
 
 				const stream = await gateway.indexingProgress(resourceFilter, controller.signal);
 				if (!stream) return;
 
-				for await (const item of readNDJson<ProgressItem>(stream, controller.signal)) {
+				for await (const item of readNDJson<IndexingStreamItem>(stream, controller.signal)) {
 					const type = item.type;
 					switch (type) {
 						case "progress":
-							setProgress(item.progress);
+							updateProgress(item.progress);
 							break;
 						case "done":
-							setProgress(COMPLETE);
+							updateProgress(COMPLETE);
+							break;
+						case "updated":
+							announce(item.version);
 							break;
 						default:
 							throw new Error(`Unexpected task stream item type ${type}`);
@@ -63,12 +86,6 @@ export const useSearchIndexing = (args: UseSearchIndexingArgs): UseSearchIndexin
 
 		return () => controller.abort();
 	}, [enabled, reindexOnOpen, catalogName, resourceFilter]);
-
-	const startedRef = useRef(false);
-	useEffect(() => {
-		if (startedRef.current && !inProgress) argsRef.current.onComplete?.();
-		startedRef.current = inProgress;
-	}, [inProgress]);
 
 	return { inProgress, progress };
 };

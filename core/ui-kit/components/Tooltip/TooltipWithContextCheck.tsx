@@ -48,9 +48,11 @@ export const TooltipProvider = ({
 type TooltipProps = Omit<ComponentPropsWithoutRef<typeof UiKitTooltip>, "delayDuration"> & {
 	delay?: TooltipDelayTier;
 	showOnTouch?: boolean;
+	/** Stays on the shared provider, so it opens at once after a neighbour, like the buttons of a toolbar. */
+	chained?: boolean;
 };
 
-export const Tooltip = ({ delay, showOnTouch, ...props }: TooltipProps) => {
+export const Tooltip = ({ delay, showOnTouch, chained, ...props }: TooltipProps) => {
 	const isInsideProvider = useContext(TooltipProviderContext);
 	if (!isInsideProvider) {
 		console.error("[Tooltip] Tooltip rendered outside of TooltipProvider context.");
@@ -58,8 +60,15 @@ export const Tooltip = ({ delay, showOnTouch, ...props }: TooltipProps) => {
 	// After the spread, not before: a `delayDuration` smuggled in through a spread or an `as any`
 	// must not win over the named tier.
 	const delayDuration = delayOf(delay ?? "standard");
-	if (!showOnTouch) return <UiKitTooltip {...props} delayDuration={delayDuration} />;
-	return <TouchTooltip {...props} delayDuration={delayDuration} />;
+	const tooltip = showOnTouch ? (
+		<TouchTooltip {...props} delayDuration={delayDuration} />
+	) : (
+		<UiKitTooltip {...props} delayDuration={delayDuration} />
+	);
+	// Radix reports an open to the provider even when a controlled `open` refuses it, and no close
+	// follows: a shared provider would then skip the pause for every tooltip in the app.
+	if ("open" in props && !chained) return <TooltipProvider>{tooltip}</TooltipProvider>;
+	return tooltip;
 };
 
 const TouchTooltip = ({ open, onOpenChange, ...props }: ComponentPropsWithoutRef<typeof UiKitTooltip>) => {

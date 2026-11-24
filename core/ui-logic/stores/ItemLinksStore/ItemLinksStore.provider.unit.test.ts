@@ -51,6 +51,7 @@ describe("ItemLinksStoreProvider", () => {
 					title: "New title",
 				},
 				view: null,
+				moved: false,
 				mutable: {},
 			});
 		});
@@ -86,6 +87,7 @@ describe("ItemLinksStoreProvider", () => {
 				},
 				shownTitle: "a",
 				view: null,
+				moved: false,
 				mutable: {},
 			});
 		});

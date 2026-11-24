@@ -2,13 +2,16 @@ import type { RenderContent } from "@app/commands/article/features/getRenderCont
 import MiniArticle from "@components/Article/MiniArticle";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleTooltipService from "@core-ui/ContextServices/ArticleTooltip";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import ViewportIntersectionService from "@core-ui/ContextServices/ViewportIntersection";
+import {
+	ApiUrlCreatorStoreProvider,
+	useApiUrlCreator,
+} from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export type ArticlePreviewProps = {
 	logicPath: string;
@@ -16,7 +19,7 @@ export type ArticlePreviewProps = {
 };
 
 const ArticlePreview = ({ logicPath, className }: ArticlePreviewProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const pageProps = PageDataContextService.value;
 	const { language, name } = useCatalogPropsStore(
 		(state) => ({ language: state.data.language, name: state.data.name }),
@@ -35,13 +38,18 @@ const ArticlePreview = ({ logicPath, className }: ArticlePreviewProps) => {
 		})();
 	}, [pageProps.language.content, language, logicPath]);
 
-	if (!data) return;
+	const { basePath } = pageProps.conf;
+	const articlePath = data?.articlePath;
+	const newApiUrlCreator = useMemo(
+		() => new ApiUrlCreator(basePath, name, articlePath),
+		[basePath, name, articlePath],
+	);
 
-	const newApiUrlCreator = new ApiUrlCreator(pageProps.conf.basePath, name, data.articlePath);
+	if (!data) return;
 
 	return (
 		<div className={className}>
-			<ApiUrlCreatorService.Provider value={newApiUrlCreator}>
+			<ApiUrlCreatorStoreProvider value={newApiUrlCreator}>
 				<ViewportIntersectionService.Provider>
 					<ResourceService.Provider>
 						<ArticleTooltipService.Provider>
@@ -51,7 +59,7 @@ const ArticlePreview = ({ logicPath, className }: ArticlePreviewProps) => {
 						</ArticleTooltipService.Provider>
 					</ResourceService.Provider>
 				</ViewportIntersectionService.Provider>
-			</ApiUrlCreatorService.Provider>
+			</ApiUrlCreatorStoreProvider>
 		</div>
 	);
 };

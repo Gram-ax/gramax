@@ -3,7 +3,10 @@ import type { ClientArticleProps, ClientCatalogProps } from "@core/SitePresenter
 import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import ErrorCode from "@ext/errorHandlers/model/ErrorCode";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import { useEffect, useRef, useState } from "react";
 
@@ -15,11 +18,12 @@ type UseGetArticleContextDataProps = {
 
 const useGetArticleContextData = (props: UseGetArticleContextDataProps) => {
 	const { articlePath, catalogName, scope } = props;
-	const apiUrlCreatorService = ApiUrlCreatorService.value;
+	const apiUrlCreatorService = useApiUrlCreator();
 
 	const [articleProps, setArticleProps] = useState<ClientArticleProps>(null);
 	const [catalogProps, setCatalogProps] = useState<ClientCatalogProps>(null);
 	const [apiUrlCreator, setApiUrlCreator] = useState<ApiUrlCreator>(null);
+	const [loadFailed, setLoadFailed] = useState(false);
 	const basePath = useRouter().basePath;
 
 	const isLoading = !articleProps || !catalogProps || !apiUrlCreator;
@@ -40,6 +44,7 @@ const useGetArticleContextData = (props: UseGetArticleContextDataProps) => {
 		setArticleProps(null);
 		setCatalogProps(null);
 		setApiUrlCreator(null);
+		setLoadFailed(false);
 
 		let cancelled = false;
 
@@ -47,25 +52,32 @@ const useGetArticleContextData = (props: UseGetArticleContextDataProps) => {
 			const url = apiUrlCreatorService.getScopedPageDataByArticleData(articlePath, catalogName, scopeRef.current);
 
 			const res = await FetchService.fetch<ArticlePageData>(url, undefined, undefined, undefined, false);
-			if (cancelled || !res.ok) return;
+			if (cancelled) return;
 
-			const data = await res.json();
+			const data = res.ok ? await res.json() : null;
 			// A slower response for a previous article must never land on the current one.
-			if (cancelled || !data) return;
+			if (cancelled) return;
+			if (!data?.articleProps || !data.catalogProps) {
+				setLoadFailed(true);
+				return;
+			}
 
 			setArticleProps(data?.articleProps);
 			setCatalogProps(data?.catalogProps);
 			setApiUrlCreator(new ApiUrlCreator(basePath, data.catalogProps?.name, data.articleProps?.ref?.path));
 		};
 
-		void fetchData();
+		void fetchData().catch((error) => {
+			if (!cancelled)
+				ErrorConfirmService.notify(new DefaultError(null, error, { errorCode: ErrorCode.CommandFailed }));
+		});
 
 		return () => {
 			cancelled = true;
 		};
 	}, [articlePath, catalogName, scopeKey, basePath]);
 
-	return { articleProps, catalogProps, apiUrlCreator, isLoading };
+	return { articleProps, catalogProps, apiUrlCreator, isLoading, loadFailed };
 };
 
 export default useGetArticleContextData;

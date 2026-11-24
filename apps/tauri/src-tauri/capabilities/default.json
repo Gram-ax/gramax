@@ -13,6 +13,7 @@
 		"core:webview:default",
 		"dialog:default",
 		"core:window:allow-start-dragging",
+		"core:window:allow-toggle-maximize",
 		"core:webview:allow-set-webview-zoom",
 		"core:webview:allow-print",
 		"plugin-gramax-core:default",
@@ -20,7 +21,7 @@
 		"plugin-mail:default",
 		{
 			"identifier": "http:default",
-			"allow": [{ "url": "https://**" }, { "url": "http://**" }]
+			"allow": [{ "url": "https://*:*" }, { "url": "http://*:*" }]
 		},
 		"shell:allow-open"
 	]

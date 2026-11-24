@@ -91,7 +91,7 @@ export const useAgentSessions = () => {
 
 	const fetchSessions = useCallback(async (): Promise<SessionTabItem[]> => {
 		try {
-			const data = getExecutingEnvironment() === "next" ? { sessions: getSessions() } : await callList();
+			const data = getExecutingEnvironment() === "docportal" ? { sessions: getSessions() } : await callList();
 			if (data && Array.isArray(data.sessions)) {
 				const mappedSessions: SessionTabItem[] = data.sessions
 					.flatMap((s) => {
@@ -172,9 +172,9 @@ export const useAgentSessions = () => {
 
 	useEffect(() => {
 		const initSessions = async () => {
-			if (getExecutingEnvironment() === "next") dropSessionsOfOtherOwner(userId);
+			if (getExecutingEnvironment() === "docportal") dropSessionsOfOtherOwner(userId);
 			const preferredSessionId = getActiveSessionId();
-			if (!sessionsRestored && getExecutingEnvironment() !== "next") {
+			if (!sessionsRestored && getExecutingEnvironment() !== "docportal") {
 				sessionsRestored = true;
 				await restoreSessions();
 			}

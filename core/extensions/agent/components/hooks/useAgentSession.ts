@@ -2,8 +2,8 @@ import { getExecutingEnvironment } from "@app/resolveModule/env";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import GitIndexService from "@core-ui/ContextServices/GitIndexService";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useItemLinksStore } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import AgentSkillService from "@ext/agent/components/skills/AgentSkillService";
@@ -41,13 +41,13 @@ export const useAgentSession = ({
 	const loadGenRef = useRef(0);
 	const openCatalogNameRef = useRef(openCatalogName);
 	const openItemPathRef = useRef(openItemPath);
-	const apiUrlCreatorRef = useRef(ApiUrlCreatorService.value);
+	const apiUrlCreatorRef = useRef(useApiUrlCreator());
 	const setItemLinks = useItemLinksStore((s) => s.setItemLinks);
 
 	activeSessionIdRef.current = sessionId;
 	openCatalogNameRef.current = openCatalogName;
 	openItemPathRef.current = openItemPath;
-	apiUrlCreatorRef.current = ApiUrlCreatorService.value;
+	apiUrlCreatorRef.current = useApiUrlCreator();
 
 	const fetchSessionState = useCallback(async (): Promise<SessionStatePayload | null> => {
 		const id = activeSessionIdRef.current;
@@ -63,7 +63,7 @@ export const useAgentSession = ({
 		const res = await FetchService.fetch<SessionStatePayload>(url, undefined, MimeTypes.json, Method.GET, false);
 		const state: SessionStatePayload | null = res.ok ? ((await res.json()) ?? null) : null;
 		if (state && !state.error) return state;
-		if (getExecutingEnvironment() !== "next") return state;
+		if (getExecutingEnvironment() !== "docportal") return state;
 		const stored = getSessions().find((session) => session.id === id);
 		return stored ? { ...stored, processing: false } : state;
 	}, []);

@@ -2,7 +2,11 @@ import Diagrams from "@core/components/Diagram/Diagrams";
 import DiagramType from "@core/components/Diagram/DiagramType";
 import t from "@ext/localization/locale/translate";
 import getBoundsFromModel from "@ext/markdown/elements/diagrams/diagrams/bpmn/getBoundsFromModel";
-import getBpmnDiagram from "@ext/markdown/elements/diagrams/diagrams/bpmn/getBpmnDiagram";
+import getBpmnDiagram, * as bpmnRenderer from "@ext/markdown/elements/diagrams/diagrams/bpmn/getBpmnDiagram";
+import * as mermaidRenderer from "@ext/markdown/elements/diagrams/diagrams/mermaid/getMermaidDiagram";
+import * as plantUmlRenderer from "@ext/markdown/elements/diagrams/diagrams/plantUml/getPlantUmlDiagram";
+import * as diagramErrors from "@ext/markdown/elements/diagrams/logic/diagramErrors";
+import Viewer from "bpmn-js/lib/Viewer";
 
 type Element = {
 	parent?: unknown;
@@ -49,19 +53,48 @@ describe("Canvas size covers the whole drawing", () => {
 });
 
 describe("A file that cannot be drawn says so", () => {
+	afterEach(() => jest.restoreAllMocks());
+
+	test("malformed XML is an expected input failure", async () => {
+		await expect(getBpmnDiagram("<not-xml")).rejects.toBeInstanceOf(diagramErrors.ExpectedDiagramError);
+	});
+
+	test("an SVG export bug is reported with its original exception", async () => {
+		const error = new TypeError("SVG export state is missing");
+		jest.spyOn(Viewer.prototype, "saveSVG").mockRejectedValue(error);
+		const report = jest.spyOn(diagramErrors, "reportDiagramError").mockImplementation(() => {});
+
+		await expect(getBpmnDiagram(TWO_TASKS)).rejects.toMatchObject({
+			message: t("diagram.error.unexpected"),
+			cause: error,
+		});
+		expect(report).toHaveBeenCalledWith(error, expect.objectContaining({ type: "Bpmn" }));
+	});
 	test("empty content is rejected before the library is loaded", async () => {
 		await expect(getBpmnDiagram("")).rejects.toThrow();
 	});
 });
 
 describe("Every diagram type reaches a renderer", () => {
-	test("the dispatcher answers for each type", () => {
-		for (const type of Object.values(DiagramType)) {
-			const rendered = new Diagrams("").getDiagram(type, "x");
+	// Salt is HTML that Gramax draws itself (`SaltDiagram`), not a picture `Diagrams` fetches.
+	type Picture = Exclude<DiagramType, DiagramType.salt>;
+	const RENDERERS: Record<Picture, { default: (content: string, ...rest: never[]) => Promise<string> }> = {
+		[DiagramType.mermaid]: mermaidRenderer,
+		[DiagramType["plant-uml"]]: plantUmlRenderer,
+		[DiagramType.bpmn]: bpmnRenderer,
+	};
 
-			expect(rendered).toBeInstanceOf(Promise);
-			rendered.catch(() => undefined);
-		}
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
+	const pictures = Object.values(DiagramType).filter((type): type is Picture => type !== DiagramType.salt);
+
+	test.each(pictures)("%s is drawn by its own renderer", async (type) => {
+		const render = jest.spyOn(RENDERERS[type], "default").mockResolvedValue(`${type} picture`);
+
+		await expect(new Diagrams("").getDiagram(type, "x")).resolves.toBe(`${type} picture`);
+		expect(render.mock.calls[0][0]).toBe("x");
 	});
 
 	test("a type nobody registered is reported, not silently drawn as an empty block", async () => {
@@ -165,6 +198,6 @@ describe("A file that cannot be drawn says so", () => {
   <bpmn:process id="P" isExecutable="false"><bpmn:task id="A" name="A"/></bpmn:process>
 </bpmn:definitions>`;
 
-		await expect(getBpmnDiagram(noLayout)).rejects.toThrow();
+		await expect(getBpmnDiagram(noLayout)).rejects.toBeInstanceOf(diagramErrors.ExpectedDiagramError);
 	});
 });

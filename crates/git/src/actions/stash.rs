@@ -7,8 +7,12 @@ use crate::prelude::Repo;
 use build::CheckoutBuilder;
 use git2::*;
 
+use super::conflict_snapshots::attach_incoming_changes;
+use super::conflict_snapshots::attach_moved_bases;
+use super::conflict_snapshots::attach_untracked_mine;
+use super::conflict_snapshots::freeze_conflict;
+use super::conflict_snapshots::ConflictSideMapping;
 use super::diff::changed_paths;
-use super::merge::MergeConflictInfo;
 use super::merge::MergeResult;
 
 const TAG: &str = "git:stash";
@@ -277,11 +281,12 @@ impl<C: Creds> Repo<'_, C> {
 
 		let repo = self.repo();
 		let stash_commit = repo.find_commit(oid)?;
+		let incoming_commit = repo.head()?.peel_to_commit()?;
 
 		let stash_tree = stash_commit.tree()?;
 		let base_tree = stash_commit.parent(0)?.tree()?;
 		let ours_tree = match ours {
-			Ours::Head => repo.head()?.peel_to_commit()?.tree()?,
+			Ours::Head => incoming_commit.tree()?,
 			Ours::Index => repo.find_tree(repo.index()?.write_tree()?)?,
 		};
 
@@ -306,19 +311,24 @@ impl<C: Creds> Repo<'_, C> {
 		if merged.has_conflicts() {
 			let mut conflicts = vec![];
 			for conflict in merged.conflicts()? {
-				conflicts.push(MergeConflictInfo::from(conflict?))
+				conflicts.push(freeze_conflict(repo, conflict?, &incoming_commit, ConflictSideMapping::StashReplay)?)
 			}
+			// The stash was taken at its parent, so that is where the incoming range begins.
+			attach_incoming_changes(repo, &incoming_commit, Some(stash_commit.parent(0)?.id()), &mut conflicts)?;
 
 			// The conflicted paths are the only ones this may overwrite.
 			let conflicted: HashSet<PathBuf> = conflicts
 				.iter()
 				.flat_map(|conflict| {
-					[&conflict.ours, &conflict.theirs, &conflict.ancestor]
+					[&conflict.base, &conflict.mine, &conflict.incoming]
 						.into_iter()
 						.flatten()
-						.map(PathBuf::from)
+						.map(|side| side.path.clone())
 				})
 				.collect();
+
+			attach_untracked_mine(repo, &stash_commit, &mut conflicts)?;
+			attach_moved_bases(repo, &base_tree, &[&ours_tree, &stash_tree], &mut conflicts)?;
 
 			// Only what this apply can touch. Checking out the whole merged index would write every other
 			// path it holds, reverting anything edited while the synchronisation ran. From tree diffs,
@@ -396,10 +406,11 @@ impl<C: Creds> Repo<'_, C> {
 
 		let mut index = repo.index()?;
 		let mut touched = false;
+		let precompose = crate::actions::add::precomposes_unicode(repo);
 
 		for path in paths {
 			if workdir.join(path).exists() {
-				index.add_path(path)?;
+				crate::actions::add::add_path(&mut index, path, precompose)?;
 			} else if index.get_path(path, 0).is_some() {
 				index.remove_path(path)?;
 			} else {

@@ -6,7 +6,7 @@ import { renderHook } from "@testing-library/react";
 import useAvailableCatalogClone from "./useAvailableCatalogClone";
 
 const mockUseCloneRepo = jest.fn<{ startClone: () => Promise<void> }, [UseCloneRepoProps]>();
-let mockPlatform = { isWeb: false, isTauri: false, isNext: false };
+let mockPlatform = { isWeb: false, isTauri: false, isDocportal: false };
 const mockPageDataContext = { conf: { isReadOnly: false, enterpriseCloud: {} } };
 const gesSourceDatas = [
 	{ sourceType: "GitLab", domain: "demo-release-app.gram.ax" },
@@ -38,9 +38,9 @@ jest.mock("@ext/git/actions/Clone/components/CloneModal", () => () => null);
 
 const link = { name: "editor", repo: "gramax-test/editor", branch: "master", status: "not-loaded" } as CatalogLink;
 
-const renderRedirectOnClone = (catalogLink = link) => {
+const renderExistingCatalogPath = (catalogLink = link) => {
 	renderHook(() => useAvailableCatalogClone(catalogLink));
-	return mockUseCloneRepo.mock.lastCall[0].redirectOnClone;
+	return mockUseCloneRepo.mock.lastCall[0].existingCatalogPath;
 };
 
 // What the server gives the home page card of the loaded catalog: `BaseCatalog.getPathname` resolved by
@@ -61,7 +61,7 @@ const homeCardPathname = (
 	return toManagedStoragePathname(workspace, sourceName, pathname);
 };
 
-describe("useAvailableCatalogClone redirects to the loaded catalog", () => {
+describe("useAvailableCatalogClone resolves the path for an existing catalog", () => {
 	beforeEach(() => {
 		mockUseCloneRepo.mockReset().mockReturnValue({ startClone: jest.fn() });
 		mockPageDataContext.conf.enterpriseCloud = {};
@@ -70,51 +70,51 @@ describe("useAvailableCatalogClone redirects to the loaded catalog", () => {
 		mockWorkspace.enterpriseCloud = undefined;
 	});
 
-	test("on the portal it opens the catalog by its name, as the portal home page links it", () => {
-		mockPlatform = { isWeb: false, isTauri: false, isNext: true };
+	test("on the portal it resolves the catalog by its name, as the portal home page links it", () => {
+		mockPlatform = { isWeb: false, isTauri: false, isDocportal: true };
 		mockPageDataContext.conf.isReadOnly = true;
 
-		expect(renderRedirectOnClone()).toBe("/editor");
+		expect(renderExistingCatalogPath()).toBe("/editor");
 	});
 
 	test("in the editor it opens the catalog by the short pathname its home page card leads to", () => {
-		mockPlatform = { isWeb: true, isTauri: false, isNext: false };
+		mockPlatform = { isWeb: true, isTauri: false, isDocportal: false };
 		mockPageDataContext.conf.isReadOnly = false;
 
-		const redirect = renderRedirectOnClone();
+		const redirect = renderExistingCatalogPath();
 
 		expect(redirect).toBe("gramax-test/editor/master/-");
 		expect(redirect).toBe(homeCardPathname(mockWorkspace, "https://demo-release-app.gram.ax", link));
 	});
 
 	test("in the editor a catalog of a nested group on a non-default branch opens as its home page card", () => {
-		mockPlatform = { isWeb: false, isTauri: true, isNext: false };
+		mockPlatform = { isWeb: false, isTauri: true, isDocportal: false };
 		mockPageDataContext.conf.isReadOnly = false;
 		const nested = { ...link, name: "handbook", repo: "team/docs/handbook", branch: "release/1.0" } as CatalogLink;
 
-		const redirect = renderRedirectOnClone(nested);
+		const redirect = renderExistingCatalogPath(nested);
 
 		expect(redirect).toBe("team%2Fdocs/handbook/release%2F1.0/-");
 		expect(redirect).toBe(homeCardPathname(mockWorkspace, "https://demo-release-app.gram.ax", nested));
 	});
 
 	test("in the editor a catalog without a branch keeps the full repository path", () => {
-		mockPlatform = { isWeb: true, isTauri: false, isNext: false };
+		mockPlatform = { isWeb: true, isTauri: false, isDocportal: false };
 		mockPageDataContext.conf.isReadOnly = false;
 
-		expect(renderRedirectOnClone({ ...link, branch: undefined } as CatalogLink)).toBe(
+		expect(renderExistingCatalogPath({ ...link, branch: undefined } as CatalogLink)).toBe(
 			"demo-release-app.gram.ax/gramax-test/editor/-/-",
 		);
 	});
 
 	test("in GES Cloud mode it clones through the organization's domain and opens the short pathname", () => {
-		mockPlatform = { isWeb: true, isTauri: false, isNext: false };
+		mockPlatform = { isWeb: true, isTauri: false, isDocportal: false };
 		mockPageDataContext.conf.isReadOnly = false;
 		mockPageDataContext.conf.enterpriseCloud = { url: "https://org01.cloud.gram.ax", enabled: true };
 		mockWorkspace.enterprise.gesUrl = undefined;
 		mockWorkspace.enterpriseCloud = { url: "https://org01.cloud.gram.ax" };
 
-		const redirect = renderRedirectOnClone();
+		const redirect = renderExistingCatalogPath();
 
 		expect(mockUseCloneRepo.mock.lastCall[0].storageData.source).toMatchObject({ domain: "org01.cloud.gram.ax" });
 		expect(redirect).toBe("gramax-test/editor/master/-");
@@ -122,31 +122,31 @@ describe("useAvailableCatalogClone redirects to the loaded catalog", () => {
 	});
 
 	test("in a GES workspace a GES Cloud source enabled only in the app keeps the full repository path, as its card", () => {
-		mockPlatform = { isWeb: true, isTauri: false, isNext: false };
+		mockPlatform = { isWeb: true, isTauri: false, isDocportal: false };
 		mockPageDataContext.conf.isReadOnly = false;
 		mockPageDataContext.conf.enterpriseCloud = { url: "https://org01.cloud.gram.ax", enabled: true };
 
-		const redirect = renderRedirectOnClone();
+		const redirect = renderExistingCatalogPath();
 
 		expect(redirect).toBe("org01.cloud.gram.ax/gramax-test/editor/master/-");
 		expect(redirect).toBe(homeCardPathname(mockWorkspace, "https://org01.cloud.gram.ax", link));
 	});
 
 	test("in a workspace without GES or GES Cloud the hook has no source to clone from and builds no pathname", () => {
-		mockPlatform = { isWeb: true, isTauri: false, isNext: false };
+		mockPlatform = { isWeb: true, isTauri: false, isDocportal: false };
 		mockPageDataContext.conf.isReadOnly = false;
 		mockWorkspace.enterprise.gesUrl = undefined;
 
-		expect(renderRedirectOnClone()).toBeUndefined();
+		expect(renderExistingCatalogPath()).toBeUndefined();
 		expect(mockUseCloneRepo.mock.lastCall[0].storageData).toBeUndefined();
 	});
 
 	test("in the editor a source that is not the workspace's GES or GES Cloud keeps the full repository path", () => {
-		mockPlatform = { isWeb: true, isTauri: false, isNext: false };
+		mockPlatform = { isWeb: true, isTauri: false, isDocportal: false };
 		mockPageDataContext.conf.isReadOnly = false;
 		// `getEnterpriseSourceData` matches a source whose domain is a part of the GES URL.
 		mockSourceDatas = [{ sourceType: "GitLab", domain: "release-app.gram.ax" }];
 
-		expect(renderRedirectOnClone()).toBe("release-app.gram.ax/gramax-test/editor/master/-");
+		expect(renderExistingCatalogPath()).toBe("release-app.gram.ax/gramax-test/editor/master/-");
 	});
 });

@@ -14,12 +14,10 @@ import {
 	type RepoUserAccess,
 } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import {
-	getGroupRules,
 	limitRepositoryEditorRoles,
 	useGroupRoleRules,
 	useGuestRoleRules,
 } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
-import { resolveSsoGroupRole } from "@ext/enterprise/components/admin/settings/members/model/ssoGroupRoleRestrictions";
 import type { LoadOptionsParams, LoadOptionsResult } from "@ui-kit/AsyncSearchSelect";
 import type { ColumnDef } from "@ui-kit/DataTable";
 import type { SearchSelectOption } from "@ui-kit/SearchSelect";
@@ -32,6 +30,8 @@ interface UseRepoFormStateArgs {
 }
 
 export type RepoFormState = ReturnType<typeof useRepoFormState>;
+
+const isArchivedGroup = (row: RepoGroupAccess) => !!row.group.isArchived;
 
 export const useRepoFormState = (args: UseRepoFormStateArgs) => {
 	const { aggregate, repo, repoCandidates } = args;
@@ -54,18 +54,17 @@ export const useRepoFormState = (args: UseRepoFormStateArgs) => {
 	const [groupRowsMap, setGroupRowsMap] = useState(() => {
 		const res = new Map<string, RepoGroupAccess>();
 		repoAccesses.groups.forEach((x) => {
-			res.set(x.group.id, { ...x, role: resolveSsoGroupRole(x.group.source, x.role) });
+			res.set(x.group.id, x);
 		});
 		return res;
 	});
-	const getGroupRoleRules = useCallback((row: RepoGroupAccess) => getGroupRules(row.group.source), []);
 
 	const groupAccess = useAccessDraft({
 		rowsMap: groupRowsMap,
 		setRowsMap: setGroupRowsMap,
 		roleRules: groupRoleRules,
-		getRoleRules: getGroupRoleRules,
 		getId: getGroupAccessRowId,
+		isDisabled: isArchivedGroup,
 	});
 
 	const groupRows = useMemo(() => [...groupRowsMap.values()], [groupRowsMap]);
@@ -76,6 +75,8 @@ export const useRepoFormState = (args: UseRepoFormStateArgs) => {
 				getId: (row) => row.group.id,
 				getLabel: (row) => row.group.name,
 				getSource: (row) => row.group.source,
+				getRole: (row) => row.role,
+				isArchived: isArchivedGroup,
 			}),
 			...groupAccess.columns,
 		],

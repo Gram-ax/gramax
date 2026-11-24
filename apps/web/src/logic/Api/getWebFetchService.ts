@@ -17,7 +17,8 @@ import type Method from "@core-ui/ApiServices/Types/Method";
 import type MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import type Url from "@core-ui/ApiServices/Types/Url";
 import trimRoutePrefix from "@core-ui/ApiServices/trimRoutePrefix";
-import { getDeps, tryGetPluginCommands } from "@plugins/api/sdk/core";
+import { pluginCommandExecutor } from "@plugins/core/pluginCommandExecutor";
+import { findPluginCommand } from "@plugins/store";
 import WebApiResponse from "./WebApiResponse";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -39,9 +40,9 @@ const getFetchSelf =
 		const command = findCommand(commands, route);
 
 		if (!command) {
-			const pluginHandler = tryGetPluginCommands()?.find(route);
+			const pluginHandler = findPluginCommand(route);
 			if (pluginHandler) {
-				const ctx = { commands: getDeps().commands, app };
+				const ctx = { commands: pluginCommandExecutor, app };
 				const result = await pluginHandler(parseBody(body) ?? url.query, ctx);
 				await respond(app, {} as ApiRequest, res, ResponseKind.json, result);
 				return res as unknown as FetchResponse;

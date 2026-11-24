@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { SSO_LOGIN } from "@utils/budgets";
-import { waitForSignInCode } from "../utils/mailpit";
+import { mailCountFor, waitForSignInCode } from "../utils/mailpit";
 
 export class GesCloudSignInPom {
 	constructor(private readonly _page: Page) {}
@@ -27,10 +27,6 @@ export class GesCloudSignInPom {
 
 	get codeInput(): Locator {
 		return this._page.getByLabel("Code from the email");
-	}
-
-	get changeEmailButton(): Locator {
-		return this._page.getByRole("button", { name: "Change email" });
 	}
 
 	/** "Retry in 0:42" on the email form, "Resend in 0:42" and "Send a new code in 0:42" on the code screen. */
@@ -61,7 +57,8 @@ export class GesCloudSignInPom {
 	}
 
 	async signInWithEmail(email: string): Promise<void> {
+		const mailCount = await mailCountFor(email);
 		await this.requestCode(email);
-		await this.enterCode(await waitForSignInCode(email));
+		await this.enterCode(await waitForSignInCode(email, mailCount + 1));
 	}
 }

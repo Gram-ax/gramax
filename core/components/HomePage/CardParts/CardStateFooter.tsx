@@ -13,6 +13,8 @@ export interface CardStateFooterProps {
 	state: CardState;
 	link: CatalogLink;
 	progress: RemoteProgressPercentage | null;
+	/** The clone the cross cancels. */
+	operationId?: string;
 	isCancel: boolean;
 	setIsCancel: (isCancel: boolean) => void;
 	onCloneClick?: () => void;
@@ -25,6 +27,7 @@ const CardStateFooter = ({
 	state,
 	link,
 	progress,
+	operationId,
 	isCancel,
 	setIsCancel,
 	onCloneClick,
@@ -51,7 +54,7 @@ const CardStateFooter = ({
 				<CardCloneProgress
 					canCancel={canManageClone}
 					isCancel={isCancel}
-					name={link.name}
+					operationId={operationId}
 					progress={progress}
 					setIsCancel={setIsCancel}
 				/>

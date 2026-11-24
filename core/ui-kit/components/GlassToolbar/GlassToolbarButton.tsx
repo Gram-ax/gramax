@@ -2,7 +2,7 @@ import { cn } from "@core-ui/utils/cn";
 import { useFocusKeepingPress } from "@ui-kit/hooks/useFocusKeepingPress";
 import { DisabledReason, Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@ui-kit/Tooltip";
 import { GlassToolbarButton as UiKitGlassToolbarButton } from "ics-ui-kit/components/glass-toolbar";
-import { forwardRef, useCallback } from "react";
+import { forwardRef, useCallback, useState } from "react";
 import type { ExtractComponentGeneric } from "../../lib/extractComponentGeneric";
 
 type UiKitGlassToolbarButtonProps = ExtractComponentGeneric<typeof UiKitGlassToolbarButton>;
@@ -10,6 +10,9 @@ type UiKitGlassToolbarButtonProps = ExtractComponentGeneric<typeof UiKitGlassToo
 export interface GlassToolbarButtonProps extends UiKitGlassToolbarButtonProps {
 	tooltipText?: string;
 	tooltipSide?: ExtractComponentGeneric<typeof TooltipContent>["side"];
+	tooltipSideOffset?: number;
+	tooltipPortalContainer?: HTMLElement;
+	tooltipHidden?: boolean;
 	/**
 	 * Why the button is off right now. A button turned off by the native attribute drops out of the
 	 * tab order and stops receiving pointer events, so without this its tooltip reaches nobody.
@@ -23,6 +26,9 @@ export const GlassToolbarButton = forwardRef<HTMLButtonElement, GlassToolbarButt
 	const {
 		tooltipText,
 		tooltipSide,
+		tooltipSideOffset = 2,
+		tooltipPortalContainer,
+		tooltipHidden = false,
 		disabledReason,
 		hotKey,
 		focusable,
@@ -41,6 +47,7 @@ export const GlassToolbarButton = forwardRef<HTMLButtonElement, GlassToolbarButt
 	);
 
 	const handleMouseDown = useFocusKeepingPress(focusable, onMouseDown);
+	const [tooltipOpen, setTooltipOpen] = useState(false);
 
 	const button = (
 		<UiKitGlassToolbarButton
@@ -75,8 +82,8 @@ export const GlassToolbarButton = forwardRef<HTMLButtonElement, GlassToolbarButt
 	if (!tooltipText && !hotKey) return button;
 
 	return (
-		<Tooltip>
-			<TooltipContent side={tooltipSide} sideOffset={2}>
+		<Tooltip chained onOpenChange={setTooltipOpen} open={tooltipOpen && !tooltipHidden}>
+			<TooltipContent portalContainer={tooltipPortalContainer} side={tooltipSide} sideOffset={tooltipSideOffset}>
 				<div className="flex items-center gap-2">
 					{tooltipText}
 					{hotKey && <TooltipShortcut className="p-0" inverse value={hotKey} />}

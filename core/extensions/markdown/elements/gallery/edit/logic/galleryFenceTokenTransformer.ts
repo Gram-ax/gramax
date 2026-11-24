@@ -2,7 +2,7 @@ import type TokenTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror
 import getFencedDiagramAttrs from "@ext/markdown/elements/diagrams/logic/getFencedDiagramAttrs";
 import isFenceDiagramLang from "@ext/markdown/elements/diagrams/logic/isFenceDiagramLang";
 
-const isGalleryToken = (token, edge: "open" | "close") =>
+export const isGalleryToken = (token, edge: "open" | "close") =>
 	token?.type === `gallery_${edge}` || (token?.type === `tag_${edge}` && token.meta?.tag === "gallery");
 
 const isInsideGallery = (tokens: unknown[], index: number) => {
@@ -16,7 +16,8 @@ const isInsideGallery = (tokens: unknown[], index: number) => {
 
 // A fence becomes a diagram only after ProseMirror has parsed it, and a gallery cannot hold the code block in between.
 const galleryFenceTokenTransformer: TokenTransformerFunc = ({ token, tokens, id }) => {
-	if (token?.type !== "fence" || !isFenceDiagramLang(token.info) || !isInsideGallery(tokens, id)) return;
+	if (token?.type !== "fence" || !isFenceDiagramLang(token.info, token.content) || !isInsideGallery(tokens, id))
+		return;
 	return { type: "diagrams", attrs: getFencedDiagramAttrs(token.info, token.content.replace(/\n$/, "")) };
 };
 

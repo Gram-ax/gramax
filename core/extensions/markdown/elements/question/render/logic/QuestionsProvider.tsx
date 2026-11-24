@@ -5,7 +5,8 @@ import {
 	type QuestionsStore,
 	type SelectedAnswer,
 } from "@ext/markdown/elements/question/render/logic/QuestionsStore";
-import { createContext, memo, type ReactNode, useContext, useMemo, useRef } from "react";
+import { toIsoDate } from "@ext/quiz/logic/isoDate";
+import { createContext, memo, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 import { LocalQuestionsStorage } from "./LocalQuestionsStorage";
 import { type StoredQuestion, useIsAnsweredToTest } from "./QuestionsStore";
@@ -19,7 +20,7 @@ interface QuestionsProviderProps {
 }
 
 export interface QuestionStorage {
-	getQuestion: (questionId: string) => SelectedAnswer;
+	getQuestion: (questionId: string) => unknown;
 	saveQuestion: (questionId: string, answers: SelectedAnswer) => void;
 	clearQuestions: () => void;
 }
@@ -45,11 +46,11 @@ const ChildrenOfProvider = ({
 	path: string;
 	hasQuestions: boolean;
 }) => {
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const workspace = Workspace.current();
 	const deps = useMemo(() => [path], [path]);
 
-	useIsAnsweredToTest(deps, !!workspace?.enterprise?.gesUrl && isNext && hasQuestions);
+	useIsAnsweredToTest(deps, !!workspace?.enterprise?.gesUrl && isDocportal && hasQuestions);
 	return children;
 };
 
@@ -62,8 +63,11 @@ export const QuestionsProvider = memo(({ children, questions, path }: QuestionsP
 		storeRef.current = createQuestionsStore(questions, localStorageRef.current);
 	}
 
+	const store = storeRef.current;
+	useEffect(() => store.getState().applyDateDefaults(toIsoDate(new Date())), [store]);
+
 	return (
-		<QuestionsContext.Provider value={storeRef.current}>
+		<QuestionsContext.Provider value={store}>
 			<ChildrenOfProvider hasQuestions={!!questions && Object.keys(questions).length > 0} path={path}>
 				{children}
 			</ChildrenOfProvider>

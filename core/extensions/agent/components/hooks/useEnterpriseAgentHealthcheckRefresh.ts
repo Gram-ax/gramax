@@ -1,7 +1,9 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { useRunAgentChatHealthcheck } from "@ext/agent/components/hooks/useAgentChatHealthcheckRunner";
 import { useAgentChatHealthcheckStore } from "@ext/agent/components/store/AgentChatHealthcheckStore";
+import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import { useEffect, useRef } from "react";
 
 const DEFAULT_REFRESH_INTERVAL = 10 * 60 * 1000;
@@ -9,15 +11,17 @@ const DEFAULT_REFRESH_INTERVAL = 10 * 60 * 1000;
 const useEnterpriseAgentHealthcheckRefresh = () => {
 	const { isWeb, isTauri } = usePlatform();
 	const { enterprise } = PageDataContextService.value.conf;
+	const sourceDatas = SourceDataService.value;
 	const { runHealthcheck } = useRunAgentChatHealthcheck();
 	const runHealthcheckRef = useRef(runHealthcheck);
 	runHealthcheckRef.current = runHealthcheck;
 
 	const gesUrl = isWeb || isTauri ? enterprise.gesUrl : undefined;
+	const token = gesUrl ? getEnterpriseSourceData(sourceDatas ?? [], gesUrl)?.token : undefined;
 	const interval = enterprise.refreshInterval ?? DEFAULT_REFRESH_INTERVAL;
 
 	useEffect(() => {
-		if (!gesUrl) return;
+		if (!gesUrl || !token) return;
 
 		let lastCheck = 0;
 		const check = () => {
@@ -37,7 +41,7 @@ const useEnterpriseAgentHealthcheckRefresh = () => {
 			clearInterval(timer);
 			document.removeEventListener("visibilitychange", checkOnReturn);
 		};
-	}, [gesUrl, interval]);
+	}, [gesUrl, token, interval]);
 };
 
 export default useEnterpriseAgentHealthcheckRefresh;

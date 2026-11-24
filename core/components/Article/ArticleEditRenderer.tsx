@@ -2,7 +2,6 @@ import { NEW_ARTICLE_REGEX } from "@app/config/const";
 import type { ArticleComponentProps } from "@components/Article/Article";
 import { ArticleParent } from "@components/Article/ArticleRenderer";
 import { useRouter } from "@core/Api/useRouter";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { useArticleViewKey } from "@core-ui/ContextServices/views/articleView/ArticleViewKey";
@@ -10,6 +9,7 @@ import Workspace from "@core-ui/ContextServices/Workspace";
 import useRenameAwareWrites from "@core-ui/hooks/useRenameAwareWrites";
 import useWatch from "@core-ui/hooks/useWatch";
 import { transliterate } from "@core-ui/languageConverter/transliterate";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import type { BaseEditorContext } from "@core-ui/stores/EditorStore";
@@ -19,13 +19,8 @@ import {
 	createOnUpdateCallback,
 	createUpdateTitleFunction,
 } from "@core-ui/utils/EditorCallbacks";
-import { createOpenApiTocItemsResolver } from "@ext/markdown/elements/openApi/edit/logic/OpenApiTocItemsStore";
-import {
-	OpenApiTocItemsStoreProvider,
-	useOpenApiTocItemsStore,
-} from "@ext/markdown/elements/openApi/edit/logic/OpenApiTocItemsStore.provider";
-import getTocItems, { getLevelTocItemsByJSONContent } from "@ext/navigation/article/logic/createTocItems";
 import PropertyService from "@ext/properties/components/PropertyService";
+import { useIsWorkspaceTemplate } from "@ext/workspaceTools/components"; // workspace-tools seam
 import type { Editor } from "@tiptap/core";
 import { useCallback, useMemo, useRef } from "react";
 import ContentEditor from "../../extensions/markdown/core/edit/components/ContentEditor";
@@ -46,12 +41,9 @@ export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps
 	const gesModules = workspace?.enterprise?.modules;
 
 	const router = useRouter();
-	const apiUrlCreator = ApiUrlCreatorService.value;
-	const { openApiTocItemsData } = useOpenApiTocItemsStore((store) => ({
-		openApiTocItemsData: store.data,
-	}));
-
+	const apiUrlCreator = useApiUrlCreator();
 	const propertyService = PropertyService.value;
+	const isWorkspaceTemplate = useIsWorkspaceTemplate();
 
 	const view = useArticleViewKey();
 	const { articlePropsRef, apiUrlCreatorRef, sendContext, trackRename } = useRenameAwareWrites({
@@ -121,11 +113,6 @@ export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps
 	);
 
 	const onContentUpdate = ({ editor }: { editor: Editor }) => {
-		const tocItems = getTocItems(
-			getLevelTocItemsByJSONContent(editor.state.doc, createOpenApiTocItemsResolver(openApiTocItemsData)),
-		);
-		if (tocItems) updateArticleProps({ tocItems: [...tocItems] });
-
 		saves.onContentChanged(async () => {
 			await editorUpdateContent({ editor, ...(await sendContext()) });
 		});
@@ -146,9 +133,10 @@ export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps
 			getExtensions({
 				includeResources: true,
 				includeQuestions: isGES && gesModules?.quiz,
+				...(isWorkspaceTemplate && { isTemplateInstance: false }),
 				...(articleProps.template && { isTemplateInstance: true }),
 			}),
-		[articleProps.template, isGES, gesModules?.quiz],
+		[articleProps.template, isWorkspaceTemplate, isGES, gesModules?.quiz],
 	);
 
 	return (
@@ -170,8 +158,4 @@ export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps
 	);
 };
 
-export default (props: ArticleComponentProps<"edit">) => (
-	<OpenApiTocItemsStoreProvider>
-		<ArticleEditRenderer {...props} />
-	</OpenApiTocItemsStoreProvider>
-);
+export default ArticleEditRenderer;

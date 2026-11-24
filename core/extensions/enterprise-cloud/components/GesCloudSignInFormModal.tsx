@@ -1,4 +1,4 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
 import { Root as VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { Button } from "@ui-kit/Button";
@@ -57,12 +57,13 @@ export const SignInGesCloudForm = ({
 	gesCloudUrl: gesCloudUrlOverride,
 	signInError,
 }: SignInGesCloudFormProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 
 	const handleContinueWithoutAccount = useCallback(async () => {
+		const apiUrlCreator = getApiUrlCreator();
 		await FetchService.fetch(apiUrlCreator.getDisableCloudUrl());
 		refreshPage();
-	}, []);
+	}, [getApiUrlCreator]);
 
 	return (
 		<GesCloudSignIn

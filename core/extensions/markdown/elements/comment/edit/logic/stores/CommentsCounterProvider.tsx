@@ -16,14 +16,15 @@ interface CommentsCounterProviderProps {
 }
 
 const CommentsCounterProvider = ({ children, deps = [] }: CommentsCounterProviderProps) => {
-	const { isNext, isStatic, isStaticCli } = usePlatform();
+	const { isDocportal, isStatic, isStaticCli } = usePlatform();
 	const { isReadOnly } = PageDataContextService.value.conf;
 	const isRevision = useIsRevision();
-	const skip = isReadOnly || isNext || isStatic || isStaticCli || isRevision;
+	const skip = isReadOnly || isDocportal || isStatic || isStaticCli || isRevision;
 
 	const { call, status, reset } = useApi<AuthoredCommentsByAuthor>({
 		url: (api) => api.getCommentsByAuthors(),
 		parse: "json",
+		opts: { consumeError: true },
 		onDone: (data) => setComments(data || {}),
 	});
 
@@ -43,6 +44,8 @@ const CommentsCounterProvider = ({ children, deps = [] }: CommentsCounterProvide
 		await call();
 	}, [call, skip]);
 
+	// Not returned: `updateBranch` and sync "finish" await their listeners, and a recount walks every
+	// article — on a large catalog the branch panel stayed on "Loading" for seconds after a checkout.
 	useEffect(() => {
 		if (status === RequestStatus.Loading || !recountAgain.current) return;
 		recountAgain.current = false;

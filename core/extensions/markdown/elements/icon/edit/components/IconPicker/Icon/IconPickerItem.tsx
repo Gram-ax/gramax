@@ -1,12 +1,15 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
+import { getCurrentLanguage } from "@ext/localization/locale/translate";
 import type {
 	IconPickerColor,
 	OnChangeCallback,
 } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPicker";
+import { getLucideIconLabel } from "@ext/markdown/elements/icon/edit/model/lucideIconAliases";
 import IconComponent from "@ext/markdown/elements/icon/render/components/Icon";
 import { narrowVariant, useComponentVariant } from "@ui-kit/hooks/useComponentVariant";
 import { Icon } from "@ui-kit/Icon";
 import { MenuItem } from "@ui-kit/MenuItem";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { forwardRef, type HTMLAttributes, useCallback } from "react";
 import { tv } from "tailwind-variants";
 
@@ -43,25 +46,36 @@ export const IconPickerItem = forwardRef<HTMLDivElement, IconPickerItemProps>(
 		const handleClick = useCallback(() => {
 			onClick?.({ code, svg, color });
 		}, [code, color, onClick, svg]);
+		const label = getLucideIconLabel(code, getCurrentLanguage());
 
 		return (
-			<MenuItem {...props} className={iconPickerItemStyles({ className })} onClick={handleClick} ref={ref}>
-				{svg ? (
-					<IconComponent
-						className="shrink-0"
-						code={code}
-						color={color ? `var(--color-icon-${color})` : undefined}
-						svg={svg}
-					/>
-				) : (
-					<Icon
-						className="shrink-0 stroke-[1.5]"
-						color={color ? `var(--color-icon-${color})` : undefined}
-						icon={code}
-						size="lg"
-					/>
-				)}
-			</MenuItem>
+			<Tooltip>
+				<TooltipTrigger asChild>
+					<MenuItem
+						{...props}
+						className={iconPickerItemStyles({ className })}
+						onClick={handleClick}
+						ref={ref}
+					>
+						{svg ? (
+							<IconComponent
+								className="shrink-0"
+								code={code}
+								color={color ? `var(--color-icon-${color})` : undefined}
+								svg={svg}
+							/>
+						) : (
+							<Icon
+								className="shrink-0 stroke-[1.5]"
+								color={color ? `var(--color-icon-${color})` : undefined}
+								icon={code}
+								size="lg"
+							/>
+						)}
+					</MenuItem>
+				</TooltipTrigger>
+				<TooltipContent className="first-letter:uppercase">{label}</TooltipContent>
+			</Tooltip>
 		);
 	},
 );

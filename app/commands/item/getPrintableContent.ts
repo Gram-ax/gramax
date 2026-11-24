@@ -9,13 +9,20 @@ import collectPrintablePages from "@ext/print/utils/collectPrintablePages";
 import RuleProvider from "@ext/rules/RuleProvider";
 
 const getPrintableContent: Command<
-	{ ctx: Context; itemPath?: Path; isCategory: boolean; catalogName: string; titleNumber?: boolean },
+	{
+		ctx: Context;
+		itemPath?: Path;
+		isCategory: boolean;
+		catalogName: string;
+		titleNumber?: boolean;
+		hideChildLinks?: boolean;
+	},
 	PrintableContent<PrintablePage>
 > = Command.create({
 	path: "item/getPrintableContent",
 	kind: ResponseKind.json,
 
-	async do({ ctx, catalogName, isCategory, itemPath, titleNumber }) {
+	async do({ ctx, catalogName, isCategory, itemPath, titleNumber, hideChildLinks }) {
 		const { wm, parser, parserContextFactory } = this._app;
 		const workspace = wm.current();
 		const catalog = await workspace.getCatalog(catalogName, ctx);
@@ -38,6 +45,7 @@ const getPrintableContent: Command<
 			isCategory,
 			isCatalog,
 			titleNumber,
+			hideChildLinks,
 		);
 
 		return { title, items: pages };
@@ -46,9 +54,10 @@ const getPrintableContent: Command<
 	params(ctx, q) {
 		const catalogName = q.catalogName;
 		const titleNumber = q.titleNumber === "true";
+		const hideChildLinks = q.hideChildLinks === "true";
 		const itemPath = new Path(q.itemPath);
 		const isCategory = q.isCategory === "true";
-		return { ctx, itemPath, catalogName, isCategory, titleNumber };
+		return { ctx, itemPath, catalogName, isCategory, titleNumber, hideChildLinks };
 	},
 });
 

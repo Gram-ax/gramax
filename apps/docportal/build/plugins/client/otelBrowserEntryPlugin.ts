@@ -6,7 +6,7 @@ import path from "path";
  * `scripts/compileTimeEnv.mjs` (`dynamicModules`) does for the vite builds.
  *
  * The entry point picks an implementation at runtime, so bundling it whole also pulls in the
- * Node-only `next` one, which imports `async_hooks` and fails a `target: "browser"` build.
+ * Node-only one (`opentelemetry/node`), which imports `async_hooks` and fails a `target: "browser"` build.
  * Client-only: the server build keeps the runtime pick.
  */
 export function otelBrowserEntryPlugin(dirname: string): BunPlugin {

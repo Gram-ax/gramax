@@ -28,10 +28,9 @@ const FragmentUpdateService = {
 	removeUpdateContent(id: string, SetContent: SetContent, scope?: string) {
 		const key = keyOf(id, scope);
 		if (!setContents.has(key)) return;
-		setContents.set(
-			key,
-			setContents.get(key).filter((sc) => sc !== SetContent),
-		);
+		const rest = setContents.get(key).filter((sc) => sc !== SetContent);
+		if (rest.length) setContents.set(key, rest);
+		else setContents.delete(key);
 	},
 
 	clearContent(id: string, scope?: string) {

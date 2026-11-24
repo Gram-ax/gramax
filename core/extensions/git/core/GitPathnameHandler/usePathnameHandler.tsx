@@ -4,31 +4,34 @@ import Path from "@core/FileProvider/Path/Path";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import AppBusy, { type BusyHold } from "@core-ui/AppBusy";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import useWatch from "@core-ui/hooks/useWatch";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import tryOpenMergeConflict from "@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeConflict";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
 import { useIsRevision } from "@ext/git/actions/Revisions/logic/hooks/useIsRevision";
-import SyncService from "@ext/git/actions/Sync/logic/SyncService";
 import type CheckoutHandler from "@ext/git/core/GitPathnameHandler/checkout/components/CheckoutHandler";
 import getPathnameCheckoutData from "@ext/git/core/GitPathnameHandler/checkout/logic/getPathnameCheckoutData";
 import useOnPathnameUpdateBranch from "@ext/git/core/GitPathnameHandler/checkout/logic/useOnPathnameUpdateBranch";
-import type PullHandler from "@ext/git/core/GitPathnameHandler/pull/components/PullHandler";
-import getPathnamePullData from "@ext/git/core/GitPathnameHandler/pull/logic/getPathnamePullData";
+import {
+	pullForPage,
+	setPathnamePullStatus,
+	useFollowSyncs,
+} from "@ext/git/core/GitPathnameHandler/pull/logic/pathnamePull";
 import t from "@ext/localization/locale/translate";
 import { traced } from "@ext/loggers/opentelemetry";
 import useIsSourceDataValid from "@ext/storage/components/useIsSourceDataValid";
 import { useIsRepoOk } from "@ext/storage/logic/utils/useStorage";
-import { type ComponentProps, useEffect, useRef } from "react";
+import { type ComponentProps, useLayoutEffect, useRef } from "react";
 
 const usePathnameHandler = (isFirstLoad: boolean) => {
+	useFollowSyncs();
 	const router = useRouter();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const isRepoOk = useIsRepoOk();
 	const isRevision = useIsRevision();
 	const isSourceValid = useIsSourceDataValid();
@@ -43,8 +46,9 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 		if (isFirstLoad) haveBeenFirstLoad.current = true;
 	}, [isFirstLoad]);
 
+	// A layout effect: a missing article must show the pull before its first paint, not a 404 for a frame.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!isArticle || !isRepoOk || !haveBeenFirstLoad.current) return;
 
 		const isEditorPathname = RouterPathProvider.isEditorPathname(router.path);
@@ -53,6 +57,10 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 		const routerPath = new Path(router.path + router.hash).removeExtraSymbols;
 
 		haveBeenFirstLoad.current = false;
+
+		const pagePath = router.path;
+		let isPullStarted = false;
+		if (!isRevision && isSourceValid) setPathnamePullStatus(pagePath, "pulling");
 
 		// Hoisted out of handler() so the finally below can release it on every exit path.
 		let syncHold: BusyHold | null = null;
@@ -83,6 +91,10 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 				return;
 			}
 
+			// A deferred conflict stops the handler here all the same -- nothing below may pull over it --
+			// but the merge editor has nothing to show, and a modal would cover the article holding it.
+			if (mergeData?.deferred) return;
+
 			if (!mergeData?.ok) {
 				tryOpenMergeConflict({
 					mergeData,
@@ -109,16 +121,8 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 			if (!isSourceValid) return;
 
 			syncHold = AppBusy.hold("sync");
-			const { haveToPull, canPull } = await getPathnamePullData(apiUrlCreator);
-
-			if (!haveToPull) return;
-
-			if (canPull) {
-				await SyncService.sync(apiUrlCreator);
-				return;
-			}
-
-			ModalToOpenService.setValue<ComponentProps<typeof PullHandler>>(ModalToOpen.PullHandler);
+			isPullStarted = true;
+			await pullForPage(apiUrlCreator, pagePath);
 		};
 
 		// Cleanup belongs in finally: sync, conflict and error paths finish through different returns,
@@ -129,6 +133,7 @@ const usePathnameHandler = (isFirstLoad: boolean) => {
 			} finally {
 				syncHold?.release();
 				syncHold = null;
+				if (!isPullStarted) setPathnamePullStatus(pagePath, "idle");
 				ArticleViewService.setDefaultView();
 			}
 		});

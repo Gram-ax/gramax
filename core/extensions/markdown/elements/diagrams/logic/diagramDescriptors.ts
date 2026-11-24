@@ -6,9 +6,11 @@ import t from "@ext/localization/locale/translate";
 import { startBpmn } from "../diagrams/bpmn/bpmnData";
 import { startMermaid } from "../diagrams/mermaid/mermaidData";
 import { startPlantUmlText } from "../diagrams/plantUml/plantUmlData";
+import { startSalt } from "../diagrams/salt/saltData";
 
 export interface DiagramDescriptor {
-	extension: string;
+	/** File extension of a diagram kept next to the article; `null` for a kind that lives only in the article. */
+	extension: string | null;
 	template: string;
 	icon: IconCode;
 	label: () => string;
@@ -45,6 +47,15 @@ const DIAGRAM_DESCRIPTORS: Record<DiagramType, DiagramDescriptor> = {
 		lastUsed: "bpmn",
 		editorModal: ModalToOpen.BpmnEditor,
 		inlineFence: false,
+	},
+	[DiagramType.salt]: {
+		extension: null,
+		template: startSalt,
+		icon: "app-window",
+		label: () => t("diagram.names.salt"),
+		lastUsed: "salt",
+		editorModal: ModalToOpen.DiagramEditor,
+		inlineFence: true,
 	},
 };
 

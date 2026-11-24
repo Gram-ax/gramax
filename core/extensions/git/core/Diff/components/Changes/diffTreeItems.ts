@@ -1,5 +1,7 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
+import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import t from "@ext/localization/locale/translate";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import type { TreeItem } from "@ui-kit/Tree";
 
@@ -8,6 +10,7 @@ const STATUS_COLORS: Partial<Record<FileStatus, string>> = {
 	[FileStatus.delete]: "var(--color-status-deleted)",
 	[FileStatus.modified]: "var(--color-status-modified)",
 	[FileStatus.rename]: "var(--color-status-rename)",
+	[FileStatus.conflict]: "hsl(var(--status-warning))",
 };
 
 export interface DiffTreeItem extends TreeItem {
@@ -27,11 +30,31 @@ export type DiffTreeItems = {
 const getEntryId = (entry: DiffFlattenTreeAnyItem, index: number) =>
 	entry.type === "node" ? `node:${entry.logicpath}:${index}` : entry.filepath.new;
 
+const withConflictStatus = (
+	entry: DiffFlattenTreeAnyItem,
+	conflictPaths: ReadonlySet<string>,
+): DiffFlattenTreeAnyItem => {
+	if (entry.type === "node" || (!conflictPaths.has(entry.filepath.new) && !conflictPaths.has(entry.filepath.old)))
+		return entry;
+
+	return { ...entry, overview: { ...entry.overview, status: FileStatus.conflict } };
+};
+
+const PROVIDER_TITLE = {
+	agentSkill: "agent.skills.name",
+	fragment: "fragments",
+	inbox: "inbox.name",
+	prompt: "ai.ai-prompts",
+	template: "template.name",
+} satisfies Record<ArticleProviderType, Parameters<typeof t>[0]>;
+
 const toTreeItem = (entry: DiffFlattenTreeAnyItem, id: string): DiffTreeItem => {
 	if (entry.type === "node")
 		return {
 			id,
-			title: entry.breadcrumbs.map((breadcrumb) => breadcrumb.name).join(" / "),
+			title: entry.provider
+				? t(PROVIDER_TITLE[entry.provider])
+				: entry.breadcrumbs.map((breadcrumb) => breadcrumb.name).join(" / "),
 			variant: "group",
 			entry,
 		};
@@ -47,12 +70,16 @@ const toTreeItem = (entry: DiffFlattenTreeAnyItem, id: string): DiffTreeItem => 
 };
 
 /** Turns flat diff entries carrying their own `indent` into nested tree items. */
-export const buildDiffTreeItems = (entries: DiffFlattenTreeAnyItem[]): DiffTreeItems => {
+export const buildDiffTreeItems = (
+	entries: DiffFlattenTreeAnyItem[],
+	conflictPaths: ReadonlySet<string> = new Set(),
+): DiffTreeItems => {
 	const items: DiffTreeItem[] = [];
 	const entriesById = new Map<string, DiffFlattenTreeAnyItem>();
 	const parents: { indent: number; item: DiffTreeItem }[] = [];
 
-	entries.forEach((entry, index) => {
+	entries.forEach((sourceEntry, index) => {
+		const entry = withConflictStatus(sourceEntry, conflictPaths);
 		if (entry.type === "node" && !entry.hasChilds) return;
 
 		const id = getEntryId(entry, index);

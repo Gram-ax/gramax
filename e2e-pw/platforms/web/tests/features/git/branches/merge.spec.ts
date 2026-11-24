@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { prepareLinkedCatalog, remoteCatalogUrl } from "../catalog-setup";
 
 test.use({ isolated: false });
@@ -12,11 +14,9 @@ const BRANCH_TEXT = "Written on the dev branch";
 let catalogName: string;
 
 test.describe("merge a branch without conflicts", () => {
-	test("links a fresh catalog and publishes a change on a branch", async ({
-		catalogPage,
-		sharedPage,
-		tempRepoName,
-	}) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareLinkedCatalog(catalogPage, sharedPage, { name: catalogName });
 

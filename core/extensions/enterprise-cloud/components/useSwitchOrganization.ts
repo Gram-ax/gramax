@@ -1,8 +1,8 @@
 import type { SwitchOrganizationCommandResult } from "@app/commands/enterpriseCloud/switchOrganization";
 import { useRouter } from "@core/Api/useRouter";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import type { OrganizationListItem } from "@ext/enterprise-cloud/GesCloudApi";
 import initEnterpriseCloud from "@ext/enterprise-cloud/utils/initEnterpriseCloud";
 import { useCallback, useRef, useState } from "react";
@@ -13,13 +13,14 @@ export type SwitchOrganizationResult = SwitchOrganizationCommandResult | "failed
 /** A pick made while a switch is in flight is dropped: two overlapping switches remove each other's workspace. */
 const useSwitchOrganization = () => {
 	const { environment } = usePlatform();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const router = useRouter();
 	const switchingRef = useRef(false);
 	const [isSwitching, setIsSwitching] = useState(false);
 
 	const switchOrganization = useCallback(
 		async (organization: OrganizationListItem, onSwitched?: () => void): Promise<SwitchOrganizationResult> => {
+			const apiUrlCreator = getApiUrlCreator();
 			if (switchingRef.current) return "skipped";
 			switchingRef.current = true;
 			setIsSwitching(true);
@@ -43,7 +44,7 @@ const useSwitchOrganization = () => {
 				setIsSwitching(false);
 			}
 		},
-		[environment, router],
+		[environment, router, getApiUrlCreator],
 	);
 
 	return { switchOrganization, isSwitching };

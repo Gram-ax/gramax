@@ -1,4 +1,9 @@
+import { isUnchangedContent } from "@components/Article/ArticleUpdater/isUnchangedContent";
 import { processCommentPositions } from "@ext/markdown/elements/comment/edit/logic/utils/StateWatcher";
+import {
+	stopVideoUploadsForNewDocument,
+	withoutVideoPlaceholders,
+} from "@ext/markdown/elements/video/edit/logic/videoUploads";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
 
@@ -12,8 +17,10 @@ const replaceEditorDocument = (
 	options: ReplaceEditorDocumentOptions,
 ): void => {
 	if (!editor || editor.isDestroyed) return;
+	if (!options.resetCommentBodies && isUnchangedContent(withoutVideoPlaceholders(editor.state), content)) return;
 
 	const doc = editor.schema.nodeFromJSON(content);
+	stopVideoUploadsForNewDocument(editor.state, doc);
 	const state = EditorState.create({
 		doc,
 		plugins: editor.state.plugins,

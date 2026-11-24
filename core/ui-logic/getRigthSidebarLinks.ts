@@ -4,9 +4,6 @@ import t from "@ext/localization/locale/translate";
 import type { TitledLink } from "@ext/navigation/NavigationLinks";
 import ArticlePropsService from "./ContextServices/ArticleProps";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const divider = {} as TitledLink;
-
 export const useGetArticleLinks = (): TitledLink[] => {
 	const articleProps = ArticlePropsService.value;
 	const { relatedLinks, contactEmail, repositoryName } = useCatalogPropsStore(
@@ -53,7 +50,7 @@ export const useGetArticleLinks = (): TitledLink[] => {
 
 export const getCatalogLinks = (): TitledLink[] => {
 	// const catalogProps = CatalogPropsService.value;
-	// const apiUrlCreator = ApiUrlCreatorService.value;
+	// const apiUrlCreator = useApiUrlCreator();
 
 	const links: TitledLink[] = [];
 

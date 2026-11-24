@@ -1,3 +1,4 @@
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import type { ImageObject, SquareObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
 import Shape from "@ext/markdown/elements/image/word/imageEditor/Shape";
@@ -6,7 +7,7 @@ import type { ImageDimensions } from "@ext/wordExport/options/WordTypes";
 class Square extends Shape {
 	draw(ctx: CanvasRenderingContext2D, object: ImageObject, text: string, size: ImageDimensions, isText: boolean) {
 		const squareObject = object as SquareObject;
-		if (!squareObject) throw new Error(t("word.error.wrong-object-type"));
+		if (!squareObject) throw new DefaultError(t("word.error.wrong-object-type"));
 
 		const x = super._getPixels(size.width, object.x);
 		const y = super._getPixels(size.height, object.y);

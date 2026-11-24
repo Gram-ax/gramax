@@ -1,7 +1,7 @@
 import promClient, { Counter, Histogram, Registry } from "prom-client";
 import type ServerContext from "../types/ServerContext";
 
-// The names and labels are the ones apps/next exposes: dashboards and alerts of an installation are written against them.
+// The names and labels are the ones the portal has always exposed: dashboards and alerts of an installation are written against them.
 const registry = new Registry();
 promClient.collectDefaultMetrics({ register: registry, gcDurationBuckets: [0.1, 0.2, 0.3] });
 registry.removeSingleMetric("nodejs_version_info");

@@ -9,7 +9,7 @@ import { getAgentMode } from "./agentMode";
 
 describe("getAgentMode", () => {
 	it("is read-only on docportal", () => {
-		getExecutingEnvironment.mockReturnValue("next");
+		getExecutingEnvironment.mockReturnValue("docportal");
 		expect(getAgentMode()).toBe("readOnly");
 	});
 

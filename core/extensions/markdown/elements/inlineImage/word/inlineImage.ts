@@ -3,13 +3,13 @@ import type ResourceManager from "@core/Resource/ResourceManager";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { WordImageExporter } from "@ext/markdown/elements/image/word/WordImageProcessor";
-import { errorWordLayout } from "@ext/wordExport/error";
-import type { AddOptionsWord, WordInlineChild } from "@ext/wordExport/options/WordTypes";
+import { errorWordInlineLayout } from "@ext/wordExport/error";
+import type { WordInlineChild } from "@ext/wordExport/options/WordTypes";
 import { imageString } from "@ext/wordExport/options/wordExportSettings";
 import type { JSONContent } from "@tiptap/core";
 
-export const renderInlineImageWordLayout: WordInlineChild = async ({ tag, addOptions, wordRenderContext }) => {
-	return imageWordLayout(tag, addOptions, wordRenderContext.parserContext, wordRenderContext.resourceManager);
+export const renderInlineImageWordLayout: WordInlineChild = async ({ tag, wordRenderContext }) => {
+	return imageWordLayout(tag, wordRenderContext.parserContext, wordRenderContext.resourceManager);
 };
 
 const MAX_HEIGHT = 28; // inline-image-height(1.7em) in px
@@ -33,7 +33,6 @@ const calculateInlineImageSize = (originalWidth: number, originalHeight: number,
 
 const imageWordLayout = async (
 	tag: Tag | JSONContent,
-	addOptions: AddOptionsWord,
 	parserContext: ParserContext,
 	resourceManager: ResourceManager,
 ) => {
@@ -52,7 +51,7 @@ const imageWordLayout = async (
 				calculatedHeight,
 			),
 		];
-	} catch (error) {
-		return errorWordLayout(imageString(parserContext.getLanguage()), parserContext.getLanguage());
+	} catch {
+		return errorWordInlineLayout(imageString(parserContext.getLanguage()), parserContext.getLanguage());
 	}
 };

@@ -1,3 +1,5 @@
+import { VIDEO_EXTENSIONS } from "@ext/markdown/elements/video/logic/videoFormats";
+
 export const DEFAULT_LFS_PATTERNS = [
 	"*.jpg",
 	"*.jpeg",
@@ -5,14 +7,7 @@ export const DEFAULT_LFS_PATTERNS = [
 	"*.webp",
 	"*.gif",
 
-	"*.mp4",
-	"*.wmv",
-	"*.avi",
-	"*.mov",
-	"*.mkv",
-	"*.webm",
-	"*.mpg",
-	"*.mpeg",
+	...VIDEO_EXTENSIONS.map((extension) => `*.${extension}`),
 
 	"*.pdf",
 	"*.doc",

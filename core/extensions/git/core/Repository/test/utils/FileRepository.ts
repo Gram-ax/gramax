@@ -54,6 +54,11 @@ export default class FileRepository {
 
 		execSync("git clone FILE_BARE FILE_WORKDIR2", { cwd: this._path, stdio: "pipe" });
 
+		for (const workdir of [this.firstPath, this.secondPath]) {
+			execSync(`git config user.name "${userName}"`, { cwd: workdir, stdio: "pipe" });
+			execSync(`git config user.email ${userEmail}`, { cwd: workdir, stdio: "pipe" });
+		}
+
 		const gvcBare = new GitVersionControl(new Path("FILE_BARE"), dfp);
 		const storageBare = new GitStorage(new Path("FILE_BARE"), dfp);
 		const repoBare = new BareRepository(new Path("FILE_BARE"), dfp, gvcBare, storageBare, new ApplicationCache());

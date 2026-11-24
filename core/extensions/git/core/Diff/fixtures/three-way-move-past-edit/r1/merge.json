@@ -1,0 +1,11 @@
+{
+	"note": "I carried the paragraph the other side rewrote past its neighbour. Taking the incoming text while keeping my move would leave the paragraph in the document twice, so the move and the edit are decided together.",
+	"merged": ["Release notes", "First paragraph.", "Second paragraph.", "Third paragraph."],
+	"conflicts": [
+		{
+			"base": ["Second paragraph.", "Third paragraph."],
+			"mine": ["Third paragraph.", "Second paragraph."],
+			"incoming": ["Second paragraph, incoming.", "Third paragraph."]
+		}
+	]
+}

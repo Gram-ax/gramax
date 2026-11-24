@@ -35,7 +35,7 @@ const filterUiKitError = ((...args: Parameters<typeof origWrite>): ReturnType<ty
 
 process.stderr.write = filterUiKitError;
 
-// Git for `build --versions` is the optional dependency `gramax-core-native` (apps/next/crates/next-gramax-core),
+// Git for `build --versions` is the optional dependency `gramax-core-native` (apps/docportal/crates/gramax-core-native),
 // published for linux-x64-glibc only. Wherever npm skipped it, the CLI runs without git, as it always has.
 // By file, not by `main`: that one is left to the Next and docportal loaders of the same directory.
 const loadNativeModule = () => {

@@ -1,5 +1,6 @@
 import type { InboxArticle } from "@ext/inbox/models/types";
 import t from "@ext/localization/locale/translate";
+import mineSideOnly from "@ext/markdown/elements/gitConflict/edit/logic/mineSideOnly";
 import { generateHTML } from "@tiptap/core";
 import { Button } from "@ui-kit/Button";
 import { CollapsiblePreview } from "@ui-kit/Collapsible";
@@ -21,10 +22,11 @@ export const InboxNoteContent = ({ editTree }: InboxNoteContentProps) => {
 	const [canExpand, setCanExpand] = useState(false);
 	const contentId = useId();
 	const renderedContent = useMemo(() => {
-		if (!hasVisibleContent(editTree)) return null;
+		const [shown] = mineSideOnly(editTree);
+		if (!hasVisibleContent(shown)) return null;
 		return {
 			// biome-ignore lint/style/useNamingConvention: React's dangerouslySetInnerHTML API requires this property.
-			__html: generateHTML(editTree, getInboxExtensions()),
+			__html: generateHTML(shown, getInboxExtensions()),
 		};
 	}, [editTree]);
 

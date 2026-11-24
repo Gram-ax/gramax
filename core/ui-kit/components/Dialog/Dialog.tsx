@@ -1,6 +1,6 @@
 import { useModalBlockerStore } from "@core-ui/stores/ModalBlockerStore";
 import ModalErrorHandler from "@ext/errorHandlers/client/components/ModalErrorHandler";
-import { DialogContent, Dialog as UiKitDialog } from "ics-ui-kit/components/dialog";
+import { Dialog as UiKitDialog } from "ics-ui-kit/components/dialog";
 import { type ComponentProps, useState } from "react";
 
 export const Dialog = (props: ComponentProps<typeof UiKitDialog> & { className?: string }) => {
@@ -11,7 +11,7 @@ export const Dialog = (props: ComponentProps<typeof UiKitDialog> & { className?:
 	};
 	return (
 		<UiKitDialog {...props} open={!isCloseOnError && props.open && !useModalBlockerStore.getState().isBlocked()}>
-			<ModalErrorHandler onClose={closeModal} wrapper={DialogContent}>
+			<ModalErrorHandler onClose={closeModal} withDialogContent>
 				{props.children}
 			</ModalErrorHandler>
 		</UiKitDialog>

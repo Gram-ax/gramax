@@ -2,10 +2,11 @@
 import styled from "@emotion/styled";
 import type { CatalogSettingsModalProps } from "@ext/catalog/actions/propsEditor/logic/createFormSchema";
 import ModalErrorHandler from "@ext/errorHandlers/client/components/ModalErrorHandler";
+import t from "@ext/localization/locale/translate";
 import type { AppSettingsTab } from "@ext/settings/logic/formSchema";
 import { Level } from "@ext/settings/logic/settings";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
-import { Dialog, DialogClose, DialogContent } from "@ui-kit/Dialog";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@ui-kit/Dialog";
 import { Icon } from "@ui-kit/Icon";
 import {
 	Sidebar,
@@ -60,6 +61,7 @@ type AppSettingsEditorLayoutProps = {
 	title: string;
 	/** App settings run at "L"; the workspace and catalog levels keep the default "M". */
 	size?: "M" | "L";
+	/** Under the title: a line about the whole dialog, such as when it was last checked. */
 	sidebarHeader?: ReactNode;
 	sidebarTabs: ReactNode;
 	mainContent: ReactNode;
@@ -73,6 +75,7 @@ const AppSettingsEditorLayout = ({
 	modalContentProps,
 	title,
 	size = "M",
+	sidebarHeader,
 	sidebarTabs,
 	mainContent,
 	confirmationDialog,
@@ -87,7 +90,7 @@ const AppSettingsEditorLayout = ({
 				size={size}
 			>
 				<div className="absolute right-[18px] top-[18px] z-50 flex">
-					<DialogClose className="-m-2 p-2 text-muted">
+					<DialogClose aria-label={t("close")} className="-m-2 p-2 text-muted">
 						<Icon className="h-4 w-4" icon="x" size="lg" />
 					</DialogClose>
 				</div>
@@ -96,7 +99,13 @@ const AppSettingsEditorLayout = ({
 						<Sidebar className="border-r border-secondary-border" collapsible="none">
 							<SidebarHeader className="px-4 pb-2 pt-4">
 								<div className="flex flex-col gap-1">
-									<p className="text-sm font-semibold leading-none text-primary-fg">{title}</p>
+									<DialogTitle
+										asChild
+										className="-font-sans tracking-normal lg:text-sm lg:leading-none"
+									>
+										<p className="text-sm font-semibold leading-none text-primary-fg">{title}</p>
+									</DialogTitle>
+									{sidebarHeader}
 								</div>
 							</SidebarHeader>
 							<SidebarContent>

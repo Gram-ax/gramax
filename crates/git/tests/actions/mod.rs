@@ -4,6 +4,7 @@ pub mod branch;
 pub mod checkout;
 pub mod commit;
 pub mod diff;
+mod legacy_lfs_merge;
 pub mod merge;
 pub mod recover;
 pub mod refs;

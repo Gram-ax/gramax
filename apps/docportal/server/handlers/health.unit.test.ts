@@ -53,6 +53,32 @@ const createContext = (
 };
 
 describe("docportal health endpoints", () => {
+	test.each(["/api/health/liveness", "/api/health/readiness"])(
+		"%s answers as the old portal did",
+		async (pathname) => {
+			const { context, response } = createContext(pathname);
+
+			await health(context);
+
+			expect(response.statusCode).toBe(200);
+		},
+	);
+
+	test("/api/health keeps its authorization", async () => {
+		const { context, response } = createContext("/api/health");
+
+		await health(context);
+
+		expect(response.statusCode).toBe(401);
+	});
+
+	test("/api/healthcheck is not taken for a health path", async () => {
+		const { context, response } = createContext("/api/healthcheck");
+
+		expect(await health(context)).toBeUndefined();
+		expect(response.statusCode).toBe(0);
+	});
+
 	test("liveness returns a minimal response without authorization", async () => {
 		const { context, response } = createContext("/health/liveness");
 

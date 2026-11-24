@@ -1,6 +1,7 @@
 #![allow(clippy::missing_safety_doc)]
 #![cfg(target_family = "wasm")]
 
+mod boot;
 mod ffi;
 mod fs;
 mod git;
@@ -58,8 +59,10 @@ impl From<Vec<u8>> for Buffer {
 	}
 }
 
+pub(crate) const MOUNTPOINT: &str = "/mnt";
+
 unsafe fn main() -> i32 {
-	const MOUNTPOINT: &str = "/mnt";
+	boot::report("started");
 
 	std::panic::set_hook(Box::new(|info| {
 		let location = info
@@ -89,6 +92,6 @@ unsafe fn main() -> i32 {
 	}
 
 	assert_eq!(create_status, 0, "failed to create directory {MOUNTPOINT}");
-	println!("opfs was mounted on {MOUNTPOINT}");
+	boot::report("mounted");
 	0
 }

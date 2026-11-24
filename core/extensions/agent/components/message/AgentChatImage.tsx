@@ -1,13 +1,14 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { loadAgentFile } from "@ext/agent/components/message/loadAgentFile";
 import { LinkAdapter } from "@ext/agent/mcp/parser/adapters/linkAdapter";
 import { type ImgHTMLAttributes, useEffect, useState } from "react";
 
 const useAgentFileUrl = (href: string) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const [url, setUrl] = useState<string | null>(null);
 
 	useEffect(() => {
+		const apiUrlCreator = getApiUrlCreator();
 		const controller = new AbortController();
 		let objectUrl: string | null = null;
 		setUrl(null);
@@ -22,7 +23,7 @@ const useAgentFileUrl = (href: string) => {
 			controller.abort();
 			if (objectUrl) URL.revokeObjectURL(objectUrl);
 		};
-	}, [href]);
+	}, [href, getApiUrlCreator]);
 
 	return url;
 };

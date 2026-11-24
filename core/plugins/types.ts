@@ -1,6 +1,4 @@
-import type { Extension, ExtensionButtonProps, FormatterType } from "@gramax/sdk/editor";
-import type { PluginEventMap } from "@gramax/sdk/events";
-import type { MenuModifier } from "@gramax/sdk/ui";
+import type { ExtensionButtonProps, FormatterType } from "@gramax/sdk/editor";
 import type { PlatformEnvironmentKey } from "@plugins/api/sdk/utilities";
 import type { AnyExtension } from "@tiptap/core";
 import type { MarkSpec, NodeSpec } from "@tiptap/pm/model";
@@ -61,19 +59,4 @@ export interface PluginConfig {
 	script: string;
 	locale?: Record<string, Record<string, string>>;
 	assets?: PluginAssetFile[];
-}
-
-export interface ExtensionRegistryInterface {
-	registerExtension(pluginId: string, extension: Extension): void;
-	registerData<T extends ExtensionType>(type: T, pluginId: string, data: ExtensionTypeMapper[T]): void;
-	getAllExtensions<T extends ExtensionType>(type: T): ExtensionTypeMapper[T][];
-	getPluginExtensions<T extends ExtensionType>(pluginId: string, type: T): ExtensionTypeMapper[T][];
-}
-
-export interface MenuRegistryInterface {
-	registerModifier(pluginId: string, modifier: MenuModifier): void;
-}
-
-export interface EventRegistryInterface {
-	registerEvent<E extends keyof PluginEventMap>(pluginId: string, event: E, handler: PluginEventMap[E]): void;
 }

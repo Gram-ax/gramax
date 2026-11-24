@@ -22,38 +22,22 @@ async function status(
 	catalog: Catalog | ContextualCatalog,
 	gvc: GitVersionControl,
 ): Promise<ToolExecutionResult> {
-	const workdir = await gvc.getChanges("workdir");
-	const index = await gvc.getChanges("index");
-	const workdirDiff = await gvc.diff({ compare: { type: "workdir" }, renames: true });
-	const indexDiff = await gvc.diff({ compare: { type: "index" }, renames: true });
-
-	const statsByPath = new Map<string, { added: number; deleted: number }>();
-	for (const file of [...workdirDiff.files, ...indexDiff.files]) {
-		const prev = statsByPath.get(file.path.value) ?? { added: 0, deleted: 0 };
-		statsByPath.set(file.path.value, {
-			added: prev.added + (file.added ?? 0),
-			deleted: prev.deleted + (file.deleted ?? 0),
-		});
-	}
-
-	const seen = new Set<string>();
-	const changes = [];
+	const entries = await gvc.getChanges("workdir", true);
 	let added = 0;
 	let deleted = 0;
-	for (const change of [...workdir, ...index]) {
-		if (seen.has(change.path.value)) continue;
-		seen.add(change.path.value);
-		const stats = statsByPath.get(change.path.value) ?? { added: 0, deleted: 0 };
-		added += stats.added;
-		deleted += stats.deleted;
-		changes.push({
-			path: change.path.value,
-			absolutePath: catalog.basePath.join(change.path).value,
-			status: change.status,
-			added: stats.added,
-			deleted: stats.deleted,
-		});
-	}
+	const changes = entries.map((entry) => {
+		const entryAdded = entry.added ?? 0;
+		const entryDeleted = entry.deleted ?? 0;
+		added += entryAdded;
+		deleted += entryDeleted;
+		return {
+			path: entry.path.value,
+			absolutePath: catalog.basePath.join(entry.path).value,
+			status: entry.status,
+			added: entryAdded,
+			deleted: entryDeleted,
+		};
+	});
 	return ok({ catalogName, changes, totals: { added, deleted } });
 }
 

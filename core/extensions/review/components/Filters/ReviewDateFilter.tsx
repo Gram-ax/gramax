@@ -5,7 +5,6 @@ import DateUtils from "@core-ui/utils/dateUtils";
 import t from "@ext/localization/locale/translate";
 import { Calendar } from "@ui-kit/Calendar";
 import { Icon } from "@ui-kit/Icon";
-import { Label } from "@ui-kit/Label";
 import { Popover, PopoverContent, PopoverTriggerButton } from "@ui-kit/Popover";
 import { ToggleGroup, ToggleGroupItem } from "@ui-kit/ToggleGroup";
 import { useCallback, useState } from "react";
@@ -49,27 +48,24 @@ export const ReviewDateFilter = ({ value, onChange }: ReviewDateFilterProps) => 
 
 	return (
 		<div className="space-y-1.5">
-			<div>
-				<Label className="text-xs text-muted ml-2">{t("editor.modes.filters.date.title")}</Label>
-				<ToggleGroup
-					className="justify-start gap-1"
-					onValueChange={handlePreset}
-					type="single"
-					value={activePreset}
-					variant="ghost"
-				>
-					{presets.map((preset) => (
-						<ToggleGroupItem
-							className="h-7 whitespace-nowrap rounded-full border border-primary-border bg-secondary-bg px-2.5 text-sm font-normal text-primary-fg hover:bg-status-neutral-bg-hover data-[state=on]:border-transparent data-[state=on]:bg-status-neutral data-[state=on]:text-primary-bg data-[state=on]:hover:bg-status-neutral-hover"
-							key={preset}
-							size="sm"
-							value={preset}
-						>
-							{t(`editor.modes.filters.date.presets.${preset}`)}
-						</ToggleGroupItem>
-					))}
-				</ToggleGroup>
-			</div>
+			<ToggleGroup
+				className="justify-start gap-1"
+				onValueChange={handlePreset}
+				type="single"
+				value={activePreset}
+				variant="ghost"
+			>
+				{presets.map((preset) => (
+					<ToggleGroupItem
+						className="h-7 whitespace-nowrap rounded-full border border-primary-border bg-secondary-bg px-2.5 text-sm font-normal text-primary-fg hover:bg-status-neutral-bg-hover data-[state=on]:border-transparent data-[state=on]:bg-status-neutral data-[state=on]:text-primary-bg data-[state=on]:hover:bg-status-neutral-hover"
+						key={preset}
+						size="sm"
+						value={preset}
+					>
+						{t(`editor.modes.filters.date.presets.${preset}`)}
+					</ToggleGroupItem>
+				))}
+			</ToggleGroup>
 			<Popover>
 				<PopoverTriggerButton
 					className={cn(

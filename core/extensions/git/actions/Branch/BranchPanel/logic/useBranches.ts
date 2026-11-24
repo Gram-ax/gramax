@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: apiUrlCreator changes on workspace switch */
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BranchUpdaterService, {
 	type OnBranchUpdateListener,
 } from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
@@ -9,7 +9,7 @@ import type ClientGitBranchData from "@ext/git/actions/Branch/model/ClientGitBra
 import { useCallback, useEffect, useState } from "react";
 
 export const useBranches = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const [branches, setBranches] = useState<ClientGitBranchData[]>(null);
 
 	const refresh = useCallback(async () => {

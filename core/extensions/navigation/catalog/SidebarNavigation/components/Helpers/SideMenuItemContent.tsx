@@ -6,18 +6,18 @@ import t from "@ext/localization/locale/translate";
 import { useNavigationItemClick } from "@ext/navigation/catalog/SidebarNavigation/hooks/useNavigationItemClick";
 import {
 	NAVIGATION_HOVER_ID_ATTR,
-	NAVIGATION_ROW_SELECTOR,
 	useNavigationTreeStore,
 } from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
 import { getTreeId } from "@ext/navigation/catalog/SidebarNavigation/utils/getTreeId";
 import { isGroupNode } from "@ext/navigation/catalog/SidebarNavigation/utils/isGroupNode";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { SidebarMenuItem, SidebarMenuSubButton, SidebarMenuSubItem } from "@ui-kit/Sidebar";
-import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { memo, type ReactNode } from "react";
+import { NavigationConflictIndicator } from "./NavigationConflictIndicator";
 import { NavigationIndicator } from "./NavigationIndicator";
 import { NavigationItemCommentCounter } from "./NavigationItemCommentCounter";
 import { NavigationItemLink } from "./NavigationItemLink";
+import { NavigationRowTitle } from "./NavigationRowTitle";
 import { NavigationTreeItemActions } from "./NavigationTreeItemActions";
 import { SidebarMenuButton } from "./SidebarMenuButton";
 
@@ -27,6 +27,7 @@ export interface SideMenuItemContentProps {
 	level: number;
 	data: ItemLink;
 	isSelected: boolean;
+	isMultiSelected: boolean;
 	onSelect: () => void;
 	trigger?: ReactNode;
 	isDragging?: boolean;
@@ -48,14 +49,13 @@ interface SideMenuItemBodyProps {
 
 const SideMenuItemBody = ({ data, trigger, onAddChild }: SideMenuItemBodyProps) => (
 	<>
-		<span className={cn("flex min-w-0 flex-1 items-center", trigger ? "gap-1.5" : "gap-2")}>
-			<TextOverflowTooltip offsetBoundarySelector={NAVIGATION_ROW_SELECTOR} side="right">
-				{data.title || data.external || <>&nbsp;</>}
-			</TextOverflowTooltip>
+		<span className={cn("flex min-w-0 items-center", trigger ? "gap-1.5" : "gap-2")}>
+			{data.ref.path && <NavigationConflictIndicator path={data.ref.path} />}
+			<NavigationRowTitle>{data.title || data.external || <>&nbsp;</>}</NavigationRowTitle>
 			<NavigationItemCommentCounter pathname={data.pathname} />
-			{trigger}
 		</span>
-		<NavigationTreeItemActions itemLink={data} onAddChild={onAddChild} />
+		{trigger && <span className="order-2 -ml-0.5 flex shrink-0">{trigger}</span>}
+		<NavigationTreeItemActions itemLink={data} keepChevronInPlace={Boolean(trigger)} onAddChild={onAddChild} />
 	</>
 );
 
@@ -66,6 +66,7 @@ const SideMenuItemContentInner = (props: SideMenuItemContentProps) => {
 		level,
 		data,
 		isSelected,
+		isMultiSelected,
 		onSelect,
 		trigger,
 		isDragging,
@@ -82,7 +83,8 @@ const SideMenuItemContentInner = (props: SideMenuItemContentProps) => {
 	const ButtonComponent = isNested ? SidebarMenuSubButton : SidebarMenuButton;
 	const isLinkInsideButton = isNested && !isSelected && !isGroup;
 
-	const onClick = useNavigationItemClick({
+	const { onClick, onClickCapture } = useNavigationItemClick({
+		id: getTreeId(data),
 		itemPath: data.pathname,
 		isSelected,
 		isGroup,
@@ -113,8 +115,9 @@ const SideMenuItemContentInner = (props: SideMenuItemContentProps) => {
 						data.external && "text-secondary-fg/60",
 					)}
 					data-drop-target={isDropTarget || undefined}
-					isActive={isSelected}
+					isActive={isSelected || isMultiSelected}
 					onClick={onClick}
+					onClickCapture={onClickCapture}
 					title={isFilteredOut ? t("catalog.views.filtered-out") : undefined}
 					{...dragListeners}
 					{...dragAttributes}

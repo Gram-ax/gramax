@@ -3,6 +3,7 @@ import getApp from "@app/node/app";
 import getCommands from "@app/node/commands";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import type { UnsupportedElements } from "@ext/import/model/UnsupportedElements";
 import UiLanguage, { ContentLanguage } from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
@@ -117,7 +118,8 @@ export const exportCommandFunction = async (options: ExportOptions) => {
 		if (errorElements.length) {
 			ChalkLogger.log();
 			errorElements.forEach((element) => {
-				ChalkLogger.warn(`${fp.toAbsolute(catalog.findArticle(element.article.link, []).ref.path)}`, {
+				const article = catalog.findArticle(RouterPathProvider.getLogicPath(element.article.link), []);
+				ChalkLogger.warn(`${fp.toAbsolute(article.ref.path)}`, {
 					indent: 1,
 				});
 				element.elements.forEach((unsupported) => {

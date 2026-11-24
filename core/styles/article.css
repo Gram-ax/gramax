@@ -1,7 +1,17 @@
 ﻿@import "vars.css";
 @import "code-block.css";
 
+/* The space under a paragraph of article text, 0.7em. Registered as a length, it is worked out once on .article, so a
+   block with its own font size gets the same space. Paragraphs, lists and tables keep 0.7em of their own font: the
+   smaller text inside a block, such as an OpenAPI description, keeps its tighter spacing on screen and on paper. */
+@property --article-block-gap {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 0px;
+}
+
 .article {
+	--article-block-gap: 0.7em;
 	line-height: 1.8;
 	word-wrap: break-word;
 	color: hsl(var(--primary-fg));
@@ -64,7 +74,7 @@
 .article h2,
 .article h3,
 .article h4,
-.article h5,
+.article h5:not(:where([role="alert"] > h5)),
 .article h6 {
 	font-weight: var(--font-weight-article-heading);
 	margin-top: 1em;
@@ -323,6 +333,10 @@ article a.external-link {
 	counter-increment: question-readonly 1;
 }
 
+.article [data-condition-state="closed"] .question {
+	counter-increment: none;
+}
+
 .article .question .question-number::before {
 	content: counter(question-readonly);
 }
@@ -537,13 +551,25 @@ article a.external-link {
 	height: 100%;
 }
 
+/* The caption's pull-up suits an inline picture; a video is a block, so it would cover the player's controls. */
+.article [data-component="video"]+.resource-caption {
+	margin-top: 0;
+}
+
+/* A video player is a picture in the article: it takes the same corners and shadow, and the same frame when selected. */
 .article .ff-canvas,
-.article img {
+.article img,
+.article [data-media-player] {
 	border-radius: var(--radius-small);
 	box-shadow: var(--shadows-deeplight);
 	max-width: 100%;
 	border: 0;
 	display: block;
+}
+
+.article [data-media-player][data-fullscreen] {
+	border-radius: 0;
+	box-shadow: none;
 }
 
 .article img+em,
@@ -710,7 +736,7 @@ article a.external-link {
 	margin: 0;
 }
 
-.article table {
+.article table:not(:where([data-ui-kit])) {
 	width: 100%;
 	max-width: 100%;
 	padding: 1.25em 1.5em;
@@ -754,44 +780,44 @@ article a.external-link {
 	text-align: left;
 }
 
-.article table>thead>tr>th {
+.article table:not(:where([data-ui-kit]))>thead>tr>th {
 	vertical-align: bottom !important;
 	border-bottom: 1px solid var(--color-line);
 }
 
-.article table>thead>tr>th:not([align]) {
+.article table:not(:where([data-ui-kit]))>thead>tr>th:not([align]) {
 	text-align: left;
 }
 
-.article :where(table:not(.swagger-ui table))>tbody>tr>td,
-.article :where(table:not(.swagger-ui table))>tbody>tr>th,
-.article :where(table:not(.swagger-ui table))>tfoot>tr>td,
-.article :where(table:not(.swagger-ui table))>tfoot>tr>th,
-.article :where(table:not(.swagger-ui table))>thead>tr>td,
-.article :where(table:not(.swagger-ui table))>thead>tr>th {
+.article :where(table:not(.swagger-ui table, [data-ui-kit]))>tbody>tr>td,
+.article :where(table:not(.swagger-ui table, [data-ui-kit]))>tbody>tr>th,
+.article :where(table:not(.swagger-ui table, [data-ui-kit]))>tfoot>tr>td,
+.article :where(table:not(.swagger-ui table, [data-ui-kit]))>tfoot>tr>th,
+.article :where(table:not(.swagger-ui table, [data-ui-kit]))>thead>tr>td,
+.article :where(table:not(.swagger-ui table, [data-ui-kit]))>thead>tr>th {
 	border: 1px solid var(--color-table-border);
 	border-collapse: collapse;
 	position: relative;
 	box-sizing: border-box;
 }
 
-.article table>thead>tr>th,
-.article table>thead>tr>td {
+.article table:not(:where([data-ui-kit]))>thead>tr>th,
+.article table:not(:where([data-ui-kit]))>thead>tr>td {
 	border-bottom: unset;
 }
 
-.article :where(table:not(.swagger-ui table))>tbody>tr:hover,
-.article :where(table:not(.swagger-ui table))>tfoot>tr:hover,
-.article :where(table:not(.swagger-ui table))>thead>tr:hover {
+.article :where(table:not(.swagger-ui table, [data-ui-kit]))>tbody>tr:hover,
+.article :where(table:not(.swagger-ui table, [data-ui-kit]))>tfoot>tr:hover,
+.article :where(table:not(.swagger-ui table, [data-ui-kit]))>thead>tr:hover {
 	background-color: var(--color-table-row-hover);
 }
 
-.article table>tbody>tr>td,
-.article table>tbody>tr>th,
-.article table>tfoot>tr>td,
-.article table>tfoot>tr>th,
-.article table>thead>tr>td,
-.article table>thead>tr>th {
+.article table:not(:where([data-ui-kit]))>tbody>tr>td,
+.article table:not(:where([data-ui-kit]))>tbody>tr>th,
+.article table:not(:where([data-ui-kit]))>tfoot>tr>td,
+.article table:not(:where([data-ui-kit]))>tfoot>tr>th,
+.article table:not(:where([data-ui-kit]))>thead>tr>td,
+.article table:not(:where([data-ui-kit]))>thead>tr>th {
 	text-align: left;
 	padding: 0.5rem 1rem;
 	vertical-align: top;
@@ -799,12 +825,34 @@ article a.external-link {
 	white-space: normal;
 }
 
-.article table>tbody>tr>td:empty,
-.article table>tbody>tr>th:empty,
-.article table>tfoot>tr>td:empty,
-.article table>tfoot>tr>th:empty,
-.article table>thead>tr>td:empty,
-.article table>thead>tr>th:empty {
+/* A column laid out by content is no narrower than its longest word; one with a width of its own holds it. */
+@media screen {
+	.article table > tbody > tr > td,
+	.article table > tbody > tr > th,
+	.article table > tfoot > tr > td,
+	.article table > tfoot > tr > th,
+	.article table > thead > tr > td,
+	.article table > thead > tr > th {
+		word-break: normal;
+		overflow-wrap: break-word;
+	}
+
+	.article table > tbody > tr > td[data-col-fixed] {
+		overflow-wrap: anywhere;
+	}
+
+	.article table td[data-col-fixed] > :not(.ProseMirror-widget, .button-container) {
+		width: 0;
+		min-width: 100%;
+	}
+}
+
+.article table:not(:where([data-ui-kit]))>tbody>tr>td:empty,
+.article table:not(:where([data-ui-kit]))>tbody>tr>th:empty,
+.article table:not(:where([data-ui-kit]))>tfoot>tr>td:empty,
+.article table:not(:where([data-ui-kit]))>tfoot>tr>th:empty,
+.article table:not(:where([data-ui-kit]))>thead>tr>td:empty,
+.article table:not(:where([data-ui-kit]))>thead>tr>th:empty {
 	height: 3em;
 }
 
@@ -912,6 +960,57 @@ article a.external-link {
 	background: var(--color-article-bg);
 }
 
+/* A paragraph keeps its space below it only, and so does every block: none above, the paragraph's below, so the text
+   after a block sits as far from it as the text before. The editor wraps a diagram, a video and a draw.io picture in
+   a second container of the same kind; the space belongs to the outer one. The margins blocks set themselves stay for
+   the PDF export: its paginator budgets each page itself, and the extra space under a table that ends a page
+   overflows it. */
+.article
+	:is(
+		div[data-component="image"],
+		[data-component="video"],
+		[data-component="gallery"],
+		[data-qa="qa-drawio"],
+		[data-component="note"],
+		[data-component="tabs"],
+		[data-component="code-block"]
+	):not(
+		[data-component="video"] *,
+		[data-qa="qa-drawio"] *,
+		[data-component="gallery"] *,
+		:is(.render-body, .print-body) *
+	) {
+	margin-top: 0;
+	margin-bottom: var(--article-block-gap);
+}
+
+.article [data-component="diagram"]:not([data-component="diagram"] *, :is(.render-body, .print-body) *) {
+	padding-bottom: var(--article-block-gap);
+}
+
+.article table:not(:is(.render-body, .print-body) *) {
+	margin-bottom: 0.7em;
+}
+
+/* A caption ends its block, so the block's space goes under it. */
+.article :is([data-component="image"], [data-component="diagram"], [data-qa="qa-drawio"])>em:not(:is(.render-body, .print-body) *),
+.article .video-component+em:not(:is(.render-body, .print-body) *) {
+	margin-bottom: 0;
+}
+
+/* In the editor a picture's caption stands after the picture's box, shown or not, and ends the block. */
+.article .node-image div[data-component="image"] {
+	margin-bottom: 0;
+}
+
+.article .node-image .resource-caption {
+	margin-bottom: var(--article-block-gap);
+}
+
+.article .node-image .resource-caption.visible {
+	margin-top: 0.25em;
+}
+
 .article .diagram-background {
 	width: 100%;
 	padding: 0.8em;
@@ -984,6 +1083,10 @@ article a.external-link {
 	vertical-align: text-bottom;
 	line-height: 1;
 	padding-right: 0.3rem;
+}
+
+[data-tippy-root][data-reference-hidden] {
+	visibility: hidden !important;
 }
 
 /* Native selection paints the whole line box, an inline background only the font box */

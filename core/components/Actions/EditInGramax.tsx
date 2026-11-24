@@ -6,6 +6,7 @@ import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogP
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import { gramaxDownloadLink } from "@ext/errorHandlers/model/links";
 import t from "@ext/localization/locale/translate";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import { editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
@@ -75,7 +76,14 @@ const EditInDesktop = ({ pathname, articlePath }: { pathname: string; articlePat
 					new DefaultError(
 						t("open-in.error.cannot-open-desktop.desc"),
 						null,
-						{ html: true },
+						{
+							messageTemplate: {
+								key: "open-in.error.cannot-open-desktop.desc",
+								values: {
+									download: gramaxDownloadLink(t("open-in.error.cannot-open-desktop.download")),
+								},
+							},
+						},
 						true,
 						t("open-in.error.cannot-open-desktop.title"),
 					),
@@ -113,7 +121,7 @@ const editInGramaxComponents = {
 const EditInGramax = ({ pathname, articlePath }: { pathname: string; articlePath: string }) => {
 	const { environment } = usePlatform();
 	const workspacePath = Workspace.current().path;
-	const { isNext, isStatic, isStaticCli } = usePlatform();
+	const { isDocportal, isStatic, isStaticCli } = usePlatform();
 	const isEnterprise = useIsEnterprise();
 
 	const { sourceName, catalogName } = useCatalogPropsStore((state) => ({
@@ -122,7 +130,7 @@ const EditInGramax = ({ pathname, articlePath }: { pathname: string; articlePath
 	}));
 	const canEditCatalog = PermissionService.useCheckPermission(editCatalogPermission, workspacePath, catalogName);
 	const shouldShowEditInGramax =
-		!isEnterprise && !isNext && !isStatic && !isStaticCli && (canEditCatalog || !sourceName);
+		!isEnterprise && !isDocportal && !isStatic && !isStaticCli && (canEditCatalog || !sourceName);
 
 	return shouldShowEditInGramax ? editInGramaxComponents[environment]({ pathname, articlePath }) : null;
 };

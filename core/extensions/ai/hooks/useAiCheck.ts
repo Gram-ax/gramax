@@ -1,5 +1,5 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { type MutableRefObject, useCallback, useRef, useState } from "react";
 
 type Pending<T> = { timeout: NodeJS.Timeout; resolve: (value: T) => void };
@@ -45,7 +45,7 @@ export const useAiCheck = () => {
 	const serverPending = useRef<Pending<boolean> | null>(null);
 	const tokenPending = useRef<Pending<boolean> | null>(null);
 	const [isChecking, setIsChecking] = useState(false);
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	apiUrlCreatorRef.current = apiUrlCreator;
 

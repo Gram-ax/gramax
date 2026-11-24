@@ -233,6 +233,7 @@ const PlusMenu = (props: PlusMenuProps) => {
 	return (
 		<DropdownMenu onOpenChange={onOpenChange}>
 			<DropdownMenuTrigger
+				aria-label={`${t(vertical ? "editor.table.row.actions" : "editor.table.column.actions")} ${index + 1}`}
 				className={cn(
 					"absolute cursor-pointer items-center justify-center rounded-[var(--radius-small)] border border-transparent text-[var(--color-line)]",
 					"hover:border-[var(--color-table-plus-border)] hover:bg-[var(--color-table-plus-bg)] hover:text-[var(--color-article-text)] hover:opacity-100",

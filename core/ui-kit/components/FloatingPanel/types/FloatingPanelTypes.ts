@@ -26,7 +26,7 @@ export type PanelId = string;
 
 export type SideZoneSide = "right";
 
-export type PanelSlot = "content" | "header";
+export type PanelSlot = "content" | "header" | "title";
 
 export type PanelAnimationOrigin = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 

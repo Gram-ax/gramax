@@ -1,8 +1,8 @@
 import Anchor from "@components/controls/Anchor";
 import { useRouter } from "@core/Api/useRouter";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
 import getRenderRows from "@ext/markdown/elements/view/render/logic/getRenderRows";
 import type { Property, ViewRenderGroup } from "@ext/properties/models";
@@ -23,9 +23,9 @@ const Wrapper = ({
 	const apiUrlCreator = new ApiUrlCreator(basePath, catalogName, itemPath);
 
 	return (
-		<ApiUrlCreatorService.Provider value={apiUrlCreator}>
+		<ApiUrlCreatorStoreProvider value={apiUrlCreator}>
 			<ResourceService.Provider>{children}</ResourceService.Provider>
-		</ApiUrlCreatorService.Provider>
+		</ApiUrlCreatorStoreProvider>
 	);
 };
 

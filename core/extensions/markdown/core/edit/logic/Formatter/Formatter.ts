@@ -1,3 +1,4 @@
+import { createEventEmitter } from "@core/Event/EventEmitter";
 import getGlobalFormatters from "@ext/markdown/core/edit/logic/Formatter/Formatters/getGlobalFormatters";
 import trimEndEmptyParagraphs from "@ext/markdown/core/edit/logic/Formatter/Utils/trimEndEmptyParagraphs";
 import trimLineEnds from "@ext/markdown/core/edit/logic/Formatter/Utils/trimLineEnds";
@@ -14,11 +15,24 @@ import { Node } from "prosemirror-model";
 import { ProsemirrorMarkdownSerializer } from "../Prosemirror";
 import JSONTransformer from "../Prosemirror/JSONTransformer";
 import { getSchema } from "../Prosemirror/schema";
+import type FormatterEvents from "./FormatterEvents";
 import getMarkFormatters from "./Formatters/getMarkFormatters";
 import getNodeFormatters from "./Formatters/getNodeFormatters";
 
 class MarkdownFormatter {
+	private _events = createEventEmitter<FormatterEvents>();
+
+	get events() {
+		return this._events;
+	}
+
 	async render(editTree: JSONContent, context?: ParserContext): Promise<string> {
+		const markdown = await this._render(editTree, context);
+		await this._events.emit("render", { context, editTree, markdown });
+		return markdown;
+	}
+
+	private async _render(editTree: JSONContent, context?: ParserContext): Promise<string> {
 		const content = editTree.content;
 		if (content?.length === 1 && content?.[0]?.type === "paragraph" && !content?.[0]?.content) return "";
 		trimEndEmptyParagraphs(content);

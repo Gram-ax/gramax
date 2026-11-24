@@ -1,7 +1,9 @@
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
-import { FloatingAlert } from "@ext/enterprise/components/admin/ui-kit/FloatingAlert";
+import { GesErrorAlert } from "@ext/enterprise/components/admin/ui-kit/GesErrorAlert";
+import { GesErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { TableToolbarTextInput } from "@ext/enterprise/components/admin/ui-kit/table/TableToolbarTextInput";
+import { type GesErrorCode, toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { getCoreRowModel, getFilteredRowModel, useReactTable } from "@ui-kit/DataTable";
@@ -19,31 +21,43 @@ interface AccessTokensComponentProps {
 	getTokens: () => Promise<AccessTokenItem[]>;
 	createToken: (payload: TokenCreatePayload) => Promise<string>;
 	revokeToken: (id: string) => Promise<void>;
+	/** The server the tokens live on, named in the error text. */
+	serverUrl: string;
 	renderHeader?: (params: { title: ReactNode }) => ReactNode;
+	renderEmptyState?: (params: { onCreate: () => void; searchQuery?: string }) => ReactNode;
 }
 
-const AccessTokensComponent = ({ getTokens, createToken, revokeToken, renderHeader }: AccessTokensComponentProps) => {
+const AccessTokensComponent = ({
+	getTokens,
+	createToken,
+	revokeToken,
+	serverUrl,
+	renderHeader,
+	renderEmptyState,
+}: AccessTokensComponentProps) => {
 	const [tokens, setTokens] = useState<AccessTokenItem[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
+	const [isLoaded, setIsLoaded] = useState(false);
 	const [rowSelection, setRowSelection] = useState({});
-	const [loadError, setLoadError] = useState<string | null>(null);
-	const [createError, setCreateError] = useState<string | null>(null);
-	const [revokeError, setRevokeError] = useState<string | null>(null);
+	const [loadError, setLoadError] = useState<GesErrorCode | null>(null);
+	const [actionError, setActionError] = useState<GesErrorCode | null>(null);
+
+	const loadTokens = useCallback(async () => {
+		setIsLoading(true);
+		setLoadError(null);
+		try {
+			setTokens(await getTokens());
+		} catch (error) {
+			setLoadError(toGesErrorCode(error));
+		} finally {
+			setIsLoading(false);
+			setIsLoaded(true);
+		}
+	}, [getTokens]);
 
 	useEffect(() => {
-		const loadTokens = async () => {
-			try {
-				const tokensData = await getTokens();
-				setTokens(tokensData);
-			} catch (error) {
-				setLoadError(error instanceof Error ? error.message : "Failed to load tokens");
-			} finally {
-				setIsLoading(false);
-			}
-		};
-
 		void loadTokens();
-	}, [getTokens]);
+	}, [loadTokens]);
 
 	const columns = useMemo(() => getGesCloudTokensTableColumns(), []);
 
@@ -56,6 +70,7 @@ const AccessTokensComponent = ({ getTokens, createToken, revokeToken, renderHead
 		state: {
 			rowSelection,
 		},
+		defaultColumn: { size: 0 },
 	});
 
 	const handleFilterChange = useCallback(
@@ -69,7 +84,7 @@ const AccessTokensComponent = ({ getTokens, createToken, revokeToken, renderHead
 		async ({ name, expiresAt }: TokenCreatePayload) => {
 			try {
 				const token = await createToken({ name, expiresAt });
-				setCreateError(null);
+				setActionError(null);
 				const showModalId = ModalToOpenService.addModal(ModalToOpen.ShowAccessToken, {
 					token,
 					onClose: () => ModalToOpenService.removeModal(showModalId),
@@ -77,7 +92,7 @@ const AccessTokensComponent = ({ getTokens, createToken, revokeToken, renderHead
 				const refreshedTokens = await getTokens();
 				setTokens(refreshedTokens);
 			} catch (error) {
-				setCreateError(error instanceof Error ? error.message : "Failed to create token");
+				setActionError(toGesErrorCode(error));
 			}
 		},
 		[getTokens, createToken],
@@ -101,19 +116,28 @@ const AccessTokensComponent = ({ getTokens, createToken, revokeToken, renderHead
 			await Promise.all(selectedIds.map((id) => revokeToken(id)));
 			setTokens((prev) => prev.filter((token) => !selectedIds.includes(token.id)));
 			setRowSelection({});
-			setRevokeError(null);
+			setActionError(null);
 		} catch (error) {
-			setRevokeError(error instanceof Error ? error.message : "Failed to revoke tokens");
+			setActionError(toGesErrorCode(error));
 		}
 	}, [table, revokeToken]);
+
+	const searchQuery = (table.getColumn("name")?.getFilterValue() as string) ?? "";
+	const isInitialLoading = isLoading && !isLoaded;
+	const isEmpty = !isLoading && !loadError && tokens.length === 0;
+	const isEmptySearch = !isLoading && !loadError && Boolean(searchQuery) && table.getRowModel().rows.length === 0;
+	const emptyState =
+		renderEmptyState && (isEmpty || isEmptySearch)
+			? renderEmptyState({ onCreate: handleCreateClick, searchQuery: isEmpty ? undefined : searchQuery })
+			: undefined;
 
 	const title = (
 		<>
 			{t("enterprise-cloud.org-settings.pages.access-tokens")}
-			{isLoading ? (
+			{isInitialLoading ? (
 				<Spinner className="self-center" size="small" />
 			) : (
-				!loadError && <BigCounter>{tokens.length}</BigCounter>
+				!loadError && !(isEmpty && renderEmptyState) && <BigCounter>{tokens.length}</BigCounter>
 			)}
 		</>
 	);
@@ -121,32 +145,44 @@ const AccessTokensComponent = ({ getTokens, createToken, revokeToken, renderHead
 	return (
 		<>
 			{renderHeader?.({ title })}
-			<div className="h-full">
-				<FloatingAlert
-					message={loadError ?? createError ?? revokeError}
-					show={Boolean(loadError ?? createError ?? revokeError)}
-				/>
-				{!loadError && (
-					<div>
-						<TableToolbar
-							input={
-								<TableToolbarTextInput
-									onChange={handleFilterChange}
-									placeholder={t("enterprise-cloud.org-settings.tokens.placeholder")}
-									value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
-								/>
-							}
-						>
-							<DeleteSelectedConfirm onConfirm={revokeSelected} selectedCount={selectedCount} />
+			<div className={renderEmptyState ? "flex flex-1 flex-col" : "h-full"}>
+				<GesErrorAlert code={actionError} serverUrl={serverUrl} />
+				{loadError && <GesErrorBlock code={loadError} onRetry={loadTokens} serverUrl={serverUrl} />}
+				{!isInitialLoading &&
+					!loadError &&
+					(isEmpty && renderEmptyState ? (
+						emptyState
+					) : (
+						<div className={renderEmptyState ? "flex flex-1 flex-col" : undefined}>
+							<TableToolbar
+								input={
+									<TableToolbarTextInput
+										onChange={handleFilterChange}
+										placeholder={t("enterprise-cloud.org-settings.tokens.placeholder")}
+										value={searchQuery}
+									/>
+								}
+							>
+								<DeleteSelectedConfirm onConfirm={revokeSelected} selectedCount={selectedCount} />
 
-							<Button className="ml-auto" onClick={handleCreateClick} startIcon="plus" variant="outline">
-								{t("enterprise-cloud.org-settings.tokens.create")}
-							</Button>
-						</TableToolbar>
+								<Button
+									className="ml-auto"
+									onClick={handleCreateClick}
+									startIcon="plus"
+									variant="outline"
+								>
+									{t("enterprise-cloud.org-settings.tokens.create")}
+								</Button>
+							</TableToolbar>
 
-						<TableComponent<AccessTokenItem> columns={columns} isLoading={isLoading} table={table} />
-					</div>
-				)}
+							<TableComponent<AccessTokenItem>
+								columns={columns}
+								emptyState={emptyState}
+								isLoading={isLoading}
+								table={table}
+							/>
+						</div>
+					))}
 			</div>
 		</>
 	);

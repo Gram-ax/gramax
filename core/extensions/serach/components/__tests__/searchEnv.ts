@@ -11,7 +11,7 @@ import { createFakeGateway, type FakeGateway } from "../model/__tests__/fixtures
  */
 export interface SearchEnv {
 	gateway: FakeGateway;
-	platform: "next" | "static" | "web" | "tauri";
+	platform: "docportal" | "static" | "web" | "tauri";
 	catalogName?: string;
 	catalogDefaultLanguage?: ContentLanguage;
 	currentArticleLanguage?: ContentLanguage;
@@ -34,7 +34,7 @@ export let env: SearchEnv;
 export const resetSearchEnv = (overrides: Partial<SearchEnv> = {}) => {
 	env = {
 		gateway: createFakeGateway(),
-		platform: "next",
+		platform: "docportal",
 		catalogName: "docs",
 		properties: new Map(),
 		aiEnabled: false,
@@ -74,9 +74,8 @@ export const useSearchQueryContext = () => {
 export const platformFlags = () => ({
 	isWeb: env.platform === "web",
 	isTauri: env.platform === "tauri",
-	isNext: env.platform === "next",
 	isStatic: env.platform === "static",
-	isDocportal: false,
+	isDocportal: env.platform === "docportal",
 	isStaticCli: false,
 	environment: env.platform,
 });

@@ -172,6 +172,7 @@ export class AgentSession {
 		openItemPath?: string,
 		useSkill?: string,
 		quote?: AgentQuote,
+		useSkillWorkspaceId?: string,
 	): Promise<void> {
 		const content = userText.trim();
 		const contextDescription = await getCurrentContextDescription(app, ctx, {
@@ -196,6 +197,7 @@ export class AgentSession {
 			attachments,
 			quote: quote,
 			useSkill,
+			useSkillWorkspaceId,
 			openCatalogName,
 			openItemPath,
 			contextDescription,

@@ -18,7 +18,8 @@ ARG CI_COMMIT_BRANCH
 ENV NODE_OPTIONS=--max_old_space_size=8192 \
     BUGSNAG_API_KEY=${BUGSNAG_API_KEY} \
     BRANCH=${BRANCH} \
-    PRODUCTION=${PRODUCTION}
+    PRODUCTION=${PRODUCTION} \
+    PRECOMPRESS_QUALITY=11
 
 RUN [ "npm", "--prefix", "apps/web", "run", "build" ]
 

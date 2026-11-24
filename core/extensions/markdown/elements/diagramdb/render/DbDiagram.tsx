@@ -3,7 +3,7 @@
 /** biome-ignore-all lint/style/useNamingConvention: it's ok */
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import styled from "@emotion/styled";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import type { Table } from "@ext/tableDB/table";
@@ -31,7 +31,7 @@ export interface DbDiagramData {
 
 const DbDiagram = styled(
 	({ src, className, tags, primary }: { src: string; className?: string; tags: string; primary?: string }) => {
-		const apiUrlCreator = ApiUrlCreatorService.value;
+		const apiUrlCreator = useApiUrlCreator();
 		const [data, setData] = useState<DbDiagramData>(null);
 		const [error, setError] = useState(null);
 		const [popup, setPopup] = useState(null);
@@ -50,7 +50,7 @@ const DbDiagram = styled(
 			void load(src, tags, primary);
 		}, [src, tags, primary]);
 
-		if (error || (data && !data?.tables)) return <DiagramError diagramName="Db-Diagram" error={error ?? data} />;
+		if (error || (data && !data?.tables)) return <DiagramError error={error ?? data} />;
 
 		return !data ? (
 			<div contentEditable={false} data-type="dbdiagram" />

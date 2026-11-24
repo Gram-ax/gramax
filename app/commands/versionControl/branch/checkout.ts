@@ -4,6 +4,8 @@ import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddlewar
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
+import hasOpenConflicts from "@ext/git/core/GitConflict/logic/hasOpenConflicts";
+import t from "@ext/localization/locale/translate";
 import { Command } from "../../../types/Command";
 
 const checkout: Command<
@@ -22,6 +24,10 @@ const checkout: Command<
 
 		const catalog = await workspace.getContextlessCatalog(catalogName);
 		if (!catalog) return;
+		// The conflict belongs to an operation holding this branch's stash, frozen sides and index.
+		// Leaving for another branch takes all three somewhere they mean nothing, and stashing an
+		// index with unmerged entries resets it first — the conflict itself would be gone.
+		if (await hasOpenConflicts(catalog.repo)) throw new Error(t("git.publish.catalog-has-conflicts"));
 		const source = rp.getSourceData(ctx, await catalog.repo.storage.getSourceName());
 		await catalog.repo.checkout({
 			data: source,

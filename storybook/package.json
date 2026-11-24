@@ -1,0 +1,17 @@
+{
+	"name": "gramax-storybook",
+	"version": "0.0.0",
+	"author": "ics",
+	"private": true,
+	"scripts": {
+		"dev": "storybook dev -p 6006 --no-open",
+		"build": "storybook build"
+	},
+	"devDependencies": {
+		"@storybook/addon-docs": "^10.6.2",
+		"@storybook/addon-links": "^10.6.2",
+		"@storybook/addon-mcp": "^0.7.0",
+		"@storybook/react-vite": "^10.6.2",
+		"storybook": "^10.6.2"
+	}
+}

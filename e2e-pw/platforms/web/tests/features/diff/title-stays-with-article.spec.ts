@@ -1,10 +1,11 @@
 import { expect } from "@playwright/test";
 import { BUSY_DRAIN } from "@utils/budgets";
 import { navItem } from "@utils/catalogTree";
+import { nextTempRepoName } from "@utils/gitlab";
 import { gitTest as test } from "@web/fixtures/git.fixture";
-import type CatalogPage from "@web/pom/catalog.page";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
 import { diffPanel } from "@web/utils/diffSeam";
+import { hookCatalogPage } from "@web/utils/hookPages";
 import { ARTICLE, ARTICLE_TITLE, catalogFiles, prepareLinkedCatalog, remoteCatalogUrl } from "../git/catalog-setup";
 
 // The diff editor is built from the extension list of the last normal editor. When that list carried the
@@ -20,14 +21,10 @@ const SWITCHES = 3;
 
 let catalogName: string;
 
-const readFile = (catalogPage: CatalogPage, path: string) =>
-	catalogPage.evaluateOnApp(async (path) => {
-		const { wm } = await window.app!;
-		return await wm.current().getFileProvider().read(window.debug.intoPath(path));
-	}, path);
-
 test.describe("a title in the diff stays with its article", () => {
-	test("links a catalog with two articles and edits both", async ({ catalogPage, sharedPage, tempRepoName }) => {
+	test.beforeAll(async ({ sharedPage, basePage, startUrl }, testInfo) => {
+		const catalogPage = await hookCatalogPage({ sharedPage, basePage, startUrl }, testInfo);
+		const tempRepoName = nextTempRepoName(testInfo.workerIndex);
 		catalogName = tempRepoName;
 		await prepareLinkedCatalog(catalogPage, sharedPage, {
 			name: catalogName,
@@ -79,10 +76,10 @@ test.describe("a title in the diff stays with its article", () => {
 			.toBe(0);
 		await catalogPage.goto(remoteCatalogUrl(catalogName));
 		await catalogPage.waitForLoad();
-		const first = await readFile(catalogPage, `${catalogName}/${ARTICLE}.md`);
+		const first = await catalogPage.readFile(`${catalogName}/${ARTICLE}.md`);
 		expect(first, "the first article keeps its own title").toContain(`title: ${ARTICLE_TITLE}\n`);
 		expect(first).not.toContain(`title: ${OTHER_TITLE}`);
-		expect(await readFile(catalogPage, `${catalogName}/${OTHER}.md`)).toContain(`title: ${OTHER_TITLE}\n`);
+		expect(await catalogPage.readFile(`${catalogName}/${OTHER}.md`)).toContain(`title: ${OTHER_TITLE}\n`);
 		await expect(navItem(sharedPage, ARTICLE_TITLE), "the tree keeps the first title").toBeVisible();
 	});
 });

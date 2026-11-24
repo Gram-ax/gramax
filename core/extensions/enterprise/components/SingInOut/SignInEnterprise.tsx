@@ -2,11 +2,11 @@ import resolveModule from "@app/resolveModule/frontend";
 import type { Router } from "@core/Api/Router";
 import { useRouter } from "@core/Api/useRouter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { type CallApi, useApi } from "@core-ui/hooks/useApi";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import { getGesSignInUrl } from "@ext/enterprise/components/SingInOut/utils/getGesSignInUrl";
 import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
@@ -67,7 +67,7 @@ export const useEnterpriseSignIn = ({ gesUrl, isWeb, isTauri, apiUrlCreator, rou
 const SignInEnterprise = ({ trigger }: { trigger: JSX.Element }) => {
 	const router = useRouter();
 	const { isWeb, isTauri } = usePlatform();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const gesUrl = PageDataContextService.value.conf.activeGesUrl;
 
 	const handleSignIn = useEnterpriseSignIn({

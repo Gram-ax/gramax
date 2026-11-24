@@ -3,13 +3,14 @@ import t from "@ext/localization/locale/translate";
 import CodeBlock from "@ext/markdown/elements/codeBlockLowlight/render/component/CodeBlock";
 import CloudModalBody from "@ext/static/components/CloudModalBody";
 import UploadButton from "@ext/static/components/UploadCloudProgress";
+import type { CloudUploadResult } from "@ext/static/logic/CloudUploadResult";
 import useGetCatalogCloudUrl from "@ext/static/utils/cloudUrl";
 import { Button } from "@ui-kit/Button";
 import { Description } from "@ui-kit/Description";
 import { FormFooter, FormHeader } from "@ui-kit/Form";
 
 interface UploadCloudComponentProps {
-	onUpload?: () => void;
+	onUpload: (result: CloudUploadResult) => void;
 }
 
 const UploadCloud = ({ onUpload }: UploadCloudComponentProps) => {

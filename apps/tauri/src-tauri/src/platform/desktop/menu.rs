@@ -1,30 +1,25 @@
+#[cfg(target_family = "unix")]
 use std::borrow::Cow;
 use std::str::FromStr;
-use std::sync::Mutex;
 
 use tauri::menu::*;
 use tauri::*;
-use tauri_otel_context::OtelContext;
 
 use crate::error::ShowError;
 use crate::shared::AppHandleExt;
 use crate::shared::MainWindowBuilder;
 use crate::updater::legacy::Updater as LegacyUpdater;
 
+// Windows has no menu bar: its functions live in the settings, the title bar and the shortcuts in windows-fixes.js.
+#[cfg(target_family = "unix")]
 pub trait MenuBuilder {
 	fn setup_menu(&self) -> Result<()>;
 }
 
+#[cfg(target_family = "unix")]
 impl<R: Runtime> MenuBuilder for tauri::AppHandle<R> {
 	fn setup_menu(&self) -> Result<()> {
 		make_menu(self)?.set_as_app_menu()?;
-		Ok(())
-	}
-}
-
-impl<R: Runtime> MenuBuilder for tauri::WebviewWindow<R> {
-	fn setup_menu(&self) -> Result<()> {
-		self.set_menu(make_menu(self.app_handle())?)?;
 		Ok(())
 	}
 }
@@ -42,7 +37,6 @@ pub enum MenuItemId {
 	Reload,
 	Refresh,
 	ToggleInspector,
-	ToggleSpellcheck,
 	ShowLogs,
 	ExportLogs,
 	ExportLogsSession,
@@ -60,6 +54,7 @@ pub enum MenuItemId {
 	ActualSize,
 }
 
+#[cfg(target_family = "unix")]
 impl MenuItemId {
 	fn translated(&self) -> Cow<'_, str> {
 		match self {
@@ -77,7 +72,6 @@ impl MenuItemId {
 			MenuItemId::ZoomOut => t!("menu.view.zoom-out"),
 			#[cfg(target_family = "unix")]
 			MenuItemId::ActualSize => t!("menu.view.actual-size"),
-			MenuItemId::ToggleSpellcheck => t!("menu.edit.toggle-spellcheck"),
 			#[cfg(target_os = "macos")]
 			MenuItemId::PasteAndMatchStyle => t!("menu.edit.paste-and-match-style"),
 			MenuItemId::ExportLogs => t!("menu.help.export-logs.title"),
@@ -100,44 +94,6 @@ pub fn search_menu<R: Runtime>(menu: &Menu<R>, id: MenuItemId) -> Option<MenuIte
 		});
 	}
 	None
-}
-
-static SPELLCHECK_ENABLED: Mutex<bool> = Mutex::new(false);
-
-#[command]
-pub fn set_menuitem_spellcheck_enabled<R: Runtime>(_otel: OtelContext, window: WebviewWindow<R>, new_enabled: bool) -> Result<()> {
-	let mut enabled = SPELLCHECK_ENABLED.lock().unwrap();
-
-	if *enabled == new_enabled {
-		return Ok(());
-	}
-
-	#[cfg(not(target_os = "windows"))]
-	{
-		let Some(menu) = window.app_handle().menu() else {
-			return Ok(());
-		};
-
-		let Some(item) = search_menu(&menu, MenuItemId::ToggleSpellcheck) else {
-			return Ok(());
-		};
-
-		item.as_check_menuitem_unchecked().set_checked(new_enabled)?;
-	}
-
-	#[cfg(target_os = "windows")]
-	{
-		for window in window.app_handle().webview_windows().values() {
-			if let Some(menu) = window.menu() {
-				if let Some(item) = search_menu(&menu, MenuItemId::ToggleSpellcheck) {
-					item.as_check_menuitem_unchecked().set_checked(new_enabled)?;
-				}
-			}
-		}
-	}
-
-	*enabled = new_enabled;
-	Ok(())
 }
 
 pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
@@ -169,9 +125,6 @@ pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
 					.build(&app)
 					.or_show_with_message(&t!("etc.error.build-window"))
 			});
-		}
-		Id::ToggleSpellcheck => {
-			app.emit("on_toggle_spellcheck", ()).unwrap();
 		}
 		#[cfg(target_os = "macos")]
 		Id::PasteAndMatchStyle => {
@@ -241,21 +194,12 @@ pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
 				_ = crate::logging::collect_logs(&app, scope).or_show();
 			});
 		}
-		Id::ShowLogs => {
-			let Ok(data_dir) = app.path().app_data_dir().or_show() else {
-				return;
-			};
-
-			if data_dir.join("logs").exists() {
-				_ = open::that_detached(data_dir.join("logs")).or_show();
-			} else {
-				_ = open::that_detached(data_dir).or_show();
-			}
-		}
+		Id::ShowLogs => super::commands::open_logs_dir(&app),
 		_ => (),
 	}
 }
 
+#[cfg(target_family = "unix")]
 fn about_metadata<R: Runtime, M: Manager<R>>(app: &M) -> AboutMetadata<'_> {
 	let package = app.package_info();
 	let builder = AboutMetadataBuilder::new()
@@ -264,6 +208,7 @@ fn about_metadata<R: Runtime, M: Manager<R>>(app: &M) -> AboutMetadata<'_> {
 	builder.build()
 }
 
+#[cfg(target_family = "unix")]
 fn make_menu<R: Runtime>(app: &AppHandle<R>) -> Result<Menu<R>> {
 	let build_item = |id: MenuItemId, accelerator: Option<&str>| {
 		let item = MenuItemBuilder::with_id(MenuId(id.as_ref().into()), id.translated());
@@ -276,14 +221,10 @@ fn make_menu<R: Runtime>(app: &AppHandle<R>) -> Result<Menu<R>> {
 
 	let menu = Menu::new(app)?;
 
-	#[cfg(target_family = "unix")]
 	let main_sub = {
 		let app_name = &app.package_info().name;
 		Submenu::new(app, app_name, true)?
 	};
-
-	#[cfg(target_os = "windows")]
-	let main_sub = Submenu::new(app, t!("menu.file"), true)?;
 
 	use MenuItemId as Id;
 
@@ -311,9 +252,6 @@ fn make_menu<R: Runtime>(app: &AppHandle<R>) -> Result<Menu<R>> {
 		#[cfg(target_os = "macos")]
 		&build_item(Id::PasteAndMatchStyle, Some("CmdOrControl+Shift+V"))?,
 		&PredefinedMenuItem::select_all(app, Some(&t!("menu.edit.select-all")))?,
-		&CheckMenuItemBuilder::with_id(Id::ToggleSpellcheck.as_ref(), &t!("menu.edit.spellcheck"))
-			.checked(*SPELLCHECK_ENABLED.lock().unwrap())
-			.build(app)?,
 	])?;
 
 	menu.append(&edit_sub)?;

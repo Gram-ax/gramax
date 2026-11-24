@@ -57,10 +57,6 @@ menu:
       ru: 'Выделить всё'
       en: 'Select All'
 
-    spellcheck:
-      ru: 'Проверка орфографии'
-      en: 'Spellcheck'
-
   window:
     ru: 'Окно'
     en: 'Window'

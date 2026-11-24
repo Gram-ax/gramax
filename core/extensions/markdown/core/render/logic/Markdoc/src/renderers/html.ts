@@ -64,6 +64,7 @@ const renderString = (component: any): string => {
 	});
 
 	const html = container.innerHTML;
+	root.unmount();
 	container.remove();
 
 	return html;

@@ -32,3 +32,6 @@ export const getExistingBranchNames = (branches: ClientGitBranchData[], currentB
 	if (currentBranch?.name && !names.includes(currentBranch.name)) names.push(currentBranch.name);
 	return names;
 };
+
+export const getBranchAuthor = (branch: GitBranchData, currentUserName: string | undefined): string =>
+	(!branch.remoteName && currentUserName) || branch.lastCommitAuthor;

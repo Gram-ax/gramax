@@ -10,6 +10,7 @@ import {
 } from "@ext/markdown/elements/codeBlockLowlight/edit/logic/LowlightLangs";
 import StyledCodeBlock from "@ext/markdown/elements/codeBlockLowlight/render/component/StyledCodeBlock";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
+import codeBlockToSalt, { SALT_BLOCK_LABEL } from "@ext/markdown/elements/diagrams/diagrams/salt/codeBlockToSalt";
 import type { Editor, NodeViewProps } from "@tiptap/core";
 import type { Attrs } from "@tiptap/pm/model";
 import { NodeViewContent } from "@tiptap/react";
@@ -58,7 +59,7 @@ export const useLowlightActions = (props: {
 };
 
 const CodeBlockComponent = (props: NodeViewProps) => {
-	const { node, editor, updateAttributes } = props;
+	const { node, editor, updateAttributes, getPos } = props;
 	const viewWrapperRef = useRef<HTMLDivElement>(null);
 	const isEditable = editor.isEditable;
 
@@ -68,7 +69,13 @@ const CodeBlockComponent = (props: NodeViewProps) => {
 		editor,
 	});
 
-	useBlockToolbar(props, isEditable && <CodeBlockActions node={node} onChange={onChange} />, {
+	const onLanguageChange = (lang: string) => {
+		const pos = getPos();
+		if (lang === SALT_BLOCK_LABEL && typeof pos === "number") codeBlockToSalt(editor, pos, node);
+		else onChange(lang);
+	};
+
+	useBlockToolbar(props, isEditable && <CodeBlockActions node={node} onChange={onLanguageChange} />, {
 		discuss: true,
 		comment: true,
 	});
@@ -76,7 +83,7 @@ const CodeBlockComponent = (props: NodeViewProps) => {
 	return (
 		<NodeViewContextableWrapper props={props} ref={viewWrapperRef}>
 			<BlockCommentView className="rounded-lg" commentId={node.attrs?.comment?.id}>
-				<StyledCodeBlock className="group/code" spellCheck={false}>
+				<StyledCodeBlock className="group/code" data-component="code-block" spellCheck={false}>
 					<CodeBlockCopyButton text={node.textContent} />
 					<NodeViewContent
 						className={cn(

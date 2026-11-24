@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { REMOTE_LIST } from "@utils/budgets";
 import { WorkspacePom } from "@web/pom/workspace.pom";
 
-export type OrgSettingsTab = "Organization" | "Catalogs" | "Users";
+export type OrgSettingsTab = "Organization" | "Catalogs" | "Users" | "Billing" | "Access tokens";
 
 /** The organization settings an owner opens from the account menu, on its "Organization" tab. */
 export class GesCloudOrgSettingsPom {

@@ -78,7 +78,9 @@ test.describe("A tool changed and not yet published", () => {
 			const picker = await openFragmentsPicker();
 			await expect(picker.unpublishedDot).toBeVisible();
 			await picker.hoverUnpublishedDot();
-			await expect(picker.unpublishedTooltip).toContainText("unpublished changes in fragments or templates");
+			await expect(picker.unpublishedTooltip).toContainText(
+				"Shared materials (templates, fragments, skills, etc.) have unpublished changes.",
+			);
 			await expect(picker.unpublishedTooltip).not.toContainText("(1)");
 
 			// Beside the 16px dot, not on it: the area that answers the pointer is wider than the dot. The pointer
@@ -172,7 +174,7 @@ test.describe("A workspace template", () => {
 		await openArticle("blank");
 
 		await test.step("choose the workspace template for the article", async () => {
-			const picker = await ToolsPickerPom.openTemplates(sharedPage, "Blank");
+			const picker = await ToolsPickerPom.openTemplates(sharedPage);
 			await picker.choose(tool.id);
 			await expect(sharedPage.getByText(tool.text!, { exact: true })).toBeVisible();
 			await expect
@@ -184,6 +186,8 @@ test.describe("A workspace template", () => {
 		await test.step("edit and publish the template", async () => {
 			await catalogPage.goto(await toolLink(sharedPage, "template", tool.id));
 			await editor.rewrite(next);
+			await expect(editor.title).toHaveText(tool.title);
+			await expect(editor.body.getByText(next, { exact: true })).toBeVisible();
 			await publishCatalog(sharedPage, toolsCatalog, "e2e: publish the template");
 			await expectToolsState(sharedPage, { unpublished: 0 }, GIT_PUBLISH);
 			expect(await readToolsFile(tool.path)).toContain(next);

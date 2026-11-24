@@ -35,7 +35,7 @@ export default class AgentManager {
 
 	private constructor(config: AppConfig, agentDataPath: Path) {
 		this.fileStore = new AgentFileStore(agentDataPath);
-		this.sessions = new AgentSessionStore(this.fileStore, getExecutingEnvironment() !== "next");
+		this.sessions = new AgentSessionStore(this.fileStore, getExecutingEnvironment() !== "docportal");
 		this.secrets = new AgentSecretStore(config);
 		this.attachments = new AgentAttachmentStore(this.fileStore);
 		this.toolRegistry = new AgentToolRegistry();
@@ -58,7 +58,7 @@ export default class AgentManager {
 	async prepareSessionLlmClient(session: AgentSession, endpoint: AgentLlmEndpoint): Promise<AgentLlmClient> {
 		const portalConfig = getPortalAgentConfig();
 		const llmEndpoint =
-			getExecutingEnvironment() === "next"
+			getExecutingEnvironment() === "docportal"
 				? toPortalEndpoint(portalConfig, await getPortalAgentModel(portalConfig))
 				: endpoint;
 		session.lastUsedModel =

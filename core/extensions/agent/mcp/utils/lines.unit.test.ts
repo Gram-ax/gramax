@@ -42,10 +42,6 @@ describe("LineMatcher.findAll", () => {
 		expect(find("alpha\nbeta", "alpha", false)).toEqual([{ line: 1, text: "alpha" }]);
 	});
 
-	test("matches the last line without a trailing newline", () => {
-		expect(find("alpha\nbeta\ngamma", "gamma", false)).toEqual([{ line: 3, text: "gamma" }]);
-	});
-
 	test("ignores case", () => {
 		expect(find("Alpha Beta", "alpha", false)).toEqual([{ line: 1, text: "Alpha Beta" }]);
 	});

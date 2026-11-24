@@ -261,7 +261,8 @@
 		--status-purple-bg: var(--tailwind-colors-zinc-800);
 
 		/* Status error (dark) */
-		--status-error: var(--tailwind-colors-red-700);
+		/* red-700 gave the failure icon 2.9:1 on the dark card, under WCAG's 3:1 for graphics. */
+		--status-error: var(--tailwind-colors-red-600);
 		--status-error-fg: var(--tailwind-colors-red-500);
 		--status-error-hover: var(--tailwind-colors-red-500);
 		--status-error-primary-border: var(--tailwind-colors-red-800);

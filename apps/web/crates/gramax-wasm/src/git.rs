@@ -17,11 +17,23 @@ use crate::git_http_error::OrHttpError;
 
 pub const TAG: &str = "git:wasm";
 
-fn register_clone_cancel_token(token: usize) {
-	unsafe {
-		let script = format!("self.cancelToken = {}", token);
-		let script_cstr = CString::new(script).unwrap().into_raw() as *const u8;
-		emscripten_run_script(script_cstr);
+fn run_script(script: &str) {
+	let script = CString::new(script).unwrap();
+	unsafe { emscripten_run_script(script.as_ptr().cast()) };
+}
+
+struct CancelScope;
+
+impl CancelScope {
+	fn enter(token: usize) -> Self {
+		run_script(&format!("self.cancelToken = {token}; self.cancelledToken = undefined"));
+		CancelScope
+	}
+}
+
+impl Drop for CancelScope {
+	fn drop(&mut self) {
+		run_script("self.cancelledToken = undefined");
 	}
 }
 
@@ -107,8 +119,13 @@ pub fn has_remotes(repo_path: String) -> Result<bool> {
 }
 
 #[em_bindgen(json)]
-pub fn status(repo_path: String, index: bool) -> Result<StatusInfo> {
-	git::status(Path::new(&repo_path), index)
+pub fn status(repo_path: String, index: bool, with_stats: Option<bool>, with_article_conflicts: Option<bool>) -> Result<StatusInfo> {
+	git::status(
+		Path::new(&repo_path),
+		index,
+		with_stats.unwrap_or(false),
+		with_article_conflicts.unwrap_or(false),
+	)
 }
 
 #[em_bindgen(json)]
@@ -117,8 +134,10 @@ pub fn status_file(repo_path: String, file_path: String) -> Result<StatusEntry> 
 }
 
 #[em_bindgen]
-pub fn push(repo_path: String, creds: AccessTokenCreds) -> Result<()> {
-	git::push(Path::new(&repo_path), creds).or_http_error()
+pub fn push(repo_path: String, creds: AccessTokenCreds, opts: RemoteOptions<'static>) -> Result<()> {
+	let _cancel = CancelScope::enter(opts.cancel_token.id());
+
+	git::push(Path::new(&repo_path), creds, opts, Rc::new(on_clone_progress)).or_http_error()
 }
 
 #[em_bindgen]
@@ -133,7 +152,7 @@ pub fn fetch(repo_path: String, creds: AccessTokenCreds, opts: RemoteOptions<'st
 
 #[em_bindgen]
 pub fn clone(creds: AccessTokenCreds, opts: CloneOptions) -> Result<()> {
-	register_clone_cancel_token(opts.cancel_token);
+	let _cancel = CancelScope::enter(opts.cancel_token);
 
 	git::clone(creds, opts, Rc::new(on_clone_progress)).or_http_error()
 }
@@ -254,6 +273,11 @@ pub fn git_read_dir_stats(repo_path: String, path: String, scope: TreeReadScope)
 }
 
 #[em_bindgen(json)]
+pub fn git_list_files(repo_path: String, path: String, scope: TreeReadScope) -> Result<Vec<TreeFileStat>> {
+	git::list_files(Path::new(&repo_path), scope, Path::new(&path))
+}
+
+#[em_bindgen(json)]
 pub fn git_file_exists(repo_path: String, path: String, scope: TreeReadScope) -> Result<bool> {
 	git::file_exists(Path::new(&repo_path), scope, Path::new(&path))
 }
@@ -261,6 +285,11 @@ pub fn git_file_exists(repo_path: String, path: String, scope: TreeReadScope) ->
 #[em_bindgen(bytes)]
 pub fn git_read_file(repo_path: String, path: String, scope: TreeReadScope) -> Result<Vec<u8>> {
 	git::read_file(Path::new(&repo_path), scope, Path::new(&path))
+}
+
+#[em_bindgen(json)]
+pub fn lfs_pointer(repo_path: String, path: String, scope: TreeReadScope) -> Result<Option<LfsPointer>> {
+	git::lfs_pointer(Path::new(&repo_path), scope, Path::new(&path))
 }
 
 #[em_bindgen(json)]

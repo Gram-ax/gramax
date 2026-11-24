@@ -3,6 +3,11 @@ import { createElement } from "react";
 import ArticleExtensions from "./ArticleExtensions";
 
 let mockIsMobile = true;
+let mockIsWorkspaceTemplate = false;
+
+jest.mock("@ext/workspaceTools/components", () => ({
+	useIsWorkspaceTemplate: () => mockIsWorkspaceTemplate,
+}));
 
 jest.mock("@core-ui/ContextServices/ButtonStateService/ButtonStateService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
@@ -38,7 +43,11 @@ jest.mock("@ext/git/core/Diff/logic/hooks/useIsDiffView", () => ({ useIsDiffView
 jest.mock("@ext/markdown/core/edit/components/Menu/Menus/Toolbar", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
-	default: () => require("react").createElement("div", { "data-testid": "toolbar-content" }),
+	default: ({ isTemplate }: { isTemplate?: boolean }) =>
+		require("react").createElement("div", {
+			"data-testid": "toolbar-content",
+			"data-is-template": Boolean(isTemplate),
+		}),
 }));
 jest.mock("@ext/markdown/core/edit/logic/Toolbar/useToolbarViewport", () => ({
 	useToolbarViewport: () => null,
@@ -47,6 +56,20 @@ jest.mock("@ext/markdown/core/edit/logic/Toolbar/useToolbarViewport", () => ({
 describe("ArticleExtensions", () => {
 	beforeEach(() => {
 		mockIsMobile = true;
+		mockIsWorkspaceTemplate = false;
+	});
+
+	it("enables template property types in the shared-template toolbar", () => {
+		mockIsWorkspaceTemplate = true;
+		render(createElement(ArticleExtensions));
+
+		expect(screen.getByTestId("toolbar-content").getAttribute("data-is-template")).toBe("true");
+	});
+
+	it("keeps article property types outside shared templates", () => {
+		render(createElement(ArticleExtensions));
+
+		expect(screen.getByTestId("toolbar-content").getAttribute("data-is-template")).toBe("false");
 	});
 
 	it("keeps the mobile sticky toolbar in the article scroll context", () => {

@@ -237,7 +237,7 @@ describe("reconcileDroppedNodes", () => {
 		const previous = [makeNode("a/_index.md", true)];
 		const dropped = [makeNode("a/_index.md", false)];
 
-		const result = reconcileDroppedNodes("cat", previous, dropped, "x/_index.md");
+		const result = reconcileDroppedNodes("cat", previous, dropped, ["x/_index.md"]);
 
 		expect((result[0].data as CategoryLink).isExpanded).toBe(true);
 	});
@@ -246,7 +246,7 @@ describe("reconcileDroppedNodes", () => {
 		const previous = [makeNode("a/_index.md", false)];
 		const dropped = [makeNode("a/_index.md", true)];
 
-		const result = reconcileDroppedNodes("cat", previous, dropped, "x/_index.md");
+		const result = reconcileDroppedNodes("cat", previous, dropped, ["x/_index.md"]);
 
 		expect((result[0].data as CategoryLink).isExpanded).toBe(true);
 		expect(result[0]).toBe(dropped[0]);
@@ -256,14 +256,23 @@ describe("reconcileDroppedNodes", () => {
 		const previous = [makeNode("old/folder/_index.md", true)];
 		const dropped = [makeNode("new/folder/_index.md", false)];
 
-		const result = reconcileDroppedNodes("cat", previous, dropped, "old/folder/_index.md");
+		const result = reconcileDroppedNodes("cat", previous, dropped, ["old/folder/_index.md"]);
 
 		expect((result[0].data as CategoryLink).isExpanded).toBe(true);
 	});
 
+	test("keeps every dragged expanded category expanded where it landed", () => {
+		const previous = [makeNode("old/first/_index.md", true), makeNode("old/second/_index.md", true)];
+		const dropped = [makeNode("new/first/_index.md", false), makeNode("new/second/_index.md", false)];
+
+		const result = reconcileDroppedNodes("cat", previous, dropped, ["old/first/_index.md", "old/second/_index.md"]);
+
+		expect(result.map((node) => (node.data as CategoryLink).isExpanded)).toEqual([true, true]);
+	});
+
 	test("leaves articles untouched", () => {
 		const dropped = [makeNode("article.md", undefined, ItemType.article)];
-		const result = reconcileDroppedNodes("cat", [], dropped, "x/_index.md");
+		const result = reconcileDroppedNodes("cat", [], dropped, ["x/_index.md"]);
 		expect(result[0]).toBe(dropped[0]);
 	});
 });

@@ -1,5 +1,6 @@
-import { getExecutingEnvironment } from "@app/resolveModule/env";
 import DiagramType from "@core/components/Diagram/DiagramType";
+import isMermaidExportedAsSource from "@ext/markdown/elements/diagrams/diagrams/mermaid/isMermaidExportedAsSource";
+import { reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
 import { pdfDiagramRenderer } from "@ext/markdown/elements/diagrams/pdf/pdfDiagramRenderer";
 import { BASE_CONFIG, COLOR_CONFIG, FONT_SIZE_COEFFICIENT, IMAGE_SCALE_FACTOR, MAX_WIDTH } from "@ext/pdfExport/config";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
@@ -11,8 +12,13 @@ export async function mermaidHandler(
 	context: pdfRenderContext,
 	options?: NodeOptions,
 ): Promise<ContentStack | ContentTable> {
-	if (getExecutingEnvironment() === "next" || getExecutingEnvironment() === "cli") {
-		return createTable(node, context);
+	if (isMermaidExportedAsSource()) {
+		try {
+			return await createTable(node, context);
+		} catch (error) {
+			reportDiagramError(error, { type: DiagramType.mermaid, phase: "pdf-export" });
+			throw error;
+		}
 	}
 
 	return renderDiagram(node, context, options);

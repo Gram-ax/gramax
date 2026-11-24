@@ -39,6 +39,7 @@
 			"@gramax/sdk/ui": ["plugins/sdk/src/ui/index.ts"],
 			"@gramax/sdk/utilities": ["plugins/sdk/src/utilities/index.ts"],
 			"@app/resolveModule": ["app/resolveModule/index.ts"],
+			"@sb/*": ["storybook/support/*"],
 			"ics-ui-kit/*": ["node_modules/ics-ui-kit/dist/*"],
 			"@components/*": ["core/components/*"],
 			"@ui-kit/hooks/*": ["core/ui-kit/hooks/*"],
@@ -65,7 +66,16 @@
 		"checkJs": false
 	},
 
-	"include": ["./app/**/*", "./core/**/*", "./apps/**/*", "./services/**/*", "./scripts/**/*", "./**/*.config.ts"],
+	"include": [
+		"./app/**/*",
+		"./core/**/*",
+		"./apps/**/*",
+		"./services/**/*",
+		"./storybook/**/*",
+		"./storybook/.storybook/**/*",
+		"./scripts/**/*",
+		"./**/*.config.ts"
+	],
 
 	"exclude": [
 		"target",
@@ -84,7 +94,6 @@
 		"apps/tauri/src-tauri",
 		"gx",
 		"**/build",
-		"apps/next/tsconfig.json",
 		"apps/docportal/tsconfig.json"
 	]
 }

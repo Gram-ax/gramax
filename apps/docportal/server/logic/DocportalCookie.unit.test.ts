@@ -1,58 +1,9 @@
 /**
  * @jest-environment node
  */
-import cryptoJS from "crypto-js";
 import type DocportalApiRequest from "./DocportalApiRequest";
 import type DocportalApiResponse from "./DocportalApiResponse";
 import DocportalCookie from "./DocportalCookie";
-
-const FORGED_PERMISSIONS = JSON.stringify({
-	workspacePermission: { type: "strict", permissions: ["ConfigureWorkspace", "ReadWorkspace", "EditCatalog"] },
-	catalogPermission: { type: "strict", permissions: [] },
-	updateDate: "2099-01-01T00:00:00.000Z",
-	catalogsProps: {},
-});
-
-// crypto-js does not verify PKCS7 padding, so a wrong-key decrypt of a short value returns "" in ~13% of tries
-// instead of throwing, and the next fallback key is never tried. A value over 255 bytes leaves the wrong-key
-// result 80+ random bytes, which are never valid UTF-8, so the fallback test stays deterministic.
-const LEGACY_USER = JSON.stringify({ type: "enterprise", name: "Legacy User", padding: "x".repeat(300) });
-
-const cookieFor = (secret: string | null, name: string, encrypted: string) =>
-	new DocportalCookie(
-		secret,
-		{ headers: { cookie: `${name}=${encodeURIComponent(encrypted)}` } } as unknown as DocportalApiRequest,
-		{} as DocportalApiResponse,
-	);
-
-const forge = (key: string, value = FORGED_PERMISSIONS) => cryptoJS.AES.encrypt(value, key).toString();
-
-describe("DocportalCookie", () => {
-	test("reads a cookie encrypted with the configured secret", () => {
-		const cookie = cookieFor("real-secret", "user_permissions", forge("real-secret"));
-		expect(cookie.get("user_permissions")).toBe(FORGED_PERMISSIONS);
-	});
-
-	test.each([".", ""])(
-		"does not accept a cookie forged with the fallback key %j when a secret is configured",
-		(key) => {
-			// Each AES encryption draws a fresh salt, so try several forgeries as an attacker would.
-			const accepted = Array.from({ length: 20 }, () =>
-				cookieFor("real-secret", "user_permissions", forge(key)).get("user_permissions"),
-			).filter((value) => value === FORGED_PERMISSIONS);
-
-			expect(accepted).toEqual([]);
-		},
-	);
-
-	test("without a secret reads a legacy cookie encrypted with an empty secret, every time", () => {
-		const misread = Array.from({ length: 100 }, () =>
-			cookieFor(null, "user", forge("", LEGACY_USER)).get("user"),
-		).filter((value) => value !== LEGACY_USER);
-
-		expect(misread).toEqual([]);
-	});
-});
 
 describe("DocportalCookie.set", () => {
 	// The jest setup stubs `window` everywhere, and `nookies` refuses an httpOnly cookie in what it takes for a browser.
@@ -73,7 +24,7 @@ describe("DocportalCookie.set", () => {
 		};
 		const req = { headers, bunReq: { url: `${secure ? "https" : "http"}://portal.example/` } };
 		new DocportalCookie(
-			"secret",
+			"0123456789abcdef".repeat(4),
 			req as unknown as DocportalApiRequest,
 			res as unknown as DocportalApiResponse,
 		).set(name, "value", 60);

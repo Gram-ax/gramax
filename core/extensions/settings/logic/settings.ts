@@ -14,8 +14,7 @@ export const ENVIRONMENT_TARGET: Record<Environment, Target> = {
 	tauri: Target.desktop,
 	docportal: Target.docportal,
 	static: Target.static,
-	// "next" is the docportal SSR runtime; "test" aliases "next" (see env.ts).
-	next: Target.docportal,
+	// "test" aliases "docportal" (see env.ts).
 	test: Target.docportal,
 	cli: Target.all,
 };

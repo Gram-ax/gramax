@@ -1,0 +1,11 @@
+{
+	"note": "I moved the paragraph the other side rewrote. Moving text somebody else changed is a decision about both, so it is asked about.",
+	"merged": ["Release notes", "First paragraph.", "Second paragraph.", "Third paragraph."],
+	"conflicts": [
+		{
+			"base": ["First paragraph.", "Second paragraph."],
+			"mine": ["Second paragraph.", "First paragraph."],
+			"incoming": ["First paragraph.", "Second paragraph, incoming."]
+		}
+	]
+}

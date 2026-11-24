@@ -3,20 +3,23 @@ import { AlertDialogContent } from "@ui-kit/AlertDialog/AlertDialogContent";
 import { AlertDialogIcon } from "@ui-kit/AlertDialog/AlertDialogIcon";
 import { Button, LoadingButtonTemplate } from "@ui-kit/Button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui-kit/Collapsible";
+import { Progress } from "@ui-kit/Progress";
 import {
 	AlertDialog,
 	AlertDialogDescription,
 	AlertDialogFooter,
 	AlertDialogHeader,
+	AlertDialogPrimitiveCancel,
 	AlertDialogTitle,
 } from "ics-ui-kit/components/alert-dialog";
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 
 export type AlertProgressConfirmProps = {
 	open: boolean;
-	/** While true the dialog refuses to close and the confirm button shows its loading template. */
+	/** While true the confirm button shows its loading template; without `onStop` the dialog refuses to close. */
 	running: boolean;
 
+	status?: ComponentProps<typeof AlertDialogContent>["status"];
 	icon: IconCode;
 	title: ReactNode;
 	/** Rows of the body. A fragment's children each become a row of the same rhythm. */
@@ -29,46 +32,80 @@ export type AlertProgressConfirmProps = {
 	/** A closing row, kept under the disclosure. */
 	note?: ReactNode;
 
-	confirmText: string;
+	/** 0–100. */
+	progress?: number;
+	progressText?: ReactNode;
+
+	/** Without a confirm action the cancel becomes the main one. */
+	confirmText?: string;
+	onConfirm?: () => void;
+	/** Hands the main role to the secondary action; the body says why. */
+	confirmDisabled?: boolean;
+
+	secondaryText?: string;
+	onSecondary?: () => void;
+
 	cancelText: string;
-	onConfirm: () => void;
 	onCancel: () => void;
+
+	/** While running, the cancel and Esc stop the action instead of being refused. */
+	stopText?: string;
+	onStop?: () => void;
 };
 
 export const AlertProgressConfirm = (props: AlertProgressConfirmProps) => {
 	const {
 		open,
 		running,
+		status,
 		icon,
 		title,
 		description,
 		details,
 		detailsText,
 		note,
+		progress,
+		progressText,
 		confirmText,
-		cancelText,
 		onConfirm,
+		confirmDisabled,
+		secondaryText,
+		onSecondary,
+		cancelText,
 		onCancel,
+		stopText,
+		onStop,
 	} = props;
 
 	const [detailsOpen, setDetailsOpen] = useState(false);
+	const cancelRef = useRef<HTMLButtonElement>(null);
+	const hasConfirm = !!onConfirm;
+	const stoppable = running && !!onStop;
+
+	const confirm = () => {
+		if (onStop) cancelRef.current?.focus();
+		onConfirm();
+	};
 
 	return (
 		<AlertDialog
 			onOpenChange={(next) => {
-				if (!next && !running) onCancel();
+				if (next) return;
+				if (!running) onCancel();
+				else onStop?.();
 			}}
 			open={open}
 		>
 			<AlertDialogContent
 				onEscapeKeyDown={(event) => {
-					if (running) event.preventDefault();
+					if (!running) return;
+					event.preventDefault();
+					onStop?.();
 				}}
+				status={status}
 			>
-				{/* keep the lg grid layout (icon column + left-aligned text) at all widths — the default
-				    switches to a centered column below lg, which breaks in narrow desktop windows.
-				    `min-w-0` here and on the rows below: a grid item refuses to shrink below its widest
-				    child, and an unbreakable path would otherwise push the track past the dialog. */}
+				{/* The kit's header centres below `lg`, which breaks in a narrow desktop window. `min-w-0`: a grid
+				    item refuses to shrink below its widest child, and a long path would push the track out. */}
 				<AlertDialogHeader className="grid min-w-0 grid-cols-[0_minmax(0,1fr)] items-start gap-y-4 has-[>svg]:grid-cols-[1.5rem_minmax(0,1fr)] has-[>svg]:gap-x-4">
 					<AlertDialogIcon icon={icon} />
 					<AlertDialogTitle className="col-start-2 mb-0 text-left">{title}</AlertDialogTitle>
@@ -97,23 +134,49 @@ export const AlertProgressConfirm = (props: AlertProgressConfirmProps) => {
 								</Collapsible>
 							)}
 							{note}
+							{progress !== undefined && (
+								<div className="flex flex-col gap-2">
+									<Progress instant size="sm" value={progress} />
+									{progressText && <p>{progressText}</p>}
+								</div>
+							)}
 						</div>
 					</AlertDialogDescription>
 				</AlertDialogHeader>
-				{/* The ui-kit footer only stacks below the `sm` viewport breakpoint, but the dialog can be
-				    narrow while the window is wide. Labels never break mid-word: the buttons keep their
-				    text on one line and wrap onto separate rows instead. */}
+				{/* The kit's footer stacks only below the `sm` viewport, but a dialog can be narrow in a wide window. */}
 				<AlertDialogFooter className="min-w-0 flex-wrap gap-3 sm:justify-end sm:space-x-0">
-					<Button className="whitespace-nowrap" disabled={running} onClick={onCancel} variant="outline">
-						{cancelText}
-					</Button>
-					{running ? (
-						<LoadingButtonTemplate className="whitespace-nowrap" text={confirmText} variant="primary" />
-					) : (
-						<Button className="whitespace-nowrap" onClick={onConfirm} variant="primary">
-							{confirmText}
+					<AlertDialogPrimitiveCancel asChild>
+						<Button
+							className="whitespace-nowrap"
+							disabled={running && !stoppable}
+							ref={cancelRef}
+							variant={hasConfirm ? "outline" : "primary"}
+						>
+							{stoppable ? stopText : cancelText}
+						</Button>
+					</AlertDialogPrimitiveCancel>
+					{onSecondary && !running && (
+						<Button
+							className="whitespace-nowrap"
+							onClick={onSecondary}
+							variant={hasConfirm && confirmDisabled ? "primary" : "outline"}
+						>
+							{secondaryText}
 						</Button>
 					)}
+					{hasConfirm &&
+						(running ? (
+							<LoadingButtonTemplate className="whitespace-nowrap" text={confirmText} variant="primary" />
+						) : (
+							<Button
+								className="whitespace-nowrap"
+								disabled={confirmDisabled}
+								onClick={confirm}
+								variant={confirmDisabled ? "outline" : "primary"}
+							>
+								{confirmText}
+							</Button>
+						))}
 				</AlertDialogFooter>
 			</AlertDialogContent>
 		</AlertDialog>

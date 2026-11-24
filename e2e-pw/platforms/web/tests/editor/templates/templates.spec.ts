@@ -9,11 +9,9 @@ editorTest.use({
 
 editorTest.describe("Templates", () => {
 	editorTest("create new template", async ({ editor, sharedPage }) => {
-		await sharedPage.locator(`[data-sidebar="menu-item"]`).first().hover();
-		await sharedPage.getByTestId("article-actions").click();
-		await sharedPage.getByTestId("templates-menu").hover();
+		await sharedPage.getByTestId("article-templates").click();
 		await sharedPage.getByTestId("manage-templates").click();
-		const templatesPanel = sharedPage.locator("[data-floating-panel-id='templates-library']");
+		const templatesPanel = sharedPage.getByRole("dialog", { name: "Templates" });
 		await expect(templatesPanel).toBeVisible();
 		await templatesPanel.getByTestId("create-template").click();
 		await templatesPanel.getByRole("button", { name: "Close", exact: true }).click();
@@ -35,7 +33,7 @@ editorTest.describe("Templates", () => {
 
 		await editorTest.step("add new block property", async () => {
 			await editor.clickToolbar("semiBlocks");
-			const blocksMenu = sharedPage.locator('[data-testid="dropdown-content"][data-state="open"]');
+			const blocksMenu = sharedPage.getByTestId("dropdown-content").filter({ visible: true });
 			await expect(blocksMenu).toBeVisible();
 			await blocksMenu.getByRole("menuitem", { name: "Variable" }).click();
 			await sharedPage.getByRole("menuitem", { name: "Add property" }).click();
@@ -51,23 +49,15 @@ editorTest.describe("Templates", () => {
 		// Вставка была шагом выше — «Variable» → «Text block».
 		await expect(sharedPage.getByTestId("block-property")).toHaveCount(1);
 
-		await sharedPage.locator(`[data-sidebar="menu-item"]`).first().hover();
-		await sharedPage.getByTestId("article-actions").click();
-		await sharedPage.getByTestId("templates-menu").hover();
+		await sharedPage.getByRole("main").getByRole("button", { name: "Close", exact: true }).click();
+		await sharedPage.getByTestId("article-templates").click();
 		await sharedPage.getByTestId("manage-templates").click();
 		await expect(templatesPanel).toBeVisible();
-
-		// 2 because has this text in templates list and in article
-		await expect(sharedPage.getByText("My temporary template")).toHaveCount(2);
+		await expect(templatesPanel.getByText("My temporary template")).toBeVisible();
 	});
 
 	editorTest("select and fill template for article", async ({ editor, sharedPage, catalogPage }) => {
-		const item = sharedPage.locator(`[data-sidebar="menu-item"]`).first();
-		await expect(item).toBeVisible();
-		await item.hover();
-
-		await sharedPage.getByTestId("article-actions").click();
-		await sharedPage.getByRole("menuitem", { name: "Choose template" }).click();
+		await sharedPage.getByTestId("article-templates").click();
 
 		await expect(sharedPage.getByRole("menuitem", { name: "My template" })).toBeVisible();
 
@@ -108,9 +98,7 @@ editorTest.describe("Templates", () => {
 	});
 
 	editorTest("delete template", async ({ sharedPage }) => {
-		await sharedPage.locator(`[data-sidebar="menu-item"]`).first().hover();
-		await sharedPage.getByTestId("article-actions").click();
-		await sharedPage.getByTestId("templates-menu").hover();
+		await sharedPage.getByTestId("article-templates").click();
 		await sharedPage.getByTestId("manage-templates").click();
 		const templateRow = sharedPage.getByTestId("template-row").filter({ hasText: "My template" });
 		await templateRow.hover();

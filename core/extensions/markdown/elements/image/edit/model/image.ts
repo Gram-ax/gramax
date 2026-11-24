@@ -1,4 +1,5 @@
 import imageSchema from "@ext/markdown/elements/image/edit/model/imageSchema";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import getExtensionOptions from "@ext/markdown/logic/getExtensionOptions";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
@@ -15,7 +16,7 @@ declare module "@tiptap/core" {
 }
 
 const Image = Node.create({
-	...getExtensionOptions({ schema: imageSchema, name: "image", withResource: true }),
+	...getExtensionOptions({ schema: imageSchema, name: "image" }),
 
 	parseHTML() {
 		return [{ tag: "image-react-component" }];
@@ -34,7 +35,7 @@ const Image = Node.create({
 			imageToInline:
 				() =>
 				({ state, dispatch }) =>
-					convertImageToInline(state, dispatch),
+					convertImageToInline(getEditorContext(this.editor).hasTitle !== false)(state, dispatch),
 			setImage:
 				(options) =>
 				({ commands }) => {

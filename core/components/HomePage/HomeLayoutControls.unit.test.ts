@@ -23,9 +23,11 @@ jest.mock("@core-ui/ContextServices/Workspace", () => ({
 	current: () => ({ path: "workspace" }),
 	hasActive: () => mockHasActiveWorkspace,
 }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	value: { saveWorkspaceSections: () => "workspace-save-sections" },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { saveWorkspaceSections: () => "workspace-save-sections" };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	fetch: (...args: unknown[]) => mockFetch(...args),
 }));
@@ -85,7 +87,8 @@ jest.mock("@ui-kit/Tabs", () => {
 });
 jest.mock("@ui-kit/Tooltip", () => ({
 	Tooltip: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
-	TooltipTrigger: ({ children }: { children: ReactNode }) => children,
+	TooltipTrigger: ({ asChild, children, ...props }: { asChild?: boolean; children: ReactNode }) =>
+		asChild ? children : require("react").createElement("button", { type: "button", ...props }, children),
 	TooltipContent: ({ children }: { children: ReactNode }) => require("react").createElement("span", null, children),
 }));
 
@@ -106,6 +109,7 @@ describe("HomeLayoutControls permissions", () => {
 		useHomepageLayoutStore.setState({
 			activeView: "global",
 			editScope: null,
+			homeHref: "/",
 			views: { global: { sections: [] }, personal: { sections: [] } },
 			hasCatalogsByScope: { global: true, personal: true },
 		});
@@ -147,14 +151,21 @@ describe("HomeLayoutControls permissions", () => {
 		expect(editButton.disabled).toBe(false);
 	});
 
-	test("reviewer and reader see no homepage editing controls", () => {
+	test("reviewer and reader get no layout controls", () => {
 		const { container } = renderControls({ admin: false, editor: false });
 
 		expect(container.innerHTML).toBe("");
 	});
 
-	test("hides everything when the target view has no catalogs to organize", () => {
+	test("hides the layout controls when no view has catalogs to organize", () => {
 		useHomepageLayoutStore.setState({ hasCatalogsByScope: { global: false, personal: false } });
+		renderControls({ admin: true, editor: true });
+
+		expect(screen.queryByText(/^configure-/)).toBeNull();
+	});
+
+	test("hides everything inside a home folder", () => {
+		useHomepageLayoutStore.setState({ homeHref: "/home/docs" });
 		const { container } = renderControls({ admin: true, editor: true });
 
 		expect(container.innerHTML).toBe("");

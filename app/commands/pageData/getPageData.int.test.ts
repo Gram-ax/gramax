@@ -49,7 +49,7 @@ const catalogCard = async () =>
 		(link) => link.name === "notes",
 	);
 
-// Jest runs as "next": catalogs are read-only and pages go through the read-only branch, as on docportal.
+// Jest runs as "docportal": catalogs are read-only and pages go through the read-only branch, as on docportal.
 describe("page/getPageData", () => {
 	beforeEach(async () => {
 		await dfp.delete(p("."));

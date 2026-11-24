@@ -2,7 +2,7 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type { InboxArticle } from "@ext/inbox/models/types";
-import { createContext, type Dispatch, type SetStateAction, useContext, useState } from "react";
+import { createContext, type Dispatch, type SetStateAction, useContext, useMemo, useState } from "react";
 
 export type InboxContextType = {
 	items: InboxArticle[];
@@ -25,7 +25,8 @@ abstract class InboxService {
 		const [items, setItems] = useState<InboxArticle[]>([]);
 
 		SetItems = setItems;
-		return this.Context({ children, value: { items } });
+		const value = useMemo(() => ({ items }), [items]);
+		return this.Context({ children, value });
 	};
 
 	static Context = ({ children, value }: { children: JSX.Element; value: InboxContextType }): JSX.Element => {

@@ -26,6 +26,7 @@ class AgentConfig {
 	searchIndexProgressWaitMs = 300_000;
 	repoExcludedPathPatterns = [/(^|\/)\.git(\/|$)/i];
 	systemPrefix = "@system";
+	workspacePrefix = "@workspace";
 	skillPrefix = "@skills";
 	propertiesItemPath = "@properties";
 	propertyUsagesListMax = 20;

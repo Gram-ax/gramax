@@ -1,6 +1,7 @@
 /**
  * @jest-environment node
  */
+import { GesError } from "@ext/enterprise/errors/GesError";
 import EnterpriseApi from "./EnterpriseApi";
 
 describe("EnterpriseApi.saveWorkspaceLayout", () => {
@@ -23,8 +24,8 @@ describe("EnterpriseApi.saveWorkspaceLayout", () => {
 	test("rejects when GES does not save the layout", async () => {
 		jest.spyOn(global, "fetch").mockResolvedValue(new Response(null, { status: 500 }));
 
-		await expect(new EnterpriseApi("https://ges.example").saveWorkspaceLayout("token", [])).rejects.toThrow(
-			"Failed to save workspace layout: 500",
+		await expect(new EnterpriseApi("https://ges.example").saveWorkspaceLayout("token", [])).rejects.toEqual(
+			new GesError("unavailable"),
 		);
 	});
 });
@@ -72,16 +73,55 @@ describe("EnterpriseApi.getAvailableCatalogs", () => {
 	test("rejects instead of returning an empty list when GES fails", async () => {
 		jest.spyOn(global, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
 
-		await expect(new EnterpriseApi("https://ges.example").getAvailableCatalogs("token")).rejects.toThrow(
-			"Failed to get available catalogs: 503",
+		await expect(new EnterpriseApi("https://ges.example").getAvailableCatalogs("token")).rejects.toEqual(
+			new GesError("unavailable"),
 		);
 	});
 
-	test("rejects when the request fails", async () => {
+	test("rejects as offline when the request fails", async () => {
 		jest.spyOn(global, "fetch").mockRejectedValue(new TypeError("network down"));
 
-		await expect(new EnterpriseApi("https://ges.example").getAvailableCatalogs("token")).rejects.toThrow(
-			"network down",
+		await expect(new EnterpriseApi("https://ges.example").getAvailableCatalogs("token")).rejects.toEqual(
+			new GesError("offline"),
+		);
+	});
+});
+
+describe("EnterpriseApi.getCatalogRepositoryName", () => {
+	afterEach(() => jest.restoreAllMocks());
+
+	const body = { catalogTitle: "Guide", localCatalogRepositoryNames: ["notes"] };
+
+	test("posts the request with the user token", async () => {
+		const answer = { group: "docs/team", repositoryName: "guide", isRepositoryNameAlreadyExists: false };
+		const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(new Response(JSON.stringify(answer)));
+
+		await expect(new EnterpriseApi("https://ges.example").getCatalogRepositoryName("token", body)).resolves.toEqual(
+			answer,
+		);
+		expect(fetchMock).toHaveBeenCalledWith("https://ges.example/enterprise/catalogs/repository-name", {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Authorization: "Bearer token" },
+			body: JSON.stringify(body),
+			credentials: "include",
+		});
+	});
+
+	test("reads 404 of an older GES as not supported", async () => {
+		jest.spyOn(global, "fetch").mockResolvedValue(new Response(null, { status: 404 }));
+
+		await expect(new EnterpriseApi("https://ges.example").getCatalogRepositoryName("token", body)).resolves.toEqual(
+			{
+				supported: false,
+			},
+		);
+	});
+
+	test("rejects on any other failure", async () => {
+		jest.spyOn(global, "fetch").mockResolvedValue(new Response(null, { status: 500 }));
+
+		await expect(new EnterpriseApi("https://ges.example").getCatalogRepositoryName("token", body)).rejects.toEqual(
+			new GesError("unavailable"),
 		);
 	});
 });

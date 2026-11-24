@@ -33,8 +33,7 @@ test.describe("publish an article with a comment on a block", () => {
 		const editor = new ArticleEditorPom(catalogPage);
 		await editor.setMarkdown('<note type="info">\n  (*)текст\n</note>');
 
-		const toolbar = sharedPage.locator('[role="article-inline-toolbar"]');
-		await toolbar.getByRole("button", { name: "Leave a comment" }).click();
+		await sharedPage.getByRole("button", { name: "Leave a comment", exact: true }).click();
 
 		const input = sharedPage.getByRole("textbox", { name: "Leave a comment" }).first();
 		await input.click();
@@ -56,7 +55,7 @@ test.describe("publish an article with a comment on a block", () => {
 		await expect(git.publishTab.getByRole("checkbox", { name: ARTICLE_TITLE, exact: true })).toBeVisible({
 			timeout: GIT_CALL,
 		});
-		await git.toggleDiffExtendedMode();
+		await git.setDiffExtendedMode(true);
 
 		await expect(git.publishTab.getByText(COMMENTS_FILE, { exact: true })).toBeVisible();
 		await expect(git.publishTab.getByRole("checkbox", { name: COMMENTS_FILE })).toHaveCount(0);

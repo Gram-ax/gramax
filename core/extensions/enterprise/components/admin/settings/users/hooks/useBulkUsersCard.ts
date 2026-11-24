@@ -220,6 +220,7 @@ export const useBulkUsersCard = (args: UseBulkUsersCardArgs) => {
 				getId: (row) => row.ent.id,
 				getSource: (row) => row.ent.source,
 				isWorkspaceOwner: (row) => row.ent.isWorkspaceOwner,
+				isArchived: (row) => !!row.ent.isArchived,
 			}),
 			...groupBaseColumns,
 		],
@@ -235,11 +236,12 @@ export const useBulkUsersCard = (args: UseBulkUsersCardArgs) => {
 	const groupPreselected = useMemo(() => new Set(groupRows.map((x) => x.ent.id)), [groupRows]);
 
 	const removeSelectedGroups = useCallback(() => {
-		removeGroups(selectedGroups.map((x) => x.ent.id));
+		// Membership of an archived group is read-only: it comes back as it was when the group is restored.
+		removeGroups(selectedGroups.filter((x) => !x.ent.isArchived).map((x) => x.ent.id));
 	}, [selectedGroups, removeGroups]);
 
 	const addSelectedGroupsToAll = useCallback(() => {
-		addGroupsToAll(selectedGroups);
+		addGroupsToAll(selectedGroups.filter((x) => !x.ent.isArchived));
 	}, [selectedGroups, addGroupsToAll]);
 
 	const addPickedGroups = useCallback(

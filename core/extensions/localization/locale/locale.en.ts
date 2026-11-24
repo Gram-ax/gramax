@@ -2,6 +2,19 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 
 const locale = {
+	"workspace-layout-changed": {
+		title: "Unable to save the view",
+		global: "The shared view has already been changed in another tab or on another device. Refresh the page to load the latest version. Refreshing will discard your unsaved changes.",
+		personal:
+			"The personal view has already been changed in another tab or on another device. Refresh the page to load the latest version. Refreshing will discard your unsaved changes.",
+		stay: "Stay",
+		refresh: "Refresh page",
+	},
+	"widget-storage-save-unavailable":
+		"Unable to save widgets: storage is temporarily unavailable. Your changes remain in the editor. Try saving again later.",
+	"widget-load-retry": "Retry loading",
+	"widget-resource-unavailable": "The widget file is temporarily unavailable. Try again later.",
+	"widget-layout-syncing": "Syncing layout…",
 	"date-placeholder": {
 		day: "d",
 		month: "m",
@@ -354,6 +367,12 @@ const locale = {
 		},
 		"article-edit-props": {
 			name: "Properties",
+			tabs: {
+				general: "General",
+				quiz: "Tests and surveys",
+				"quiz-notifications": "Notifications",
+				aliases: "Aliases",
+			},
 			props: {
 				title: {
 					name: "Title",
@@ -405,12 +424,12 @@ const locale = {
 				token: {
 					name: "Token",
 					placeholder: "glpat-***************-***",
-					description: "Token used for authorization on the git server",
+					description: "Token used for authorization on the Git server",
 				},
 				password: {
 					name: "Password",
 					placeholder: "password",
-					description: "Password used for authorization on the git server",
+					description: "Password used for authorization on the Git server",
 				},
 				createDate: {
 					name: "Creation Time",
@@ -437,7 +456,7 @@ const locale = {
 				},
 				gitServerUsername: {
 					name: "Git Username",
-					description: "Username used for authorization on the git server",
+					description: "Username used for authorization on the Git server",
 					placeholder: "john.doe",
 				},
 				userEmail: {
@@ -651,7 +670,7 @@ const locale = {
 				sourceKey: "Source is required",
 				repository: "Repository is required",
 				user: "User is required",
-				connect: "Failed to connect to the storage. Please contact your administrator",
+				connect: "Failed to connect to the storage. Check the address and your network connection.",
 			},
 		},
 		"add-storage": {
@@ -687,7 +706,7 @@ const locale = {
 			},
 			errors: {
 				urlIsNotValid: "URL is not valid",
-				enterpriseServerIsNotAvailable: "Enterprise server is not available at this URL",
+				enterpriseServerIsNotAvailable: "There is no Gramax Enterprise Server at this address.",
 			},
 		},
 	},
@@ -706,7 +725,7 @@ const locale = {
 			code: {
 				install: "Failed to install update",
 				check: "Failed to check for updates",
-				"not-found": "Server did not return update information",
+				"not-found": "The server did not answer the update request",
 				"download-failed": "Failed to download update",
 				signature: "Failed to verify update",
 				"check-enterprise-version": "Failed to check enterprise server version",
@@ -723,21 +742,58 @@ const locale = {
 			},
 			"browser-not-supported": {
 				title: "This browser is not supported",
-				desc: "<span>Open Gramax in a <a href='https://gram.ax/resources/docs/app/web-editor'>different browser</a> or </span><a href='https://gram.ax'> download the app</a><span> to your computer</span>",
+				desc: "Open Gramax in a {{browser}} or {{download}} to your computer",
+				"browser-link": "different browser",
+				"download-link": "download the app",
 			},
-			"wasm-init-timeout": {
-				title: "Failed to initialize Gramax",
-				desc: "The wasm module initialization is timed out. Please try again",
+			boot: {
+				network: {
+					title: "Gramax didn't load",
+					desc: "Your internet connection dropped or is unstable, so Gramax couldn't finish loading.",
+					action: "Check your connection and click “Try again”.",
+				},
+				memory: {
+					title: "Not enough memory",
+					desc: "Your device is low on free memory right now, so Gramax couldn't start.",
+					action: "Close other tabs and apps, then click “Try again”.",
+				},
+				storage: {
+					title: "The browser won't let Gramax save documents",
+					desc: "Gramax keeps your documents right in the browser, and the browser is blocking that right now. This happens in incognito mode.",
+					action: "Open Gramax in a regular tab or allow the site to save data in your browser settings.",
+				},
+				stalled: {
+					title: "Couldn't start the app",
+					desc: "Startup stopped and isn't moving forward.",
+					action: "Click “Try again” to start Gramax again.",
+				},
+				unknown: {
+					title: "Gramax didn't start",
+					desc: "Something went wrong during startup.",
+					action: "Click “Try again”. If that doesn't help, copy the technical details and send them to support.",
+				},
+				retry: "Try again",
 			},
 			"unknown-error": "Unknown error",
 			"cannot-load": "Unable to load the application",
-			"not-https":
-				"Missing <a href='https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated'>cross-origin isolation</a> or HTTPS connection which is required to run application",
+			"not-https": "Gramax only runs over HTTPS and with {{isolation}}.",
+			"not-https-link": "cross-origin isolation",
 			"command-failed": {
-				title: "Something went wrong",
-				body: `<p>Reload the page and try again.</p><p>We will receive a problem report and try to fix it quickly. If the error blocks your work — create an issue in <a style="color: hsl(201 96% 32%)" href="https://github.com/Gram-ax/gramax/issues" target='${
-					getExecutingEnvironment() === "tauri" ? "" : "target='_blank'"
-				}'>GitHub</a>.</p>`,
+				title: "The action was not completed",
+				body: "The action stopped because of an error Gramax did not recognise.\nReload the page and try again. If the error happens again, attach the technical details to a support request.",
+			},
+			"network-api": {
+				unauthorized:
+					"The storage did not accept your token: it has expired or been revoked. The request did not go through and nothing local was changed.\nUpdate the storage credentials and try again.",
+				forbidden:
+					"The storage rejected the request: either you lack the rights or there were too many requests. Check your access rights and try again in a few minutes.",
+				"not-found":
+					"The storage could not find this catalog's repository: it was renamed, moved, or closed to you.\nCheck the repository address in the catalog settings.",
+				server: "The storage hit a failure of its own and the request did not go through. Nothing local was changed.\nTry again in a few minutes. If the storage stays down longer, contact its administrator.",
+			},
+			"browser-storage-full": {
+				title: "Not enough space in the browser storage",
+				desc: "Free up disk space or remove catalogs you no longer need from the browser, then try again.",
 			},
 			"something-went-wrong": "Something went wrong",
 			"no-permission": "You don't have permission to do this",
@@ -870,16 +926,16 @@ const locale = {
 		"ai-server-url-description": "Enter the URL of your AI server",
 		"ai-server-token": "AI server token",
 		"ai-server-token-description": "Enter the token for your AI server",
-		"ai-server-error": "Error connecting to AI server. Check the URL",
-		"ai-token-set-error": "Token is not set. To connect, you need to set the token",
+		"ai-server-error": "Could not connect to the AI server. Check its address in the settings.",
+		"ai-token-set-error": "No token set. Enter a token to connect the server.",
 		"ai-token-error": "Token is invalid. Check it in the server settings",
 		"delete-ai-server": "Delete AI server?",
 		"lfs-section-title": "Git LFS",
 		"lfs-section-description": "File patterns tracked by Git LFS. Applied to all catalogs in this workspace",
 		"upload-error-title": "Upload Error",
-		"invalid-logo-format-body": "Unsupported file format. Please upload a logo in SVG or PNG format only",
+		"invalid-logo-format-body": "That format will not work. Upload the logo as SVG or PNG.",
 		"icon-invalid-files-body":
-			"Errors occurred while uploading files [{{iconNames}}]. Please upload icons in SVG format and no larger than 500 KB",
+			"Could not upload the files {{iconNames}}. Icons must be SVG and no larger than 500 KB.",
 		"icons-available-in-article": "Icons available in the article",
 		"icons-uploaded": "Icons uploaded",
 		"logo-upload-failed": "Failed to upload the logo",
@@ -958,8 +1014,8 @@ const locale = {
 		"add-localization": "Add language",
 		current: "You're already viewing this language",
 		error: {
-			"cannot-switch-to-self": "You can't delete or switch to the language you're currently using",
-			"cannot-add-language": "This language is already added",
+			"cannot-switch-to-self": "You cannot switch to the current language or delete it.",
+			"cannot-add-language": "This language is already added.",
 		},
 	},
 	article: {
@@ -1024,6 +1080,12 @@ const locale = {
 					primary: "Delete{{count}}",
 					secondary: "Cancel",
 				},
+				"files-unchecked":
+					"Couldn't check whether other articles use the files of this one: {{articles}}. The files will stay in the folder.",
+				"files-unchecked-section":
+					"Couldn't check whether other articles use the files of this section: {{articles}}. The files of its folder go to the trash for a day.",
+				"files-moved": "Files moved to the articles that use them",
+				"file-moved": "File {{name}} moved to «{{article}}», where it is used",
 				"other-languages": "Its versions in other languages will be deleted too.",
 				"restore-from-trash": "You can restore it from the trash.",
 			},
@@ -1042,7 +1104,11 @@ const locale = {
 				"The article cannot be moved to {{catalog}}: its {{template}} template would replace {{shared}} from the shared materials. Choose another catalog.",
 			"template-taken-unresolved":
 				"The article cannot be moved to {{catalog}}: its template is missing, and there it would open with the {{template}} template. Choose another catalog.",
-			progress: "Moving article",
+			progress: "Moving article and preparing attachments…",
+			"target-not-ready":
+				"Catalog “{{name}}” is not available for the move. Wait for it to finish loading or choose another catalog.",
+			"attachment-unavailable":
+				"Could not prepare attachment “{{name}}” for the move. The article remains in the source catalog. Try again.",
 
 			duplicate: {
 				title: "This article already exists",
@@ -1083,21 +1149,16 @@ const locale = {
 			description: "Edit or define the article styling using Markdown",
 		},
 		error: {
-			parse: {
-				default:
-					"Gramax couldn’t read the Markdown structure in the article file.\nFix the error or remove the structure.",
-				web: "Gramax couldn’t read the Markdown structure in the article file.\nClick <a href=’?mode=markdown’>Edit Markdown</a>, then fix the error or remove the structure.",
-			},
+			parse: "Gramax couldn’t read the Markdown structure in the article file.\nFix the error or remove the structure.",
 			frontmatter: "Gramax could not read the article properties at the top of the file.",
 			"resource-too-large": {
 				title: "Unable to add file",
-				desc: "File size exceeds {{maxSizeMb}} MB. Compress it, select a smaller file, or use the desktop version.",
+				desc: "The file is larger than {{maxSizeMb}} MB, which is the attachment limit in Gramax. The file was not added.\nCompress the file or pick a smaller one.",
 			},
 			"not-found": {
 				title: "Article not found",
-				body: "The article was moved or deleted. Reload the page to get the updates.",
+				body: "There is no article at this address any more: it was moved, renamed or deleted. The rest of the catalog is where it was.\nReload the page to see the catalog as it is now.",
 			},
-			"render-failed": "Failed to display the article",
 		},
 		"page-error": {
 			"article-not-found": {
@@ -1105,6 +1166,19 @@ const locale = {
 				desc: "There is nothing at {{path}} in the “{{catalog}}” catalog. The article may have been deleted or renamed.",
 				"desc-no-catalog": "There is nothing at {{path}}. The article may have been deleted or renamed.",
 				remedy: "Check the link, or open the article from the list on the left.",
+				"remedy-synced":
+					"The catalog is in sync with the repository, and the article is not there either. Check the link, or open the article from the list on the left.",
+				"remedy-failed":
+					"Could not download changes from the repository, so the article may still be there. Check your connection and access to the repository, then synchronize the catalog.",
+				pulling: {
+					title: "Looking for the article in the repository",
+					desc: "Downloading catalog changes — the article may be among them.",
+				},
+				"needs-sync": {
+					title: "Synchronize the catalog to see the article",
+					desc: "There is nothing at {{path}} yet, but the repository has changes you do not have. The article may be among them.",
+					remedy: "Gramax did not download them on its own: the catalog has changes of yours.",
+				},
 				action: "Go to catalog home",
 				"open-in-desktop": "Open in desktop",
 			},
@@ -1168,6 +1242,11 @@ const locale = {
 		add: "Add catalog",
 		views: {
 			trigger: "Catalog view",
+			select: {
+				placeholder: "View",
+				tooltip: "Catalog views",
+				reset: "Reset",
+			},
 			editing: "Editing",
 			"name-required": "Enter a name",
 			sections: {
@@ -1223,7 +1302,7 @@ const locale = {
 			},
 		},
 		move: {
-			"unavailable-in-ges": "Cannot move catalog out of Enterprise space",
+			"unavailable-in-ges": "A catalog from an enterprise space cannot be moved.",
 			"to-workspace": "Move",
 			"no-workspaces": "There is nowhere to move: no other workspaces",
 		},
@@ -1279,7 +1358,7 @@ const locale = {
 		error: {
 			"already-exist": "Such a catalog already exists",
 			"already-exist-2":
-				"In storage % catalog % already exists.\nChange the “Repository Name” in the catalog settings.",
+				"The storage {{storage}} already has a repository named {{name}}, so a catalog cannot be created under that name.\nSet a different repository name in the catalog settings and connect the storage again.",
 			"read-only-item": "The top-level sections of this catalog cannot be changed",
 			"no-root-articles": "Nothing new can be added to the top level of this catalog",
 			"locked-article-url": "The URL of an article in this catalog cannot be changed",
@@ -1293,7 +1372,7 @@ const locale = {
 			"no-source-data": "No credentials for the storage {{source}}",
 			"props-unreadable": {
 				title: "Could not save the catalog settings",
-				body: "<p>The {{name}} catalog file <code>{{path}}</code> cannot be read, so Gramax did not write over it. The settings in the file are intact; the new ones were not saved.</p><p>Fix the file by hand — the settings will save after that.</p>",
+				body: "The settings file of the {{name}} catalog cannot be read: {{path}}. Gramax did not write over it — the settings in the file are intact, the new ones were not saved.\nFix the file by hand, and the settings will save.",
 			},
 		},
 	},
@@ -1314,9 +1393,7 @@ const locale = {
 		more: "Learn more.",
 		popover: "Copied to clipboard",
 		error: {
-			"no-private-groups": "No private groups set. Learn more https://docs.ics-it.ru/doc-reader/catalog/private",
 			"need-permission": "Need access to the catalog",
-			"incorrect-ticket": "Incorrect ticket",
 			"failed-to-copy": "Failed to copy to clipboard",
 		},
 	},
@@ -1330,34 +1407,59 @@ const locale = {
 			},
 		},
 		name: "Diagram",
+		gantt: {
+			done: "Done",
+			active: "In progress",
+			crit: "Critical",
+			planned: "Planned",
+			milestone: "Milestone",
+			today: "Today",
+			"locked-start": "The task starts where «{{name}}» says. Move that one",
+			"locked-end": "The task ends where «{{name}}» says. Move that one",
+		},
 		"bpmn-editor": "BPMN diagram",
 		names: {
 			mermaid: "Mermaid",
-			puml: "PlantUml",
+			puml: "PlantUML",
 			drawio: "Diagrams.net",
 			bpmn: "BPMN",
+			salt: "UI mockup",
 		},
 		error: {
-			"render-failed": "Failed to render diagram",
-			"save-failed": "Could not save the diagram. The file was not written — the drawing is still in the editor.",
-			"cannot-get-data": "Check if the path is correct and if the diagram file is in the repository.",
-			"no-diagram-renderer": "Diagram renderer module is not enabled",
-			"no-internet": "Check your internet connection.",
-			"invalid-syntax": "Check the diagram syntax.",
+			"render-failed": "The diagram was not rendered",
+			"load-failed": "The diagram was not loaded",
+			"save-failed":
+				"The diagram file was not written — the drawing is still in the editor.\nSave the diagram again.",
+			"save-failed-title": "The diagram was not saved",
+			"cannot-get-data":
+				"The diagram was not drawn: the file at the given path is missing or empty.\nCheck the file path in the diagram block and make sure the file is in the catalog.",
+			"no-diagram-renderer":
+				"The settings have no address for the diagram service.\nSet the address in the settings, on the “Services” tab, in the “Diagram Renderer” field, or contact your administrator.",
+			"no-internet":
+				"The diagram was not drawn: the server is not responding, or the network is down.\nCheck your network connection and reload the page.",
+			"invalid-syntax":
+				"The diagram code could not be parsed, so nothing was drawn.\nFix the diagram code: the line with the error is in the technical details.",
+			"invalid-syntax-title": "Error in the diagram code",
+			"renderer-unknown-response":
+				"The diagram service answered with an error we could not parse.\nReload the page later. If the error keeps coming back, contact your administrator — the service's answer is in the technical details.",
+			unexpected:
+				"The diagram was not drawn because of an unexpected error.\nCheck the diagram code: the error text is in the technical details.",
 			"wrong-name": "Incorrect diagram name",
 			"tabledb-render-failed": "Failed to display the table",
 			"tabledb-file-not-found": "Error displaying item. Schema file not found at the path",
-			"tabledb-not-found": "Error displaying item. Table not found",
+			"tabledb-not-found":
+				"The schema has no table named {{table}}.\nCheck the table name in the article, or add the table to the schema file.",
+			"tabledb-not-found-title": "Table not found",
 			specification: "Failed to render specification",
 			"content-empty": "Diagram file is empty",
-			"mermaid-export-next-error": "Mermaid diagram will be rendered as diagram content",
+			"mermaid-export-next-error": "The Mermaid diagram will not be drawn — its code goes into the file instead.",
 		},
 	},
 	openApi: {
 		loading: "Loading OpenAPI specification...",
 		noSourceHint: "Set src or assign el.spec to render an OpenAPI document.",
 		errorTitle: "Cannot display the OpenAPI specification",
-		errorInvalidFormat: "The specification format is invalid.",
+		errorInvalidFormat: "Could not parse the specification file: it must be YAML or JSON.",
 		errorTechnicalDetails: "Technical details",
 		authorize: "Authorize",
 		noResultsFound: "Nothing found",
@@ -1403,8 +1505,9 @@ const locale = {
 		diagnosticSecuritySchemesNotObject: "Security schemes must be an object; authorization methods were skipped.",
 		diagnosticSecuritySchemeNotObject: "Security scheme must be an object or $ref and was skipped.",
 		diagnosticSecuritySchemeTypeInvalid:
-			"Security scheme type is missing or invalid; the method cannot be applied.",
-		diagnosticSecuritySchemeFieldInvalid: "Security scheme has a missing or invalid required field.",
+			"The authorization method has no type or the wrong one — it cannot be applied.",
+		diagnosticSecuritySchemeFieldInvalid:
+			"The authorization method is missing a required field or has it filled in wrong.",
 		diagnosticSecurityRequirementsNotArray: "security must be an array; authorization requirements were skipped.",
 		diagnosticSecurityRequirementNotObject: "Security requirement must be an object and was skipped.",
 		diagnosticSecurityRequirementScopesNotArray: "Security requirement scopes must be an array and were ignored.",
@@ -1414,8 +1517,8 @@ const locale = {
 		errors: {
 			title: "Failed to display the OpenAPI specification",
 			missing: "File «{path}» was not found. Check the path or recreate the component.",
-			empty: "File «{path}» is empty. Open the spec editor (pencil) and fill it in.",
-			invalidFormat: "The specification file has an invalid format.",
+			empty: "File «{path}» is empty. Open the specification editor (pencil) and fill it in.",
+			invalidFormat: "Could not parse the specification file: it must be YAML or JSON.",
 			syntax: "{format} syntax error: line {line}, column {column}.",
 			structureObject: "The file does not look like an OpenAPI specification: its content must be an object.",
 			structurePaths:
@@ -1423,11 +1526,12 @@ const locale = {
 			structurePathsObject:
 				"The file does not look like an OpenAPI specification: paths must be an object with API operations.",
 			structureOperations:
-				"The file does not look like an OpenAPI specification: there are no valid API operations.",
+				"The file does not look like an OpenAPI specification: it has no correct API operations.",
 			expected: "expected:",
 			received: "received:",
 			runtimeTitle: "Something went wrong",
-			runtimeMessage: "Failed to render the block. The developers have already received an error report.",
+			runtimeMessage:
+				"Failed to render the block. Reload the page; if the error keeps coming back, file an issue.",
 		},
 		permalink: "Permalink",
 		permalinkTo: "Permalink to",
@@ -1486,7 +1590,7 @@ const locale = {
 		requiredFieldError: "Required field",
 		requestFailedTitle: "Couldn’t get a response",
 		requestFailedHint:
-			"The API is unavailable or the request was blocked. Check the server URL or try the curl command above.",
+			"The API did not answer or the request was blocked. Check the server address, or run the request with the curl command above.",
 		requestFailedMixedContent:
 			"This page is served over HTTPS and the request goes to HTTP, so the browser blocked it as mixed content. Use an HTTPS server URL.",
 		requestFailedCrossOrigin:
@@ -1593,7 +1697,8 @@ const locale = {
 		error: {
 			"cannot-open-desktop": {
 				title: "App not installed",
-				desc: "<a target='_blank' rel='noreferrer' href='https://gram.ax'>Download the app</a><span> and try again.</span>",
+				desc: "{{download}} and try again.",
+				download: "Download the app",
 			},
 		},
 	},
@@ -1625,20 +1730,20 @@ const locale = {
 		validationErrors: {
 			emailRequired: "Email is required",
 			emailInvalidFormat: "Invalid email format",
-			edgeWhitespace: "Email contains whitespace. Please recreate the record.",
+			edgeWhitespace: "The email address contains spaces. Recreate the record.",
 			otpRequired: "Code is required",
 			otpNumbersOnly: "Code must contain only numbers",
 			otpLength: "Code must be 6 digits long",
-			formSubmitError: "Please fill all required fields correctly",
+			formSubmitError: "Check the required fields: some are not filled in correctly.",
 		},
 		tooltips: {
 			tooManyRequests: "Too many requests. Try after {minutes} min",
 			resendAvailableIn: "Resend available in {seconds}",
-			internalServerError: "Internal server error. Please try again later",
+			internalServerError: "The server returned an error. Try again later.",
 			loginFailed: "Login failed (Status: {status})",
-			errorSendingPassword: "Error sending code (Status: {status})",
+			errorSendingPassword: "Could not send the code. Try again. Error code: {status}.",
 			invalidOtp: "Invalid code",
-			networkError: "Network error. Please try again",
+			networkError: "No connection to the server. Check your network and try again.",
 		},
 	},
 	"enterprise-cloud-guest": {
@@ -1656,6 +1761,7 @@ const locale = {
 			emailMissingYandex:
 				"Your account has no email address. Add one in your Yandex ID settings or continue with email",
 			accessDenied: "Sign-in was canceled. To sign in, allow access to your account data",
+			gitMaintenance: "Sign-in is temporarily unavailable due to maintenance. Try again later",
 			failed: "Couldn't sign in. Try again or choose another sign-in method",
 		},
 		"email-code": {
@@ -1665,11 +1771,11 @@ const locale = {
 			sending: "Sending the code",
 			retryIn: "Retry in {time}",
 			recentlySent: "A code was recently sent to this address",
+			sendLimitReached: "Too many code requests for this address. Please try again later",
 			serviceBusy: "Too many sign-in requests right now. Please try again later",
 			tryAgain: "Try again",
 			checkEmail: "Check your email",
 			codeSentTo: "We sent a {length}-digit code to",
-			changeEmail: "Change email",
 			codeLabel: "Code from the email",
 			verifying: "Checking the code",
 			resendCode: "Resend code",
@@ -1685,6 +1791,7 @@ const locale = {
 				sendFailed: "Couldn't send the code. Check your connection and try again",
 				verifyFailed: "Couldn't check the code. Request a new one",
 				loginNotCompleted: "Couldn't finish signing in. Start over",
+				gitMaintenance: "Sign-in is temporarily unavailable due to maintenance. Try again later",
 			},
 		},
 	},
@@ -1720,6 +1827,8 @@ const locale = {
 			link: "Link to the published catalog",
 			description:
 				"You can see the publication status in the right panel. There you can also update or revoke the publication.",
+			"videos-omitted": "Catalog videos are not published to the cloud.",
+			"videos-omitted-hint": "Use a link to a video hosting instead.",
 		},
 		"publish-status-panel": {
 			published: "Published",
@@ -1727,8 +1836,11 @@ const locale = {
 			delete: "Delete publication",
 		},
 		error: {
-			"failed-to-connect": "Failed to connect to the cloud server",
-			"request-failed": "Failed to request to the cloud server",
+			"failed-to-connect":
+				"The catalog was not published: the server is not responding, or the network is down.\nCheck your network connection and publish again.",
+			"failed-to-connect-title": "No connection to the server",
+			"request-failed":
+				"The request to the Gramax cloud did not go through: the network is down, or the cloud is unavailable. Nothing on this device was changed.\nCheck your network connection and try again.",
 			"lfs-object-missing":
 				"Could not get the LFS file {{path}}: only its pointer is on this computer, and its object could not be downloaded from the storage. Check access to the repository and publish again.",
 		},
@@ -1743,11 +1855,12 @@ const locale = {
 		"search-in-category": "Search in this section",
 		placeholder: "Enter query",
 		"articles-not-found": "No articles found",
+		suggestions: "Suggestions",
 		"all-catalogs": "Search all catalogs",
 		ai: "AI search",
 		"ai-search-error":
-			"The AI search function is unavailable due to technical problems. We recommend contacting the system administrator for additional information.",
-		"ai-search-error-title": "Technical problems with AI search",
+			"The semantic search service did not answer. Your catalog and its content are unaffected.\nUse the regular word search instead — it works without that service.",
+		"ai-search-error-title": "AI search is unavailable",
 		"indexing-info": "Indexing...",
 		"hidden-results": "...{{count}} more",
 		recommended: "Recommended",
@@ -1827,13 +1940,19 @@ const locale = {
 			},
 			error: {
 				"cannot-create-repo": "Unable to create repository",
-				"storage-not-exist": 'Storage named "{{storage}}" does not exist. Add it.',
-				"catalog-exist":
-					"In storage {{storage}} catalog {{name}} already exists.\nChange the “Repository Name” field in the catalog settings.",
+				"storage-not-exist":
+					"The Git storage {{storage}} is not connected in this browser, so Gramax cannot reach it.\nAdd the storage in the settings and try again.",
+				"invalid-source-data": {
+					title: "Storage not connected",
+					message:
+						"The credentials for the {{storage}} Git storage no longer work. Nothing was lost — your changes are saved on this device but not sent.\nConnect the storage again to keep working with the catalog.",
+				},
 				"cannot-bind-to-storage": `Cannot bind to this storage`,
 				"unsupported-link": "A link of the format must be specified",
 				"invalid-credentials": {
-					desc: "The current token for this storage is invalid. Update the storage data and try again.",
+					desc: "The storage did not accept your token: it has expired or been revoked. Nothing was lost — your changes are saved on this device but not sent.\nUpdate the storage credentials and try again.",
+					"enterprise-desc":
+						"The storage did not accept this catalog's token: it has expired or been revoked. Nothing was lost — your changes are saved on this device but not sent.\nOnly the enterprise space administrator can reconnect the storage — contact them.",
 				},
 				"invalid-credentials2": "Invalid storage data",
 			},
@@ -1887,21 +2006,37 @@ const locale = {
 			error: {
 				title: "Error loading",
 				"cannot-clone": "Unable to load catalog",
-				"already-exist": "A catalog with name `{{path}}` already exists",
+				"access-denied":
+					"Check that the repository exists and your token has read access. If the token has expired, update the storage connection.",
+				"already-exist":
+					"The folder {{path}} is already taken by another catalog, so the download did not start. Nothing in the folder was touched.\nGive this catalog a different name and load it again.",
 				"no-permission": "No access to repository {{url}}",
-				generic: "Try refreshing the page and loading the catalog again.",
-				"branch-not-found": "Unable to load catalog on branch <code>{{branch}}</code>",
+				generic:
+					"Loading the catalog broke off and we could not tell why. The partial copy has been deleted and takes up no disk space.\nLoad the catalog again. If that does not help, attach the technical details to a support request.",
+				"connection-lost":
+					"The connection to the Git storage dropped midway through the download. The partial copy has been deleted and takes up no disk space.\nCheck your network connection and retry the download: it starts over from the beginning.",
+				"branch-not-found":
+					"The Git storage has no branch {{branch}}, so the catalog was not loaded. The partial copy has been deleted and takes up no disk space.\nCheck the branch name, or load the catalog on the default branch.",
 				public: {
 					"invalid-link":
-						"Invalid link to repository. Please check if link is correct and repository is public",
-					"name-empty": "Repository name and url cannot be empty",
+						"That repository link does not work. Check the address and make sure the repository is public.",
+					"name-empty": "Fill in the repository name and the link.",
 				},
 			},
 		},
 		sync: {
+			hint: {
+				title: "New incoming changes available",
+				description:
+					"Synchronize the catalog to get changes from other users and work with the latest version.",
+			},
 			error: {
-				"local-changes-present": "Your local changes prevent synchronization",
-				"no-permission": "You don't have permission to synchronize with this catalog",
+				"local-changes-present":
+					"Synchronization did not start: the catalog has unpublished changes.\nPublish or discard them, then synchronize again.",
+				conflict:
+					"Another user changed the same places in the document as you did. Both versions are intact: yours in the catalog, theirs in the storage.\nChoose what to keep — the editor shows both versions side by side. Until the conflict is resolved, the synchronization will not finish.",
+				"no-permission":
+					"The Git storage refused access to this repository, so the synchronization did not go through. The catalog is exactly as it was.\nAsk the repository administrator for access, or update the storage token.",
 				"at-revision":
 					"Synchronization and publishing in history of changes are not available — return to the current version.",
 			},
@@ -1921,13 +2056,17 @@ const locale = {
 			"blocked-description":
 				"You have unpublished changes in {{branch}}. Publish or discard them, then try switching branches again.",
 			"change-branch": "Change branch",
+			"pathname-desc":
+				"If you have unpublished changes and they don't conflict with changes in another branch, they will be carried over.",
 			conflict:
 				"The current branch has unpublished changes that conflict with changes in another branch. Please publish or revert them.",
 			error: {
-				"local-changes-present": "Your local changes prevent branch switching",
-				conflict: "Unable to switch branch",
-				"conflict-diagnosis": "The current branch has unpublished changes. Your changes are saved locally.",
-				"conflict-recipe": "Publish or discard the changes, then try switching branches again.",
+				"local-changes-present":
+					"The catalog has unpublished changes, and switching would have touched them.\nPublish or discard them, then switch the branch again.",
+				conflict: "Could not switch the branch",
+				"conflict-diagnosis":
+					"Your unpublished changes touch the same files as the branch you are switching to.",
+				"conflict-recipe": "Publish or discard the changes, then switch the branch again.",
 			},
 		},
 		branch: {
@@ -1938,23 +2077,24 @@ const locale = {
 			actions: "Branch actions",
 			error: {
 				"deleting-head-branch":
-					"You are trying to delete the branch you are on. Switch to another branch and try again",
-				"cannot-delete-protected":
-					"Branch <code>{{branch}}</code> is protected from deletion. Uncheck the “Delete branch <code>{{branch}}</code> after merging” option and try again",
+					"The catalog is open on this branch right now, so it cannot be deleted.\nSwitch to another branch, and this one can then be deleted.",
 				"cannot-delete":
-					"Failed to complete the deletion of the published branch <code>{{branch}}</code>. Please reload the page and try again",
+					"The Git storage rejected the deletion of branch {{branch}}: it is most likely protected, or you do not have the right to delete it. The branch and its changes are still there.\nCheck the branch settings in the storage, or ask the repository administrator for access.",
 				"not-found": {
-					local: "Could not determine the current branch",
-					remote: "Failed to find remote branch for local branch <code>{{branch}}</code>",
-					default: "Can't find default branch to checkout",
+					local: "Gramax could not tell which branch the catalog is on.\nStart the recovery: Gramax downloads the history from the storage again.",
+					remote: "There is no branch in the Git storage linked to branch {{branch}} in this catalog.",
+					default:
+						"The catalog has no main branch, so it could not switch to it. It stayed on the branch you were on.\nPick another branch from the list, or check which branch the storage treats as the main one.",
 				},
 				"checked-out-elsewhere":
-					"This branch is already open in another copy of the repository. Switch that copy to a different branch, or choose another branch here",
-				"not-found-reload": "Could not determine the current branch. Reload the page",
-				"already-exist": "Unable to create new branch. Branch <code>{{branch}}</code> already exists",
+					"This branch is already open in another copy of the repository.\nSwitch that copy to a different branch, or choose another branch here.",
+				"not-found-reload":
+					"The branch you were working on is no longer in the Git storage, so Gramax switched the catalog to the main one.\nReload the page to see the catalog as it is now.",
+				"already-exist":
+					"The catalog already has a branch named {{branch}}, so the new one was not created.\nPick a different name, or switch to the existing branch.",
 				"has-been-deleted": {
-					title: "Branch has been deleted",
-					body: "The branch on which the catalog was located has been deleted. You will be switched to the default branch of the catalog",
+					title: "The branch was deleted",
+					body: "The branch you were working on is no longer in the Git storage, so Gramax switched the catalog to the main one.\nCarry on in the main branch, or create a new one.",
 				},
 			},
 			delete: {
@@ -1986,8 +2126,6 @@ const locale = {
 					body: {
 						sync: "A conflict occurred during synchronization. You need to resolve it to complete synchronization. If you do not, the catalog will return to its previous state.",
 						branch: "A conflict occurred while merging branches. You need to resolve it to complete the merge. If you don't, the merge will be canceled.",
-						"impossible-conflict":
-							"A conflict occurred while merging branches. Reload the page and resolve the conflict.",
 					},
 					"action-button": {
 						sync: "Cancel synchronization",
@@ -2000,10 +2138,8 @@ const locale = {
 				"accept-current-change": "Keep current change",
 				"accept-incoming-change": "Select incoming change",
 				"accept-both": "Select both changes",
-				"delete-in-current":
-					"The file was deleted in the current revision but changed in the incoming revision",
-				"delete-in-incoming":
-					"The file was changed in the current revision but deleted in the incoming revision",
+				"delete-in-current": "The file was deleted in the current change but modified in the incoming one.",
+				"delete-in-incoming": "The file was modified in the current change but deleted in the incoming one.",
 				"default-with-deletion-text": "The file was removed or added in the current or incoming change.",
 				leave: "Leave",
 				"added-by-them": "You do not have a file that was added or renamed in the incoming change.",
@@ -2013,13 +2149,15 @@ const locale = {
 				resolver: {
 					title: "Resolve conflict",
 					description: "Select files and resolve merge conflicts",
+					"description-after-failed-abort":
+						"Your local changes could not be restored without a conflict. Resolve it to keep them.",
 				},
 			},
 			confirm: {
 				sync: "You have unpublished changes that conflict with changes in the live branch. Resolve the conflict before syncing.",
 				branch: "Changes in branches conflict. Resolve the conflict before merging.",
 				"catalog-conflict-state":
-					"Your catalog is in a state of conflict. Resolve the conflict before you continue editing.",
+					"Your catalog is in a state of conflict. Resolve the conflict before you continue editing it.",
 				"catalog-conflict-state-with-checkout":
 					"<p>The link leads to the <code>{{branchToCheckout}}</code> branch, but your catalog is in conflict. Resolve the conflict before you continue editing.</p>",
 			},
@@ -2028,15 +2166,18 @@ const locale = {
 				generic: "Failed to merge branches",
 				branches: "Failed to merge branches",
 				"workdir-not-empty": {
-					title: "You have local changes",
-					body: "Publish or discard local changes. After that, merge the branches.",
+					title: "Could not merge the branches",
+					body: "The catalog has unpublished changes. Branches can only be merged without them.\nPublish or discard the changes, then merge again.",
 				},
-				"not-supported": "Merge error. We cannot resolve such conflicts yet",
-				"conflict-occured": "Could not automatically resolve merge conflict",
-				"conflicts-not-found": "Failed to get conflicting files",
+				"conflict-occured":
+					"The same lines changed in the other branch while you were working. Both versions are intact: yours in the catalog, theirs in the storage.\nChoose what to keep — the editor shows both versions side by side. Until the conflict is resolved, the merge will not finish.",
 				"catalog-conflict-state": "Resolve the conflict",
 				"merge-request-exists": "A merge request for this branch already exists",
 				"merge-request-instant-merge": "This branch already has a merge request — merge through it",
+				"protected-target": {
+					title: "Protected branch",
+					body: "Merging straight into {{branch}} is not allowed by the workspace rules.\nCreate a merge request into this branch.",
+				},
 			},
 		},
 		publish: {
@@ -2045,32 +2186,106 @@ const locale = {
 				description: "Changed files will appear here once you start editing",
 			},
 			name: "Publish",
+			conflicts: "Conflicts",
+			"article-has-conflicts": "Article has unresolved conflicts",
+			"catalog-has-conflicts": "Catalog has unresolved conflicts",
+			"open-conflict": "Open conflict in",
 			"to-publish": "Publish",
+			progress: {
+				eta: "≈ {{seconds}} s",
+				publishing: "Publishing",
+				transfer: "{{transferred}} of {{total}}",
+				cancel: "Cancel publishing",
+				cancelled: "Publishing cancelled",
+				"cancelled-details": "Changes were not published",
+				completed: "Published",
+				"completed-details": "Changes transferred",
+				stage: {
+					lfs: "Uploading LFS files",
+					negotiating: "Negotiating with the storage",
+					"building-pack": "Preparing changes",
+					uploading: "Sending changes",
+					"remote-messages": "Storage response",
+				},
+				details: {
+					lfs: "Sent {{handled}} of {{total}} LFS objects",
+					"building-pack": "Prepared {{handled}} of {{total}} objects",
+					uploading: "Sent {{handled}} of {{total}} objects",
+				},
+				"current-stage": "Publishing stage",
+			},
 			"comment-one-file": "Update file: {{path}}",
 			"comment-files": "Update {{count}} files",
+			check: {
+				checking: "Checking {{articles}}…",
+				"checked-one": "article",
+				"checked-few": "articles",
+				"checked-many": "articles",
+				problems: "Errors and warnings in the article: {{count}}",
+				ok: "No errors",
+				failed: "The check did not finish",
+				"whole-catalog": "Open the check of the whole catalog",
+				summary: "{{errors}} in {{articles}}",
+				"errors-one": "error",
+				"errors-few": "errors",
+				"errors-many": "errors",
+				"warnings-one": "warning",
+				"warnings-few": "warnings",
+				"warnings-many": "warnings",
+				"articles-one": "article",
+				"articles-few": "articles",
+				"articles-many": "articles",
+			},
+			"comment-article": {
+				added: 'Add article "{{title}}"',
+				modified: 'Update article "{{title}}"',
+				deleted: 'Delete article "{{title}}"',
+				renamed: 'Rename article "{{title}}"',
+				restored: 'Return article "{{title}}" as it was before the change of {{date}}',
+			},
+			"comment-group": {
+				added: "add",
+				modified: "update",
+				deleted: "delete",
+				renamed: "rename",
+				restored: "return",
+			},
+			"comment-quote": '"{{title}}"',
+			"comment-more": "and {{count}} more",
 			error: {
 				"non-fast-forward": {
 					title: "Outdated catalog version",
-					body: "The server has newer changes. Synchronize, then publish again.",
+					body: "The storage has changes you do not have yet, so the publish was rejected. Your changes are still in the catalog, unpublished.\nSynchronize the catalog and publish again.",
 				},
-				unknown: "Unknown error when publishing. Error message -",
-				protected: "Branch protected from publishing",
+				unknown:
+					"The Git storage rejected the publish and we could not tell why. Your changes are still in the catalog, unpublished.\nPublish again. If the storage keeps rejecting it, attach the technical details to a support request.",
+				protected:
+					"The branch is protected from direct publishing, so the storage rejected it. Your changes are still in the catalog, unpublished.\nCreate a new branch, publish your changes there and merge it into this one — or open a merge request.",
 				"protected-branch": "Protected branch",
 				"protected-branch-description":
-					"Publishing directly to a protected branch is not allowed. To make changes, create a new branch and merge it, or create a merge request.",
+					"Publishing directly to branch {{branch}} is forbidden by the space rules. Your changes are still in the catalog, unpublished.\nCreate a new branch, publish your changes there and open a merge request.",
 				"direct-publish-forbidden": "Direct publishing is prohibited.",
-				"create-branch-and-merge": "Create a new branch and merge it",
+				"create-branch-and-merge": "Create a new branch and merge it into this one",
 				"resolve-conflicts": "Resolve conflicts",
 				declined: {
 					title: "Publishing rejected by the storage",
-					body: "The storage rejected the publish according to its internal rules. Your changes remain local. Fix the cause or contact the storage administrator, then publish again.",
+					body: "The changes were refused under the storage's rules — the branch may be protected, for instance. Your changes are still in the catalog, unpublished.\nFix the cause or contact the storage administrator, then publish again.",
 					"remote-message": "Storage message:",
-					"no-reason": "The storage did not give a reason. Contact its administrator.",
+					"no-reason": "The storage gave no reason.",
 				},
+				"check-errors": "Errors in articles",
+				"check-errors-description":
+					"These articles have errors, so the publish never started: {{articles}}. Your changes are still in the catalog, unpublished.\nFix the errors or clear the article's checkbox and publish again.",
 				"has-conflicts-description":
-					"You can't publish right now. There are conflicts that need to be resolved first.",
-				"no-permission": "You do not have permission to publish in this catalog",
-				"permissions-unavailable": "Unable to verify access permissions. Please try again.",
+					"The catalog has unresolved conflicts, so the publish never started. Your changes are still in the catalog, unpublished.\nResolve the conflicts and publish again.",
+				"no-permission":
+					"You do not have the right to publish to this catalog. Your changes are still in the catalog, unpublished.\nAsk the catalog administrator for write access.",
+				"no-permission-storage":
+					"The Git storage refused write access to this repository. Your changes are still in the catalog, unpublished.\nAsk the repository administrator for write access, or update the storage token.",
+				"no-permission-title": "No permission to publish",
+				"permissions-unavailable":
+					"The space server did not answer or answered with an error, so the publish never started. Your changes are still in the catalog, unpublished.\nCheck your network connection and publish again. If the error keeps coming back, contact the space administrator — the technical details below will help them look into it.",
+				"permissions-unavailable-title": "Could not check permissions",
 				"main-branch": "Publishing in this branch is prohibited",
 				"at-revision": "Publishing in history of changes is not available — return to the current version.",
 			},
@@ -2125,18 +2340,40 @@ const locale = {
 			"choose-placeholder": "Select revision...",
 			"n-more": ", {count} more",
 		},
+		restore: {
+			tooltip: "Restore",
+			"tooltip-section": "Restore the whole section",
+			disabled: {
+				unpublished: "Publish or discard the article's changes first",
+				occupied: "Another article is in this place now",
+				moved: "The article was moved after this change",
+				merge: "Finish the merge first",
+			},
+			error: {
+				"no-parent": "The article did not exist before this change",
+				occupied: "Another article is in this place now. Rename or delete it and return the article again",
+				moved: "The article was moved after this change and cannot go back to its old place",
+				unpublished:
+					"The article has unpublished changes. Publish or discard them and return the article again",
+				lfs: "Could not download the files of this version. Check the storage connection and try again",
+				"read-only": "The catalog is read-only, the article cannot be returned to it",
+				merge: "The merge is not finished. Finish or abort it and return the article again",
+			},
+		},
 		discard: {
 			"select-all-arrow-tooltip": "Discard selected changes",
 			"selected-file-arrow-tooltip": "Discard changes",
 			"paragraph-tooltip": "Discard changes",
 			alert: {
 				title: "Discard selected changes?",
-				body: "Articles will revert to their previous version, and the new media files will be deleted.",
+				body: "Articles will revert to their previous version, and the new media files will be deleted. You can bring them back right after discarding.",
 				buttons: {
 					primary: "Discard {count}",
 					secondary: "Cancel",
 				},
 			},
+			done: "Changes discarded",
+			undo: "Undo",
 		},
 		"lfs-migration": {
 			alert: {
@@ -2148,7 +2385,7 @@ const locale = {
 				"details-added": "added to LFS —",
 				"details-removed": "removed from LFS —",
 				"details-directions":
-					"The migration goes both ways: files under the new masks move into LFS, files under the removed ones are downloaded and put back into git. It is recorded as a separate service commit and stays out of your own changes.",
+					"The migration goes both ways: files under the new masks move into LFS, files under the removed ones are downloaded and put back into Git. It is recorded as a separate service commit and stays out of your own changes.",
 				migrate: "Move files",
 				later: "Remind me later",
 				migrating: "Moving files to storage…",
@@ -2171,57 +2408,66 @@ const locale = {
 		warning: {
 			"no-changes": {
 				title: "No changes",
-				body: "There are no changes in the current catalog to publish.",
+				body: "There are no changes in the catalog to publish.",
 			},
 		},
 		error: {
 			"not-found": {
-				branch: "Failed to find branch <code>{{what}}</code>",
-				"remote-branch": "Failed to find remote branch <code>{{what}}</code>",
-				blob: "Failed to find file <code>{{path}}</code>",
+				branch: "There is no branch {{what}} in the catalog — it was deleted or renamed. The catalog stayed on the branch it was on and no files were touched.\nSynchronize the catalog, or pick another branch from the list.",
+				"remote-branch":
+					"Branch {{what}} is no longer in the Git storage — it was deleted or renamed.\nSwitch to another branch, or publish this one again to recreate it in the storage.",
 				repo: {
 					title: "Repository not found",
-					message: `Failed to find repository <a href='{{url}}' ${
-						getExecutingEnvironment() === "tauri" ? "" : "target=_blank"
-					} rel='noreferrer'>{{name}}</a> in Git storage. It may have been deleted, moved, or you don't have enough permissions to access it`,
+					message:
+						"There is no repository at {{url}}: it has moved, or your token has no access to it. The catalog was not loaded.\nCheck the address and the token's permissions, then load the catalog again.",
+					"message-no-url":
+						"There is no such repository in the Git storage: it has moved, or your token has no access to it. The catalog was not loaded.\nCheck the address and the token's permissions, then load the catalog again.",
+					"sync-title": "The catalog's repository is unavailable",
+					"sync-message":
+						"The Git storage does not serve the repository {{url}}: it was deleted, moved, or your token no longer has access to it. The catalog on this device and your unpublished changes are intact.\nIf you still need the repository, check its address and the token's permissions. If it was deleted and you no longer need the catalog, delete the catalog from this device.",
+					"sync-message-no-url":
+						"The Git storage does not serve this catalog's repository: it was deleted, moved, or your token no longer has access to it. The catalog on this device and your unpublished changes are intact.\nIf you still need the repository, check its address and the token's permissions. If it was deleted and you no longer need the catalog, delete the catalog from this device.",
 				},
+				remote: {
+					title: "The catalog's link to its storage is damaged",
+					message:
+						"Gramax cannot tell where branch {{branch}} lives in the storage: the catalog has the storage address but not the rule that maps branches onto it. This happens when the catalog was linked to its storage outside Gramax.\nConnect the storage again — Gramax writes the link itself, and your articles and branches stay as they are.",
+				},
+				generic:
+					"Gramax did not find the data it asked the catalog's repository for.\nReload the page and try again. If that does not help, attach the technical details to a support request.",
+				file: "The file {{path}} is not in the version of the catalog you opened: it was added later, renamed or deleted. It may still be there in the current version.\nGo back to the current version, or pick a version in which the file already existed.",
 				"local-repo": {
 					title: "Repository not found",
 					message:
-						"There is no Git repository in the catalog folder. The <code>.git</code> folder may have been deleted or moved. Clone the catalog from storage again, or connect it to a storage.",
+						"There is no Git repository in the catalog folder: the .git folder may have been deleted or moved.\nClone the catalog from storage again, or connect it to a storage.",
 				},
-				generic: "Error code - NotFoundError. Error message - ",
 			},
+			cancelled:
+				"You stopped loading the catalog, so it did not appear in your list.\nTo add the catalog, start the download again.",
+			"already-exists":
+				"Git refused: the name you gave is already taken in the catalog. Nothing was created or renamed.\nReload the page, pick a different name and try again.",
 			broken: {
-				tooltip: "Repository may be damaged",
+				tooltip: "The catalog is damaged",
 				healthcheck: {
-					title: "Repository may be damaged",
-					body: "This catalog may be unstable",
-					body2: "We recommend saving your changes and recovering the repository",
-					"download-zip": "Save as ZIP",
+					title: "The catalog is damaged",
+					body: "The catalog's change history is damaged — this is a Gramax failure, not something you did. Your articles are intact, but you cannot publish from this catalog until it is repaired.\nStart the recovery: Gramax downloads the history from the storage again.",
+					"download-zip": "Download ZIP",
 					recover: {
 						button: "Recover",
-						confirm: {
-							title: "Recovering",
-							description:
-								"Recovering will result in the loss of all local branches. Although your changes in working directory will be saved",
-						},
+						warning: "Recovering deletes every local branch. Your changes in the catalog folder are kept.",
 					},
 					ignore: {
 						button: "Ignore",
 						confirm: {
-							title: "Ignoring error",
-							description: "Be sure you know what you are doing. This may lead to unexpected behavior",
+							title: "Carry on without recovering?",
+							description: "If the repository is left unrecovered, Gramax may behave unpredictably.",
 						},
 					},
-
-					"technical-details": "details",
 				},
 
 				"clone-failed": {
 					title: "Failed to clone catalog",
-					body: "An unexpected error occurred while loading the catalog. You can try to load it again or delete it",
-					"technical-details": "Technical details",
+					body: "The catalog was not fully loaded, so it cannot be opened. An unfinished copy is left on the disk.\nLoad the catalog again, or delete it to free up the space.",
 					clone: {
 						button: "Clone",
 						title: "Clone catalog",
@@ -2236,22 +2482,53 @@ const locale = {
 				},
 			},
 			"content-too-large": {
-				title: "Too many changes",
-				message: `You are trying to push a large file or too many changes at once. Try publishing changes by parts`,
+				title: "The publish is too large",
+				message:
+					"The Git storage rejected the publish: a file is too large, or there are too many changes at once. Your changes are still in the catalog, unpublished.\nPublish the changes in smaller parts, or shrink the file.",
 			},
 			"disk-full": {
 				title: "Not enough disk space",
 				message:
-					"There is not enough free space on your disk to complete this operation. Free up some space and try again.",
+					"There was not enough free space on the disk, so the operation did not finish. The catalog files are exactly as they were.\nFree up some space and try again.",
+			},
+			"network-timeout": {
+				title: "The server did not respond in time",
+				message:
+					"The Git storage server sent no data for over a minute, so Gramax stopped the operation. Try again. If it keeps happening, the server may be overloaded or your network — for example, a corporate proxy or VPN — may be delaying the connection. This is not related to access rights or your token.",
 			},
 			network: {
-				title: "No connection to the server",
+				title: "No connection to the Git storage",
 				message:
-					"The storage server is not responding, or there is no network connection. Your changes are not lost — they are saved locally.\nCheck your network connection and try again.",
+					"Gramax could not reach the Git storage server: the network is down, the server is temporarily unavailable, or your network — a corporate proxy or VPN, say — is blocking it. This is not about access rights or your token.\nCheck your connection and try again.",
 			},
 			http: {
-				title: "Error when requesting Git storage",
-				message: "An unexpected error occurred when requesting the Git repository",
+				title: "The Git storage returned an error",
+				message:
+					"The Git storage answered with an error Gramax did not recognise. Your changes are still in the catalog, unpublished.\nTry again. If the error keeps coming back, check that the storage is reachable and that you have access to it.",
+			},
+			"server-maintenance": {
+				title: "Maintenance in progress",
+				message:
+					"Sync is temporarily unavailable due to maintenance. Your changes are saved in the catalog.\nSync again later.",
+			},
+			"no-permission": {
+				title: "No access to the repository",
+			},
+			title: {
+				"branch-not-found": "Branch not found",
+				"branch-exists": "Branch already exists",
+				"branch-not-deleted": "Could not delete the branch",
+				"current-branch-not-found": "Current branch is unknown",
+				"delete-current-branch": "Cannot delete the current branch",
+				"local-changes": "There are unpublished changes",
+				"merge-conflict": "Merge conflict",
+				"sync-conflict": "Synchronization conflict",
+				"publish-failed": "Could not publish the changes",
+				"already-exists": "That name is already taken",
+				"file-not-found": "File not found",
+				cancelled: "Operation cancelled",
+				"default-branch-not-found": "Main branch not found",
+				"clone-cancelled": "Loading cancelled",
 			},
 			checkout: {
 				"invalid-path": {
@@ -2331,30 +2608,46 @@ const locale = {
 			},
 			error: {
 				"merge-with-conflicts": {
-					title: "Failed to merge branches",
-					body: "<p>There are conflicts in the branches. Merge the changes from the <code>{{targetBranch}}</code> branch into the <code>{{sourceBranch}}</code> branch. Then resolve the conflict.</p>",
+					title: "Merge conflict",
+					body: "The same lines were changed in branches {{sourceBranch}} and {{targetBranch}}. Both branches are intact and nothing was merged.\nTo resolve the conflicts, switch to {{targetBranch}}, open the branch list and choose “Instant merge” in the menu of {{sourceBranch}}. The conflicts appear in the articles of {{sourceBranch}}: resolve them, publish, and merge the request again.",
 				},
 			},
 		},
 		"connect-source": {
 			error: {
-				"unable-to-connect": "Unable to connect to git server",
+				"unable-to-connect":
+					"Could not connect to the Git storage. Check the address and your network connection.",
 			},
 		},
 		lfs: {
-			"file-is-pointer-2": "This file is stored in Git LFS and needs to be fetched, try syncing the catalog",
-			"file-is-pointer": "This file is stored in Git LFS and needs to be fetched first. Try syncing the catalog",
+			"file-is-pointer-2": "This file is stored in Git LFS and needs to be fetched. Try syncing the catalog.",
+			"file-is-pointer": "This image is stored in Git LFS and has not been fetched yet. Try syncing the catalog.",
 		},
 	},
 	confluence: {
 		blogs: "Blogs",
 		"link-board": "Link to board",
+		connection: {
+			"invalid-url": "Enter the full Confluence server URL, for example https://example.com/confluence.",
+			unauthorized: "Confluence rejected the token (HTTP {{status}}). Check the token and its expiration date.",
+			forbidden: "Access to Confluence is denied (HTTP {{status}}). Check the account and token permissions.",
+			"not-found":
+				"Confluence was not found at this URL (HTTP {{status}}). Check the full URL, including /confluence if present.",
+			"http-timeout": "The server did not respond in time (HTTP {{status}}). Try again later.",
+			"rate-limit": "Confluence has limited the number of requests (HTTP {{status}}). Try again later.",
+			server: "Confluence server error (HTTP {{status}}). Try again later or contact your administrator.",
+			http: "Could not connect to Confluence (HTTP {{status}}). Check the server URL and access settings.",
+			network: "Could not reach Confluence. Check your network connection, VPN, and server certificate.",
+			timeout: "The Confluence connection timed out. Check your connection and try again.",
+			"invalid-response":
+				"The server returned an unexpected response (HTTP 200). Check the Confluence URL: it may have returned a sign-in page instead of user data.",
+		},
 		error: {
 			"ext-not-supported": "Extension not supported:",
 			http: "HTTP Error:",
-			"couldnt-find-file": "Could not find file name:",
-			"couldnt-find-fileId": "Could not find attachment with fileId:",
-			"http-2": "HTTP Error while loading file:",
+			"couldnt-find-file": "Could not find the file {{fileName}}.",
+			"couldnt-find-fileId": "Could not find the attachment {{fileId}}.",
+			"http-2": "Could not load the file: the server returned error {{status}}.",
 		},
 	},
 	import: {
@@ -2372,16 +2665,114 @@ const locale = {
 		},
 		error: {
 			"page-conversion": "Error converting page",
-			"ext-not-supported": "Extension not supported:",
+			"ext-not-supported": "Gramax does not support {{ext}} files.",
 			"source-required": "Source is required",
 			"space-required": "Space is required",
 			"cannot-import": {
-				title: "Failed to import element from ",
-				desc: "You can manually transfer it from the page",
+				title: "Failed to import element from {{source}}",
+				desc: "Transfer it by hand from the page",
 			},
 		},
 	},
 	diff: {
+		conflict: {
+			catalog: {
+				title: "Conflicts",
+				what: "What is a conflict",
+				description:
+					"While you were working, someone changed the same places in the repository. Those places are marked with an orange stripe.\nClick the stripe and choose a version. Until you choose, yours stays. An article with a conflict cannot be published until it is resolved.",
+				actions: "Resolve catalog conflicts",
+				"keep-mine-all": "Keep my version in all conflicts",
+				"take-incoming-all": "Take repository version in all conflicts",
+			},
+			error: {
+				"not-resolved": "The conflict could not be resolved. Try again.",
+			},
+			resolved: "Conflict resolved",
+			yours: "Your version",
+			"from-repository": "From repository",
+			version: "Version",
+			current: "Currently in the article",
+			incoming: "Incoming",
+			"take-version": "Take incoming",
+			properties: "Disputed properties",
+			property: "Property",
+			"file-size": "Size",
+			"file-hash": "Hash",
+			"file-absent": "No file on this side",
+			"title-removed": "Removed in the repository",
+			"title-removed-by-me": "Removed here",
+			"article-deleted": "Deleted in the repository",
+			"article-deleted-by-me": "Deleted here",
+			"article-deleted-question": "The article was deleted",
+			"delete-article": "Delete the article",
+			"article-let-go": "This article will be deleted when the changes are published",
+			"take-mine": "Take my version",
+			"take-from-repository": "Take the repository version",
+			"take-incoming": "Take incoming version",
+			"keep-mine": "Keep mine",
+			"resolve-first": "Resolve the conflict first",
+			"keep-both": "Keep both",
+			panel: {
+				title: "Conflict: {{summary}}",
+				mine: "Mine",
+				both: "Both",
+				"other-version": "Other version",
+				versions: "Version",
+				info: "What a conflict is",
+				here: "Here",
+				how: "How conflicts work",
+				"how-why": "Two people changed the same place differently, so you decide.",
+				"how-mine": "only in your version",
+				"how-incoming": "only in the other version",
+				"how-default":
+					"Until you choose, the article keeps your version. You can also just edit the text in the article.",
+				"no-value": "no value",
+				"pick-value": "Choose this value",
+				kind: {
+					moved: {
+						summary: "you both moved the article",
+						detail: "You both moved this article to different places. It stands at yours for now. Choose where it belongs. Its text does not change.",
+					},
+					"folder-moved": {
+						summary: "you both moved the folder",
+						detail: "You both moved this folder to different places. It stands at yours for now. Choose where it belongs. Every article inside goes with it: {{count}}.",
+					},
+					settings: {
+						summary: "you both changed the article settings",
+						detail: "You gave these fields of the article different values. Choose a whole version or click the value you need. The rest merged by itself.",
+					},
+					changed: {
+						summary: "you both changed this block",
+						detail: "You both changed this block, differently. Choose a version or edit the text in the article.",
+					},
+					added: {
+						summary: "you both added a new block",
+						detail: "You both added new text here. Keep one version or both: yours first, then the other.",
+					},
+					"deleted-there": {
+						summary: "you changed the block, the other version deleted it",
+						detail: "You changed this block, and the other version deleted it. “Mine” keeps the block, the button with the name deletes it.",
+					},
+					"deleted-here": {
+						summary: "you deleted the block, the other version changed it",
+						detail: "You deleted this block, and the other version changed it. “Mine” keeps it deleted, the button with the name brings it back.",
+					},
+					title: {
+						summary: "you both changed the title",
+						detail: "You gave the article different titles. Choose which one to keep.",
+					},
+					"article-deleted-there": {
+						summary: "you changed the article, the other version deleted it",
+						detail: "You changed this article, and the other version deleted it. “Mine” keeps the article, the button with the name deletes it.",
+					},
+					"article-deleted-here": {
+						summary: "you deleted the article, the other version changed it",
+						detail: "You deleted this article, and the other version changed it. “Mine” keeps it deleted, the button with the name brings it back.",
+					},
+				},
+			},
+		},
 		modes: "Display modes",
 		"source-text": "Source text",
 		"file-too-large-for-preview": "File exceeds 1 MB and cannot be displayed",
@@ -2392,6 +2783,7 @@ const locale = {
 			fragment: "Fragment",
 		},
 		type: {
+			conflict: "Conflict",
 			added: "Added",
 			modified: "Modified",
 			deleted: "Deleted",
@@ -2464,9 +2856,9 @@ const locale = {
 				"Gramax does not support specific elements from Notion, such as buttons, breadcrumbs. You can migrate data from them manually.",
 			noteTitle: "List of pages with unsupported elements",
 			"region-restricted": {
-				title: "Access restricted",
+				title: "Notion blocked access from your region",
 				message:
-					"Unfortunately, your request cannot be processed because access to Notion is restricted for your region.",
+					"Notion does not serve data in your region, so the import was not run. Nothing was created in Gramax.\nExport the pages from Notion by hand and upload the files to Gramax.",
 			},
 		},
 		default: {
@@ -2481,10 +2873,10 @@ const locale = {
 		details: "Details",
 		image: {
 			unavailable: "Failed to display the image",
-			path: "Check that it exists and the path is correct.",
+			path: "Check that the file exists and that the path to it is correct.",
 		},
 		gif: {
-			unavailable: "Failed to display the gif",
+			unavailable: "Failed to display the GIF",
 		},
 		video: {
 			unavailable: "Failed to display the video",
@@ -2509,11 +2901,126 @@ const locale = {
 			name: "Question block",
 			placeholder: "Question title",
 			required: "Required question",
+			pinned: "Keep in place when questions are shuffled",
 			types: {
 				name: "Question type",
-				one: "One answer",
-				many: "Multiple answers",
+				options: "Answer options",
 				text: "Free answer",
+				select: "Dropdown list",
+				date: "Date",
+				user: "Employee",
+				number: "Number",
+				slider: "Slider",
+				scale: "Scale",
+				rating: "Rating",
+				ranking: "Ranking",
+				matrix: "Matrix",
+				"user-signed-in-only": "Only signed-in users will be able to answer it",
+			},
+			range: "Period",
+			numeric: {
+				min: "Minimum",
+				max: "Maximum",
+				step: "Step",
+				unit: "Unit",
+				correct: "Correct answer",
+				tolerance: "Tolerance",
+				"correct-out-of-range": "The correct answer is outside the allowed values",
+				"drag-correct": "Drag the slider to the correct value",
+			},
+			scale: {
+				nps: "NPS 0–10 preset",
+				"min-label": "Left label",
+				"max-label": "Right label",
+				"nps-min": "Not at all likely",
+				"nps-max": "Extremely likely",
+				"mark-correct": "Click a value to mark it as correct",
+				"from-one": "From 1",
+				"from-zero": "From 0",
+				"no-preset": "No preset",
+				preset: "Preset",
+			},
+			rating: {
+				count: "Scale size",
+				"correct-hint": "For a range, set the upper bound",
+				"correct-to": "Up to (range)",
+				"half-step": "Half",
+				icon: "Icon",
+				"whole-step": "Whole",
+				icons: {
+					star: "Star",
+					heart: "Heart",
+					flame: "Flame",
+					"star-one": "star",
+					"star-few": "stars",
+					"star-many": "stars",
+					"other-one": "icon",
+					"other-few": "icons",
+					"other-many": "icons",
+				},
+			},
+			options: {
+				shuffle: "Shuffle answer options",
+			},
+			ranking: {
+				"correct-order-hint":
+					"The correct order is the order of the options in the article: drag them by the handle. Readers see them shuffled",
+				all: "all",
+				"correct-order": "Correct order",
+				count: "How many to rank",
+				shuffle: "Shuffle the initial order",
+			},
+			matrix: {
+				likert: {
+					"strongly-disagree": "Strongly disagree",
+					disagree: "Disagree",
+					neutral: "Neither agree nor disagree",
+					agree: "Agree",
+					"strongly-agree": "Strongly agree",
+				},
+				"likert-preset": "Likert 5 preset",
+				"add-column": "Add column",
+				"delete-column": "Delete column",
+				column: "Column",
+				"add-row": "Add row",
+				"mark-correct": "Mark the correct column in every row",
+				choice: "Choice per row",
+				"max-per-row": "Maximum per row",
+				"min-per-row": "Minimum per row",
+				multiple: "Several",
+				"not-applicable": "“Not applicable” option",
+				shuffle: "Shuffle rows",
+				single: "One",
+			},
+			field: {
+				add: "Add field",
+				label: "Field label",
+				settings: "Field settings",
+				width: {
+					title: "Width",
+					full: "Full row",
+					"1/2": "1/2",
+					"1/3": "1/3",
+					"1/4": "1/4",
+				},
+				format: {
+					title: "Format",
+					any: "Any",
+					email: "Email",
+					phone: "Phone",
+					url: "Link",
+				},
+				required: "Required",
+				delete: "Delete field",
+				"min-length": "Minimum characters",
+				"max-length": "Maximum characters",
+				pattern: "Regular expression",
+				"pattern-hint": "For example, ^\\d{6}$ for a postal code",
+				"pattern-short": "custom format",
+			},
+			multiple: {
+				answers: "Multiple answers",
+				user: "Multiple employees",
 			},
 			answer: {
 				add: "Add answer",
@@ -2521,6 +3028,70 @@ const locale = {
 				checking: "Checking...",
 				"check-failed": "Failed to check the answers",
 				placeholder: "Answer to the question",
+			},
+			condition: {
+				name: "Display condition",
+				"no-parents": "No questions with options above",
+				"show-question": "Show this question",
+				"show-answer": "Show answer “{{title}}”",
+				"question-lead": "Shown if",
+				"answer-lead": "Additionally: shown if",
+				"link-answer": "Answer “{{title}}”",
+				"untitled-answer": "Answer without text",
+				"go-to-question": "Go to question",
+				"go-to-answer": "Go to answer",
+			},
+			settings: {
+				title: "Question settings",
+				open: "Question settings",
+				placeholder: "Placeholder",
+				initial: "Initial value",
+				placeholders: {
+					"no-limit": "No limit",
+					unit: "years, h, $",
+					"not-set": "Not set",
+					"exact-only": "Exact value only",
+				},
+				groups: {
+					field: "Field",
+					limits: "Constraints",
+					correct: "Correct answer",
+				},
+				errors: {
+					"max-above-min": "Maximum must be greater than minimum",
+					"out-of-range": "The value is out of range",
+					pattern: "The regular expression has an error",
+					"per-row": "At most {{max}} and not below the minimum",
+					"positive-integer": "Use a whole number above zero",
+					"range-order": "The bound is outside the scale or below the value",
+					"rank-count": "From 1 to {{total}}",
+					"rating-size": "From 3 to 10",
+					"scale-max": "At most 10",
+					"scale-values": "At least 3 values are needed",
+					"step-positive": "Step must be greater than zero",
+					"tolerance-negative": "Tolerance cannot be negative",
+				},
+				summary: {
+					"any-number": "Any number",
+					"every-row": "answer in every row",
+					from: "from {{value}}",
+					to: "up to {{value}}",
+					"half-step": "half step",
+					"whole-step": "whole step",
+					initial: "starts at {{value}}",
+					labels: "from “{{min}}” to “{{max}}”",
+					"max-length": "up to {{value}} characters",
+					multiple: "several answers",
+					"rank-all": "Rank all {{count}} items",
+					"rank-some": "Rank {{count}} of {{total}}",
+					required: "required",
+					shuffled: "shuffled",
+					"shuffled-rows": "shuffled rows",
+					step: "step {{value}}",
+					"value-one": "value",
+					"value-few": "values",
+					"value-many": "values",
+				},
 			},
 		},
 		"code-block": "Code block",
@@ -2552,8 +3123,15 @@ const locale = {
 			"mark-as-read": "Mark all as read",
 			comments: "Comments review",
 			"empty-state": {
-				title: "No comments yet",
-				description: "Select text in the article to leave the first comment",
+				article: "No comments in this article",
+				catalog: "No comments in the catalog",
+				description: "Select text in the article\nto leave the first comment",
+				"show-catalog": "Show all catalog",
+				filtered: {
+					title: "Nothing found",
+					description: "No comments match the selected filters.\nChange the filters or reset them",
+					reset: "Reset filters",
+				},
 			},
 			counter: {
 				unread: "Unread",
@@ -2575,9 +3153,10 @@ const locale = {
 				oldest: "Oldest first",
 			},
 			grouping: {
-				title: "Grouping",
+				title: "Group by",
 				none: "No grouping",
 				article: "By article",
+				"article-disabled": "All comments in the “This article” tab come from one article",
 				date: "By date",
 			},
 			filters: {
@@ -2593,7 +3172,7 @@ const locale = {
 						"all-time": "All time",
 					},
 				},
-				authors: { title: "Author", placeholder: "Search author..." },
+				authors: { title: "Author", placeholder: "Find author..." },
 			},
 		},
 		float: {
@@ -2627,6 +3206,7 @@ const locale = {
 		table: {
 			name: "Table",
 			row: {
+				actions: "Row actions",
 				title: "Header row",
 				"add-up": "Insert row above",
 				"add-down": "Insert row below",
@@ -2635,6 +3215,7 @@ const locale = {
 				delete: "Delete entire row",
 			},
 			column: {
+				actions: "Column actions",
 				title: "Header column",
 				delete: "Delete entire column",
 			},
@@ -2690,6 +3271,46 @@ const locale = {
 			next: "Next",
 		},
 
+		scenario: {
+			name: "Scenario",
+			"scenario-title": "Scenario title",
+			choose: "Choose an answer",
+			key: "Key",
+			jump: "jump on the map",
+			find: "Find a step",
+			map: "Scenario map",
+			"map-zoom-out": "Zoom out",
+			"map-zoom-in": "Zoom in",
+			"map-fit": "Whole map",
+			"map-current": "To the current step",
+			"map-expand": "Expand",
+			about: "A map of every step of the scenario and the ways between them. Click a step to open it, scroll to zoom.",
+			"step-title": "Step title",
+			"step-text": "Step description",
+			"choice-text": "Client's answer",
+			"add-choice": "Answer",
+			"choose-step": "Choose a step",
+			"change-target": "Change where it leads",
+			"choice-leads": "Leads to",
+			"delete-choice": "Delete answer",
+			"create-step": "Create step",
+			"display-buttons": "Answers as buttons",
+			"display-list": "Answers as a list",
+			"display-buttons-short": "Buttons",
+			"display-list-short": "List",
+			"delete-step": "Delete step",
+			"title-taken": "A step with this title already exists",
+			errors: {
+				"choice-without-target": "The answer leads to no step",
+				"choice-unknown-target": "The answer leads to a step that does not exist",
+				"unreachable-step": "The step cannot be reached from the first step",
+				"duplicate-title": "Two steps have the same title",
+				"empty-title": "The step has no title",
+				"empty-choice-text": "The answer has no text",
+				"duplicate-id": "Two steps have the same id",
+			},
+		},
+
 		tabs: {
 			name: "Tab",
 			add: "Add new tab",
@@ -2704,16 +3325,97 @@ const locale = {
 			"link-description": "Paste a YouTube or Rutube link, or a direct link to a video file.",
 			"will-be-here": "Your video will be here",
 			"not-available": "Video unavailable",
+			"choose-file": "Choose file",
+			cover: {
+				add: "Add cover",
+				replace: "Replace cover",
+				delete: "Delete cover",
+			},
+			play: "Play",
+			player: {
+				name: "Video player: {{name}}",
+				controls: "Video controls",
+				pause: "Pause",
+				seek: "Seek",
+				position: "{{current}} of {{total}}",
+				volume: "Volume",
+				mute: "Mute",
+				unmute: "Unmute",
+				speed: "Speed",
+				"pip-active": "Playing in a separate window",
+				"pip-return": "Bring back",
+				"fullscreen-enter": "Full screen",
+				"fullscreen-exit": "Exit full screen",
+			},
+			preparing: "Preparing video",
+			"preparing-progress": "Preparing video {{progress}}%",
+			uploading: "Uploading video",
+			denied: "No access to the video",
+			"prepare-failed": "Could not prepare the video",
+			"not-found": "File not found: {{name}}",
+			"playback-failed": "Could not play the video",
+			"docs-link": "Learn more",
+			"docs-url": "https://gram.ax/resources/docs/en/article/editor/video#formats-and-codecs",
+			"docs-page": "https://gram.ax/resources/docs/en/article/editor/video",
+			"playback-unsupported":
+				"Could not play the video: its format may not be supported here. Save the video as MP4 (H.264).",
+			retry: "Retry",
 			error: {
-				none: "Specify the link in the additional panel and add a caption.",
+				none: "On the additional panel, click “Video link” or “Choose file”.",
 				"none-2": "Supported services: YouTube, Google Drive, Rutube, ",
 				"none-2-link": "and others",
-				some: "Check for video availability in the file storage at",
-				"some-link": " link",
-				"some-2": "Ensure there are no access restrictions for the video/link in the storage.",
-				generic: "Check the file name is correct.",
-				"generic-2": "Ensure the video is in the appropriate SharePoint folder. Learn where to place the file",
-				"generic-2-link": " here",
+				codec: {
+					"sound-only": "Some browsers will play only the sound",
+					"no-picture": "Some browsers may not play the video",
+					body: "You are adding a video with a codec that some browsers may not support.",
+					upload: "Upload anyway",
+					convert: "Convert to MP4",
+					converting: "Converting to MP4: {{percent}}%",
+					"convert-stop": "Stop",
+					"convert-failed":
+						"The video could not be converted. Upload it as it is, or convert it to MP4 (H.264) in another program.",
+					"convert-blocked": {
+						"no-webcodecs": "This browser cannot convert videos.",
+						"no-decoder": "This browser cannot read a video in this format to convert it.",
+						"no-encoder": "This browser cannot save a video of this resolution as MP4.",
+						unavailable: "This browser cannot convert this video.",
+					},
+				},
+				"no-video": {
+					title: "No video found in the file",
+					body: "The file is damaged, has no video track, or its format is not supported.",
+				},
+				"not-brought": {
+					title: "The video was pasted without its file",
+					body: "The file could not be copied next to this article. Add it again with the “Choose file” button.",
+				},
+				"over-limit": {
+					title: "The file is larger than {{maxSizeMb}} MB",
+					body: "Compress the video, or upload it to a video hosting and paste the link.",
+				},
+				"too-large": {
+					title: "The video is too large to add here",
+					body: "The editor could not read the file into memory. Compress the video, or upload it to a video hosting and paste the link.",
+				},
+				"not-added": {
+					title: "The video was not added",
+					"title-many": "The videos were not added",
+					body: "The video before it was removed. Add it again: {{names}}",
+					"body-many": "The video before them was removed. Add them again: {{names}}",
+				},
+				"upload-stopped": {
+					title: "The video upload was stopped",
+					"title-many": "The video uploads were stopped",
+					body: "The article was reloaded without the video. Add it again: {{names}}",
+					"body-many": "The article was reloaded without the videos. Add them again: {{names}}",
+					"revision-body": "A revision was opened while the video was uploading. Add it again: {{names}}",
+					"revision-body-many":
+						"A revision was opened while the videos were uploading. Add them again: {{names}}",
+				},
+				"no-lfs": {
+					title: "The video was saved without LFS and will load in full",
+					body: "Turn on “Store new attachments in LFS” in the catalog settings.",
+				},
 			},
 		},
 	},
@@ -2739,8 +3441,7 @@ const locale = {
 		},
 	},
 	word: {
-		"table-of-contents": "Table of Contents",
-		"error-rendering": "Error: Failed to render ",
+		"error-rendering": "Failed to render {{objectType}}",
 		diagram: "diagram",
 		picture: "picture",
 		tabledb: "database table",
@@ -2748,10 +3449,10 @@ const locale = {
 		video: "video",
 		error: {
 			"export-type-error": "Error, no such export type: ",
-			"canvas-to-blob-error": "Failed to convert canvas to Blob.",
-			"canvas-error": "Failed to get canvas context.",
+			"canvas-to-blob-error": "Could not prepare the image for export.",
+			"canvas-error": "Could not render the image for export.",
 			"load-image-error": "Failed to load image.",
-			"file-not-found-error": "File not found at path.",
+			"file-not-found-error": "The file {{path}} is not in the catalog.",
 			"wrong-object-type": "Error, no such object type.",
 			"divide-by-zero-error": "Divide by zero error.",
 			"delete-failed-error": "Failed to delete the file",
@@ -2760,8 +3461,12 @@ const locale = {
 			templates: "Templates",
 			"no-template": "No template",
 			error: {
-				"template-not-found": "Template not found",
-				"processing-error": "Error during document processing",
+				"template-not-found":
+					"The template chosen for this export has been removed from the settings, so the document was not created.\nPick another template in the settings and export again.",
+				"template-not-found-title": "The Word template was not found",
+				"processing-error": "Could not read the template file",
+				"processing-error-description":
+					"The template file is damaged, or it is not a DOCX.\nUpload the template again, or pick another one, and export again.",
 			},
 		},
 	},
@@ -2770,38 +3475,65 @@ const locale = {
 		"kanban-view-export-error": "The Kanban View will be exported to List View",
 	},
 	enterprise: {
+		"ges-version": {
+			title: "Incompatible app version",
+			description:
+				"The {name} space is connected to Gramax Enterprise Server, which needs a different version of the app. To continue, the app will switch to the right version and restart.",
+			exit: "Sign out of GES",
+			continue: "Continue",
+			"move-failed": "Couldn't switch to the right app version. Try again later or contact your admin.",
+		},
 		"user-not-found":
-			"This email isn't set up for Gramax Enterprise Server. You can continue using the full features of the free version or contact your admin for further assistance.",
+			"Your email is not registered in the space, so it could not be connected.\nContact the space administrator, or keep working in the free version.",
+		"user-not-found-title": "User not found",
 		"workspace-exit-warning-1": "Space will be closed for the current session.",
 		"workspace-exit-warning-2": "Catalogs will be saved and will be available again after login.",
 		"workspace-exit": "Sign out of space",
-		"config-error": "Configuration issues. Contact your administrator.",
-		"workspace-exists": "Space with this name already exists. You can go to this space or set a different name",
-		"workspace-exists-title": "Already exists",
-		"token-exchange-failed": "Failed to get a token using the one-time code.",
+		"config-error":
+			"The space was not connected: the space server address is not set in this Gramax installation.\nContact your administrator — there is no way to connect without the address.",
+		"config-error-title": "The space is not configured",
+		"workspace-exists":
+			"The folder of this space is already taken by another, regular space, so the enterprise space was not connected.\nSwitch to it to keep working.",
+		"workspace-exists-title": "The space is already connected",
+		"workspace-exists-action": "Go to the space",
+		"token-exchange-failed":
+			"The space server did not accept the sign-in code: it has expired or was already used. The space was not connected.\nSign in again: a new code is issued.",
+		"token-exchange-failed-title": "Signing in was not finished",
 		"init-repo": {
-			error: "Error creating repository",
-			forbidden: "Insufficient permissions to create repository",
-			"already-exists": "Repository with this name already exists",
+			error: "The repository was not connected: the space server is not responding, or the network is down.\nCheck your network connection and connect the repository again.",
+			"not-registered":
+				"The space server did not accept the catalog's repository and answered with an error Gramax did not recognise.\nContact the space administrator — the technical details below will help them look into it.",
+			"error-title": "The repository was not connected",
+			forbidden:
+				"You do not have the right to connect repositories to the space.\nAsk the space administrator to grant you the right, or to connect the repository.",
+			"forbidden-title": "No permission to connect the repository",
+			"already-exists":
+				"This repository is already tied to another catalog in the space, so it cannot be registered twice. Neither catalog was changed.\nPick a different repository for this catalog, or ask the administrator to free this one.",
+			"already-exists-title": "The repository is already connected",
 		},
 		"delete-resource": {
 			error: "Failed to delete the catalog from the space",
 			forbidden: "Insufficient permissions to delete the catalog from the space",
 		},
 		"add-reviews": {
-			forbidden: "Insufficient permissions to add reviewers",
-			"not-found": "Failed to find resource",
-			"failed-to-add-title": "Failed to add reviewers",
-			"failed-to-add-message": "Contact your administrator to add reviewers manually.",
+			forbidden:
+				"You do not have the right to assign reviewers in this repository. Your changes are published, but the merge request has no reviewers.\nAsk the space administrator to grant you the right, or to assign the reviewers by hand.",
+			"forbidden-title": "Could not add reviewers",
+			"not-found":
+				"This catalog's repository is not in the space, so the reviewers could not be assigned. Your changes are published, but the merge request has no reviewers.\nAsk the space administrator to register the repository and assign the reviewers.",
+			"not-found-title": "The repository is not in the space",
+			"failed-to-add-title": "Could not add reviewers",
+			"failed-to-add-message":
+				"The space server did not accept the list of reviewers. Your changes are published, but the merge request has no reviewers.\nAsk the space administrator to assign the reviewers by hand.",
 		},
 		"edit-workspace": {
 			"cant-edit": "Only the owner of the enterprise space can edit it",
-			"error-get-edit-info": "Failed to get information about the enterprise space",
+			"error-get-edit-info": "Could not load the enterprise space settings. Try again.",
 		},
 		logout: {
-			error: "Connection error",
+			error: "Could not sign out",
 			"error-message":
-				"Could not logout. No connection to the server <code>{url}</code>.<p>Check your network connection and try again.</p>",
+				"The server {{url}} did not answer or refused, so the session there is still open. In Gramax you are still signed in.\nCheck your network connection and sign out again. If that does not help, end the session on the server itself.",
 		},
 		admin: {
 			"settings-title": "Space settings",
@@ -2834,6 +3566,15 @@ const locale = {
 				title: "Access denied",
 				description: "You do not have access to this page",
 			},
+			"storage-banner": {
+				title: "Settings cannot be changed right now",
+				description:
+					"The server has a problem. The current settings still apply, but changes will not be saved. Contact the server administrator.",
+				details: "Details",
+				cause: "GES cannot connect to the settings storage (GitLab). The last loaded settings are shown.",
+				since: "The outage started",
+			},
+			"storage-locked": "Settings cannot be changed right now",
 			errors: {
 				"operation-error": "Operation error",
 				"loading-settings": "A problem occurred while loading the settings",
@@ -2842,21 +3583,29 @@ const locale = {
 				"email-required": "Specify an email",
 				"email-invalid": "Invalid email format",
 				"no-connection": "No connection",
+				"storage-unavailable": "Changes unavailable",
 				causes: {
 					offline: "Connection error",
+					unavailable: "The server returned an error",
 					unknown: "Something went wrong",
+					"config-storage-unavailable": "Settings cannot be changed right now",
 					"workspace-editor-required": "Role not allowed",
 				},
 				descriptions: {
 					offline:
 						"No connection to the server <code>{url}</code>.<p>Check your network connection and try again.</p>",
+					unavailable:
+						"The server <code>{url}</code> could not complete the request.<p>Contact the server administrator.</p>",
 					unknown: "Refresh the page and try again.",
+					"config-storage-unavailable": "The current settings still apply. Contact the server administrator.",
 					"workspace-editor-required":
 						"Editor and Catalog owner roles are available only to workspace editors. Refresh the page and check the roles.",
+					"group-archive-refused":
+						"System groups and the group that owns the workspace cannot be archived. Refresh the page: another administrator may have changed the roles.",
 				},
 			},
 			logout: {
-				error: "Failed to end session. Status:",
+				error: "Could not end the session. Try again.",
 			},
 			pages: {
 				plugins: "Modules",
@@ -2870,6 +3619,8 @@ const locale = {
 				resources: "Catalogs",
 				mail: "Mail server",
 				guests: "External readers",
+				errorCheck: "Error check",
+				search: "Search",
 				quiz: "Training",
 				modules: "Modules",
 				metrics: "Metrics",
@@ -2918,7 +3669,8 @@ const locale = {
 				"email-placeholder": "Enter email",
 				"use-search-for-sso": "The list shows users with configured roles. Use search to configure new users.",
 				errors: {
-					"needs-access": "A user must be an editor, or have at least one access or group.",
+					"needs-access":
+						"Give the user the editor role, access to at least one catalog, or add them to a group.",
 					exists: "A user with this email already exists.",
 				},
 			},
@@ -3017,15 +3769,46 @@ const locale = {
 				"name-placeholder": "Enter name",
 				"use-search-for-sso":
 					"The list shows custom groups and SSO groups with configured roles. Use search to configure new SSO groups.",
-				"sso-reader-only-hint": "SSO groups can only be assigned the Reader role",
+				"sso-licensed-only-hint": "Only members with an editor license can edit content.",
+				"sso-license-alert": "Only members with an editor license can edit content in the group's catalogs.",
 				badges: {
 					sso: "SSO",
 					system: "System",
 				},
 				errors: {
-					"delete-disabled": "System and SSO groups cannot be deleted",
+					"delete-disabled": "System and SSO groups cannot be deleted.",
 					"name-required": "Specify a name",
 					exists: "A group with this name already exists",
+				},
+				system: {
+					everyone: "Everyone",
+					authenticated: "Authenticated",
+				},
+				archive: {
+					action: "Archive",
+					restore: "Restore",
+					filter: "Archived",
+					badge: "Archived",
+					"confirm-title": "Archive the group?",
+					"confirm-title-many": "Archive the groups?",
+					"confirm-body":
+						"Its members lose the access the group gives them. The members and the access are kept, and the group can be restored.",
+					"disabled-system": "System and SSO groups cannot be archived",
+					"disabled-owner": "Remove the workspace owner role from the group first",
+					"confirm-body-many":
+						"Groups: {{count}}. Their members lose the access these groups give them. The members and the access are kept, and the groups can be restored.",
+					"card-note": "The group is archived: its access does not apply. Restore the group to change it.",
+					exists: "An archived group already has this name",
+				},
+			},
+			"error-check": {
+				rules: "Rules",
+				description:
+					"An error keeps an article from being published. A warning shows in the publish panel and in the error check but does not stop publishing.",
+				levels: {
+					error: "Error",
+					warning: "Warning",
+					ignore: "Don't check",
 				},
 			},
 			guests: {
@@ -3060,7 +3843,38 @@ const locale = {
 					"domain-invalid": "Invalid domain",
 					"domain-exists": "Domain already exists in the list",
 					"needs-access": "An external reader must have at least one access.",
-					"domain-not-allowed": "This email domain is not on the whitelist.",
+					"domain-not-allowed": "Email in this domain is not allowed in the space.",
+				},
+			},
+			"search-settings": {
+				suggestions: "Suggestions",
+				"suggestions-description":
+					"Queries by which colleagues found articles appear under the search field of the portal. Changes reach the portal within five minutes.",
+				limit: "How many suggestions to show",
+				"limit-description": "This is the most: when fewer queries match, fewer suggestions are shown.",
+				"min-users": "How many people must have found an article",
+				"min-users-description":
+					"A query gets into the suggestions when this many different people searched for it and opened an article from the results.",
+				days: "Over how many days searches count",
+				"days-description":
+					"Suggestions come from searches of this many last days; old queries drop out over time.",
+				"out-of-range": "A whole number from {min} to {max}",
+				synonyms: "Synonyms",
+			},
+			synonyms: {
+				description:
+					'Search treats the words of one group as the same: if a group holds "guide" and "manual", the query "manual" also finds "guide". A word can be in one group only.',
+				find: "Find a word...",
+				"add-group": "Add group",
+				"delete-group": "Delete group",
+				"word-placeholder": "Type a word and press Enter",
+				empty: "No synonyms yet",
+				"empty-description":
+					'Add a group of words search treats as the same, for example "laptop" and "notebook".',
+				"nothing-found": "No group has this word.",
+				errors: {
+					repeated: "The word is already in another group: {words}",
+					"too-long": "The word is longer than {max} characters: {words}",
 				},
 			},
 			mail: {
@@ -3077,6 +3891,11 @@ const locale = {
 				"main-info": "Main information",
 				"source-url": "Source URL (GitLab)",
 				"source-type": "Source type",
+				"default-group": {
+					title: "GitLab group",
+					description: "All new catalogs are created in the selected group",
+					"not-found": "The saved GitLab group no longer exists. Choose another group or clear the field.",
+				},
 				templates: {
 					title: "Templates",
 					description:
@@ -3099,7 +3918,7 @@ const locale = {
 					add: "Add section",
 					empty: "Catalog sections not created",
 					"empty-hint": 'Click "Add section" to create the first section',
-					"key-exists": 'Section with key "{key}" already exists. Please choose another key.',
+					"key-exists": 'Section with key "{key}" already exists. Choose another key.',
 					"table-header": "Catalog name",
 					dialog: {
 						"edit-title": "Edit section",
@@ -3190,13 +4009,37 @@ const locale = {
 		buttons: {
 			publish: "Publish",
 		},
+		"init-repo": {
+			"not-registered":
+				"The Gramax cloud answered with an error and did not accept the catalog's repository.\nContact the space administrator — the technical details below will help them look into it.",
+		},
 		"org-settings": {
 			title: "Organization settings",
 			"cant-edit": "Only the organization owner or admin can edit the organization settings",
+			repos: {
+				add: "Add catalog",
+				"empty-state": {
+					title: "No catalogs yet",
+					description: "Add your first catalog and set up access for other users.",
+				},
+				"empty-search": {
+					title: "No results found",
+					description: "No matches for “{{query}}”. Check the spelling of the name.",
+				},
+			},
 			users: {
 				name: "Name",
 				email: "Email",
 				placeholder: "Find users",
+				"empty-state": {
+					title: "It's just you here for now",
+					description: "Invite colleagues and work together on documents.",
+				},
+				"empty-search": {
+					title: "No results found",
+					description: "No matches for “{{query}}”. Check the spelling of the email.",
+				},
+				"invite-colleagues": "Invite colleagues",
 				invite: "Invite",
 				"email-placeholder": "john.doe@gmail.com",
 				"invite-title": "Invite user",
@@ -3265,15 +4108,12 @@ const locale = {
 				payment: {
 					title: "Add editor seats",
 					description: "One more seat - one more editor in the organization",
-					"change-period-title": "Switch to annual plan",
-					"change-period-description": "One yearly payment instead of monthly payments",
 					seats: "editor seats",
 					"set-seats-count": "Number of seats to add",
 					"set-seats-count-placeholder": "Enter the number of seats",
 					"new-seats-count": "There will be {newSeatsCount} editor seats in total",
 					"not-enough-seats-error": "Enter at least {minSeatsCount} editor seats to continue.",
 					"per-editor-yearly": "Price per editor / year",
-					"annual-subscription": "Annual subscription",
 					"editor-seats-for-period": "{editorsCount} editor seats for 1 {periodUnit}",
 					"period-unit-month": "month",
 					"period-unit-year": "year",
@@ -3299,9 +4139,12 @@ const locale = {
 					"pay-by-card": "Pay by bank card",
 					"create-invoice": "Create invoice",
 					"load-error": "Failed to load payment details",
-					"payment-methods-load-error": "Failed to check payment methods",
 					"pay-error": "Failed to process payment",
-					"unused-days-credit": "Unused days credit",
+					"cancel-scheduled-error": "The subscription is canceled. Resume it to change the plan",
+					"pending-payment-error":
+						"A payment is still being processed. Wait for it to complete and try again",
+					"pending-other-seats-error":
+						"An annual payment for a different number of seats is already in progress. Complete it or try again later",
 					"recover-title": "Resume subscription",
 					"recover-description": "Pay to restore access",
 					"reset-to-free-message": "The subscription will be switched to the free plan.",
@@ -3322,6 +4165,86 @@ const locale = {
 			},
 			billing: {
 				title: "Billing",
+				"offer-acceptance-prefix": "By clicking “Pay” or “Top up”, you accept the",
+				tariff: {
+					title: "Plan",
+					free: "Free",
+					"free-unlimited": "no time limit",
+					"free-editors": "Up to {count} editors",
+					"free-no-card": "No card required",
+					"seats-occupied": "{occupied} of {total} seats occupied",
+					company: "Company",
+					yearly: "Yearly",
+					"per-editor-per-month": "per editor per month",
+					"per-month": "per month",
+					"per-year": "per year",
+					editors: {
+						one: "editor",
+						few: "editors",
+						many: "editors",
+					},
+					autorenew: "Renews automatically, you can turn it off at any time",
+					"next-charge-without-method": "On {date}, {amount} is due. Link a card to pay automatically",
+					"next-charge-with-method": "Next charge on {date} — {amount} from {method}",
+					"will-become-free": "On {date}, you move to the free plan.",
+					"pay-disabled-reason": "Add editors or change the billing period",
+					"reset-seats": "Reset seats count",
+					"seats-count": "Seats count",
+					days: {
+						one: "day",
+						few: "days",
+						many: "days",
+					},
+					"prorated-for": "for",
+					"prorated-period": "{days} until {date}",
+					"prorated-then-month": "then {amount}/mo.",
+					"prorated-then-year": "then {amount}/yr",
+					"annual-upgrade": "{amount} per year",
+					"annual-upgrade-with-credit": "{amount} per year minus {credit} for the rest of the month",
+					"price-per-month-of-period": "{price} × {months} mo",
+					"yearly-legal-entity-unavailable": "Annual billing for legal entities is coming soon",
+					"proration-formula": "{seats} × {price} × {days} of {periodDays} = {amount}",
+					seats: {
+						one: "seat",
+						few: "seats",
+						many: "seats",
+					},
+					"days-of": {
+						one: "day",
+						few: "days",
+						many: "days",
+					},
+					"active-until": "Active until {date}, won't renew",
+					"autorenew-off": "Auto-renewal is off",
+					resume: "Resume subscription",
+					"resume-error": {
+						title: "Failed to resume subscription",
+						"not-active": "The subscription is not active. Refresh the page to see its current state",
+						"period-ended": "The paid period has already ended. Subscribe again",
+					},
+				},
+				"ai-balance": {
+					title: "AI balance",
+					balance: "Balance",
+				},
+				"payment-methods": {
+					title: "Payment method",
+					"add-card": "Add card",
+					"default-badge": "Default",
+					"set-default": "Make default",
+					actions: "{method} actions",
+					expires: "Valid until {expiry}",
+					"default-notice": "The subscription and AI balance top-ups are charged to the default card",
+					empty: {
+						title: "No card linked",
+						description: "It will be linked on the first subscription or AI balance payment",
+						bind: "Link card",
+					},
+					"delete-confirm": {
+						title: "Delete payment method?",
+						description: "{method} will no longer be used for payments.",
+					},
+				},
 				"change-plan": "Change plan",
 				"your-plan": "Your plan",
 				"current-plan": "Current plan",
@@ -3337,8 +4260,7 @@ const locale = {
 				"available-seats": "Available seats",
 				"next-charge-date": "Next charge date",
 				"next-charge-amount": "Next charge amount",
-				"will-become-free-tooltip":
-					"The next payment will be 0, because the organization has fewer occupied seats than {freeSeatsLimit}",
+				"will-become-free-tooltip": "Up to {freeSeatsLimit} editors are free.",
 				"load-error": "Failed to load billing information",
 				"legal-entity": {
 					title: "Switch to legal entity billing",
@@ -3373,7 +4295,13 @@ const locale = {
 						"Saved payment methods won't be deleted. You can delete them separately in the payment method section.",
 					close: "Keep subscription",
 					action: "Cancel subscription",
-					error: "Failed to cancel subscription",
+					error: {
+						title: "Failed to cancel subscription",
+						failed: "Try again. If the error persists, contact support",
+						"pending-payment":
+							"A subscription payment is being processed. You can cancel once it completes",
+						"not-active": "The subscription is not active. Refresh the page to see its current state",
+					},
 				},
 				payments: {
 					title: "Payment history",
@@ -3382,6 +4310,17 @@ const locale = {
 					amount: "Amount",
 					status: "Status",
 					empty: "No payments yet",
+					subscription: "“{plan}” subscription, {seats} {period}",
+					"seat-addition": "“{plan}” subscription, +{seats}",
+					seats: {
+						one: "seat",
+						few: "seats",
+						many: "seats",
+					},
+					periods: {
+						month: "for a month",
+						year: "for a year",
+					},
 					kinds: {
 						seat_purchase: "Seat purchase",
 						subscription_renewal: "Subscription renewal",
@@ -3414,8 +4353,6 @@ const locale = {
 				"bind-error": "Failed to start card binding",
 				"bind-failed": "Card was not bound",
 				"bind-pending": "Verifying card binding…",
-				"set-default-error": "Failed to set the default payment method",
-				"delete-error": "Failed to delete the payment method",
 				"make-another-default": {
 					title: "Make another payment method default",
 					description: "You must select new payment method as default before deleting the old one",
@@ -3457,9 +4394,6 @@ const locale = {
 				resources: "Resources",
 				users: "Users",
 				billing: "Billing",
-				subscription: "Subscription",
-				"payment-methods": "Payment methods",
-				"ai-wallet": "AI credits",
 				"access-tokens": "Access tokens",
 				documents: "Documents",
 				repos: "Catalogs",
@@ -3472,6 +4406,15 @@ const locale = {
 				},
 			},
 			tokens: {
+				"empty-state": {
+					title: "No tokens yet",
+					description:
+						"A token gives external services access to catalogs as Git repositories through the Git API.",
+				},
+				"empty-search": {
+					title: "No results found",
+					description: "No matches for “{{query}}”. Check the spelling of the name.",
+				},
 				name: "Name",
 				"name-placeholder": "Enter token name",
 				"created-at": "Created at",
@@ -3497,7 +4440,7 @@ const locale = {
 		"invite-mismatch": {
 			title: "Email Address Mismatch",
 			message:
-				"The organization invitation was sent to a different email address. Please make sure you're using the correct account.",
+				"The organization invitation was sent to a different email address. Make sure you are using the correct account.",
 		},
 		"organization-access-denied": {
 			title: "Organization not found",
@@ -3534,6 +4477,11 @@ const locale = {
 					"We’ll store this catalog in the <code>{{repositoryName}}</code> repository. The repository name will be used in the catalog URL and can’t be changed after publishing.",
 				"repository-name": "Repository name",
 			},
+		},
+		"git-maintenance-alert": {
+			title: "Maintenance in progress",
+			description:
+				"Catalog sync is temporarily unavailable. You can keep working: your changes are saved locally and can be published once maintenance is over.",
 		},
 		"subscription-inactive-alert": {
 			title: {
@@ -3586,6 +4534,83 @@ const locale = {
 		"on-change": "Notify on change",
 		"on-both": "Notify on creation or change",
 		disabled: "Do not notify",
+		center: {
+			"read-all": "Read all",
+			filters: "Filters",
+			reset: "Reset all",
+			period: "Period",
+			author: "Author",
+			view: "View",
+			grouping: {
+				title: "Grouping",
+				none: "No grouping",
+				catalog: "By catalog",
+				actor: "By author",
+			},
+			catalog: "Catalog",
+			"catalog-placeholder": "Find a catalog...",
+			"filtered-title": "Nothing found",
+			filtered: "No notifications match the filters.\nChange or reset them",
+			"reset-filters": "Reset filters",
+			unread: "Unread",
+			all: "All",
+			"action-required": "Action required",
+			periods: {
+				today: "Today",
+				yesterday: "Yesterday",
+				"last-7-days": "Last 7 days",
+				"last-30-days": "Last 30 days",
+				older: "Older than 30 days",
+			},
+			loading: "Loading...",
+			error: "Failed to load notifications",
+			"all-read-title": "No new notifications",
+			"all-read": "You are all caught up",
+			"show-all": "Show all",
+			empty: "No notifications yet",
+			deleted: "The article is deleted and cannot be opened",
+			"no-access": "No access to the article",
+			why: "Why did I get this",
+			"mark-read": "Mark as read",
+			"mark-unread": "Mark as unread",
+			more: "Notification actions",
+			"sign-in": "Sign in to get notifications",
+			due: "due {{date}}",
+			"due-prefix": "due",
+			articles: { one: "article", few: "articles", many: "articles" },
+			"catalog-not-loaded": {
+				title: "The catalog “{{catalog}}” is not loaded",
+				description: "Load it to open the article.",
+				load: "Load",
+			},
+			heading: {
+				"article-changed": "Changes in the article “{{title}}”",
+				"article-changed-many": "Changes in the catalog “{{title}}” · {{count}}",
+				"branch-changed": "Changes in the branch “{{title}}” · {{count}}",
+				"catalog-created": "Catalog “{{title}}” created",
+				subscribed: "You were subscribed to the catalog “{{title}}”",
+				"mention-article": "You were mentioned in the article “{{title}}”",
+				"mention-comment": "You were mentioned in a comment on the article “{{title}}”",
+				"comment-new": "New comment on the article “{{title}}”",
+				"comment-reply": "Reply in a discussion on the article “{{title}}”",
+				"review-assigned": "You were assigned as a reviewer: “{{title}}”",
+				"review-approved": "Merge request approved: “{{title}}”",
+				"review-merged": "Merge request merged: “{{title}}”",
+			},
+			reason: {
+				addressee: "You are among the recipients in the article settings",
+				"addressee-broadcast": "An announcement for you",
+				mentioned: "You were mentioned",
+				participant: "You take part in this discussion",
+				author: "You created or changed this article",
+				reviewer: "You review this request",
+				owner: "You own the catalog “{{catalog}}”",
+				article_subscription: "You are subscribed to this article",
+				section_subscription: "You are subscribed to the section of this article",
+				catalog_subscription: "You are subscribed to the catalog “{{catalog}}”",
+				branch_subscription: "You are subscribed to this branch",
+			},
+		},
 	},
 	export: {
 		name: "Export",
@@ -3595,11 +4620,43 @@ const locale = {
 			category: "Section to ZIP",
 			process: "Preparing to export ZIP archive",
 		},
+		form: {
+			description: "Customize content and formatting.",
+			titlePage: "Title page",
+			titlePageDescription: "Add a title page with the catalog/section name and basic information.",
+			tocPage: "Table of contents",
+			titleNumber: "Section numbering",
+			titleNumberDescription: "Automatic numbering of article titles",
+			articleTitle: "Article title",
+			hideChildLinks: "No list of child articles",
+			hideChildLinksDescription: "Don't add the automatic list of child articles to sections without text.",
+			template: "Custom template",
+			more: "More",
+		},
 		docx: {
 			catalog: "Catalog to DOCX",
 			article: "Article to DOCX",
 			category: "Section to DOCX",
 			process: "Preparing to export DOCX document",
+			form: {
+				title: {
+					catalog: "Export catalog to DOCX",
+					category: "Export section to DOCX",
+					article: "Export article to DOCX",
+				},
+				articleTitleDescription: "Add the article's title at the start of the document.",
+				templateDescription: "Use your own DOCX template: styles, headers and footers, a cover.",
+				download: "Download DOCX",
+				exporting: "Exporting...",
+				unsupported: {
+					checking: "Checking that every element is supported in DOCX...",
+					title: "Unsupported elements in articles",
+					show: "Show",
+					hide: "Hide",
+					article: "Article",
+					elements: "Elements",
+				},
+			},
 		},
 		pdf: {
 			catalog: "Catalog to PDF",
@@ -3616,21 +4673,10 @@ const locale = {
 					category: "Export section to PDF",
 					article: "Export article to PDF",
 				},
-				description: "Customize content and formatting.",
-				titlePage: "Title page",
-				titlePageDescription: "Add a title page with the catalog/section name and basic information.",
-				tocPage: "Table of contents",
 				tocPageDescription:
 					"Add a section with a table of contents, where the catalog sections and page numbers will be listed.",
-				titleNumber: "Section numbering",
-				titleNumberDescription: "Automatic numbering of article titles",
-				articleTitle: "Article title",
 				articleTitleDescription: "Print the article's title at the top of the first page.",
-				template: "Custom template",
-				templateDescription: {
-					body: "Use custom CSS styles to format the PDF.",
-					more: "More",
-				},
+				templateDescription: "Use custom CSS styles to format the PDF.",
 				openPrint: "Open print dialog",
 				savePdf: "Save PDF",
 				printDialog: 'In the print dialog select "Save as PDF"',
@@ -3645,14 +4691,14 @@ const locale = {
 			saveError: {
 				title: "Couldn't save the PDF",
 				diagnosis:
-					"Gramax can't write the file {name}: you don't have write access to this folder, or the file is open in another program. The catalog hasn't changed.",
+					"Gramax can't write the file {{name}}: you don't have write access to this folder, or the file is open in another program. The catalog hasn't changed.",
 				recipe: "Choose another location or close the file, then save again.",
 				chooseAnotherLocation: "Choose another location",
 			},
 
 			error: {
 				title: "Error exporting to PDF",
-				message: "Something went wrong during the export to PDF",
+				message: "Could not export the PDF. Try again.",
 			},
 		},
 	},
@@ -3775,7 +4821,6 @@ const locale = {
 	storage: "Storage",
 	strike: "Strikethrough",
 	style: "Style",
-	switch: "Switch",
 	sync: "Synchronize",
 	synchronization: "Synchronizing...",
 	theme: {
@@ -3796,6 +4841,13 @@ const locale = {
 		today: "Today",
 		"last-7-days": "Last 7 days",
 		all: "All",
+		"open-folder": "Open logs folder",
+	},
+	window: {
+		minimize: "Minimize",
+		maximize: "Maximize",
+		restore: "Restore Down",
+		close: "Close",
 	},
 	"log-level": {
 		title: "Log level",
@@ -3936,19 +4988,38 @@ const locale = {
 	"check-file-path": "Check if the file path is correct",
 	"check-fs": "File Structure",
 	"check-icons": "Icons",
+	"check-title": "Title",
 	"check-images": "Images",
+	"check-scenarios": "Scenarios",
 	"check-links": "Links",
 	"check-unsupported": "Unsupported elements",
-	"check-content": "Articles",
+	"check-markup": "Articles",
 	"check-comments": "Comments",
 	"check-aliases": "Additional paths",
+	"check-title-rule": "An article must have a title",
+	"check-markup-rule": "Article markup must be valid",
+	"check-links-rule": "Links must lead to existing articles",
+	"check-scenarios-rule": "Scenario steps and choices must be filled in and connected",
+	"check-images-rule": "Images must be in the catalog",
+	"check-diagrams-rule": "Diagram files must be in the catalog",
+	"check-icons-rule": "Icons must be in the catalog",
+	"check-unsupported-rule": "Elements must be supported by Gramax",
+	"check-comments-rule": "Comments must be attached to text",
+	"check-aliases-rule": "Additional paths must not overlap",
+	"check-group-errors": "Errors",
+	"check-group-warnings": "Warnings",
+	"check-group-passed": "No issues",
+	"check-group-running": "Checking",
+	"check-passed": "No issues",
+	"check-intro":
+		"Finds what would break for readers: broken links, untitled articles, missing files. Errors block publishing the catalog, warnings do not.",
+	"check-catalog-failed": "Could not check the catalog",
 	"choose-header": "Choose header",
 	"clarifying-tags": "Clarifying tags",
 	"click-to-copy": "Click to copy",
 	"clone-branch-not-found":
-		"This can happen in two cases: the branch was deleted or created but not published. Request a new link.",
-	"clone-error-desc1": "Check if the repository exists",
-	"clone-error-desc2": "Also, make sure you have the rights to edit it.",
+		"The storage has no branch the link points to: it was deleted, or it has not been published yet. The catalog was not loaded.\nAsk the sender for a new link, or load the catalog on the default branch.",
+	"clone-branch-not-found-title": "Branch {{branch}} not found",
 	"clone-fail": "Failed to load catalog",
 	"close-comment": "Close comment",
 	"exit-edit-mode": "Are you sure you want to exit edit mode?",
@@ -3977,8 +5048,7 @@ const locale = {
 	"delete-fragment-confirm": "Are you sure you want to delete the fragment?",
 	"delete-fragment-confirm-not-use": "This fragment is not used in any articles",
 	"delete-fragment-desc": "You are about to delete a fragment that is currently used in the following articles:",
-	"delete-fragment-warn":
-		"After deleting the fragment, articles where it was used will display errors instead of the removed fragment",
+	"delete-fragment-warn": "Articles that used this fragment will show an error in its place.",
 	"deleting-fragment-in-use": "Deleting fragment in use",
 	"desktop-settings.target-directory-description": "Folder on the local disk where catalogs for editing are located",
 	"display-on-homepage": "Display on homepage",
@@ -3987,13 +5057,15 @@ const locale = {
 	"empty-field": "Empty field",
 	"enter-branch-name": "Enter branch name",
 	"enter-fragment-text": "Enter fragment text",
-	"error-expand": "Show details",
 	"error-mail": "The email provided is incorrect.",
 	"error-sing-in": "Sign in error",
-	"error-occured": "An error occurred while displaying the documentation.",
+	"error-occured": "Could not display the documentation. Reload the page and try again.",
 	"export-disabled": "Add an article to export",
 	"disabled-reason": {
 		"publish-no-selection": "Select the changes you want to publish",
+		"publish-unresolved-conflicts": "Resolve all article conflicts before publishing",
+		"publish-article-errors": "Fix the errors in {{articles}}",
+		"publish-checking": "Wait for the article check to finish",
 		"publish-no-access": "No access to the repository. Check the token in the storage settings",
 		"merge-unresolved": "Resolve all the conflicts to continue the merge",
 		"view-editing-other": "Save or cancel the changes to the current view first",
@@ -4009,7 +5081,7 @@ const locale = {
 		"inline-image-block-parts": "Remove the caption and the image editor changes first",
 	},
 	"file-content": "File content",
-	"file-download-error-message": "It may have been moved or deleted.",
+	"file-download-error-message": "The file may have been moved or deleted.",
 	"file-download-error-title": "Failed to download file",
 	"find-branch": "Search branch",
 	"for-certain-users": "For certain users",
@@ -4024,9 +5096,12 @@ const locale = {
 	"in-article": "In the article",
 	"in-branch": "To branch",
 	"incorrects-icons": "Incorrect icons",
+	"incorrects-scenarios": "Scenario errors",
 	"incorrects-paths": "Incorrect paths",
 	"incorrects-unsupported": "Elements",
 	"incorrects-content": "Incorrect syntax",
+	"incorrects-title": "What to do",
+	"missing-title-hint": "Add a title to the article",
 	"incorrects-comments": "Unassigned comments",
 	"incorrects-aliases": "Conflicting paths",
 	"alias-taken": "This path is already in use or matches an existing article path",
@@ -4034,12 +5109,12 @@ const locale = {
 	"alias-shadowed": "An article already exists at this path — the path will never work",
 	"alias-duplicate": "Taken by {{winner}} — the path will not work here",
 	"alias-broken-moved": "Invalid moved date: {{moved}}",
-	"markdown-error": "Incorrect markdown",
+	"markdown-error": "Incorrect Markdown",
 	"info-text": "Information",
 	"init-git-version-control": "Initialize Git",
-	"invalid-index": "Index does not meet the requirements!",
+	"invalid-index": "There is no annotation with that number.",
 	"invalid-credentials-title": "Failed to connect",
-	"invalid-credentials-text": "Please check the accuracy of the entered information.",
+	"invalid-credentials-text": "Check the details you entered.",
 	"lab-text": "Note",
 	"leads-to-the-branch": "You are following a link that leads to a different branch.",
 	"leave-comment": "Leave a comment",
@@ -4054,7 +5129,6 @@ const locale = {
 	"no-encoding-symbols-in-url-no-dot": "URL can only contain Latin letters, numbers, and the symbols '-', '_'",
 	"no-headers": "(No headers)",
 	"no-such-function": "No such function!",
-	"not-found": "Not found",
 	"not-found2": "Not found",
 	"note-text": "Warning",
 	"numbero-of-unsolved-comments": "Number of unresolved comments",
@@ -4085,7 +5159,9 @@ const locale = {
 	"schemas-block": "Display “Schemas” block",
 	"select-all": "Select all",
 	"select-or-add-new": "Select or add new",
-	"share-access-token-not-installed": "Share Access Token not installed",
+	"share-access-token-not-installed":
+		"The link was not created: no key to sign access links with is set on the server.\nContact your administrator — access links do not work without the key.",
+	"share-access-token-not-installed-title": "Access links are not set up",
 	"send-comment": "Send comment",
 	"show-comment": "Show comment",
 	"show-comments": "Comments",
@@ -4199,6 +5275,19 @@ const locale = {
 				list: "List",
 				table: "Table",
 				kanban: "Kanban",
+				gantt: "Gantt",
+			},
+			gantt: {
+				start: "Start",
+				end: "End",
+				undated: "No dates:",
+				"one-date":
+					"One property, «{{name}}», sets both the start and the end. To stretch the task, choose another property for the end",
+				"no-dates": {
+					title: "Choose the dates",
+					description:
+						"Choose the properties with the start and end dates: the calendar buttons on the view panel",
+				},
 			},
 			"empty-state": {
 				"no-content": {
@@ -4297,7 +5386,6 @@ const locale = {
 				body: "The article text will be replaced with the template. If you do not want to lose it — cancel the insertion and move the text to another article.",
 			},
 		},
-		"choose-template": "Choose template",
 		"select-property": "Select property",
 	},
 	clear: "Clear",
@@ -4321,6 +5409,91 @@ const locale = {
 	"new-fragment": "New fragment",
 	"no-fragments": "No fragments in the current catalog",
 	"fragment-no-usages": "Fragment is not used in any articles",
+	"workspace-tools": {
+		"catalog-title": "Shared materials",
+		"group-fragments": "Fragments",
+		"group-templates": "Templates",
+		"group-skills": "Skills",
+		"scope-title": "the shared materials",
+		"fragment-loading": "The fragment will appear once the shared materials have loaded",
+		"fragment-failed": "Fragment {{id}} is not shown: the shared materials failed to load",
+		"reserved-name": "This name is taken by the shared materials",
+		"error-mismatch": "The shared materials folder holds another repository",
+		"error-empty": "The shared materials repository has no master branch",
+		"error-no-access":
+			"The shared materials repository was not found, or you have no access to it. Contact the workspace administrator.",
+		"error-unreadable": "Could not read the published shared materials",
+		"error-broken": "The shared materials repository may be damaged. Reload it.",
+		"error-no-server-source": "No Gramax Enterprise Server address is set to load the shared materials from",
+		loading: "Loading shared materials",
+		"update-failed": {
+			title: "Could not update the shared materials",
+			network: "The server is unreachable.",
+			"no-access": "No access to the repository.",
+			other: "The update failed.",
+			shown: "The last downloaded versions are shown.",
+			action: {
+				network: "Check your internet connection. The update is retried the next time the page loads.",
+				"no-access": "Ask the workspace administrator to give you access to the shared materials repository.",
+				other: "The update is retried the next time the page loads. If the error stays, tell the workspace administrator.",
+			},
+		},
+		error: {
+			title: "Failed to load shared materials",
+			close: "Close",
+			goto: "Open shared materials",
+		},
+		"reload-refused": {
+			title: "Could not reload the shared materials",
+			network:
+				"The server is unreachable, so the shared materials were not reloaded. Unpublished changes are kept. Check the connection and try again.",
+		},
+		reload: {
+			action: "Reload",
+			title: "Reload the shared materials?",
+			description: "Unpublished changes ({{count}}) will be lost.",
+			"description-uncounted": "Could not count unpublished changes. If there are any, they will be lost.",
+			cancel: "Cancel",
+			"in-progress": "Reloading the shared materials…",
+		},
+		scope: {
+			catalog: "Catalog",
+			workspace: "Workspace",
+		},
+		empty: {
+			fragment: "The workspace has no fragments yet",
+			template: "The workspace has no templates yet",
+			skill: "The workspace has no skills yet",
+		},
+		"empty-hint": {
+			fragment: "Add fragments to the shared materials, and they appear in every catalog of the workspace",
+			template: "Add templates to the shared materials, and they appear in every catalog of the workspace",
+			skill: "Add skills to the shared materials, and they appear in every catalog of the workspace",
+		},
+		none: {
+			fragment: "No fragments",
+			template: "No templates",
+			skill: "No skills",
+		},
+		unavailable: {
+			failed: "Failed to load shared materials",
+			absent: "Shared materials are not loaded yet",
+		},
+		untitled: "Untitled",
+		"no-content": "No content",
+		"disabled-empty": {
+			fragment: "An empty fragment cannot be inserted",
+			template: "An empty template cannot be chosen",
+			skill: "An empty skill cannot be attached",
+		},
+		"unpublished-label": "Unpublished changes",
+		unpublished:
+			"Shared materials (templates, fragments, skills, etc.) have unpublished changes. You see them in every catalog, other users do not. Publish them so that everyone sees the changes.",
+		open: {
+			"not-loaded": "Shared materials are not loaded yet. Try again later.",
+			hint: "Fragments, templates and skills shared by every catalog in the workspace",
+		},
+	},
 	ai: {
 		"search-prompts": "Search prompts",
 		"no-prompts": "No prompts found",
@@ -4333,15 +5506,15 @@ const locale = {
 			description: "Recognize speech from a media file",
 			click: "Record",
 			access: "Click to request access to the microphone",
-			"browser-denied": "Microphone access is denied. Allow access in browser settings",
-			"system-denied": "Microphone access is denied. Allow access in system settings",
+			"browser-denied": "The browser is blocking microphone access. Allow it in the browser settings.",
+			"system-denied": "The system is blocking microphone access. Allow it in the system settings.",
 			loading: "Checking microphone access...",
 			notSupported: "Your browser does not support microphone access",
 			recording: "Recording",
 			reset: "Click to reset recorded audio",
 			pause: "Click to pause",
 			resume: "Click to resume",
-			warningHomeSend: "You can't save audio from the home page",
+			warningHomeSend: "Audio cannot be saved from the home page.",
 			modal: "<p>After transcription, the recognized text will appear.</p><p>You can edit the text to improve its quality. To do this, click on the input field and edit it.</p>",
 			"limit-reached":
 				"The limit of 5 minutes has been reached. You can continue recording after saving the current audio.",
@@ -4350,8 +5523,8 @@ const locale = {
 				"<p><strong>Attention!</strong> The recognized text is not saved anywhere. If you want to save it, you can copy it to the clipboard.</p>",
 		},
 		responseError: {
-			title: "AI server response error",
-			body: `<p>Try again later or contact your administrator.<br/>If the error blocks work — create an issue in <a href="https://github.com/Gram-ax/gramax/issues">GitHub</a>.</p>`,
+			title: "The AI assistant did not answer",
+			body: "The AI service did not answer the request.\nTry again later. If the error keeps coming back, file an issue: {{issue}}.",
 		},
 		transcribtion: "Transcribtion...",
 		placeholder: {
@@ -4375,6 +5548,7 @@ const locale = {
 	"add-favorite": "Add to favorite",
 	"remove-favorite": "Remove from favorite",
 	favorites: "Favorite",
+	"unpublished-changes": "Unpublished changes",
 	home: "Home",
 	"favorites-articles": "Favorite articles",
 	"no-favorites-in-catalog": "No favorite article in the current catalog",
@@ -4405,6 +5579,27 @@ const locale = {
 	"change-theme": "Change theme",
 	"change-language": "Change language",
 	"new-section": "New section",
+	"add-widget": "Add widget",
+	"widget-html-drop": "Paste HTML code",
+	"widget-html-field-hint": "Add your own HTML code or insert an iframe to display an external resource",
+	"widget-html-browser-unsupported": "This browser does not support embedding this resource",
+	"widget-content": "Text block",
+	"widget-content-hint": "Text, links, headings, tables and pictures, just like in an article",
+	"widget-content-placeholder": "Start writing…",
+	"widget-content-unreadable": "Couldn't read this text block",
+	"widget-html-unreadable": "Couldn't load this widget's content",
+	"widget-html": "HTML",
+	"widget-html-hint": "Your own code or an embed: board, dashboard, video",
+	"widget-delete": "Delete widget",
+	"widget-empty": "Nothing here yet",
+	"widget-expand": "Open full screen",
+	"widget-collapse": "Collapse",
+	"widget-loading": "Loading…",
+	"widget-resize-tip": "Drag to resize",
+	"widget-html-invalid": "Embed one iframe with an HTTPS address",
+	"home-layout-invalid": "Check the widgets before saving the home page",
+	"home-layout-too-large": "The home page is too large: remove some images and files",
+	"widget-shared-tip": "Added by an administrator",
 	"add-section": "Add section",
 	"convert-to-folder": "Convert to folder",
 	"convert-to-folder-disabled-empty": "Can't convert to folder: the section is empty",
@@ -4415,7 +5610,7 @@ const locale = {
 	"folder-catalogs-count-few": "catalogs",
 	"folder-catalogs-count-many": "catalogs",
 	"go-back": "Back",
-	"drop-to-uncategorize-hint": "Drag a catalog here to return it to the main page.",
+	"drop-to-uncategorize-hint": "Drag a catalog here to take it out of the folder.",
 	"empty-section-title": "There's nothing here yet",
 	"empty-section-description": "Add catalogs by dragging them here.",
 	"drag-to-reorder-section": "Move section",
@@ -4439,7 +5634,14 @@ const locale = {
 	upload: "Upload",
 	"fileupload-description": "Drag & drop or click to browse",
 	"file-not-found": "File not found",
+	"files-not-pasted": {
+		title: "Some files were not pasted",
+		desc: "Gramax couldn't find these files where they were copied from: {{files}}. The elements that use them were not pasted; everything else was.\nAdd these files to the article manually.",
+		"desc-elsewhere":
+			"These files did not come over from another space: {{files}}. Only files that had loaded on screen before copying come over from there. The elements that use them were not pasted; everything else was.\nAdd these files to the article manually.",
+	},
 	"file-upload-failed": "Failed to insert files",
+	"file-upload-failed-one": "Failed to insert the file",
 	"open-in-supported-app": "Open in supported app",
 	welcome: {
 		empty: {
@@ -4469,10 +5671,10 @@ const locale = {
 			},
 		},
 	},
-	"try-later": "Please try again later",
+	"try-later": "Try again later",
 	"file-upload": {
 		"file-too-large": "File ${fileName} exceeds the maximum size of ${maxSizeBytes}.",
-		"invalid-file-type": "File ${fileName} is not an accepted file type.",
+		"invalid-file-type": "The file ${fileName} is of a type you cannot upload.",
 		"single-file-too-large": "File exceeds the maximum size of ${maxSizeBytes}.",
 		"some-files-too-large": "Some files exceed the maximum size of ${maxSizeBytes}",
 		"too-many-files": "You can only upload a maximum of ${maxFiles} files",
@@ -4482,7 +5684,8 @@ const locale = {
 		of: "of",
 		page: "Page",
 		pages: "Pages",
-		"preview-error": "Unfortunately, file {fileName} is not supported for preview",
+		"preview-error": "Preview is not available for {fileName}. Download the file to open it.",
+		ready: "Preview",
 		"render-error": "Failed to render this file",
 		sheet: "Sheet",
 		sheets: "Sheets",
@@ -4559,11 +5762,11 @@ const locale = {
 			},
 		},
 		"discard-homepage-changes": {
-			title: "Discard changes?",
-			body: "You have unsaved changes to the homepage layout. If you discard them, they will be lost.",
+			title: "Save changes?",
+			body: "If you exit without saving, changes to the homepage will be lost.",
 			buttons: {
-				primary: "Discard",
-				secondary: "Continue editing",
+				primary: "Save",
+				secondary: "Don't save",
 			},
 		},
 		"leave-edit-mode": {
@@ -4607,14 +5810,39 @@ const locale = {
 			},
 		},
 	},
+	conditions: {
+		title: "Display condition",
+		"if-title": "If",
+		"then-title": "Then",
+		source: "Choose a question",
+		"any-of": "Any of the answers is selected",
+		"select-option": "Select at least one answer",
+		remove: "Remove condition",
+		or: "or",
+		broken: "The condition does not work: the source answer was deleted",
+		fix: "Fix",
+		edit: "Edit",
+		"show-source": "Show the source answer",
+		links: {
+			shows: "Shows: {{count}}",
+			"shows-aria": "Shows {{items}}",
+			title: "Linked items",
+			empty: "This answer has no linked items",
+			items: {
+				one: "item",
+				few: "items",
+				many: "items",
+				other: "items",
+			},
+		},
+	},
 	quiz: {
 		info: {
 			title: "Questions",
+			settings: "Test and survey settings",
 			question: "Question",
 			answered: "Answered",
 			total: "Total",
-			send: "Send answers",
-			retake: "Retake test",
 			statistics: {
 				title: "Statistics",
 				"correct-answers": "Correct answers",
@@ -4622,8 +5850,49 @@ const locale = {
 				failed: "Failed",
 			},
 		},
+		footer: {
+			ready: {
+				title: "All set to send",
+				description: "All required questions are answered",
+			},
+			unanswered: {
+				title: "Required questions left",
+				one: "{{count}} question is not answered",
+				few: "{{count}} questions are not answered",
+				many: "{{count}} questions are not answered",
+				other: "{{count}} questions are not answered",
+			},
+			invalid: {
+				title: "Check your answers",
+				description: "Some fields are filled in incorrectly",
+			},
+			send: "Send answers",
+			sending: "Sending answers…",
+			"sending-button": "Sending…",
+			sent: "Answers sent",
+			"sent-at": "Today, {{time}}",
+			passed: "Test passed",
+			failed: "Test failed",
+			result: "Result",
+			score: "{{correct}} of {{total}}",
+			"no-mistakes": "All answers are correct",
+			mistakes: {
+				one: "{{count}} mistake is marked in the questions above",
+				few: "{{count}} mistakes are marked in the questions above",
+				many: "{{count}} mistakes are marked in the questions above",
+				other: "{{count}} mistakes are marked in the questions above",
+			},
+			retake: "Start over",
+			"error-title": "Couldn't send",
+			"error-description": "Your answers are saved on this device. Check your connection.",
+			"continue-editing": "Keep editing",
+			retry: "Retry",
+		},
 		settings: {
-			name: "Quiz settings",
+			"shuffle-questions": {
+				title: "Shuffle questions",
+				description: "Each reader sees the questions in random order",
+			},
 			"show-answers": {
 				title: "Show answers",
 				description: "Show answers to the questions after the test is completed",
@@ -4637,17 +5906,105 @@ const locale = {
 				description: "The count of correct answers to pass the test",
 				placeholder: "Number between 0 and 100",
 			},
+			mode: {
+				title: "Type",
+				test: "Test",
+				"test-description": "Checks answers and scores them",
+				survey: "Survey",
+				"survey-description": "Only collects answers",
+			},
+			"survey-retake": {
+				title: "Allow refilling",
+				description: "Allow users to fill in the survey again",
+			},
+			recipients: {
+				description: "Who gets an email when the survey is filled in",
+				groups: {
+					title: "Groups",
+					placeholder: "Select groups",
+				},
+				users: {
+					title: "Employees",
+					placeholder: "Search employees",
+				},
+				emails: {
+					title: "Addresses",
+					description: "Group and service mailboxes. Press Enter to add an address",
+					placeholder: "Enter an address",
+					invalid: "Invalid addresses: {{emails}}",
+				},
+				"user-question": {
+					title: "Employee from the answer",
+					description: "Every employee selected in this question gets the email",
+					placeholder: "Not selected",
+				},
+			},
 		},
 		"answer-placeholder": {
-			edit: "Here will be the field for entering text",
 			render: "Write the answer",
 		},
-		"required-questions": "Please answer all required questions",
+		select: {
+			placeholder: "Choose an option",
+			correct: "Correct answer",
+		},
+		user: {
+			placeholder: "Choose an employee",
+			"not-found": "No employees found",
+			"signed-in-only": "Only signed-in users can answer this question",
+		},
+		date: {
+			placeholder: "Choose a date",
+			"range-placeholder": "Choose a period",
+		},
+		number: {
+			placeholder: "Enter a number",
+			errors: {
+				"not-a-number": "Enter a number",
+				min: "The value must be at least {{limit}}",
+				max: "The value must be at most {{limit}}",
+				step: "The value must be a multiple of {{limit}}",
+			},
+		},
+		slider: {
+			"not-selected": "Not selected",
+		},
+		rating: {
+			value: "{{value}} of {{max}}",
+		},
+		ranking: {
+			"correct-order": "Correct order",
+			top: "Only the first {{count}} count",
+		},
+		matrix: {
+			"rows-required": "Answer in every row",
+			"not-applicable": "Not applicable",
+			"per-row": "Choose {{min}} to {{max}} per row",
+		},
+		field: {
+			required: "Fill in the field",
+			errors: {
+				email: "Enter an email like name@example.com",
+				phone: "Enter a phone number like +7 900 123-45-67",
+				url: "Enter a link like https://example.com",
+				pattern: "The answer does not match the required format",
+				"min-length": "At least {{value}} characters",
+				"max-length": "At most {{value}} characters",
+			},
+		},
+		condition: {
+			announce: {
+				shown: "Now shown: {{titles}}.",
+				hidden: "No longer shown: {{titles}}.",
+				options: "Answer options changed: {{titles}}.",
+			},
+		},
 	},
 	or: "or",
 	errors: {
-		"workspace-path-not-found": "Space with path {{path}} not found",
-		"workspace-access-denied": "No access to the space in the directory:",
+		"workspace-path-not-found":
+			"There is no longer a space at {{path}}: the folder was moved, renamed or deleted. Gramax deleted nothing.\nPick a space again, or connect it at its new path.",
+		"workspace-path-not-found-title": "Space not found",
+		"workspace-access-denied": "The operating system does not let Gramax open the space folder:",
 		"workspace-access-denied-title": "No access to the space",
 		"workspace-access-denied-other": "Check the permissions on this directory.",
 		"workspace-access-denied-macos":
@@ -4852,7 +6209,7 @@ const locale = {
 		unreachable: "Unreachable Git Objects",
 		prunable: "Unreachable LFS Objects",
 		cleanup: "Cleanup",
-		error: "Failed to load storage stats",
+		error: "Failed to load storage stats. Try again.",
 		retry: "Retry",
 		confirm: {
 			title: "Confirm cleanup",
@@ -5077,10 +6434,10 @@ const locale = {
 			replace_catalog_item: "Updating article",
 			delete_catalog_item: "Deleting article",
 			move_catalog_item: "Moving article",
-			git_inspect: "Reading git changes",
-			git_discard: "Discarding git changes",
-			git_branch: "Working with git branches",
-			git_restore: "Restoring files from git",
+			git_inspect: "Reading Git changes",
+			git_discard: "Discarding Git changes",
+			git_branch: "Working with Git branches",
+			git_restore: "Restoring files from Git",
 			read_agent_skill: "Reading skill",
 			read_agent_skill_planning: "Creating plan",
 			read_agent_skill_diagrams: "Checking diagram format",
@@ -5116,7 +6473,7 @@ const locale = {
 			general: "General",
 			"compress-images": "Image Compression",
 			services: "Services",
-			updates: "Auto-updates",
+			updates: "Updates",
 			diagnostics: "Diagnostics",
 			"experimental-features": "Experimental",
 			editor: "Editor",
@@ -5134,8 +6491,8 @@ const locale = {
 				description: "Endpoints Gramax connects to. Change them only for your own deployments.",
 			},
 			updates: {
-				title: "Auto-updates",
-				description: "How the app checks for and installs new versions.",
+				title: "Updates",
+				description: "The app checks for new versions every 12 hours. You can check manually at any time.",
 			},
 			diagnostics: {
 				title: "Diagnostics",
@@ -5173,6 +6530,7 @@ const locale = {
 				placeholder: "Select theme",
 				light: "Light",
 				dark: "Dark",
+				system: "System",
 			},
 		},
 		"compress-images": {
@@ -5224,6 +6582,40 @@ const locale = {
 			troubleshooting: {
 				title: "Troubleshooting",
 				description: "Export a log archive to attach to a bug report or support request.",
+			},
+			send: "Send trace",
+			enable: "Turn tracing on",
+			save: "Save the trace",
+			"retry-hint":
+				"Does the error keep happening? Turn tracing on — the next occurrence lands in the recording. With it we work the problem out faster.",
+			"retry-hint-recording":
+				"Tracing is on. Repeat the action and save the recording — attach the file to your support request, it helps us work the problem out faster.",
+			"retry-hint-report": "Does the error keep happening? Create an {{issue}} and include the error text.",
+			"report-issue": "issue on GitHub",
+			recording: "Diagnostics enabled",
+			"stop-recording": "Stop",
+			discard: "Discard",
+			confirm: {
+				title: "Send trace?",
+				description:
+					"The archive will contain the names of your catalogs, articles and branches, plus the time and duration of operations. Article content is not sent.",
+				retention: "The archive is deleted automatically after 30 days.",
+				submit: "Send",
+			},
+			sent: {
+				title: "Trace sent",
+				description: "The recording is with us, and its code is below.",
+				instruction:
+					"Quote the code in {{issue}} or in your message to support — it is how we find the recording.",
+				copy: "Copy",
+				copied: "Copied",
+				done: "Copy and close",
+			},
+			failed: {
+				title: "Could not send the trace",
+				description: "The server did not answer. The recording is intact and stayed on this device.",
+				instruction: "Save the archive and attach it to {{issue}} — we will go through it by hand.",
+				save: "Save archive",
 			},
 		},
 		updates: {

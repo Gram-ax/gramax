@@ -19,10 +19,15 @@ const LFS_ACCESS_DENIED = "remote: access denied";
 
 /** libgit2's error classes (`git_error_t`) and codes (`git_error_code`, as their absolute value). */
 const GIT_CLASS_OS = 2;
+const GIT_CLASS_REFERENCE = 4;
 const GIT_CLASS_NET = 12;
 const GIT_CLASS_SSL = 16;
 const GIT_CLASS_HTTP = 34;
 const GIT_CERTIFICATE = 17;
+const GIT_ENOTFOUND = 3;
+const GIT_EUNBORNBRANCH = 9;
+/** A file another process holds: a ref lock, a sharing violation, a permission refused for the moment. */
+const GIT_ELOCKED = 14;
 
 /**
  * How libgit2's transports word a server they cannot reach, the system's own words included — refused, reset or
@@ -123,6 +128,8 @@ export class LibGit2Error extends Error {
 	code?: GitErrorCode;
 	/** libgit2's error class (`git_error_t`), which tells a failure on the way to the server from a local one. */
 	klass?: number;
+	/** libgit2's `git_error_code` as its absolute value, as `Error::code()` in `crates/git/src/error.rs` reports it. */
+	rawCode?: number;
 	data?: { [key: string]: string };
 	command?: string;
 	/** libgit2's own text: `message` also carries the call arguments (paths, author) for diagnostics. */
@@ -143,6 +150,7 @@ export class LibGit2Error extends Error {
 		this.reason = reason;
 		this.command = command;
 		this.klass = klass;
+		this.rawCode = code;
 		this.code = fromRaw(subset, klass, code, message, command);
 		this.data = makeData(this.code, code, reason);
 	}
@@ -160,7 +168,8 @@ export interface PushDeclinedByRemoteData {
  * see `RemoteMessages::attach` in `crates/git/src/remote_message.rs`.
  */
 export const splitRemoteMessage = (message: string): PushDeclinedByRemoteData => {
-	const [status, ...rest] = message.split("\n\n");
+	// `rustcall` appends the call's arguments as `\nArgs:{…}`; they are neither status nor server text.
+	const [status, ...rest] = message.replace(/\nArgs:[\s\S]*$/, "").split("\n\n");
 	const remoteMessage = rest.join("\n\n").trim();
 	return { status: status.trim(), remoteMessage: remoteMessage || undefined };
 };
@@ -253,6 +262,9 @@ export const fromRaw = (
 		case eq(6, 3):
 			return GitErrorCode.LocalRepositoryNotFoundError;
 
+		// GIT_EAUTH: a 401 offering no scheme libgit2 can answer. Some hosts (Gitverse) send it for a deleted
+		// repository or one the token cannot see, where GitLab and GitHub send 404.
+		case eq(34, 16) && message.includes("server requires authentication that we do not support"):
 		case message.includes("unexpected http status code: 404") || code === 404:
 			return GitErrorCode.RemoteRepositoryNotFoundError;
 
@@ -316,6 +328,16 @@ export const fromRaw = (
 		default:
 			return undefined;
 	}
+};
+
+/** Proves the repository broken: nothing to open, or a HEAD that leads nowhere. A lock or an unclassified failure may pass. */
+export const isBrokenRepositoryError = (error: unknown): boolean => {
+	if (!(error instanceof LibGit2Error) || error.rawCode === GIT_ELOCKED) return false;
+	if (error.code === GitErrorCode.HealthcheckFailed || error.code === GitErrorCode.LocalRepositoryNotFoundError)
+		return true;
+	return (
+		error.klass === GIT_CLASS_REFERENCE && (error.rawCode === GIT_ENOTFOUND || error.rawCode === GIT_EUNBORNBRANCH)
+	);
 };
 
 // biome-ignore lint/suspicious/noExplicitAny: idc

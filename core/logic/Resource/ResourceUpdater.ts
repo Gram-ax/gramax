@@ -1,7 +1,8 @@
-import type Path from "@core/FileProvider/Path/Path";
+import Path from "@core/FileProvider/Path/Path";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import type ResourceMovements from "@core/Resource/models/ResourceMovements";
+import { canonicalResource } from "@core/Resource/ResourceManager";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import { Level, span, trace } from "@ext/loggers/opentelemetry";
 import ParseError from "@ext/markdown/core/Parser/Error/ParseError";
@@ -38,9 +39,6 @@ export default class ResourceUpdater {
 			.filter((item) => !innerRefs?.some((ref) => ref.path.compare(item.ref.path)));
 
 		for (const item of itemsToUpdate) {
-			const oldResources: Path[] = [];
-			const newResources: Path[] = [];
-
 			try {
 				await parseContent(item, this._catalog, this._rc, this._parser, this._parserContextFactory);
 			} catch (e) {
@@ -51,30 +49,71 @@ export default class ResourceUpdater {
 
 			await item.parsedContent.write(async (p) => {
 				if (!p) return p;
-
-				p.parsedContext.getLinkManager().resources.forEach((resource) => {
-					const absolutePath = p.parsedContext.getLinkManager().getAbsolutePath(resource);
-					const newPath = movementMap.get(absolutePath.value);
-					if (!newPath) return;
-					oldResources.push(resource);
-					newResources.push(item.ref.path.getRelativePath(newPath));
-				});
-				if (!oldResources.length) return p;
-
-				const newEditTree = this._updateEditTree(p.editTree, { oldResources, newResources });
-				p.editTree = newEditTree;
-				this._updateInInlineMdComponent(newEditTree, { oldResources, newResources });
-
-				const context = await this._parserContextFactory.fromArticle(
-					item,
-					this._catalog,
-					convertContentToUiLanguage(this._rc.contentLanguage),
-				);
-				const markdown = await this._formatter.render(newEditTree, context);
-				await item.updateContent(markdown, false);
+				const links = p.parsedContext.getLinkManager();
+				const newPathOf = (resource: Path) => {
+					const newPath = movementMap.get(links.getAbsolutePath(resource).value);
+					return newPath ? item.ref.path.getRelativePath(newPath) : null;
+				};
+				const rewritten = await this._rewritten(item, p.editTree, links.resources, newPathOf);
+				if (!rewritten) return p;
+				p.editTree = rewritten.editTree;
+				await item.updateContent(rewritten.markdown, false);
 				return null;
 			});
 		}
+	}
+
+	/**
+	 * Points the articles' pictures, diagrams and attachments at the files' new places, keyed by the absolute old
+	 * path. Throws when an article refuses the write, so that the caller keeps the original file.
+	 */
+	@trace({ level: Level.Internal })
+	async moveResources(articles: Article[], movements: Map<string, Path>) {
+		for (const item of articles) {
+			await parseContent(item, this._catalog, this._rc, this._parser, this._parserContextFactory);
+			let markdown: string | null = null;
+			await item.parsedContent.write(async (p) => {
+				if (!p) return p;
+				const resources = p.parsedContext.getResourceManager();
+				const newPathOf = (resource: Path) => {
+					const newPath = movements.get(canonicalResource(resources.getAbsolutePath(resource)));
+					// "./../b/x.png" -> "../b/x.png": the way people write it.
+					return newPath
+						? new Path(item.ref.path.getRelativePath(newPath).value.replace(/^\.\/(?=\.\.\/)/, ""))
+						: null;
+				};
+				markdown = (await this._rewritten(item, p.editTree, resources.resources, newPathOf))?.markdown ?? null;
+				return null;
+			});
+			if (markdown !== null) await item.editContent(markdown);
+		}
+	}
+
+	/** The edit tree and markdown with each moved resource at `newPathOf` it; `null` -- none of them moved. */
+	private async _rewritten(
+		item: Article,
+		editTree: JSONContent,
+		resources: Path[],
+		newPathOf: (resource: Path) => Path | null,
+	): Promise<{ editTree: JSONContent; markdown: string } | null> {
+		const oldResources: Path[] = [];
+		const newResources: Path[] = [];
+		for (const resource of resources) {
+			const newPath = newPathOf(resource);
+			if (!newPath) continue;
+			oldResources.push(resource);
+			newResources.push(newPath);
+		}
+		if (!oldResources.length) return null;
+
+		const newEditTree = this._updateEditTree(editTree, { oldResources, newResources });
+		this._updateInInlineMdComponent(newEditTree, { oldResources, newResources });
+		const context = await this._parserContextFactory.fromArticle(
+			item,
+			this._catalog,
+			convertContentToUiLanguage(this._rc.contentLanguage),
+		);
+		return { editTree: newEditTree, markdown: await this._formatter.render(newEditTree, context) };
 	}
 
 	@trace({ level: Level.Internal })

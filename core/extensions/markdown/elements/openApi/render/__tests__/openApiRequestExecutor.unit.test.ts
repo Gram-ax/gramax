@@ -58,7 +58,7 @@ describe("Try it out transport", () => {
 		// проходила бы даже если бы executor включился в вебе.
 		expect(executorFor("web")).toBeUndefined();
 		expect(executorFor("static")).toBeUndefined();
-		expect(executorFor("next")).toBeUndefined();
+		expect(executorFor("docportal")).toBeUndefined();
 		expect(executorFor("docportal")).toBeUndefined();
 	});
 });

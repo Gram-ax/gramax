@@ -1,5 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
+import { type Dependencies, type Dependency, DependencySet, propDependency } from "@core/ContentCache/Dependency";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
+import { resolveProp } from "@core/FileStructue/Item/ItemPropsUtils";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type { TableDB } from "@ext/tableDB/table";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
@@ -15,8 +17,9 @@ import type MarkdownParser from "../Parser";
 export default interface ParserContext {
 	getItemByPath(itemPath: Path): Item;
 	getRootLogicPath(): Path;
-	getArticle(): Article;
-	getCatalog(): ReadonlyCatalog;
+	/** `null` for a document outside a catalog: the home page text block. */
+	getArticle(): Article | null;
+	getCatalog(): ReadonlyCatalog | null;
 	getStorageId(): string;
 	getRootPath(): Path;
 	getBasePath(): Path;
@@ -32,6 +35,14 @@ export default interface ParserContext {
 	getEmbeddingRoot(): ParserContext;
 	/** Records this article, and every article whose parse embeds it, as taking content from the article scope `name`. */
 	dependOnScope(name: string): void;
+	/** Records a source of this article's parse, and of every parse that embeds it. */
+	dependOn(dependency: Dependency): void;
+	/** Records that this article's parse, and every parse that embeds it, rests on something no dependency can tell. */
+	markIncomplete(): void;
+	/** What this context and the articles it embedded have recorded so far. */
+	dependencies(): Dependencies;
+	/** Whether the parse takes nothing from memory: fragments parsed anew, table schemas read again from their files. */
+	parsesFromScratch(): boolean;
 	getWorkspaceManager(): WorkspaceManager;
 	getRepositoryProvider(): RepositoryProvider;
 	fp: FileProvider;
@@ -40,6 +51,9 @@ export default interface ParserContext {
 }
 
 export class ArticleParserContext implements ParserContext {
+	private readonly _dependencies = new DependencySet();
+	private _fromScratch = false;
+
 	constructor(
 		private _article: Article,
 		private _catalog: ReadonlyCatalog,
@@ -141,20 +155,35 @@ export class ArticleParserContext implements ParserContext {
 		this._embedding?.deref()?.dependOnScope(name);
 	}
 
+	dependOn(dependency: Dependency) {
+		this._dependencies.dependOn(dependency);
+		this._embedding?.deref()?.dependOn(dependency);
+	}
+
+	markIncomplete() {
+		this._dependencies.markIncomplete();
+		this._embedding?.deref()?.markIncomplete();
+	}
+
+	dependencies() {
+		return this._dependencies.snapshot();
+	}
+
+	parsesFromScratch(): boolean {
+		const root = this.getEmbeddingRoot();
+		return root === this ? this._fromScratch : root.parsesFromScratch();
+	}
+
+	/** From now on the parse takes nothing from memory, nor do the articles it embeds: a parse to check a cached one. */
+	fromScratch(): this {
+		this._fromScratch = true;
+		this._tablesManager = this._tablesManager.withoutMemory();
+		return this;
+	}
+
 	getProp(propName: string): any {
-		const variables = {};
-		let currentArticle = this.getArticle() as Item;
-		while (currentArticle) {
-			if (currentArticle.props[propName]) {
-				const match = currentArticle.props[propName];
-				if (typeof match !== "object") return match;
-				for (const [key, value] of Object.entries(match))
-					if (!(key in variables))
-						if (typeof value === "number") variables[key] = value.toString();
-						else variables[key] = value;
-			}
-			currentArticle = currentArticle.parent;
-		}
-		return variables;
+		const value = resolveProp(this._article, propName);
+		this.dependOn(propDependency(this._article.ref.path, propName, value));
+		return value;
 	}
 }

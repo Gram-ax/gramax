@@ -1,12 +1,24 @@
 import { cn } from "@core-ui/utils/cn";
+// biome-ignore lint/style/noRestrictedImports: fix in future
 import styled from "@emotion/styled";
+import { ConditionalReveal } from "@ext/conditions/components/ConditionalReveal";
 import { getLeftComponentByType } from "@ext/markdown/elements/answer/edit/logic/getLeftComponentByType";
 import { useAnswerProps } from "@ext/markdown/elements/answer/render/logic/useAnswerProps";
-import type { AnswerType, AnswerValueType } from "@ext/markdown/elements/answer/types";
+import type { AnswerType } from "@ext/markdown/elements/answer/types";
+import { useAnswerVisible } from "@ext/markdown/elements/question/render/logic/useQuestionVisibility";
+import {
+	useAnimateConditions,
+	useRestoreConditionFocus,
+} from "@ext/markdown/elements/question/render/logic/useRestoreConditionFocus";
 import type { QuizCorrect } from "@ext/markdown/elements/question/types";
 import { Skeleton } from "@ui-kit/Skeleton";
-import { type HTMLAttributes, memo, type ReactNode, useCallback, useMemo } from "react";
-import { getRenderComponentByType } from "../logic/getRenderComponentByType";
+import { type ComponentType, type HTMLAttributes, memo, type ReactNode, useCallback, useMemo } from "react";
+import { DateAnswerInput } from "./DateAnswerInput";
+import { NumberAnswerInput } from "./NumberAnswerInput";
+import { RatingAnswerInput } from "./RatingAnswerInput";
+import { ScaleAnswerInput } from "./ScaleAnswerInput";
+import { SliderAnswerInput } from "./SliderAnswerInput";
+import { UserAnswerInput } from "./UserAnswerInput";
 
 interface BaseAnswerContainerProps extends HTMLAttributes<HTMLDivElement> {
 	correct: QuizCorrect;
@@ -15,26 +27,11 @@ interface BaseAnswerContainerProps extends HTMLAttributes<HTMLDivElement> {
 	disabled?: boolean;
 }
 
-interface BaseComponentProps<T extends AnswerType> {
-	value: AnswerValueType<T>;
-	onClick?: () => void;
-}
-
-interface BaseAnswerProps extends Omit<BaseAnswerContainerProps, "onChange"> {
+interface AnswerProps {
 	type: AnswerType;
-	onChange: (value: AnswerValueType<AnswerType>) => void;
-	isSelected: boolean;
-	isCorrected: QuizCorrect;
-	state: string;
-	questionId?: string;
-	answerId?: string;
-}
-
-interface Props<T extends AnswerType = AnswerType> extends BaseComponentProps<T> {
-	type: T;
-	children: ReactNode;
-	answerId?: string;
-	questionId?: string;
+	questionId: string;
+	answerId: string;
+	children?: ReactNode;
 }
 
 const baseClassName =
@@ -84,61 +81,56 @@ export const BaseAnswerContainer = memo(
 	},
 );
 
-const BaseAnswer = memo((props: BaseAnswerProps): JSX.Element => {
-	const { type, answerId, questionId, onChange, isSelected, isCorrected, state, children, ...restProps } = props;
+const ChoiceAnswer = memo(({ type, questionId, answerId, children }: AnswerProps): JSX.Element => {
+	const { isCorrected, setAnswer, value, state } = useAnswerProps(questionId, answerId);
+	const visible = useAnswerVisible(questionId, answerId);
+	const restoreFocus = useRestoreConditionFocus();
+	const animate = useAnimateConditions();
+	const isSelected = !!value;
 
 	const LeftComponent = useMemo(() => getLeftComponentByType({ type, value: isSelected }), [type, isSelected]);
 
-	const onClick = useCallback(() => {
-		onChange?.(!isSelected);
-	}, [onChange, isSelected]);
+	const onClick = useCallback(
+		() => setAnswer(questionId, answerId, !isSelected),
+		[setAnswer, questionId, answerId, isSelected],
+	);
 
 	return (
-		<BaseAnswerContainer
-			{...restProps}
-			className="cursor-pointer"
-			correct={isCorrected}
-			disabled={state !== "answering"}
-			onClick={onClick}
-			selected={isCorrected === undefined && isSelected}
+		<ConditionalReveal
+			animate={animate}
+			closedClassName="-mt-[0.75em]"
+			onHideWithFocus={restoreFocus}
+			visible={visible}
 		>
-			{state === "loading" && <Skeleton className="absolute top-0 left-0 w-full h-full" />}
-			<AnswerContent className={cn(state === "loading" && "invisible")}>
-				{LeftComponent}
-				<div>{children}</div>
-			</AnswerContent>
-		</BaseAnswerContainer>
+			<BaseAnswerContainer
+				className="cursor-pointer"
+				correct={isCorrected}
+				disabled={state !== "answering"}
+				onClick={onClick}
+				selected={isCorrected === undefined && isSelected}
+			>
+				{state === "loading" && <Skeleton className="absolute top-0 left-0 w-full h-full" />}
+				<AnswerContent className={cn(state === "loading" && "invisible")}>
+					{LeftComponent}
+					<div>{children}</div>
+				</AnswerContent>
+			</BaseAnswerContainer>
+		</ConditionalReveal>
 	);
 });
 
-export const Answer = memo(
-	({ type, answerId, questionId, ...props }: Omit<Props, "value" | "onClick">): JSX.Element => {
-		const { isCorrected, setAnswer, value, state } = useAnswerProps(questionId, answerId);
+const ANSWER_COMPONENTS: Partial<Record<AnswerType, ComponentType<AnswerProps>>> = {
+	radio: ChoiceAnswer,
+	checkbox: ChoiceAnswer,
+	date: DateAnswerInput,
+	user: UserAnswerInput,
+	number: NumberAnswerInput,
+	slider: SliderAnswerInput,
+	scale: ScaleAnswerInput,
+	rating: RatingAnswerInput,
+};
 
-		const onChange = useCallback(
-			(value: AnswerValueType<AnswerType>) => {
-				setAnswer(questionId, answerId, value);
-			},
-			[answerId, setAnswer, questionId],
-		);
-
-		const renderComponent = useMemo(() => {
-			return getRenderComponentByType({ type, value, onChange, disabled: state !== "answering" });
-		}, [type, value, onChange, state]);
-
-		if (renderComponent) return renderComponent;
-
-		return (
-			<BaseAnswer
-				{...(props as BaseAnswerProps)}
-				answerId={answerId}
-				isCorrected={isCorrected}
-				isSelected={!!value}
-				onChange={onChange}
-				questionId={questionId}
-				state={state}
-				type={type}
-			/>
-		);
-	},
-);
+export const Answer = memo((props: AnswerProps): JSX.Element => {
+	const Component = ANSWER_COMPONENTS[props.type];
+	return Component ? <Component {...props} /> : null;
+});

@@ -20,7 +20,7 @@ import findResourceArticle, {
 
 jest.mock("@app/resolveModule/env", () => ({
 	...jest.requireActual("@app/resolveModule/env"),
-	getExecutingEnvironment: jest.fn(() => "next"),
+	getExecutingEnvironment: jest.fn(() => "docportal"),
 }));
 
 /** The desktop or the web editor: the reader holds the whole clone. */
@@ -29,7 +29,7 @@ const inEditor = () => {
 		jest.mocked(getExecutingEnvironment).mockReturnValue("tauri");
 	});
 	afterEach(() => {
-		jest.mocked(getExecutingEnvironment).mockReturnValue("next");
+		jest.mocked(getExecutingEnvironment).mockReturnValue("docportal");
 	});
 };
 
@@ -278,7 +278,13 @@ describe("findResourceArticle", () => {
 		it("is served to a reader of the article with a file it shows", async () => {
 			const { ask, ownArticle, docs } = setup();
 
-			expect(await ask(visitor(), own)).toMatchObject({ article: ownArticle, owner: docs });
+			expect(await ask(visitor(), own)).toMatchObject({
+				article: ownArticle,
+				owner: docs,
+				absolutePath: new Path("docs/pic.png"),
+				insideOwner: true,
+				readableCatalog: null,
+			});
 			expect(await ask(visitor(), { ...own, src: new Path("pic.png") })).toMatchObject({
 				article: ownArticle,
 				owner: docs,
@@ -329,7 +335,13 @@ describe("findResourceArticle", () => {
 			expect(await ask(visitor(), request)).toMatchObject({ refused: "resource-outside-owner" });
 			const readsOther = visitor();
 			readsOther.addCatalogPermission("other", readPermission);
-			expect(await ask(readsOther, request)).toMatchObject({ article: ownArticle, owner: docs });
+			expect(await ask(readsOther, request)).toMatchObject({
+				article: ownArticle,
+				owner: docs,
+				absolutePath: new Path("other/shared.pdf"),
+				insideOwner: false,
+				readableCatalog: { name: "other" },
+			});
 		});
 
 		it("is refused the comments of the article, which its parse refers to", async () => {

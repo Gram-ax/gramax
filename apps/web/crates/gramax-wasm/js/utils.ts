@@ -6,6 +6,8 @@ const w = self as any;
 
 export const alloc = async (buffer: Uint8Array): Promise<number> => {
 	const ptr = await w.wasm._ralloc(buffer.byteLength);
+	// A failed allocation is a null pointer, and copying to it would overwrite the module's own memory.
+	if (!ptr) throw new Error(`wasm memory has no room for ${buffer.byteLength} bytes`);
 	const mem = new Uint8Array(w.wasm.wasmMemory.buffer);
 	mem.set(buffer, ptr);
 	return ptr;
@@ -19,7 +21,7 @@ export const str2ptr = async (s: string): Promise<[number, number]> => {
 
 export const ptr2str = (ptr: number) => {
 	const buffer_as_u8 = ptr2bytes(ptr);
-	if (buffer_as_u8?.buf.length == 0) return { buf: undefined, ok: buffer_as_u8.ok };
+	if (buffer_as_u8?.buf.length === 0) return { buf: undefined, ok: buffer_as_u8.ok };
 	const buffer_as_utf8 = decoder.decode(buffer_as_u8.buf);
 	return { buf: buffer_as_utf8, ok: buffer_as_u8.ok };
 };

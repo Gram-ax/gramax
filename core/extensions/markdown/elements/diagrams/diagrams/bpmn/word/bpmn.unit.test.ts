@@ -35,7 +35,7 @@ describe("BPMN DOCX export", () => {
 		await expect(bpmnWordLayout(props)).resolves.toEqual(["rendered-bpmn"]);
 	});
 
-	test.each(["next", "cli"])("uses the unsupported element in %s", async (environment) => {
+	test.each(["docportal", "cli"])("uses the unsupported element in %s", async (environment) => {
 		getExecutingEnvironment.mockReturnValue(environment);
 
 		await expect(bpmnWordLayout(props)).resolves.toEqual(["unsupported-bpmn"]);

@@ -3,8 +3,11 @@ import { Dropdown } from "@shared-pom/atoms/dropdown";
 import { getSourceDataFromEnv, getTestRepoInfoFromEnv } from "@utils/source";
 import { homeTest as test } from "@web/fixtures/home.fixture";
 import { ClonePom } from "@web/pom/clone.pom";
+import { hookHomePage } from "@web/utils/hookPages";
 
-test.use({});
+// Isolated by hand: the hook below wipes the workspace the way `reset` does before an isolated file's
+// first test, and `reset` then leaves the clone alone.
+test.use({ isolated: false });
 
 const source = getSourceDataFromEnv();
 const repo = getTestRepoInfoFromEnv();
@@ -13,8 +16,10 @@ const catalogTitle = "Автотест";
 
 test.describe
 	.serial("test-catalog", () => {
-		test("clone", async ({ homePage, sharedPage }) => {
-			test.slow();
+		test.beforeAll(async ({ freshWorkspace, sharedPage, basePage, startUrl }, testInfo) => {
+			test.setTimeout(testInfo.timeout * 3);
+			await freshWorkspace();
+			const homePage = await hookHomePage({ sharedPage, basePage, startUrl }, testInfo);
 
 			const clone = new ClonePom(homePage);
 			await clone.cloneWithNewStorage(source, {

@@ -1,4 +1,5 @@
 import Path from "@core/FileProvider/Path/Path";
+import { discardIntoTrash, discardTarget } from "@core/Resource/discardIntoTrash";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 
 type GitDiscardInput = {
@@ -39,7 +40,7 @@ export async function runGitDiscard({ app, input }: ToolExecutionContext): Promi
 			);
 		}
 
-		await gvc.discard(targetPaths);
+		await discardIntoTrash(discardTarget(app, catalog), targetPaths, () => gvc.discard(targetPaths));
 		await app.wm.current().refreshCatalog(catalogName);
 		return ok(
 			{

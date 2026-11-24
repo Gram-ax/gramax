@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { env } from "@utils/utils";
 import { withFileLock } from "./toolsRepoLock";
@@ -15,7 +15,7 @@ const resourceConfigPath = (resourceId: string) =>
 	join(env("ENTERPRISE_CONFIG_PATH"), "repositories", `${resourceId}.yaml`);
 
 /** Makes GES drop its cached config and read the files again. */
-const reloadGesConfig = async (): Promise<void> => {
+export const reloadGesConfig = async (): Promise<void> => {
 	const res = await fetch(`${gesUrl()}/enterprise/config/update`, { method: "POST" });
 	if (!res.ok) throw new Error(`GES config/update: ${res.status} ${await res.text()}`);
 };
@@ -32,6 +32,28 @@ export const snapshotResourceConfig = async (resourceId: string): Promise<() => 
 		await reloadGesConfig();
 	};
 };
+
+/**
+ * Remembers a file of the GES config (`groups.yaml`, `repositories/<id>.yaml`) as it is now, or that it is missing; the
+ * returned function puts it back and has GES read the config again. Hold `withStandConfigLock` around both.
+ */
+export const snapshotConfigFile = async (relativePath: string): Promise<() => Promise<void>> => {
+	const path = join(env("ENTERPRISE_CONFIG_PATH"), relativePath);
+	const content = await readFile(path, "utf8").catch(() => null);
+	return async () => {
+		if (content === null) await rm(path, { force: true });
+		else await writeFile(path, content);
+		await reloadGesConfig();
+	};
+};
+
+/** Reads a file of the GES config. */
+export const readConfigFile = (relativePath: string): Promise<string> =>
+	readFile(join(env("ENTERPRISE_CONFIG_PATH"), relativePath), "utf8");
+
+/** Writes a file of the GES config; `snapshotConfigFile` first, to put it back. */
+export const writeConfigFile = (relativePath: string, content: string): Promise<void> =>
+	writeFile(join(env("ENTERPRISE_CONFIG_PATH"), relativePath), content);
 
 /** One spec at a time changing the stand's GES config, across the run's workers. */
 export const withStandConfigLock = <T>(run: () => Promise<T>): Promise<T> => withFileLock("ges-stand-config", run);

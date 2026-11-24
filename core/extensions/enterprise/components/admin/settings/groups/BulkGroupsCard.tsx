@@ -1,6 +1,11 @@
+import { SsoGroupLicenseAlert } from "@ext/enterprise/components/admin/settings/components/SsoGroupLicenseAlert";
 import { useBulkGroupsCard } from "@ext/enterprise/components/admin/settings/groups/hooks/useBulkGroupsCard";
 import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
-import type { GroupMember, MemberAggregate } from "@ext/enterprise/components/admin/settings/members/model/Member";
+import {
+	type GroupMember,
+	isSsoGroup,
+	type MemberAggregate,
+} from "@ext/enterprise/components/admin/settings/members/model/Member";
 import { RepoAccessPickerDialog } from "@ext/enterprise/components/admin/settings/resources/dialog/RepoAccessPickerDialog";
 import { UserPickerDialog } from "@ext/enterprise/components/admin/settings/users/dialog/UserPickerDialog";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
@@ -47,7 +52,7 @@ export const BulkGroupsCard = (props: BulkGroupsCardProps) => {
 						isSaving={form.saving}
 						onClick={(e) => {
 							e.preventDefault();
-							form.submit();
+							void form.submit();
 						}}
 					/>
 				}
@@ -56,6 +61,7 @@ export const BulkGroupsCard = (props: BulkGroupsCardProps) => {
 				onOpenChange={(next) => !next && form.requestClose()}
 				sheetContent={
 					<div className="flex flex-col gap-6">
+						{groups.some(isSsoGroup) && <SsoGroupLicenseAlert />}
 						<section className="flex flex-col gap-6">
 							<FieldLabel className="text-base">{t("enterprise.admin.accesses")}</FieldLabel>
 							<SelectableTable

@@ -18,7 +18,7 @@
 			"!scripts/static/ensureCustomStyleLast.js",
 			"!scripts/plugins/vendor/**/*.js", // vendored minified third-party bundles
 			"!core/logic/FileProvider/Path/Path.ts",
-			"!apps/next/crates/**/*",
+			"!apps/docportal/crates/**/*",
 			"!core/styles/article.css", // it breaks :c
 			"!core/ui-kit/index.css",
 			"!.cargo/**/*",
@@ -227,10 +227,11 @@
 		{
 			// Ожидание в e2e должно опираться на наблюдаемое состояние, а не на угаданную паузу.
 			// В продуктовом коде пауза бывает уместна (backoff, интервал опроса), поэтому только здесь.
+			// Элемент в e2e ищется так, как его видит пользователь: по роли, тексту, подписи — не по CSS.
 			// Единичные исключения выписываются на месте через `biome-ignore lint/plugin`, а не файлом
-			// в этом списке: причина видна там, где стоит пауза.
+			// в этом списке: причина видна там, где стоит пауза или селектор.
 			"includes": ["e2e-pw/**"],
-			"plugins": ["./.biome/plugins/no-blind-wait.grit"]
+			"plugins": ["./.biome/plugins/no-blind-wait.grit", "./.biome/plugins/no-css-locator.grit"]
 		},
 		{
 			"includes": [
@@ -276,11 +277,96 @@
 			}
 		},
 		{
+			// services/ keeps a byte-identical copy of this module in services/core/Logic/MediaStream: an alias or a path out of
+			// it resolves differently in the copy and breaks only in the service image's `docker build`, which builds no test.
+			"includes": [
+				"core/extensions/media/stream/*",
+				"!core/extensions/media/stream/*.test.ts",
+				"services/core/Logic/MediaStream/*"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": ["**", "!./**", "!node:*", "!node:*/*"],
+										"message": "The media stream module has a byte-identical copy in services/: import only its own files (./) and node: built-ins."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["core/extensions/media/stream/*/**", "services/core/Logic/MediaStream/*/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": ["**", "!./**", "!../*", "!node:*", "!node:*/*"],
+										"message": "The media stream module has a byte-identical copy in services/: import only its own files (./, ../) and node: built-ins."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
 			"includes": ["core/ui-kit/**"],
 			"linter": {
 				"rules": {
 					"style": {
 						"noRestrictedImports": "off"
+					}
+				}
+			}
+		},
+		{
+			// Delay tiers and provider isolation live in the wrapper; a tooltip built past it goes without them.
+			"includes": ["core/ui-kit/**", "!core/ui-kit/components/Tooltip/TooltipWithContextCheck.tsx"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"ics-ui-kit": {
+										"importNames": [
+											"Tooltip",
+											"TooltipProvider",
+											"TooltipTrigger",
+											"IconTooltip",
+											"OverflowTooltip"
+										],
+										"message": "Build tooltips on Tooltip from @ui-kit/Tooltip, not on the library's primitives."
+									},
+									"ics-ui-kit/components/tooltip": {
+										"importNames": ["Tooltip", "TooltipProvider", "TooltipTrigger"],
+										"message": "Build tooltips on Tooltip from @ui-kit/Tooltip, not on the library's primitives."
+									},
+									"ics-ui-kit/components/icon-tooltip": {
+										"importNames": ["IconTooltip"],
+										"message": "Build tooltips on Tooltip from @ui-kit/Tooltip, not on the library's primitives."
+									},
+									"ics-ui-kit/components/overflow-tooltip": {
+										"importNames": ["OverflowTooltip"],
+										"message": "Build tooltips on Tooltip from @ui-kit/Tooltip, not on the library's primitives."
+									}
+								}
+							}
+						}
 					}
 				}
 			}

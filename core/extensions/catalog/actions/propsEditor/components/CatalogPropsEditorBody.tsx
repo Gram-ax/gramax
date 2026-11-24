@@ -18,6 +18,7 @@ import { SectionComponent, type SettingsTab } from "./Sections";
 
 export interface CatalogPropsEditorBodyProps {
 	activeTab: SettingsTab;
+	hideOpenInGit?: boolean;
 	onActiveTabChange: (tab: SettingsTab) => void;
 	onSubmit?: CatalogSettingsModalProps["onSubmit"];
 	onClose?: () => void;
@@ -26,6 +27,7 @@ export interface CatalogPropsEditorBodyProps {
 
 const CatalogPropsEditorBody = ({
 	activeTab,
+	hideOpenInGit,
 	onActiveTabChange,
 	onSubmit: onSubmitParent,
 	onClose,
@@ -104,7 +106,7 @@ const CatalogPropsEditorBody = ({
 									{t("save")}
 								</Button>
 							}
-							secondaryButton={<Button variant="outline" {...gitButtonProps} />}
+							secondaryButton={!hideOpenInGit && <Button variant="outline" {...gitButtonProps} />}
 						/>
 					</form>
 				</Form>

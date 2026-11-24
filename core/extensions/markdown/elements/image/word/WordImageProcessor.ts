@@ -2,10 +2,11 @@ import resolveModule from "@app/resolveModule/backend";
 import type Path from "@core/FileProvider/Path/Path";
 import type ResourceManager from "@core/Resource/ResourceManager";
 import docx from "@dynamicImports/docx";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import type { Crop, ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
 import { BaseImageProcessor } from "@ext/markdown/elements/image/export/BaseImageProcessor";
-import type { GetImageByPathOptions } from "@ext/markdown/elements/image/export/NextImageProcessor";
+import type { GetImageByPathOptions } from "@ext/markdown/elements/image/export/NodeImageProcessor";
 import { ImageDimensionsFinder } from "@ext/markdown/elements/image/word/ImageDimensionsFinder";
 import type { ImageDimensions } from "@ext/wordExport/options/WordTypes";
 import { MAX_HEIGHT, MAX_WIDTH } from "@ext/wordExport/options/wordExportSettings";
@@ -38,7 +39,12 @@ export class WordImageExporter {
 
 	static async getFileByPath(path: Path, resourceManager: ResourceManager) {
 		const content = await resourceManager.getContent(path);
-		if (!content) throw new Error(`${t("word.error.file-not-found-error")}: ${path.toString()}`);
+		if (!content) {
+			const values = { path: path.toString() };
+			throw new DefaultError(t("word.error.file-not-found-error", values), null, {
+				messageTemplate: { key: "word.error.file-not-found-error", values },
+			});
+		}
 		return content;
 	}
 

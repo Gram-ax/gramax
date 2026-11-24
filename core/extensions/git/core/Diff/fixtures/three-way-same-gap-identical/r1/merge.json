@@ -1,0 +1,5 @@
+{
+	"note": "The same paragraph inserted into the same gap by both sides goes in once, not twice.",
+	"merged": ["Release notes", "First paragraph.", "Shared note.", "Second paragraph.", "Third paragraph."],
+	"conflicts": []
+}

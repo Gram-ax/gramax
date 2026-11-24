@@ -1,9 +1,5 @@
 import { ResourceServiceContext } from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
-import deleteDiagrams from "@ext/markdown/elements/diagrams/logic/deleteDiagrams";
-import deleteDrawio from "@ext/markdown/elements/drawio/edit/logic/deleteDrawio";
-import deleteFiles from "@ext/markdown/elements/file/edit/logic/deleteFiles";
-import deleteImages from "@ext/markdown/elements/image/edit/logic/deleteImages";
-import deleteOpenApi from "@ext/markdown/elements/openApi/edit/logic/deleteOpenApi";
+import { deleteMarkFiles, deleteNodeFiles } from "@ext/markdown/elements/onDocChange/resourceDeletions";
 import type { Mark } from "@tiptap/pm/model";
 import type { Node } from "prosemirror-model";
 import { useCallback, useContext } from "react";
@@ -13,17 +9,14 @@ const useContentEditorHooks = () => {
 
 	const onDeleteNodes = useCallback(
 		(nodes: Node[]): void => {
-			void deleteImages(nodes, resourceService);
-			void deleteDrawio(nodes, resourceService);
-			void deleteOpenApi(nodes, resourceService);
-			void deleteDiagrams(nodes, resourceService);
+			deleteNodeFiles(nodes, resourceService);
 		},
 		[resourceService],
 	);
 
 	const onDeleteMarks = useCallback(
 		(marks: Mark[]): void => {
-			void deleteFiles(marks, resourceService);
+			deleteMarkFiles(marks, resourceService);
 		},
 		[resourceService],
 	);

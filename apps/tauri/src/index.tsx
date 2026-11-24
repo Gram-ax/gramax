@@ -3,6 +3,8 @@ import "ics-ui-kit/theme.css";
 import "../../../core/ui-kit/index.css";
 import "../../../core/styles/main.css";
 import { isTauriMobile } from "@app/resolveModule/env";
+import { WINDOWS_TITLEBAR_HEIGHT } from "@core-ui/hooks/useNativeTitlebarOffset";
+import { isNativeTitlebarRequested } from "@core-ui/hooks/useWindowControlsSide";
 // biome-ignore lint/style/noRestrictedImports: idc
 import styled from "@emotion/styled";
 import { createRoot } from "react-dom/client";
@@ -12,6 +14,7 @@ import subscribeEvents from "./events";
 import ForwardBackward from "./ForwardBackward";
 import { watchHistoryAvailability } from "./HistoryAvailabilityStore";
 import SwipeNavigation from "./swipeNavigation/SwipeNavigation";
+import { mountWindowsTitleBar } from "./titlebar/WindowsTitleBar";
 import UpdateChecker from "./update/UpdateChecker";
 
 const DragableArea = styled.div`
@@ -32,6 +35,10 @@ const DragableArea = styled.div`
 // biome-ignore lint/suspicious/noExplicitAny: idc
 window.debug = { ...(debug as any) };
 
+const isWindows = navigator.userAgent.includes("Windows");
+const hasWindowsTitleBar = isWindows && !isNativeTitlebarRequested();
+if (hasWindowsTitleBar) mountWindowsTitleBar();
+
 window.addEventListener("load", async () => {
 	await subscribeEvents();
 
@@ -47,7 +54,12 @@ window.addEventListener("load", async () => {
 			<ForwardBackward />
 			<App />
 			<UpdateChecker />
-			{isMacOS && <DragableArea data-tauri-drag-region />}
+			{(isMacOS || hasWindowsTitleBar) && (
+				<DragableArea
+					data-tauri-drag-region
+					style={isWindows ? { height: WINDOWS_TITLEBAR_HEIGHT } : undefined}
+				/>
+			)}
 			{isMacOSDesktop && <SwipeNavigation />}
 		</>,
 	);

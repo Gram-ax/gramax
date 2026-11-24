@@ -90,6 +90,23 @@ describe("useArticleScrollPosition", () => {
 		expect(mockArticle.scrollTop).toBe(120);
 	});
 
+	test("re-applies the position after a content change on the next frame, not inside the observer", async () => {
+		renderHook(() => useArticleScrollPosition(articleData("/first")));
+		act(() => runFrame(0));
+		mockArticle.scrollTop = 0;
+		const scrollTopGetter = jest.spyOn(mockArticle, "scrollTop", "get");
+
+		await act(async () => {
+			mockArticle.firstElementChild.append(document.createElement("p"));
+			mockArticle.firstElementChild.append(document.createElement("p"));
+		});
+
+		expect(scrollTopGetter).not.toHaveBeenCalled();
+		act(() => runFrame(16));
+		expect(scrollTopGetter).toHaveBeenCalledTimes(1);
+		expect(mockArticle.scrollTop).toBe(120);
+	});
+
 	test("cancels the initial restoration when the article changes before the next frame", () => {
 		const view = renderHook(({ path }) => useArticleScrollPosition(articleData(path)), {
 			initialProps: { path: "/first" },

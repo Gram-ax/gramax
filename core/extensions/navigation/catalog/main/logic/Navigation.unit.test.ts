@@ -8,6 +8,7 @@ import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import Permission from "@ext/security/logic/Permission/Permission";
 import StrictPermissionMap from "@ext/security/logic/PermissionMap/StrictPermissionMap";
 import SecurityRules from "@ext/security/logic/SecurityRules";
+import { addScopeToPath } from "@ext/versioning/addScopeToPath";
 import Navigation from "./Navigation";
 
 const article = (path: string, title: string): Item =>
@@ -65,6 +66,33 @@ describe("Navigation cache", () => {
 		expect(second.map((item) => item.isCurrentLink)).toEqual([false, true]);
 		expect(baseBuilds).toBe(1);
 		expect(completedBuilds).toBe(2);
+	});
+
+	it("ignores navigation cached by a request that resolved the version before sync", async () => {
+		const cache = new ApplicationCache();
+		const workspacePath = "/workspace";
+		const nav = new Navigation({ cache, contextKey: "reader", workspacePath });
+		const version = (title: string) => {
+			const catalog = {
+				...createCatalog(),
+				name: addScopeToPath("docs", "feature/foo"),
+				props: { resolvedVersion: { kind: "branch", name: "feature/foo", encodedName: "feature%2Ffoo" } },
+				getCategoryItems: jest.fn(() => [article("docs/page.md", title)]),
+			};
+			// Requests use different contextual wrappers around the same loaded catalog.
+			const wrap = () => ({ ...catalog, deref: catalog }) as unknown as ReadonlyCatalog;
+			return { wrap, getCategoryItems: catalog.getCategoryItems };
+		};
+		const beforeSync = version("Old menu");
+		const delayedRequestCatalog = beforeSync.wrap();
+		await nav.getCatalogNav(delayedRequestCatalog, "");
+
+		cache.invalidateCatalog({ workspacePath, catalogName: "docs" });
+		const afterSync = version("Fresh menu");
+		expect((await nav.getCatalogNav(delayedRequestCatalog, "")).map((link) => link.title)).toEqual(["Old menu"]);
+		expect((await nav.getCatalogNav(afterSync.wrap(), "")).map((link) => link.title)).toEqual(["Fresh menu"]);
+		expect((await nav.getCatalogNav(afterSync.wrap(), "")).map((link) => link.title)).toEqual(["Fresh menu"]);
+		expect(afterSync.getCategoryItems).toHaveBeenCalledTimes(1);
 	});
 
 	it("shares the base tree while applying permissions for every request", async () => {

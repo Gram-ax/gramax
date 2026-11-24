@@ -27,15 +27,12 @@ const collectPageErrors = (page: Page) => {
 type PageData = { context: { isLogged: boolean } };
 type PageWindow = {
 	initialData?: { data: PageData };
-	// biome-ignore lint/style/useNamingConvention: Next's own global
-	__NEXT_DATA__?: { props: { pageProps: PageData } };
 };
 
-// The spec runs against apps/docportal and apps/next, which hand the page over each in its own way.
 const isSignedIn = (page: Page) =>
 	page.evaluate(() => {
-		const { initialData, __NEXT_DATA__ } = window as unknown as PageWindow;
-		return (initialData?.data ?? __NEXT_DATA__?.props.pageProps)?.context.isLogged;
+		const { initialData } = window as unknown as PageWindow;
+		return initialData?.data.context.isLogged;
 	});
 
 for (const signedIn of [false, true]) {

@@ -4,6 +4,7 @@ import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvid
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import FileStructureEventHandlers from "@core/FileStructue/events/FileStuctureEventHandlers";
+import OperationRegistry from "@core/Operations/OperationRegistry";
 import YamlFileConfig from "@core/utils/YamlFileConfig";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
@@ -17,7 +18,7 @@ let wm: WorkspaceManager, rp: RepositoryProvider, workspacePath: WorkspacePath;
 
 describe("CatalogVersionResolver", () => {
 	beforeAll(async () => {
-		rp = new RepositoryProvider(null, new ApplicationCache());
+		rp = new RepositoryProvider(null, new OperationRegistry(), new ApplicationCache());
 		wm = new WorkspaceManager(
 			(path) => MountFileProvider.fromDefault(new Path(path)),
 			(fs) => new FileStructureEventHandlers(fs).mount(),

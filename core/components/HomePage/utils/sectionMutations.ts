@@ -5,6 +5,7 @@ import {
 	type HomeSections,
 	isHomeCatalog,
 	isHomeFolder,
+	isHomeWidget,
 	NEW_FOLDER_KEY,
 	NEW_SECTION_KEY,
 } from "./homeLayoutTypes";
@@ -41,6 +42,7 @@ export const convertSectionToFolder = (sections: HomeSections, key: string): Hom
 	const catalogs = section.items.filter(isHomeCatalog).map((item) => item.name);
 	if (catalogs.length === 0) return sections;
 	const folders = section.items.filter(isHomeFolder);
+	const widgets = section.items.filter(isHomeWidget);
 	const remaining = sections.filter((s) => s.id !== key);
 	const title = section.title ?? key;
 	const folder: HomeFolder = {
@@ -52,5 +54,5 @@ export const convertSectionToFolder = (sections: HomeSections, key: string): Hom
 		title,
 		items: catalogs,
 	};
-	return upsertUncategorizedItems(remaining, [folder, ...folders]);
+	return upsertUncategorizedItems(remaining, [folder, ...folders, ...widgets]);
 };

@@ -294,7 +294,7 @@ const ToolSegment = ({
 			<CollapsibleTrigger asChild className="w-full cursor-pointer">
 				<div className="flex w-full items-center gap-1 text-left text-muted-foreground">
 					<div className="text-sm">
-						{t("agent.tools.tools")} {pairs.length}
+						{t("agent.tools.tools")} · {pairs.length}
 					</div>
 					<Icon className={cn("shrink-0 transition-transform", !open && "-rotate-90")} icon="chevron-down" />
 				</div>

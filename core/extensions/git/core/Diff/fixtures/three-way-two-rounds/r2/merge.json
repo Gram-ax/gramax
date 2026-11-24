@@ -1,0 +1,17 @@
+{
+	"note": "Round two arrives while round one is still unresolved. Against the same frozen base the old dispute stands and the new incoming edit applies; against a base recomputed from round one it would vanish.",
+	"merged": [
+		"Release notes",
+		"First paragraph.",
+		"Second paragraph.",
+		"Third paragraph.",
+		"Fourth paragraph, incoming."
+	],
+	"conflicts": [
+		{
+			"base": ["Second paragraph."],
+			"mine": ["Second paragraph, mine."],
+			"incoming": ["Second paragraph, incoming."]
+		}
+	]
+}

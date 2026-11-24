@@ -1,4 +1,4 @@
-import { insertSlice } from "@ext/markdown/elements/pasteMarkdown/logic/handlePasteMarkdown";
+import { insertSlice } from "@ext/markdown/elements/copyArticles/handlers/paste/insertSlice";
 import { Fragment, type Schema, Slice } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { handlePaste } from "prosemirror-tables";

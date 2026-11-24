@@ -1,11 +1,14 @@
+import { refreshAvailableCatalogs } from "@components/HomePage/AvailableCatalogs/availableCatalogsStore";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import { SettingsContext, type SettingsContextType } from "@ext/enterprise/components/admin/contexts/SettingsContext";
+import { type AccessSave, savesGroups } from "@ext/enterprise/components/admin/settings/members/model/AccessSave";
 import {
 	getBulkRepoUserRules as getSharedBulkRepoUserRules,
 	getUserRules as getSharedUserRules,
 	type RoleRules,
 } from "@ext/enterprise/components/admin/settings/members/model/roleRules";
-import type { ResourcesSettings } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import { type Settings, type TabKey, tabKeys } from "@ext/enterprise/types/EnterpriseAdmin";
 import type { LoadOptionsParams } from "@ui-kit/AsyncSearchSelect";
 import { type Dispatch, type ReactNode, type SetStateAction, useCallback, useEffect, useMemo, useState } from "react";
@@ -56,20 +59,22 @@ export const GesCloudWsSettingsProvider = ({ children }: GesCloudSettingsProvide
 	);
 
 	const { url: gesUrl } = PageDataContextService.value.conf.enterpriseCloud;
+	const apiUrlCreator = useApiUrlCreator();
 	const gesCloudApi = useMemo(() => new GesCloudApi(gesUrl), [gesUrl]);
+	const refreshHomeCatalogs = useCallback(async () => {
+		const { changed } = await refreshAvailableCatalogs(apiUrlCreator);
+		if (changed) await refreshPage();
+	}, [apiUrlCreator]);
 
-	const addResource = useCallback(
-		async (resource: ResourcesSettings) => {
-			await gesCloudApi.saveGitResource(resource);
+	// Cloud keeps catalogs only: groups, workspace and editors fail as before, after the catalogs are saved.
+	const saveAccess = useCallback(
+		async (save: AccessSave) => {
+			for (const resource of save.resources.upserts) await gesCloudApi.saveGitResource(resource);
+			if (save.resources.deletes.length) await gesCloudApi.deleteGitResources(save.resources.deletes);
+			await refreshHomeCatalogs();
+			if (savesGroups(save) || save.workspace || save.editors) await unsupported();
 		},
-		[gesCloudApi],
-	);
-
-	const deleteResources = useCallback(
-		async (resourceIds: string[]) => {
-			await gesCloudApi.deleteGitResources(resourceIds);
-		},
-		[gesCloudApi],
+		[gesCloudApi, refreshHomeCatalogs],
 	);
 
 	const searchBranches = useCallback(
@@ -160,13 +165,10 @@ export const GesCloudWsSettingsProvider = ({ children }: GesCloudSettingsProvide
 			reloadGlobal: unsupported,
 			ssoUsersEnabled: true,
 			ssoUsersEagerList: true,
+			ssoUsersRegistry: false,
 			ssoGroupsEnabled: false,
 			update: unsupported,
-			addGroup: unsupported,
-			deleteGroups: unsupported,
-			renameGroup: unsupported,
-			addResource,
-			deleteResources,
+			saveAccess,
 			checkStyleGuide: unsupported,
 			healthcheckStyleGuide: unsupported,
 			healthcheckDataProvider: unsupported,
@@ -175,6 +177,8 @@ export const GesCloudWsSettingsProvider = ({ children }: GesCloudSettingsProvide
 			searchGroups: unsupportedSso,
 			searchGroupsByIds: unsupportedSso,
 			searchBranches,
+			searchGitGroups: unsupported,
+			getGitGroup: unsupported,
 			getUserRules,
 			getBulkRepoUserRules,
 			getQuizUsersAnswers: unsupported,
@@ -199,8 +203,7 @@ export const GesCloudWsSettingsProvider = ({ children }: GesCloudSettingsProvide
 			getTabError,
 		}),
 		[
-			addResource,
-			deleteResources,
+			saveAccess,
 			ensureLoaded,
 			gesUrl,
 			getTabError,

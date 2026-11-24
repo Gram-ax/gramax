@@ -1,3 +1,4 @@
+/** A code belongs here only if `LibGit2Error.fromRaw` returns it or a throw site names it. */
 enum GitErrorCode {
 	HealthcheckFailed = "HealthcheckFailed",
 	RemoteRepositoryNotFoundError = "RemoteRepositoryNotFoundError",
@@ -7,8 +8,6 @@ enum GitErrorCode {
 	CurrentBranchNotFoundError = "CurrentBranchNotFoundError",
 	NetworkConntectionError = "NetworkConntectionError",
 	NetworkTimeoutError = "NetworkTimeoutError",
-	MergeNotSupportedError = "MergeNotSupportedError",
-	CantGetConflictedFiles = "CantGetConflictedFiles",
 	CheckoutConflictError = "CheckoutConflictError",
 	DeleteCurrentBranch = "DeleteCurrentBranch",
 	MergeConflictError = "MergeConflictError",
@@ -19,8 +18,8 @@ enum GitErrorCode {
 	NotFoundError = "NotFoundError",
 	GitPushError = "GitPushError",
 	CloneError = "CloneError",
-	MergeError = "MergeError",
 	HttpError = "HttpError",
+	GitServerMaintenanceError = "GitServerMaintenanceError",
 	FileNotFoundError = "FileNotFoundError",
 	CancelledOperation = "CancelledOperation",
 	NotEnoughDiskSpace = "NotEnoughDiskSpace",

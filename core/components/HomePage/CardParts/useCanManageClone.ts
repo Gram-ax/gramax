@@ -6,7 +6,7 @@ import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSo
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 
 const useCloneRights = (catalogName: string) => {
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const workspacePath = WorkspaceService.current()?.path;
 	const canConfigureWorkspace = PermissionService.useCheckPermission(configureWorkspacePermission, workspacePath);
 	const canConfigureCatalogs = PermissionService.useCheckPermission(configureCatalogPermission, workspacePath);
@@ -17,7 +17,7 @@ const useCloneRights = (catalogName: string) => {
 	);
 
 	return {
-		checkedByServer: isNext,
+		checkedByServer: isDocportal,
 		canConfigureWorkspace,
 		canConfigureCatalog: canConfigureCatalogs || canConfigureThisCatalog,
 	};

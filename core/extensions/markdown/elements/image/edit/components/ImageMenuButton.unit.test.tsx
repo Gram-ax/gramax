@@ -1,7 +1,9 @@
 import ImageMenuButton from "@ext/markdown/elements/image/edit/components/ImageMenuButton";
-import { render, screen } from "@testing-library/react";
+import createArticleImages from "@ext/markdown/elements/image/edit/logic/createArticleImages";
+import createImages from "@ext/markdown/elements/image/edit/logic/createImages";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
-import type { ReactNode } from "react";
+import type { ChangeEventHandler, ReactNode } from "react";
 
 jest.mock("@core-ui/ContextServices/ArticleProps", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -21,12 +23,23 @@ jest.mock("@core-ui/ContextServices/ButtonStateService/ButtonStateService", () =
 jest.mock("@ext/markdown/elements/image/edit/logic/createImages", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: jest.fn(),
+	default: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock("@ext/markdown/elements/image/edit/logic/createArticleImages", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+	__esModule: true,
+	default: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock("@components/Atoms/InputFile", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: ({ children }: { children: ReactNode }) => children,
+	default: ({ children, onChange }: { children: ReactNode; onChange: ChangeEventHandler<HTMLInputElement> }) =>
+		require("react").createElement(
+			"div",
+			{},
+			children,
+			require("react").createElement("input", { type: "file", onChange }),
+		),
 }));
 jest.mock("@ui-kit/Dropdown", () => ({
 	DropdownMenuRadioGroup: ({ children }: { children: ReactNode }) => children,
@@ -52,4 +65,17 @@ describe("the image button in the insert menu", () => {
 
 		expect(screen.getByTestId("item").dataset.disabled).toBe("false");
 	});
+});
+
+test.each([true, false, undefined])("uses the image entry point for the editor title setting: %s", async (hasTitle) => {
+	jest.mocked(createImages).mockClear();
+	jest.mocked(createArticleImages).mockClear();
+	const editor = { view: {}, storage: { editorContext: { hasTitle } } } as unknown as Editor;
+	const { container } = render(<ImageMenuButton editor={editor} />);
+	const file = new File(["x"], "x.png", { type: "image/png" });
+	fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } });
+	const expected = hasTitle === false ? createImages : createArticleImages;
+	const other = hasTitle === false ? createArticleImages : createImages;
+	await waitFor(() => expect(expected).toHaveBeenCalledWith([file], editor.view, "article", {}));
+	expect(other).not.toHaveBeenCalled();
 });

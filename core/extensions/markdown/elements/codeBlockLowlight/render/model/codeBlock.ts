@@ -18,7 +18,7 @@ export const fence: Schema = {
 	transform: (node: Node): RenderableTreeNodes => {
 		const lang = node.attributes.language;
 		const content = node.attributes.content;
-		if (isFenceDiagramLang(lang)) return getDiagramTagByFence(lang, content);
+		if (isFenceDiagramLang(lang, content)) return getDiagramTagByFence(lang, content);
 		return new Tag("Fence", { lang: lang, value: content });
 	},
 };

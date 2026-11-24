@@ -1,3 +1,6 @@
+import { isAbortError } from "@core/utils/isAbortError";
+import httpCause from "@ext/errorHandlers/logic/httpCause";
+
 export type GesErrorCode =
 	| "not-configured"
 	| "unauthorized"
@@ -7,9 +10,17 @@ export type GesErrorCode =
 	| "offline"
 	| "malformed"
 	| "workspace-editor-required"
+	| "group-archive-refused"
+	| "widget-storage-unavailable"
+	| "workspace-layout-changed"
+	| "config-storage-unavailable"
 	| "unknown";
 
 const WORKSPACE_EDITOR_REQUIRED_REASON = "EditorRoleRequiresWorkspaceEditor";
+const GROUP_ARCHIVE_REFUSED_REASON = "GroupArchiveRefused";
+const CONFIG_STORAGE_UNAVAILABLE_REASON = "ConfigStorageUnavailable";
+const WIDGET_STORAGE_UNAVAILABLE_REASON = "WidgetStorageUnavailable";
+const MISSING_WIDGET_CONTENT_REASON = "MISSING_WIDGET_CONTENT";
 
 export class GesError extends Error {
 	constructor(
@@ -30,11 +41,38 @@ export const gesErrorCodeByStatus = (status: number): GesErrorCode => {
 };
 
 export const gesErrorCodeByResponse = async (res: Response): Promise<GesErrorCode> => {
-	if (res.status === 400) {
+	if (res.status === 400 || res.status === 503) {
 		const body = (await res.json().catch(() => null)) as { reason?: string } | null;
-		if (body?.reason === WORKSPACE_EDITOR_REQUIRED_REASON) return "workspace-editor-required";
+		if (res.status === 400 && body?.reason === WORKSPACE_EDITOR_REQUIRED_REASON) return "workspace-editor-required";
+		if (res.status === 400 && body?.reason === GROUP_ARCHIVE_REFUSED_REASON) return "group-archive-refused";
+		if (res.status === 400 && body?.reason === MISSING_WIDGET_CONTENT_REASON) return "workspace-layout-changed";
+		if (res.status === 503 && body?.reason === WIDGET_STORAGE_UNAVAILABLE_REASON)
+			return "widget-storage-unavailable";
+		if (res.status === 503 && body?.reason === CONFIG_STORAGE_UNAVAILABLE_REASON)
+			return "config-storage-unavailable";
 	}
 	return gesErrorCodeByStatus(res.status);
+};
+
+/**
+ * Sends the request and turns a lost connection or a failed status into a `GesError`.
+ * `handledStatuses` come back as a response: the caller gives them a meaning of its own.
+ */
+export const requestGes = async (
+	method: "GET" | "POST" | "PUT",
+	send: () => Promise<Response>,
+	handledStatuses: readonly number[] = [],
+): Promise<Response> => {
+	let res: Response;
+	try {
+		res = await send();
+	} catch (e) {
+		if (isAbortError(e)) throw e;
+		throw new GesError("offline", { cause: e });
+	}
+	if (!res.ok && !handledStatuses.includes(res.status))
+		throw new GesError(gesErrorCodeByStatus(res.status), { cause: httpCause(method, res) });
+	return res;
 };
 
 export const toGesErrorCode = (error: unknown): GesErrorCode => (error instanceof GesError ? error.code : "unknown");

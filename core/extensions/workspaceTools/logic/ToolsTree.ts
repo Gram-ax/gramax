@@ -19,6 +19,8 @@ export type ToolsTreeChange = Omit<ToolsTreeSource, "children"> & { parentId: st
 
 export type ToolsTreeOverlay = { changed: ToolsTreeChange[]; deleted: string[] };
 
+export type SelectableTool = { id: string; path: string };
+
 type Node = { source: Omit<ToolsTreeSource, "children">; parent: Node | null; children: Node[] };
 
 const MARKUP = /!?\[([^\]]*)\]\([^)]*\)|<[^>]*>|[#>*_`~|]+/g;
@@ -74,23 +76,24 @@ const isWithin = (node: Node, ancestor: Node): boolean => {
 	return false;
 };
 
+const isSelectable = ({ source, children }: Node): boolean => !children.length && source.hasContent;
+
 const toTreeNodes = (nodes: Node[]): ToolsTreeNode[] =>
-	nodes.map(({ source, children }) => {
-		const nested = toTreeNodes(children);
-		return {
-			id: source.id,
-			title: source.title,
-			description: source.description,
-			selectable: !nested.length && source.hasContent,
-			children: nested,
-		};
-	});
+	nodes.map((node) => ({
+		id: node.source.id,
+		title: node.source.title,
+		description: node.source.description,
+		selectable: isSelectable(node),
+		children: toTreeNodes(node.children),
+	}));
+
+const selectableIn = (nodes: Node[]): SelectableTool[] =>
+	nodes.flatMap((node) =>
+		isSelectable(node) ? [{ id: node.source.id, path: node.source.path }] : selectableIn(node.children),
+	);
 
 /** Lays the working tree over the published one: a changed tool moves to its current parent folder, or the group. */
-export const buildToolsTree = (
-	published: ToolsTreeSource[],
-	{ changed, deleted }: ToolsTreeOverlay,
-): ToolsTreeNode[] => {
+const layTools = (published: ToolsTreeSource[], { changed, deleted }: ToolsTreeOverlay): Node[] => {
 	const root: Node = { source: null, parent: null, children: [] };
 	const byPath = new Map<string, Node>();
 
@@ -139,5 +142,12 @@ export const buildToolsTree = (
 		parent.children.push(node);
 	}
 
-	return toTreeNodes(root.children);
+	return root.children;
 };
+
+export const buildToolsTree = (published: ToolsTreeSource[], overlay: ToolsTreeOverlay): ToolsTreeNode[] =>
+	toTreeNodes(layTools(published, overlay));
+
+/** The tools the tree lets pick, each with the path of its file: a file name repeats across folders. */
+export const listSelectableTools = (published: ToolsTreeSource[], overlay: ToolsTreeOverlay): SelectableTool[] =>
+	selectableIn(layTools(published, overlay));

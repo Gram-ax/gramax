@@ -8,15 +8,14 @@ type PanelBodyProps = {
 	title: string;
 	onClose: () => void;
 	drag?: PanelHeaderDragProps;
-	action: React.ReactNode;
 };
 
-export const PanelBody = ({ id, title, onClose, drag, action }: PanelBodyProps) => {
+export const PanelBody = ({ id, title, onClose, drag }: PanelBodyProps) => {
 	return (
 		<GlassPanelFrame
 			aria-label={title}
 			className="absolute inset-0"
-			header={<PanelHeader action={action} drag={drag} id={id} onClose={onClose} title={title} />}
+			header={<PanelHeader drag={drag} id={id} onClose={onClose} title={title} />}
 			role="dialog"
 		>
 			<PanelContent id={id} />

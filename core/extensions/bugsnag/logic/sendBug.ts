@@ -1,6 +1,7 @@
 import { getConfig } from "@app/config/AppConfig";
 import type { Event, OnErrorCallback } from "@bugsnag/js";
 import bugsnag from "@dynamicImports/bugsnag";
+import BootError from "@ext/errorHandlers/logic/BootError";
 import NetworkApiError from "@ext/errorHandlers/network/NetworkApiError";
 import { LibGit2Error } from "@ext/git/core/GitCommands/errors/LibGit2Error";
 import { getRecentSpans } from "@ext/loggers/opentelemetry";
@@ -35,6 +36,7 @@ const sendBug = async (error: Error, onError?: OnErrorCallback, silentError = tr
 };
 
 const isIgnoredError = (e: Error) => {
+	if (e instanceof BootError) return false;
 	return ignoredErrors.some((error) => e instanceof error);
 };
 

@@ -22,7 +22,6 @@ const setKeyboardHeightVar = (height: number) => {
 const useViewportAPI = (isMobile: boolean, toolbarRef: RefObject<HTMLDivElement>) => {
 	useEffect(() => {
 		if (!window.visualViewport || !isMobile) return;
-		const toolbar: HTMLElement = toolbarRef.current;
 
 		const updateToolbar = () => {
 			requestAnimationFrame(() => {
@@ -30,7 +29,8 @@ const useViewportAPI = (isMobile: boolean, toolbarRef: RefObject<HTMLDivElement>
 
 				const keyboardVisible = visualViewport.height < window.innerHeight;
 				const newKeyboardHeight = keyboardVisible ? window.innerHeight - visualViewport.height : 0;
-				toolbar.style.transform = `translateY(-${newKeyboardHeight}px)`;
+				const toolbar = toolbarRef.current;
+				if (toolbar) toolbar.style.transform = `translateY(-${newKeyboardHeight}px)`;
 				setKeyboardHeightVar(newKeyboardHeight);
 			});
 		};

@@ -8,6 +8,7 @@ const STATUS_LABELS = {
 	[FileStatus.delete]: "diff.type.deleted",
 	[FileStatus.modified]: "diff.type.modified",
 	[FileStatus.rename]: "diff.type.breadcrumb",
+	[FileStatus.conflict]: "diff.type.conflict",
 } as const;
 
 export const DiffStatusIndicator = ({ color, status }: { color: string; status: FileStatus }) => {
@@ -27,7 +28,10 @@ export const DiffStatusIndicator = ({ color, status }: { color: string; status: 
 							data-testid="diff-status-indicator-trigger"
 							role="img"
 						>
-							<TreeIndicatorBar color={color} />
+							<TreeIndicatorBar
+								color={color}
+								data-status={status === FileStatus.conflict ? "warning" : undefined}
+							/>
 						</span>
 					</TooltipTrigger>
 					<TooltipContent side="right">{label}</TooltipContent>

@@ -43,26 +43,14 @@ interface UseBulkAccessDraftArgs<TEnt, TCont> {
 	allContainers: TCont[];
 	roleRules: RoleRules;
 	getRoleRules?: (row: BulkAccessRow<TEnt, TCont>) => RoleRules;
-	resolveContainerRole?: (container: TCont, role: RoleId) => RoleId;
-	resolveRowRole?: (containers: Map<ContId, AccessRow<TCont>>) => RoleValue;
 	getEntId: (x: TEnt) => EntId;
 	getContId: (x: TCont) => ContId;
 	getNames?: (xs: AccessRow<TCont>[]) => string[];
+	isDisabled?: (row: BulkAccessRow<TEnt, TCont>) => boolean;
 }
 
 export function useBulkAccessDraft<TEnt, TCont>(args: UseBulkAccessDraftArgs<TEnt, TCont>) {
-	const {
-		repoId,
-		initial,
-		allContainers,
-		roleRules,
-		getRoleRules,
-		resolveContainerRole,
-		resolveRowRole,
-		getEntId,
-		getContId,
-		getNames,
-	} = args;
+	const { repoId, initial, allContainers, roleRules, getRoleRules, getEntId, getContId, getNames, isDisabled } = args;
 	const { searchBranches } = useSettings();
 
 	const [bulkRowsMap, setBulkRowsMap] = useState(initial);
@@ -75,23 +63,18 @@ export function useBulkAccessDraft<TEnt, TCont>(args: UseBulkAccessDraftArgs<TEn
 			setBulkRowsMap((prev) => {
 				const prevBulk = prev.get(id);
 				if (!prevBulk || prevBulk.role === role) return prev;
-				const nextEnt = new Map(
-					[...prevBulk.containers.entries()].map(([k, v]) => [
-						k,
-						{ ...v, role: resolveContainerRole?.(v.cont, role) ?? role },
-					]),
-				);
+				const nextEnt = new Map([...prevBulk.containers.entries()].map(([k, v]) => [k, { ...v, role }]));
 				const next = new Map(prev);
 				next.set(id, {
 					...prevBulk,
-					role: resolveRowRole?.(nextEnt) ?? role,
+					role,
 					containers: nextEnt,
 				});
 				return next;
 			});
 			bumpRowVersion(id);
 		},
-		[bumpRowVersion, resolveContainerRole, resolveRowRole],
+		[bumpRowVersion],
 	);
 
 	const setBranches = useCallback(
@@ -129,15 +112,10 @@ export function useBulkAccessDraft<TEnt, TCont>(args: UseBulkAccessDraftArgs<TEn
 				const next = new Map(prev);
 				for (const entry of entries) {
 					const { role, branches } = entry;
-					const nextEnt = new Map(
-						allContainers.map((x) => [
-							getContId(x),
-							{ cont: x, role: resolveContainerRole?.(x, role) ?? role, branches },
-						]),
-					);
+					const nextEnt = new Map(allContainers.map((x) => [getContId(x), { cont: x, role, branches }]));
 					next.set(getEntId(entry.ent), {
 						ent: entry.ent,
-						role: resolveRowRole?.(nextEnt) ?? role,
+						role,
 						branches,
 						containers: nextEnt,
 					});
@@ -145,7 +123,7 @@ export function useBulkAccessDraft<TEnt, TCont>(args: UseBulkAccessDraftArgs<TEn
 				return next;
 			});
 		},
-		[allContainers, getContId, getEntId, resolveContainerRole, resolveRowRole],
+		[allContainers, getContId, getEntId],
 	);
 
 	const applyToAll = useCallback(
@@ -159,20 +137,16 @@ export function useBulkAccessDraft<TEnt, TCont>(args: UseBulkAccessDraftArgs<TEn
 					for (const ent of allContainers) {
 						const entId = getContId(ent);
 						if (nextEnt.has(entId)) continue;
-						nextEnt.set(entId, { cont: ent, role: resolveContainerRole?.(ent, role) ?? role, branches });
+						nextEnt.set(entId, { cont: ent, role, branches });
 					}
 
-					next.set(getEntId(row.ent), {
-						...row,
-						role: resolveRowRole?.(nextEnt) ?? row.role,
-						containers: nextEnt,
-					});
+					next.set(getEntId(row.ent), { ...row, containers: nextEnt });
 				}
 
 				return next;
 			});
 		},
-		[allContainers, getContId, getEntId, resolveContainerRole, resolveRowRole],
+		[allContainers, getContId, getEntId],
 	);
 
 	const columns = useMemo(
@@ -181,6 +155,7 @@ export function useBulkAccessDraft<TEnt, TCont>(args: UseBulkAccessDraftArgs<TEn
 				getRules: (row) => getRoleRules?.(row) ?? roleRules,
 				getValue: (row) => row.role,
 				onChange: (row, role) => setRole(getEntId(row.ent), role),
+				isDisabled,
 			}),
 			branchesColumn<BulkAccessRow<TEnt, TCont>>({
 				getValue: (row) => row.branches,
@@ -206,6 +181,7 @@ export function useBulkAccessDraft<TEnt, TCont>(args: UseBulkAccessDraftArgs<TEn
 			getEntId,
 			repoId,
 			getNames,
+			isDisabled,
 		],
 	);
 

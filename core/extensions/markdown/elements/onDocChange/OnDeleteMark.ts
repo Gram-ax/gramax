@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core";
 import type { Mark } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "prosemirror-state";
+import { usesFile } from "./resourceDeletions";
 
 const OnDeleteMark = Extension.create({
 	name: "OnDeleteMark",
@@ -28,7 +29,11 @@ const OnDeleteMark = Extension.create({
 						const removeMarks: Mark[] = [];
 						for (const oldMark of oldMarks) {
 							const found = newMarks.find((newMark) => newMark.eq(oldMark));
-							if (!found) removeMarks.push(oldMark);
+							if (found) continue;
+							// Only an attachment that really left: walking the document for every link would slow typing.
+							if (oldMark.type.name === "file" && usesFile(newState.doc, oldMark.attrs.resourcePath))
+								continue;
+							removeMarks.push(oldMark);
 						}
 						if (this.options.onDeleteMarks) this.options.onDeleteMarks(removeMarks);
 					}

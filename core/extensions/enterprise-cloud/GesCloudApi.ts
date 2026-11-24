@@ -1,8 +1,7 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import resolveModule from "@app/resolveModule/frontend";
-import type { HomeLayoutEditScope } from "@components/HomePage/utils/homeLayoutTypes";
 import { type AiAgentModelsResponse, parseAiAgentModelsResponse } from "@ext/agent/llm/agentLlmModel";
-import { GesError, gesErrorCodeByResponse } from "@ext/enterprise/errors/GesError";
+import { GesError, gesErrorCodeByResponse, requestGes } from "@ext/enterprise/errors/GesError";
 import type { AvailableCatalog, AvailableCatalogsResponse } from "@ext/enterprise/types/AvailableCatalog";
 import type UserSettings from "@ext/enterprise/types/UserSettings";
 import type { GesCloudInvoice } from "@ext/enterprise-cloud/components/organizationSettings/settings/documents/types/GesCloudDocumentsComponentTypes";
@@ -14,10 +13,17 @@ import type { GesCloudCatalogInitData } from "@ext/enterprise-cloud/types/GesClo
 import type { GesCloudTrackedAnalyticsEvent } from "@ext/enterprise-cloud/ui-logic/analytics/GesCloudAnalytics";
 import type { AccessTokenItem } from "@ext/enterpriseCommon/components/accessTokens/types/AccessTokensComponentTypes";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import httpCause from "@ext/errorHandlers/logic/httpCause";
+import GitError from "@ext/git/core/GitCommands/errors/GitError";
+import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import t from "@ext/localization/locale/translate";
 import { Level, span, traced } from "@ext/loggers/opentelemetry";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
 import type Theme from "@ext/Theme/Theme";
+import type { HomeLayoutEditScope } from "@ext/workspace/layout/homeLayoutTypes";
+import type { WidgetDocument, WidgetPayload } from "@ext/workspace/layout/widgetDocuments";
+import { validWidgetDocument } from "@ext/workspace/layout/widgetDocuments";
+import { isWidgetHash, isWidgetId, isWidgetResourceName } from "@ext/workspace/layout/widgetFiles";
 import type { WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
 import type { ResourcesSettings } from "../enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import type { Settings } from "../enterprise/types/EnterpriseAdmin";
@@ -26,6 +32,15 @@ import type { MoneyValue } from "./types/MoneyValue";
 
 const AVAILABLE_CATALOGS_TIMEOUT_MS = 30_000;
 const CATALOG_LOGO_TIMEOUT_MS = 10_000;
+
+/** Cloud receives HTML content only in widget payloads, including for widgets inside sections. */
+const withoutHtmlContent = (items: WorkspaceLayoutItem[]): WorkspaceLayoutItem[] =>
+	items.map((item) => {
+		if (item.type === "section") return { ...item, items: withoutHtmlContent(item.items) };
+		if (item.type !== "widget" || item.widget !== "html") return item;
+		const { html: _html, ...props } = item.props;
+		return { ...item, props };
+	});
 
 interface GetMembersResponse {
 	members: GesCloudMember[];
@@ -86,14 +101,57 @@ export class GesCloudHandoffRefusal extends Error {
 	}
 }
 
-export type GesCloudSentEmailCode = { codeLength: number; retryAfterSeconds: number };
+export class SubscriptionCancelScheduledError extends Error {
+	constructor() {
+		super("Subscription cancellation is scheduled");
+		this.name = "SubscriptionCancelScheduledError";
+	}
+}
+
+export class PendingPaymentError extends Error {
+	constructor(readonly hasOtherSeatsCount: boolean) {
+		super("Another subscription payment is pending");
+		this.name = "PendingPaymentError";
+	}
+}
+
+export type CancelSubscriptionResult = "canceled" | "pending-payment" | "not-active";
+
+export type ResumeSubscriptionResult = "resumed" | "not-active" | "period-ended";
+
+const readReason = async (res: Response): Promise<string | undefined> => {
+	const body = (await res.json().catch(() => null)) as { reason?: string } | null;
+	return body?.reason;
+};
+
+const toBillingChangeConflict = async (res: Response): Promise<Error> => {
+	const reason = await readReason(res);
+	if (reason === "SUBSCRIPTION_CANCEL_SCHEDULED") return new SubscriptionCancelScheduledError();
+	if (reason === "PENDING_PAYMENT_EXISTS") return new PendingPaymentError(false);
+	if (reason === "PENDING_PAYMENT_SEATS_MISMATCH") return new PendingPaymentError(true);
+	return new GesError("invalid", { cause: httpCause("POST", res) });
+};
+
+export type GesCloudSentEmailCode = {
+	codeLength: number;
+	throttleReason: GesCloudEmailCodeThrottleReason;
+	retryAfterSeconds: number;
+};
 
 export type GesCloudSendEmailCodeResult =
 	| ({ resultType: "sent" } & GesCloudSentEmailCode)
 	| { resultType: "rejected"; reason: "invalidEmail" }
 	| { resultType: "rejected"; reason: GesCloudEmailCodeThrottleReason; retryAfterSeconds: number };
 
-export type GesCloudEmailCodeThrottleReason = "tooFrequent" | "serviceBusy";
+export type GesCloudEmailCodeThrottleReason = "tooFrequent" | "sendLimitReached" | "serviceBusy";
+
+type GesCloudEmailCodeLimitScope = "email" | "emailBlock" | "service";
+
+const EMAIL_CODE_THROTTLE_REASONS: Record<GesCloudEmailCodeLimitScope, GesCloudEmailCodeThrottleReason> = {
+	email: "tooFrequent",
+	emailBlock: "sendLimitReached",
+	service: "serviceBusy",
+};
 
 export type GesCloudVerifyEmailCodeWebParams = { email: string; code: string; client: "web"; from: string };
 
@@ -101,7 +159,20 @@ export type GesCloudVerifyEmailCodeDesktopParams = { email: string; code: string
 
 export type GesCloudEmailCodeRejection =
 	| { resultType: "rejected"; reason: "invalidCode"; attemptsLeft: number }
-	| { resultType: "rejected"; reason: "codeExpired" };
+	| { resultType: "rejected"; reason: "codeExpired" }
+	| { resultType: "rejected"; reason: "gitMaintenance" };
+
+const GIT_MAINTENANCE_REASON = "git-maintenance";
+
+const isGitMaintenance = async (res: Response): Promise<boolean> =>
+	res.status === 503 && (await readReason(res)) === GIT_MAINTENANCE_REASON;
+
+const gitMaintenanceError = (method: "POST", res: Response) =>
+	new GitError(GitErrorCode.GitServerMaintenanceError, httpCause(method, res), {});
+
+export interface GesCloudStatus {
+	gitMaintenance: boolean;
+}
 
 type EmailCodeRejectionResponse = { reason: "invalid"; attemptsLeft: number } | { reason: "expired" };
 
@@ -114,6 +185,7 @@ export interface OrganizationInfo {
 	current: boolean;
 	apiUrl: string;
 	canEdit?: boolean;
+	isOwner?: boolean;
 }
 
 export type OrganizationListItem =
@@ -170,12 +242,18 @@ export interface GesCloudSubscription {
 	hasPaymentMethod: boolean;
 }
 
+export type GesCloudPaymentDetails =
+	| { type: "subscription"; plan: SubscriptionPlanCode; billingPeriod: BillingPeriodCode; seats: number }
+	| { type: "seat_addition"; plan: SubscriptionPlanCode; addedSeats: number }
+	| { type: "ai_wallet_topup" };
+
 export interface GesCloudPayment {
 	date: string;
 	kind: string;
 	amount: string;
 	currency: string;
 	status: string;
+	details: GesCloudPaymentDetails | null;
 }
 
 export interface GesCloudTariff {
@@ -198,6 +276,8 @@ export interface GesCloudPaymentInfo {
 	currency: string;
 	billingPeriod: string;
 	nextChargeAt: string | null;
+	remainingDays: number | null;
+	periodDays: number | null;
 }
 
 export interface GesCloudChangePeriodPaymentInfo {
@@ -393,26 +473,39 @@ export class GesCloudApi {
 		}
 	}
 
+	async getStatus(signal?: AbortSignal): Promise<GesCloudStatus> {
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/status`, {
+				method: "GET",
+				credentials: "include",
+				signal,
+			}),
+		);
+		return (await res.json()) as GesCloudStatus;
+	}
+
 	async getSsoProviders(): Promise<GesCloudAdditionalSsoProviderCode[]> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/providers`, {
-			method: "GET",
-			credentials: "include",
-		});
-		if (!res.ok) throw new Error(`Failed to get sso providers: ${res.status}`);
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/providers`, {
+				method: "GET",
+				credentials: "include",
+			}),
+		);
 
 		const data = (await res.json()) as Partial<GetSsoProvidersResponse>;
 		return data.providers?.map((provider) => provider.code) ?? [];
 	}
 
 	async getCatalogInitData(): Promise<GesCloudCatalogInitData> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/get-init-data`, {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			credentials: "include",
-		});
-		if (!res.ok) throw new Error(`Failed to get catalog init data: ${res.status}`);
+		const res = await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/get-init-data`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				credentials: "include",
+			}),
+		);
 		return res.json();
 	}
 
@@ -420,26 +513,33 @@ export class GesCloudApi {
 		catalogTitle: string,
 		localCatalogRepositoryNames: string[],
 	): Promise<GetCatalogRepositoryNameResponse> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/repository-name`, {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify({ catalogTitle, localCatalogRepositoryNames }),
-			credentials: "include",
-		});
-		if (!res.ok) throw new Error(`Failed to get catalog repository name: ${res.status}`);
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/repository-name`, {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify({ catalogTitle, localCatalogRepositoryNames }),
+					credentials: "include",
+				}),
+			[503],
+		);
+		if (await isGitMaintenance(res)) throw gitMaintenanceError("POST", res);
+		if (res.status === 503) throw new GesError("unavailable", { cause: httpCause("POST", res) });
 
 		const data: GetCatalogRepositoryNameResponse = await res.json();
 		return data;
 	}
 
 	async getAvailableCatalogs(): Promise<AvailableCatalog[]> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/available`, {
-			credentials: "include",
-			signal: AbortSignal.timeout(AVAILABLE_CATALOGS_TIMEOUT_MS),
-		});
-		if (!res.ok) throw new Error(`Failed to get available catalogs: ${res.status}`);
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/available`, {
+				credentials: "include",
+				signal: AbortSignal.timeout(AVAILABLE_CATALOGS_TIMEOUT_MS),
+			}),
+		);
 
 		const data: AvailableCatalogsResponse = await res.json();
 		return data.catalogs ?? [];
@@ -484,66 +584,53 @@ export class GesCloudApi {
 	}
 
 	async getMembers(): Promise<GesCloudMember[]> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/members/get`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get members: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/members/get`, {
+				credentials: "include",
+			}),
+		);
 
 		const data: GetMembersResponse = await res.json();
 		return data.members;
 	}
 
 	async getSubscription(): Promise<GesCloudSubscription> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/subscription`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get subscription: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/subscription`, {
+				credentials: "include",
+			}),
+		);
 
 		return res.json();
 	}
 
 	async getPayments(): Promise<GesCloudPayment[]> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payments`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get payments: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payments`, {
+				credentials: "include",
+			}),
+		);
 
 		const data: { payments: GesCloudPayment[] } = await res.json();
 		return data.payments;
 	}
 
 	async getTariffs(): Promise<GesCloudTariffs> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/tariffs`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get tariffs: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/tariffs`, {
+				credentials: "include",
+			}),
+		);
 
 		return res.json();
 	}
 
 	async getInvoices(): Promise<GesCloudInvoice[]> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/legal-entity/invoices/get`,
-			{
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/legal-entity/invoices/get`, {
 				credentials: "include",
-			},
+			}),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to get invoices: ${res.status}`);
-		}
 
 		const data: GetInvoicesResponse = await res.json();
 		return data.invoices;
@@ -557,14 +644,12 @@ export class GesCloudApi {
 		const query = new URLSearchParams({ seatsCount: String(seatsCount) });
 		if (billingPeriod) query.set("billingPeriod", billingPeriod);
 
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/seats/purchase/info?${query.toString()}`,
-			{ credentials: "include", signal },
+		const res = await requestGes("GET", () =>
+			this._fetch(
+				`${this._gesCloudUrl}/enterprise-cloud/organization/billing/seats/purchase/info?${query.toString()}`,
+				{ credentials: "include", signal },
+			),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to get payment info: ${res.status}`);
-		}
 
 		return res.json();
 	}
@@ -578,38 +663,38 @@ export class GesCloudApi {
 			paymentChannel: PaymentChannelCode;
 		},
 	): Promise<PurchaseSeatResult> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/seats/purchase`, {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-				"Idempotence-Key": idempotenceKey,
-			},
-			body: JSON.stringify({
-				totalSeatsCount: payload.totalSeatsCount,
-				billingPeriod: payload.billingPeriod,
-				returnUrl: payload.returnUrl,
-				paymentChannel: payload.paymentChannel,
-			}),
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to purchase seat: ${res.status}`);
-		}
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/seats/purchase`, {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+						"Idempotence-Key": idempotenceKey,
+					},
+					body: JSON.stringify({
+						totalSeatsCount: payload.totalSeatsCount,
+						billingPeriod: payload.billingPeriod,
+						returnUrl: payload.returnUrl,
+						paymentChannel: payload.paymentChannel,
+					}),
+					credentials: "include",
+				}),
+			[409],
+		);
+		if (res.status === 409) throw await toBillingChangeConflict(res);
 
 		return res.json();
 	}
 
 	async getInvoicePdf(invoiceId: string): Promise<GesCloudInvoicePdf> {
 		const query = new URLSearchParams({ invoiceId });
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/legal-entity/invoices/pdf?${query.toString()}`,
-			{ credentials: "include" },
+		const res = await requestGes("GET", () =>
+			this._fetch(
+				`${this._gesCloudUrl}/enterprise-cloud/organization/billing/legal-entity/invoices/pdf?${query.toString()}`,
+				{ credentials: "include" },
+			),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to get invoice PDF: ${res.status}`);
-		}
 
 		return {
 			data: await res.blob(),
@@ -618,13 +703,11 @@ export class GesCloudApi {
 	}
 
 	async getAiWallet(): Promise<GesCloudAiWallet> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/ai-wallet`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get ai wallet: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/ai-wallet`, {
+				credentials: "include",
+			}),
+		);
 
 		return res.json();
 	}
@@ -633,32 +716,29 @@ export class GesCloudApi {
 		idempotenceKey: string,
 		payload: { amount: number; currency: string; returnUrl?: string; paymentChannel?: PaymentChannelCode },
 	): Promise<TopUpAiWalletResult> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/ai-wallet/top-up`, {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-				"Idempotence-Key": idempotenceKey,
-			},
-			body: JSON.stringify({
-				amount: payload.amount,
-				currency: payload.currency,
-				returnUrl: payload.returnUrl,
-				paymentChannel: payload.paymentChannel,
+		const res = await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/ai-wallet/top-up`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					"Idempotence-Key": idempotenceKey,
+				},
+				body: JSON.stringify({
+					amount: payload.amount,
+					currency: payload.currency,
+					returnUrl: payload.returnUrl,
+					paymentChannel: payload.paymentChannel,
+				}),
+				credentials: "include",
 			}),
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to top up ai wallet: ${res.status}`);
-		}
+		);
 
 		return res.json();
 	}
 
 	async searchLegalEntityRequisites(query: string, signal: AbortSignal): Promise<FoundBillingRequisites[]> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/legal-entities/search`,
-			{
+		const res = await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/legal-entities/search`, {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -668,7 +748,7 @@ export class GesCloudApi {
 				}),
 				credentials: "include",
 				signal,
-			},
+			}),
 		);
 
 		const requisites: FoundBillingRequisites[] = (await res.json()).result;
@@ -677,95 +757,126 @@ export class GesCloudApi {
 	}
 
 	async switchToLegalEntity(requisites: BillingRequisitesInput): Promise<void> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/legal-entity/switch`,
-			{
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/legal-entity/switch`, {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
 				},
 				body: JSON.stringify(requisites),
 				credentials: "include",
-			},
+			}),
 		);
+	}
 
-		if (!res.ok) {
-			throw new Error(`Failed to switch to legal entity: ${res.status}`);
+	async cancelSubscription(paymentChannel?: PaymentChannelCode): Promise<CancelSubscriptionResult> {
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/subscription/cancel`, {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify({ paymentChannel }),
+					credentials: "include",
+				}),
+			[409],
+		);
+		if (res.status !== 409) return "canceled";
+
+		switch (await readReason(res)) {
+			case "CANCEL_ALREADY_SCHEDULED":
+				return "canceled";
+			case "PENDING_PAYMENT_EXISTS":
+				return "pending-payment";
+			case "SUBSCRIPTION_NOT_ACTIVE":
+				return "not-active";
+			default:
+				throw new GesError("invalid", { cause: httpCause("POST", res) });
 		}
 	}
 
-	async cancelSubscription(paymentChannel?: PaymentChannelCode): Promise<void> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/subscription/cancel`,
-			{
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify({ paymentChannel }),
-				credentials: "include",
-			},
+	async resumeSubscription(): Promise<ResumeSubscriptionResult> {
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/subscription/resume`, {
+					method: "POST",
+					credentials: "include",
+				}),
+			[409],
 		);
+		if (res.status !== 409) return "resumed";
 
-		if (!res.ok) {
-			throw new Error(`Failed to cancel subscription: ${res.status}`);
+		switch (await readReason(res)) {
+			case "CANCEL_NOT_SCHEDULED":
+				return "resumed";
+			case "SUBSCRIPTION_NOT_ACTIVE":
+				return "not-active";
+			case "SUBSCRIPTION_PERIOD_ENDED":
+				return "period-ended";
+			default:
+				throw new GesError("invalid", { cause: httpCause("POST", res) });
 		}
 	}
 
-	async getChangePeriodPaymentInfo(): Promise<GesCloudChangePeriodPaymentInfo> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/subscription/change-period/info`,
-			{ credentials: "include" },
+	async getChangePeriodPaymentInfo(
+		seatsCount?: number,
+		signal?: AbortSignal,
+	): Promise<GesCloudChangePeriodPaymentInfo> {
+		const query = seatsCount === undefined ? "" : `?${new URLSearchParams({ seatsCount: String(seatsCount) })}`;
+		const res = await requestGes("GET", () =>
+			this._fetch(
+				`${this._gesCloudUrl}/enterprise-cloud/organization/billing/subscription/change-period/info${query}`,
+				{ credentials: "include", signal },
+			),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to get change period payment info: ${res.status}`);
-		}
 
 		return res.json();
 	}
 
 	async changeBillingPeriod(
 		idempotenceKey: string,
-		payload: { returnUrl?: string; paymentChannel?: PaymentChannelCode },
+		payload: { totalSeatsCount?: number; returnUrl?: string; paymentChannel?: PaymentChannelCode },
 	): Promise<ChangeBillingPeriodResult> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/subscription/change-period`,
-			{
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					"Idempotence-Key": idempotenceKey,
-				},
-				body: JSON.stringify({ returnUrl: payload.returnUrl, paymentChannel: payload.paymentChannel }),
-				credentials: "include",
-			},
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/subscription/change-period`, {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+						"Idempotence-Key": idempotenceKey,
+					},
+					body: JSON.stringify({
+						totalSeatsCount: payload.totalSeatsCount,
+						returnUrl: payload.returnUrl,
+						paymentChannel: payload.paymentChannel,
+					}),
+					credentials: "include",
+				}),
+			[409],
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to change billing period: ${res.status}`);
-		}
+		if (res.status === 409) throw await toBillingChangeConflict(res);
 
 		return res.json();
 	}
 
 	async getPaymentMethods(): Promise<GesCloudPaymentMethod[]> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get payment methods: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods`, {
+				credentials: "include",
+			}),
+		);
 
 		const data: { paymentMethods: GesCloudPaymentMethod[] } = await res.json();
 		return data.paymentMethods;
 	}
 
 	async bindPaymentMethod(idempotenceKey: string, payload: { returnUrl: string }): Promise<BindPaymentMethodResult> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods/binding/start`,
-			{
+		const res = await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods/binding/start`, {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -773,70 +884,51 @@ export class GesCloudApi {
 				},
 				body: JSON.stringify({ returnUrl: payload.returnUrl }),
 				credentials: "include",
-			},
+			}),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to bind payment method: ${res.status}`);
-		}
 
 		return res.json();
 	}
 
 	async setDefaultPaymentMethod(id: string): Promise<void> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods/set-default`,
-			{
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods/set-default`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ id }),
 				credentials: "include",
-			},
+			}),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to set default payment method: ${res.status}`);
-		}
 	}
 
 	async deletePaymentMethods(idList: string[]): Promise<void> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods/delete`,
-			{
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods/delete`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ idList }),
 				credentials: "include",
-			},
+			}),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to delete payment methods: ${res.status}`);
-		}
 	}
 
 	async getPaymentMethodBindingStatus(): Promise<PaymentMethodBindingStatus> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods/binding/status`,
-			{ credentials: "include" },
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/payment-methods/binding/status`, {
+				credentials: "include",
+			}),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to get payment method binding status: ${res.status}`);
-		}
 
 		const data: { status: PaymentMethodBindingStatus } = await res.json();
 		return data.status;
 	}
 
 	async getRecoverPaymentInfo(): Promise<GesCloudRecoverPaymentInfo> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/recover/info`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get recover payment info: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/recover/info`, {
+				credentials: "include",
+			}),
+		);
 
 		return res.json();
 	}
@@ -845,85 +937,74 @@ export class GesCloudApi {
 		idempotenceKey: string,
 		payload: { returnUrl?: string; paymentChannel?: PaymentChannelCode },
 	): Promise<RecoverFromSuspendedResult> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/recover`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", "Idempotence-Key": idempotenceKey },
-			body: JSON.stringify({ returnUrl: payload.returnUrl, paymentChannel: payload.paymentChannel }),
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to recover from suspended: ${res.status}`);
-		}
+		const res = await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/billing/recover`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", "Idempotence-Key": idempotenceKey },
+				body: JSON.stringify({ returnUrl: payload.returnUrl, paymentChannel: payload.paymentChannel }),
+				credentials: "include",
+			}),
+		);
 
 		return res.json();
 	}
 
 	async createToken(payload: { name: string; expiresAt: string }): Promise<string> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/access-tokens/create`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(payload),
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to create token: ${res.status}`);
-		}
+		const res = await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/access-tokens/create`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+				credentials: "include",
+			}),
+		);
 
 		const data: { token: string } = await res.json();
 		return data.token;
 	}
 
 	async getTokens(): Promise<AccessTokenItem[]> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/access-tokens/get`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get tokens: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/access-tokens/get`, {
+				credentials: "include",
+			}),
+		);
 
 		const data: { tokens: AccessTokenItem[] } = await res.json();
 		return data.tokens;
 	}
 
 	async revokeToken(id: number): Promise<void> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/access-tokens/revoke`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ id }),
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to revoke token: ${res.status}`);
-		}
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/access-tokens/revoke`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ id }),
+				credentials: "include",
+			}),
+		);
 	}
 
 	async excludeMembers(emails: string[]): Promise<void> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/members/exclude`, {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify({ emails }),
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to exclude members: ${res.status}`);
-		}
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/members/exclude`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ emails }),
+				credentials: "include",
+			}),
+		);
 	}
 
 	async getUser(): Promise<GesCloudUserWithPermissions | null> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/get-user`, {
-			credentials: "include",
-		});
-
+		const res = await requestGes(
+			"GET",
+			() => this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/get-user`, { credentials: "include" }),
+			[401, 404],
+		);
 		if (res.status === 401 || res.status === 404) return null;
-
-		if (!res.ok) throw new Error(`Failed to get user: ${res.status}`);
 
 		const data = (await res.json()) as {
 			info: UserInfo;
@@ -950,80 +1031,135 @@ export class GesCloudApi {
 		return { ...data, catalogsPermissions: newCatalogsPermissions, catalogsProps: newCatalogsProps };
 	}
 
-	async getUserSettings(): Promise<UserSettings | undefined> {
-		if (!this._gesCloudUrl) return;
+	/** Returns the failure too, like `EnterpriseApi`, so the caller's dialog can show the response. */
+	async getUserSettings(): Promise<{ data?: UserSettings; cause?: Error }> {
+		if (!this._gesCloudUrl) return {};
 
 		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/get-user-settings`, {
 			credentials: "include",
 		});
-		if (!res.ok || res.status !== 200) return;
+		if (!res.ok || res.status !== 200) return { cause: httpCause("GET", res) };
 
-		return await res.json();
+		return { data: await res.json() };
 	}
 
-	async saveWorkspaceLayout(scope: HomeLayoutEditScope, items: WorkspaceLayoutItem[]): Promise<void> {
+	widgetContentUrl(id: string, hash: string, name?: string): string {
+		const query = new URLSearchParams({ id, hash, ...(name === undefined ? {} : { name }) });
+		return `${this._gesCloudUrl}/enterprise-cloud/workspace/widget?${query}`;
+	}
+
+	async getWidgetContent(
+		id: string,
+		hash: string,
+		signal?: AbortSignal,
+	): Promise<
+		| ({ type: "content"; hash: string; resourceNames: string[] } & WidgetDocument)
+		| { id: string; type: "html"; hash: string; html: string }
+	> {
+		const res = await requestGes(
+			"GET",
+			() => this._fetch(this.widgetContentUrl(id, hash), { credentials: "include", signal }),
+			[503],
+		);
+		if (!res.ok) throw new GesError(await gesErrorCodeByResponse(res));
+		const payload = await res.json();
+		if (payload?.id !== id || payload.hash !== hash) throw new GesError("malformed");
+		if (payload.type === "html" && typeof payload.html === "string") return payload;
+		const resourceNames = payload.resourceNames;
+		if (
+			payload.type === "content" &&
+			Array.isArray(resourceNames) &&
+			resourceNames.every(isWidgetResourceName) &&
+			validWidgetDocument(payload)
+		)
+			return { id, hash, type: "content", markdown: payload.markdown, resources: {}, resourceNames };
+		throw new GesError("malformed");
+	}
+
+	async getWidgetResource(id: string, hash: string, name: string, signal?: AbortSignal): Promise<Buffer> {
+		const res = await requestGes(
+			"GET",
+			() => this._fetch(this.widgetContentUrl(id, hash, name), { credentials: "include", signal }),
+			[503],
+		);
+		if (!res.ok) throw new GesError(await gesErrorCodeByResponse(res));
+		return Buffer.from(await res.arrayBuffer());
+	}
+
+	/**
+	 * Sends the layout with the content of the given own widgets, the ones changed since the last sync; GES Cloud
+	 * keeps its stored content for every other own widget. Answers the content version of every own widget.
+	 */
+	async saveWorkspaceLayout(
+		scope: HomeLayoutEditScope,
+		items: WorkspaceLayoutItem[],
+		widgets: WidgetPayload[],
+	): Promise<Record<string, string>> {
 		const path = scope === "global" ? "layout/set" : "layout/personal/set";
 		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/workspace/${path}`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ items }),
+			body: JSON.stringify({ items: withoutHtmlContent(items), widgets }),
 			credentials: "include",
 		});
 
 		if (!res.ok) throw new GesError(await gesErrorCodeByResponse(res));
+		const hashes: unknown = (await res.json().catch(() => null))?.hashes;
+		if (
+			!hashes ||
+			typeof hashes !== "object" ||
+			Array.isArray(hashes) ||
+			!Object.entries(hashes).every(([id, hash]) => isWidgetId(id) && isWidgetHash(hash))
+		)
+			throw new GesError("malformed");
+		return hashes as Record<string, string>;
 	}
 
 	async sendAnalyticsEvents(events: GesCloudTrackedAnalyticsEvent[]): Promise<void> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/ui/state`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ events }),
-			credentials: "include",
-			keepalive: true,
-		});
-
-		if (!res.ok) throw new Error(`Failed to send analytics events: ${res.status}`);
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/ui/state`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ events }),
+				credentials: "include",
+				keepalive: true,
+			}),
+		);
 	}
 
 	async getUserOrganizations(): Promise<OrganizationListItem[]> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/user/organizations`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get user organizations: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/user/organizations`, {
+				credentials: "include",
+			}),
+		);
 
 		const data: GetUserOrganizationsResponse = await res.json();
 		return data.organizations;
 	}
 
 	async getOrganization(): Promise<Organization> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/get`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to get organization: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/get`, {
+				credentials: "include",
+			}),
+		);
 
 		const data: GetOrganizationResponse = await res.json();
 		return data.organization;
 	}
 
 	async updateOrganization(name: string): Promise<void> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/edit`, {
-			method: "PUT",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify({ organization: { name } }),
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to update organization: ${res.status}`);
-		}
+		await requestGes("PUT", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/edit`, {
+				method: "PUT",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ organization: { name } }),
+				credentials: "include",
+			}),
+		);
 	}
 
 	async updateMember(payload: {
@@ -1046,37 +1182,27 @@ export class GesCloudApi {
 	}
 
 	async getMembersAiAgentAccess(): Promise<GesCloudMemberAiAgentAccess[]> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/members/ai-agent-access/get`,
-			{
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/members/ai-agent-access/get`, {
 				credentials: "include",
-			},
+			}),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to get members AI agent access: ${res.status}`);
-		}
 
 		const data: GetMembersAiAgentAccessResponse = await res.json();
 		return data.members;
 	}
 
 	async setMemberAiAgentAccess(email: string, aiAgentAccess: boolean): Promise<void> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/members/ai-agent-access/set`,
-			{
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/members/ai-agent-access/set`, {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
 				},
 				body: JSON.stringify({ email, aiAgentAccess }),
 				credentials: "include",
-			},
+			}),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to set member AI agent access: ${res.status}`);
-		}
 	}
 
 	async initStorage(resourceId: string) {
@@ -1087,37 +1213,43 @@ export class GesCloudApi {
 				body: JSON.stringify({ resourceId }),
 				credentials: "include",
 			});
-			if (res.status === 403) throw new DefaultError(t("enterprise.init-repo.forbidden"));
-			if (res.status === 409) throw new DefaultError(t("enterprise.init-repo.already-exists"));
+			if (res.status === 403)
+				throw new DefaultError(t("enterprise.init-repo.forbidden"), httpCause("POST", res), {
+					titleTemplate: { key: "enterprise.init-repo.forbidden-title", values: {} },
+				});
+			if (res.status === 409)
+				throw new DefaultError(t("enterprise.init-repo.already-exists"), httpCause("POST", res), {
+					titleTemplate: { key: "enterprise.init-repo.already-exists-title", values: {} },
+				});
+			if (await isGitMaintenance(res)) throw gitMaintenanceError("POST", res);
 
 			return res.ok;
 		} catch (e) {
 			if (e instanceof DefaultError) throw e;
-			throw new DefaultError(t("enterprise.init-repo.error"), e, { showCause: true });
+			throw new DefaultError(t("enterprise.init-repo.error"), e, {
+				showCause: true,
+				titleTemplate: { key: "enterprise.init-repo.error-title", values: {} },
+			});
 		}
 	}
 
 	async getRepositoryData(): Promise<Partial<Settings>> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/get`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to retrieve repository data	: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/get`, {
+				credentials: "include",
+			}),
+		);
 
 		const data: Partial<Settings> = await res.json();
 		return data;
 	}
 
 	async getGitResources(): Promise<string[]> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/available`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to retrieve git resources: ${res.status}`);
-		}
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/available`, {
+				credentials: "include",
+			}),
+		);
 
 		const data = await res.json();
 		return data.allGitResources;
@@ -1135,73 +1267,76 @@ export class GesCloudApi {
 	}
 
 	async deleteGitResources(resourceIds: string[]): Promise<void> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/delete`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ resourceIds }),
-			credentials: "include",
-		});
-
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/delete`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ resourceIds }),
+					credentials: "include",
+				}),
+			[403],
+		);
 		if (res.status === 403) throw new DefaultError(t("enterprise.delete-resource.forbidden"));
-		if (!res.ok) {
-			throw new Error(`Failed to delete git resources: ${res.status}`);
-		}
 	}
 
 	async searchGitBranches(resourceId: string, search: string, signal?: AbortSignal): Promise<string[]> {
 		const params = new URLSearchParams({ resourceId, search });
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/branches?${params}`,
-			{
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/branches?${params}`, {
 				credentials: "include",
 				signal,
-			},
+			}),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to retrieve resource branches: ${res.status}`);
-		}
 
 		const data = await res.json();
 		return data.branches;
 	}
 
 	async setInitDesktopData(oneTimeCode: string): Promise<GesCloudDesktopData> {
-		const res = await this._fetch(
-			`${this._gesCloudUrl}/enterprise-cloud/sso/token?oneTimeCode=${encodeURIComponent(oneTimeCode)}`,
-			{ credentials: "include" },
+		const res = await requestGes("GET", () =>
+			this._fetch(
+				`${this._gesCloudUrl}/enterprise-cloud/sso/token?oneTimeCode=${encodeURIComponent(oneTimeCode)}`,
+				{ credentials: "include" },
+			),
 		);
-
-		if (!res.ok) {
-			throw new Error(`Failed to set token: ${res.status}`);
-		}
 
 		return (await res.json()) as GesCloudDesktopData;
 	}
 
 	async sendEmailCode(email: string): Promise<GesCloudSendEmailCodeResult> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/email/send`, {
-			method: "POST",
-			credentials: "include",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ email }),
-			signal: AbortSignal.timeout(EMAIL_CODE_REQUEST_TIMEOUT_MS),
-		});
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/email/send`, {
+					method: "POST",
+					credentials: "include",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ email }),
+					signal: AbortSignal.timeout(EMAIL_CODE_REQUEST_TIMEOUT_MS),
+				}),
+			[400, 429],
+		);
 
 		if (res.status === 400) return { resultType: "rejected", reason: "invalidEmail" };
 		if (res.status === 429) {
-			const { scope, retryAfterSeconds }: { scope: "email" | "service"; retryAfterSeconds: number } =
+			const { scope, retryAfterSeconds }: { scope: GesCloudEmailCodeLimitScope; retryAfterSeconds: number } =
 				await res.json();
-			return {
-				resultType: "rejected",
-				reason: scope === "service" ? "serviceBusy" : "tooFrequent",
-				retryAfterSeconds,
-			};
+			return { resultType: "rejected", reason: EMAIL_CODE_THROTTLE_REASONS[scope], retryAfterSeconds };
 		}
-		if (!res.ok) throw new Error(`Failed to send email code: ${res.status}`);
 
-		const { codeLength, retryAfterSeconds }: GesCloudSentEmailCode = await res.json();
-		return { resultType: "sent", codeLength, retryAfterSeconds };
+		const {
+			codeLength,
+			scope,
+			retryAfterSeconds,
+		}: { codeLength: number; scope: GesCloudEmailCodeLimitScope; retryAfterSeconds: number } = await res.json();
+		return {
+			resultType: "sent",
+			codeLength,
+			throttleReason: EMAIL_CODE_THROTTLE_REASONS[scope],
+			retryAfterSeconds,
+		};
 	}
 
 	async verifyEmailCode(
@@ -1217,43 +1352,49 @@ export class GesCloudApi {
 		| { resultType: "verified"; oneTimeCode: string }
 		| GesCloudEmailCodeRejection
 	> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/email/verify`, {
-			method: "POST",
-			credentials: "include",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(params),
-			signal: AbortSignal.timeout(EMAIL_CODE_REQUEST_TIMEOUT_MS),
-		});
-
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/email/verify`, {
+					method: "POST",
+					credentials: "include",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(params),
+					signal: AbortSignal.timeout(EMAIL_CODE_REQUEST_TIMEOUT_MS),
+				}),
+			[401, 503],
+		);
 		if (res.status === 401) return this._toEmailCodeRejection(await res.json());
-		if (!res.ok) throw new Error(`Failed to verify email code: ${res.status}`);
+		if (await isGitMaintenance(res)) return { resultType: "rejected", reason: "gitMaintenance" };
+		if (res.status === 503) throw new GesError("unavailable", { cause: httpCause("POST", res) });
 
 		return { resultType: "verified", ...(await res.json()) };
 	}
 
 	async createDesktopHandoff(organizationId: string): Promise<GesCloudDesktopHandoff> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/handoff`, {
-			method: "POST",
-			credentials: "include",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ organizationId }),
-		});
-
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/sso/handoff`, {
+					method: "POST",
+					credentials: "include",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ organizationId }),
+				}),
+			[401, 403],
+		);
 		if (res.status === 401) throw new GesCloudHandoffRefusal("unauthorized");
 		if (res.status === 403) throw new GesCloudHandoffRefusal("forbidden");
-		if (!res.ok) throw new Error(`Failed to create handoff: ${res.status}`);
 
 		return (await res.json()) as GesCloudDesktopHandoff;
 	}
 
 	async desktopLogout(): Promise<void> {
-		const res = await this._fetch(`${this._gesCloudUrl}/enterprise-cloud/desktop/sso/logout`, {
-			credentials: "include",
-		});
-
-		if (!res.ok) {
-			throw new Error(`Failed to logout: ${res.status}`);
-		}
+		await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/desktop/sso/logout`, {
+				credentials: "include",
+			}),
+		);
 	}
 
 	getLogoutUrl(): string {

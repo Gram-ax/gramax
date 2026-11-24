@@ -6,7 +6,7 @@ import CardBroken from "./CardBroken";
 let mockSource: { sourceType: SourceType } | null = null;
 let mockGranted: { workspace: string[]; catalogs: Record<string, string[]> } = { workspace: [], catalogs: {} };
 
-jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isNext: true }) }));
+jest.mock("@core-ui/hooks/usePlatform", () => ({ usePlatform: () => ({ isDocportal: true }) }));
 jest.mock("@core-ui/ContextServices/Workspace", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,

@@ -1,7 +1,7 @@
 import generateUniqueID from "@core/utils/generateUniqueID";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import { useDeferApi } from "@core-ui/hooks/useApi";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import AgentSkillService from "@ext/agent/components/skills/AgentSkillService";
 import { AGENT_SKILLS_PANEL_ID } from "@ext/agent/components/types/constants";
 import {
@@ -11,14 +11,15 @@ import {
 } from "@ext/agent/components/utils/skillListUtils";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import t from "@ext/localization/locale/translate";
+import { usePanelScope } from "@ext/workspaceTools/components"; // workspace-tools seam
 import { EmptyState } from "@ui-kit/EmptyState";
 import {
-	FloatingIconButton,
 	FloatingPanel,
 	PanelEmptyState,
 	PanelEmptyStateDescription,
 	PanelEmptyStateIcon,
 	PanelEmptyStateTitle,
+	PanelHeaderButton,
 	usePanelToggle,
 } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
@@ -26,14 +27,13 @@ import { PopoverInput } from "@ui-kit/Input";
 import { Loader } from "@ui-kit/Loader";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AgentSkillListItem } from "./AgentSkillListItem";
 
 const LIST_OPTS = { consumeError: true } as const;
 
 export const AgentSkillsPanel = () => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { isOpen } = usePanelToggle(AGENT_SKILLS_PANEL_ID);
 	const { selectedID, skills } = AgentSkillService.value;
 	const [items, setItems] = useState<SkillItem[]>([]);
@@ -41,6 +41,7 @@ export const AgentSkillsPanel = () => {
 	const [isLoading, setIsLoading] = useState(false);
 	const { call: callList } = useDeferApi<ProviderItemProps[]>({ opts: LIST_OPTS });
 	const { call: callCreate } = useDeferApi<void>({ opts: LIST_OPTS });
+	const scope = usePanelScope("skill", () => setSearch("")); // workspace-tools seam
 
 	const fetchSkills = useCallback(async () => {
 		if (!apiUrlCreator) return [];
@@ -62,7 +63,7 @@ export const AgentSkillsPanel = () => {
 		} finally {
 			setIsLoading(false);
 		}
-	}, [callList]);
+	}, [callList, apiUrlCreator]);
 
 	useEffect(() => {
 		if (isOpen) void fetchSkills();
@@ -75,7 +76,7 @@ export const AgentSkillsPanel = () => {
 		const nextItems = await fetchSkills();
 		const skill = nextItems.find((item) => item.id === id);
 		if (skill) AgentSkillService.openItem(skill);
-	}, [callCreate, fetchSkills]);
+	}, [callCreate, fetchSkills, apiUrlCreator]);
 
 	const handleDelete = useCallback(
 		(id: string) => {
@@ -115,18 +116,15 @@ export const AgentSkillsPanel = () => {
 	return (
 		<FloatingPanel
 			headerActions={
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<FloatingIconButton
-							aria-label={t("agent.skills.new-skill")}
-							data-testid="create-agent-skill"
-							icon="plus"
-							onClick={() => void addNewSkill()}
-							size="md"
-						/>
-					</TooltipTrigger>
-					<TooltipContent>{t("agent.skills.new-skill")}</TooltipContent>
-				</Tooltip>
+				scope.value === "catalog" && (
+					<PanelHeaderButton
+						data-testid="create-agent-skill"
+						icon="plus"
+						label={t("agent.skills.new-skill")}
+						onClick={() => void addNewSkill()}
+						size="md"
+					/>
+				)
 			}
 			icon="scroll-text"
 			id={AGENT_SKILLS_PANEL_ID}
@@ -134,40 +132,45 @@ export const AgentSkillsPanel = () => {
 		>
 			<ComponentVariantProvider variant="glass">
 				<div className="flex min-h-0 flex-1 flex-col px-2 pb-2">
-					<PopoverInput
-						onChange={(value) => setSearch(value ?? "")}
-						placeholder={t("agent.skills.search-placeholder")}
-						startIcon={<Icon className="h-4 w-4 text-muted" icon="search" />}
-						value={search}
-					/>
-					{isLoading && items.length === 0 ? (
-						<Loader className="py-6" size="3xl" />
-					) : items.length === 0 ? (
-						<PanelEmptyState>
-							<PanelEmptyStateIcon icon="wand-sparkles" />
-							<PanelEmptyStateTitle>{t("agent.skills.empty-state.title")}</PanelEmptyStateTitle>
-							<PanelEmptyStateDescription className="max-w-64">
-								{t("agent.skills.empty-state.description")}
-							</PanelEmptyStateDescription>
-						</PanelEmptyState>
-					) : visibleItems.length === 0 ? (
-						<EmptyState>{t("agent.skills.no-skills")}</EmptyState>
-					) : (
-						<ScrollShadowContainer className="mt-2 flex min-h-0 flex-1 flex-col overflow-x-hidden">
-							{visibleItems.map((item) => (
-								<AgentSkillListItem
-									isSelected={selectedID === item.id}
-									item={item}
-									key={item.id}
-									onClick={(id) => {
-										const skill = items.find((item) => item.id === id);
-										if (skill) AgentSkillService.openItem(skill);
-									}}
-									onDelete={handleDelete}
-									onMarkdownChange={handleMarkdownChange}
-								/>
-							))}
-						</ScrollShadowContainer>
+					{scope.switcher}
+					{scope.content ?? (
+						<>
+							<PopoverInput
+								onChange={(value) => setSearch(value ?? "")}
+								placeholder={t("agent.skills.search-placeholder")}
+								startIcon={<Icon className="h-4 w-4 text-muted" icon="search" />}
+								value={search}
+							/>
+							{isLoading && items.length === 0 ? (
+								<Loader className="py-6" size="3xl" />
+							) : items.length === 0 ? (
+								<PanelEmptyState>
+									<PanelEmptyStateIcon icon="wand-sparkles" />
+									<PanelEmptyStateTitle>{t("agent.skills.empty-state.title")}</PanelEmptyStateTitle>
+									<PanelEmptyStateDescription className="max-w-64">
+										{t("agent.skills.empty-state.description")}
+									</PanelEmptyStateDescription>
+								</PanelEmptyState>
+							) : visibleItems.length === 0 ? (
+								<EmptyState>{t("agent.skills.no-skills")}</EmptyState>
+							) : (
+								<ScrollShadowContainer className="mt-2 flex min-h-0 flex-1 flex-col overflow-x-hidden">
+									{visibleItems.map((item) => (
+										<AgentSkillListItem
+											isSelected={selectedID === item.id}
+											item={item}
+											key={item.id}
+											onClick={(id) => {
+												const skill = items.find((item) => item.id === id);
+												if (skill) AgentSkillService.openItem(skill);
+											}}
+											onDelete={handleDelete}
+											onMarkdownChange={handleMarkdownChange}
+										/>
+									))}
+								</ScrollShadowContainer>
+							)}
+						</>
 					)}
 				</div>
 			</ComponentVariantProvider>

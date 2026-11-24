@@ -17,7 +17,7 @@ declare module "@tiptap/core" {
 }
 
 const InlineImage = Node.create({
-	...getExtensionOptions({ schema: inlineImageSchema, name: "inlineImage", withResource: true }),
+	...getExtensionOptions({ schema: inlineImageSchema, name: "inlineImage" }),
 
 	parseHTML() {
 		return [{ tag: "inline-image-react-component" }];

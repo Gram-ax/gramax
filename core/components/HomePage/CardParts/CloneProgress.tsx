@@ -1,7 +1,7 @@
 import { useApi } from "@core-ui/hooks/useApi";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
-import { formatBytes } from "@core-ui/utils/formatBytes";
-// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
+import { formatBytes, formatSpeed } from "@core-ui/utils/formatBytes";
+// biome-ignore lint/style/noRestrictedImports: legacy styled component, migrate to Tailwind later
 import styled from "@emotion/styled";
 import type { RemoteProgress, RemoteProgressPercentage } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import t from "@ext/localization/locale/translate";
@@ -42,16 +42,11 @@ const collectProgressInfo = (data: RemoteProgress) => {
 			.replace("{totalBytes}", formatBytes(data.data.totalBytes));
 };
 
-const formatSpeed = (data: RemoteProgress): string => {
+const formatProgressSpeed = (data: RemoteProgress): string => {
 	if (!data) return "";
 	if (data.type !== "chunkedTransfer" && data.type !== "download" && data.type !== "lfs") return "";
 
-	const perSecond = data.data.downloadSpeedBytes;
-
-	if (!Number.isFinite(perSecond) || perSecond <= 0) return "";
-	if (perSecond >= 1024 * 1024) return t("git.clone.etc.mbs").replace("{mbs}", (perSecond / 1024 / 1024).toFixed(2));
-	if (perSecond >= 1024) return t("git.clone.etc.kbs").replace("{kbs}", (perSecond / 1024).toFixed(2));
-	return t("git.clone.etc.bs").replace("{bs}", perSecond.toFixed(2));
+	return formatSpeed(data.data.downloadSpeedBytes);
 };
 
 const formatCollectedBytes = (data: RemoteProgress): string => {
@@ -82,7 +77,9 @@ const resolveLabelText = (data: RemoteProgress, isWeb: boolean) => {
 };
 
 export type CloneProgressProps = {
-	name: string;
+	/** The operation the cross cancels; absent where the progress cannot be cancelled. */
+	operationId?: string;
+	/** Whether the user may cancel it; the server refuses the others. */
 	canCancel: boolean;
 	progress: RemoteProgressPercentage;
 	isCancel?: boolean;
@@ -121,6 +118,7 @@ const ProgressBlock = ({ indeterminate, title, onCancel, value, speed, total }: 
 				<div className="flex items-center w-full justify-end">
 					{onCancel && (
 						<IconButton
+							aria-label={t("cancel")}
 							icon="x"
 							onClick={onCancel}
 							size="sm"
@@ -136,10 +134,10 @@ const ProgressBlock = ({ indeterminate, title, onCancel, value, speed, total }: 
 };
 
 const CloneProgress = (props: CloneProgressProps) => {
-	const { name, canCancel, progress, isCancel, setIsCancel, className } = props;
+	const { operationId, canCancel, progress, isCancel, setIsCancel, className } = props;
 
-	const { call: cancelClone } = useApi({
-		url: (api) => api.cancelClone(name),
+	const { call: cancelOperation } = useApi({
+		url: (api) => api.getOperationCancelUrl(operationId),
 	});
 
 	const { isWeb } = usePlatform();
@@ -147,25 +145,25 @@ const CloneProgress = (props: CloneProgressProps) => {
 	const handleCancel = useCallback(async () => {
 		if (!setIsCancel || isCancel || !progress?.cancellable) return;
 
-		await cancelClone();
-	}, [setIsCancel, cancelClone, isCancel, progress?.cancellable]);
+		await cancelOperation();
+	}, [setIsCancel, cancelOperation, isCancel, progress?.cancellable]);
 
 	const tooltipContent = collectProgressInfo(progress);
 
 	const title = resolveLabelText(progress, isWeb);
 	const total = !title ? formatCollectedBytes(progress) : undefined;
-	const speed = isWeb ? undefined : formatSpeed(progress);
+	const speed = isWeb ? undefined : formatProgressSpeed(progress);
 
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>
-				<div className={className} style={{ marginBottom: "-4px" }}>
+				<div className={className}>
 					{isCancel ? (
 						<ProgressBlock indeterminate title={t("git.clone.progress.cancel")} />
 					) : (
 						<ProgressBlock
 							indeterminate={!progress?.percentage}
-							onCancel={canCancel ? handleCancel : undefined}
+							onCancel={canCancel && operationId ? handleCancel : undefined}
 							speed={speed}
 							title={title}
 							total={total}

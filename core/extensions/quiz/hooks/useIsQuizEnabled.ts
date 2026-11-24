@@ -3,8 +3,8 @@ import Workspace from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 
 export const useIsQuizEnabled = () => {
-	const { isNext } = usePlatform();
-	if (!isNext) return false;
+	const { isDocportal } = usePlatform();
+	if (!isDocportal) return false;
 	const enterprise = Workspace.current()?.enterprise;
 	return !!enterprise?.gesUrl && !!enterprise.modules?.quiz;
 };

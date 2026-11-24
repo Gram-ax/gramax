@@ -36,6 +36,10 @@ pub enum UpdaterError {
 	#[error("updater is unavailable in this session")]
 	Unavailable,
 
+	/// The install on exit did not go through; the next launch reports it.
+	#[error("the downloaded update was not installed")]
+	NotInstalled,
+
 	#[error("{phase} got no answer for {}s", after.as_secs())]
 	TimedOut { phase: &'static str, after: Duration },
 
@@ -128,10 +132,12 @@ impl From<E> for UpdaterError {
 
 			E::Tauri(err) => UpdaterError::Tauri(err),
 			E::TempDirNotOnSameMountPoint => UpdaterError::RunFromDmg,
+			E::SignedVersionMismatch { .. } | E::MissingSignedVersion => UpdaterError::SignatureMismatch(e.to_string()),
 			E::BinaryNotFoundInArchive
 			| E::TempDirNotFound
 			| E::DebInstallFailed
 			| E::PackageInstallFailed
+			| E::PreviousAppNotRestored(_)
 			| E::InvalidUpdaterFormat => UpdaterError::InstallFailed(e),
 
 			e => UpdaterError::Updater(e),

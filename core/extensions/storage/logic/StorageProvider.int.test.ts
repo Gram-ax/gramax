@@ -6,7 +6,9 @@ import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFilePro
 import Path from "@core/FileProvider/Path/Path";
 import FileStructure from "@core/FileStructue/FileStructure";
 import { XxHash } from "@core/Hash/Hasher";
+import OperationRegistry from "@core/Operations/OperationRegistry";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
+import cloneSubject from "@ext/storage/logic/cloneSubject";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import StorageProvider from "@ext/storage/logic/StorageProvider";
 import { mkdtempSync, rmSync } from "fs";
@@ -42,7 +44,9 @@ describe("StorageProvider.clone", () => {
 		const fp = MountFileProvider.fromDefault(new Path(root));
 		await fp.createRootPathIfNeed();
 		const fs = new FileStructure(fp, false, []);
-		const sp = new StorageProvider();
+		const operations = new OperationRegistry();
+		const sp = new StorageProvider(operations, null);
+		const subjectOf = (name: string) => cloneSubject(root, name);
 
 		const cloned: string[] = [];
 
@@ -52,6 +56,7 @@ describe("StorageProvider.clone", () => {
 				const url = i === 0 ? MISSING_REPO : EXISTING_REPO;
 				return sp.clone(fs, {
 					out: new Path(name),
+					subject: subjectOf(name),
 					branch: "master",
 					data: { source, group: "", name, url } as never as GitStorageData,
 					onFinish: () => {
@@ -64,11 +69,11 @@ describe("StorageProvider.clone", () => {
 
 		const states = Array.from(
 			{ length: CLONE_COUNT },
-			(_, i) => sp.getCloneProgress(new Path(root).join(new Path(`rep-${i}`)))?.type,
+			(_, i) => operations.find("clone", subjectOf(`rep-${i}`))?.status,
 		);
 
 		expect(cloned.sort()).toEqual(Array.from({ length: CLONE_COUNT - 1 }, (_, i) => `rep-${i + 1}`).sort());
 		expect(states[0]).toBe("error");
-		expect(states.slice(1)).toEqual(Array.from({ length: CLONE_COUNT - 1 }, () => "finish"));
+		expect(states.slice(1)).toEqual(Array.from({ length: CLONE_COUNT - 1 }, () => "done"));
 	}, 120_000);
 });

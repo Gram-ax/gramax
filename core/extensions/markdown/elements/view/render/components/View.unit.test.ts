@@ -5,11 +5,11 @@ const status = { id: "status", name: "Статус", type: "Enum", style: "blue"
 const mockCatalogProps = { name: "catalog", properties: [status] };
 const mockUseViewRenderData = jest.fn();
 
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: { value: { getViewRenderData: () => "/api/catalog/view/getRenderData" } },
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = { getViewRenderData: () => "/api/catalog/view/getRenderData" };
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (selector: (state: unknown) => unknown) => selector({ data: mockCatalogProps }),
 }));

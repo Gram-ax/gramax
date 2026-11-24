@@ -25,6 +25,7 @@ jest.mock("ics-ui-kit/components/tooltip", () => {
 			),
 		TooltipContent: ({ children, sideOffset }: { children: React.ReactNode; sideOffset?: number }) =>
 			react.createElement("div", { "data-side-offset": String(sideOffset), "data-testid": "content" }, children),
+		TooltipProvider: ({ children }: { children: React.ReactNode }) => children,
 		TooltipTrigger: ({ children }: { children: React.ReactNode }) => children,
 	};
 });

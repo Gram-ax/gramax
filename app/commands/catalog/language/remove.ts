@@ -35,7 +35,7 @@ const remove: Command<{ ctx: Context; code: ContentLanguage; catalogName: string
 		const filter = (item: Item) => item.type === ItemType.category;
 		const languageCategory = catalog.findArticle(`${catalogName}/${code}`, [filter]);
 
-		if (languageCategory) await catalog.deleteItem(languageCategory.ref, null, true);
+		if (languageCategory) await catalog.deleteItem(languageCategory.ref, true);
 
 		if (props.supportedLanguages?.length <= 1) {
 			props.language = null;

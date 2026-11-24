@@ -4,7 +4,6 @@ import t from "@ext/localization/locale/translate";
 import { applyLoggingPatch } from "@ext/loggers/opentelemetry/logLevel";
 import { extractDefaults, getByPath } from "@ext/settings/logic/schemaUtils";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { UnsavedChanges } from "@ui-kit/AlertDialog";
 import { Button } from "@ui-kit/Button";
 import { ErrorState } from "@ui-kit/ErrorState";
 import { Form, FormFooter } from "@ui-kit/Form";
@@ -19,6 +18,7 @@ import { type AppSettingsFormData, createAppSettingsFormSchema, diffPatch } from
 import { useResetSettings, useUpdateSettings } from "../logic/hooks";
 import { ResetSettingsFormProvider } from "./ResetSettingsFormContext";
 import { isResettable } from "./settingResetVisible";
+import { useSettingsCloseGuard } from "./useSettingsCloseGuard";
 
 type UseAppSettingsEditorFormParams = {
 	onClose?: () => void;
@@ -82,10 +82,8 @@ const firstErrorPath = (errors: Record<string, unknown>, prefix = ""): string | 
 };
 
 export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormParams) => {
-	const [open, setOpen] = useState(true);
 	const [isSaving, setIsSaving] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
-	const [pendingAction, setPendingAction] = useState<null | (() => void)>(null);
 	const [childDirty, setChildDirty] = useState(false);
 	const pendingResetKeys = useRef(new Set<string>());
 
@@ -109,9 +107,18 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 		if (!form.formState.isDirty) form.reset(defaultValues);
 	}, [defaultValues, form]);
 
-	useEffect(() => {
-		if (!open) onClose?.();
-	}, [open, onClose]);
+	// Workspace/catalog level bodies own their own form; they report dirtiness
+	// so the guard covers them too, not just the app-level form.
+	const isDirty = form.formState.isDirty || childDirty || agentSecrets.isDirty;
+
+	const { open, setOpen, close, onDialogOpenChange, queuePendingAction, confirmationDialog } = useSettingsCloseGuard({
+		isDirty,
+		onClose,
+		onDiscard: () => {
+			form.reset(form.formState.defaultValues);
+			pendingResetKeys.current.clear();
+		},
+	});
 
 	const getResetKeysForData = useCallback((data: Record<string, unknown>) => {
 		return [...pendingResetKeys.current].filter((key) => {
@@ -159,7 +166,7 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 						}
 						await persistFormData(data);
 						refreshPage();
-						setOpen(false);
+						close();
 					} finally {
 						setIsSaving(false);
 					}
@@ -167,12 +174,8 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 				(errors) => setSubmitError(firstErrorPath(errors) ?? t("error")),
 			)(e);
 		},
-		[form, persistFormData, agentSecrets.save],
+		[form, persistFormData, agentSecrets.save, close],
 	);
-
-	// Workspace/catalog level bodies own their own form; they report dirtiness
-	// so the guard covers them too, not just the app-level form.
-	const isDirty = form.formState.isDirty || childDirty || agentSecrets.isDirty;
 
 	const dirtyContextValue = useMemo(() => ({ reportDirty: setChildDirty }), []);
 
@@ -191,22 +194,7 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 		[],
 	);
 
-	const queuePendingAction = useCallback((action: () => void) => {
-		setPendingAction(() => action);
-	}, []);
-
-	const onDialogOpenChange = useCallback(
-		(next: boolean) => {
-			if (!next && isDirty) {
-				queuePendingAction(() => setOpen(false));
-				return;
-			}
-			setOpen(next);
-		},
-		[isDirty, queuePendingAction],
-	);
-
-	const onCloseHandler = useCallback(() => setOpen(false), []);
+	const onCloseHandler = close;
 
 	const renderAppForm = useCallback(
 		(content: ReactNode) => (
@@ -238,25 +226,6 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 			</FormProvider>
 		),
 		[form, isSaving, onCloseHandler, onSubmit, resetFormContextValue, submitError],
-	);
-
-	const confirmationDialog = (
-		<UnsavedChanges
-			description={t("app-settings.exit-confirmation.body")}
-			discardText={t("app-settings.exit-confirmation.exit")}
-			keepEditingText={t("app-settings.exit-confirmation.keep-editing")}
-			onDiscard={() => {
-				form.reset(form.formState.defaultValues);
-				pendingResetKeys.current.clear();
-				pendingAction?.();
-				setPendingAction(null);
-			}}
-			onOpenChange={(next) => {
-				if (!next) setPendingAction(null);
-			}}
-			open={pendingAction !== null}
-			title={t("app-settings.exit-confirmation.title")}
-		/>
 	);
 
 	return {

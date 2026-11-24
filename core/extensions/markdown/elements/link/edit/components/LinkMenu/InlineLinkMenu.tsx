@@ -6,13 +6,14 @@ import {
 	getArticlePopoverBoundary,
 	getArticlePopoverContainer,
 } from "@ext/markdown/core/edit/logic/articlePopover";
+import { getScrollAreaPopoverModifiers } from "@ext/markdown/core/edit/logic/scrollAreaPopover";
 import { CustomBubbleMenu } from "@ext/markdown/elements/customBubbleMenu/edit/components/CustomBubbleMenu";
 import { LinkMenu, type LinkMenuMode } from "@ext/markdown/elements/link/edit/components/LinkMenu/LinkMenu";
 import { useLinkMenuState } from "@ext/markdown/elements/link/edit/hooks/useLinkMenuState";
 import { getMarkEndPos } from "@ext/markdown/elementsUtils/getMarkEndPos";
 import { getMarkStartPos } from "@ext/markdown/elementsUtils/getMarkStartPos";
 import { type Editor, posToDOMRect } from "@tiptap/react";
-import type { RefObject } from "react";
+import type { HTMLAttributes, RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Instance, Placement, Props } from "tippy.js";
@@ -23,6 +24,11 @@ interface InlineLinkMenuProps {
 	placement?: Placement;
 	boundary?: "viewport" | "scrollParent" | "window" | HTMLElement;
 	boundaryRef?: RefObject<HTMLElement>;
+	/** Embedded editors use this menu on narrow screens as well. */
+	allowMobile?: boolean;
+	portalToBody?: boolean;
+	constrainToScrollArea?: boolean;
+	menuAttributes?: HTMLAttributes<HTMLDivElement>;
 }
 
 export const InlineLinkMenu = (props: InlineLinkMenuProps) => {
@@ -32,6 +38,10 @@ export const InlineLinkMenu = (props: InlineLinkMenuProps) => {
 		placement = "bottom-start",
 		boundary = "viewport",
 		boundaryRef,
+		allowMobile = false,
+		portalToBody = false,
+		constrainToScrollArea = false,
+		menuAttributes,
 	} = props;
 	const {
 		mark,
@@ -43,18 +53,19 @@ export const InlineLinkMenu = (props: InlineLinkMenuProps) => {
 		handleDelete,
 	} = useLinkMenuState(editor);
 	const isMobile = useMediaQuery(cssMedia.JSnarrow);
+	const hideForMobile = isMobile && !allowMobile;
 	const [mode, setMode] = useState<LinkMenuMode>(mark?.attrs?.href ? "view" : "edit");
 	const instanceRef = useRef<Instance<Props>>(null);
 
 	const shouldShow = useCallback(() => {
-		if (isMobile) return false;
+		if (hideForMobile) return false;
 
 		let show = false;
 		flushSync(() => {
 			show = shouldShowLinkMenu();
 		});
 		return show;
-	}, [shouldShowLinkMenu, isMobile]);
+	}, [shouldShowLinkMenu, hideForMobile]);
 
 	const getReferenceClientRect = useCallback(() => {
 		const { from, empty } = editor.state.selection;
@@ -90,54 +101,76 @@ export const InlineLinkMenu = (props: InlineLinkMenuProps) => {
 	useEscapeKeydown(reset);
 
 	const appendTo = useCallback(() => {
-		return getArticlePopoverContainer(editor, boundaryRef?.current);
-	}, [boundaryRef, editor]);
+		return portalToBody ? document.body : getArticlePopoverContainer(editor, boundaryRef?.current);
+	}, [boundaryRef, editor, portalToBody]);
 	const popoverBoundary = getArticlePopoverBoundary(editor, boundaryRef?.current, boundary);
+
+	const getTippyOptions = useCallback(
+		(): Partial<Props> => ({
+			maxWidth: "unset",
+			onCreate: (instance) => {
+				instanceRef.current = instance;
+			},
+			appendTo,
+			interactive: true,
+			arrow: false,
+			sticky: true,
+			offset: [-10, 8],
+			zIndex: 50,
+			popperOptions: {
+				modifiers: constrainToScrollArea
+					? getScrollAreaPopoverModifiers(
+							editor,
+							getArticlePopoverBoundary(editor, boundaryRef?.current, "viewport" as const),
+						)
+					: [
+							{
+								name: "flip",
+								options: {
+									fallbackPlacements,
+									boundary: popoverBoundary,
+								},
+							},
+							{
+								name: "preventOverflow",
+								options: {
+									altAxis: true,
+									boundary: popoverBoundary,
+									padding: ARTICLE_POPOVER_PADDING,
+								},
+							},
+						],
+			},
+			duration: [220, 200],
+			animation: "article-popover",
+			placement,
+			getReferenceClientRect,
+			onHide: reset,
+		}),
+		[
+			appendTo,
+			boundaryRef,
+			constrainToScrollArea,
+			editor,
+			fallbackPlacements,
+			getReferenceClientRect,
+			placement,
+			popoverBoundary,
+			reset,
+		],
+	);
 
 	return (
 		<CustomBubbleMenu
+			attributes={menuAttributes}
 			className="article-popover article-popover-stagger"
 			editor={editor}
 			pluginKey="new-link-menu"
+			portal={portalToBody}
 			shouldShow={shouldShow}
-			tippyOptions={{
-				maxWidth: "unset",
-				onCreate: (instance) => {
-					instanceRef.current = instance;
-				},
-				appendTo,
-				interactive: true,
-				arrow: false,
-				sticky: true,
-				offset: [-10, 8],
-				zIndex: 50,
-				popperOptions: {
-					modifiers: [
-						{
-							name: "flip",
-							options: {
-								fallbackPlacements,
-								boundary: popoverBoundary,
-							},
-						},
-						{
-							name: "preventOverflow",
-							options: {
-								altAxis: true,
-								boundary: popoverBoundary,
-								padding: ARTICLE_POPOVER_PADDING,
-							},
-						},
-					],
-				},
-				duration: [220, 200],
-				animation: "article-popover",
-				placement,
-				getReferenceClientRect,
-				onHide: reset,
-			}}
+			tippyOptions={getTippyOptions}
 		>
-			{!isMobile && mark && isOpen && (
+			{!hideForMobile && mark && isOpen && (
 				<LinkMenu mark={mark} mode={mode} onDelete={handleDelete} onUpdate={onUpdate} setMode={setMode} />
 			)}
 		</CustomBubbleMenu>

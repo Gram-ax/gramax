@@ -1,7 +1,6 @@
 import Path from "@core/FileProvider/Path/Path";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import {
 	createResourceStore,
 	type ResourceArticle,
@@ -9,9 +8,13 @@ import {
 } from "@core-ui/ContextServices/ResourceService/store/ResourceStore";
 import {
 	checkLfsPointer,
+	getNoParentResource,
+	loadExternalData,
 	loadInternalData,
 	type ResourceFetchResult,
 } from "@core-ui/ContextServices/ResourceService/utils/utils";
+import { isExternalLink } from "@core-ui/hooks/useExternalLink";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef } from "react";
@@ -22,17 +25,29 @@ type SetResource = (name: string, file: string | Buffer, path?: string, force?: 
 
 type DeleteResource = (src: string) => Promise<void>;
 
+type RestoreResource = (src: string) => Promise<boolean>;
+
 type ResourceData = Record<string, Buffer>;
 
+export interface ResourceLoadOptions {
+	haveParentPath?: boolean;
+	signal?: AbortSignal;
+}
+
 export interface ResourceServiceType {
+	/** Resources are persisted by the document host instead of an article catalog. */
+	isEmbedded?: boolean;
 	data: ResourceData;
 	id?: string;
 	provider?: ArticleProviderType;
 	getResource: (src: string) => Promise<ResourceFetchResult>;
 	/** Past the cache, which keys by `src` alone and may hold another article's file of the same name. */
-	loadResource: (src: string) => Promise<ResourceFetchResult>;
+	loadResource: (src: string, options?: ResourceLoadOptions) => Promise<ResourceFetchResult>;
+	/** Where a portal gives a video of the article to save, by byte ranges: it is never loaded whole. */
+	videoDownloadUrl: (src: string) => string;
 	setResource: SetResource;
 	deleteResource: DeleteResource;
+	restoreResource: RestoreResource;
 	getBuffer: (src: string) => Buffer;
 	clear: () => void;
 	update: (src: string, buffer: Buffer) => void;
@@ -44,7 +59,9 @@ export const ResourceServiceContext = createContext<ResourceServiceType>({
 	provider: undefined,
 	getResource: () => Promise.resolve({}),
 	loadResource: () => Promise.resolve({}),
+	videoDownloadUrl: () => "",
 	deleteResource: () => Promise.resolve(),
+	restoreResource: () => Promise.resolve(false),
 	setResource: () => Promise.resolve(""),
 	getBuffer: () => Buffer.from(""),
 	clear: () => {},
@@ -68,7 +85,7 @@ const ResourceServiceProvider = ({
 	articleScope,
 	articleCatalog,
 }: ResourceServiceProviderProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const currentCatalogName = useCatalogPropsStore((state) => state.data?.name);
 	const catalogName = articleCatalog ?? currentCatalogName;
 
@@ -76,8 +93,8 @@ const ResourceServiceProvider = ({
 	const update = useResourceStore((state) => state.update);
 	const get = useResourceStore((state) => state.get);
 	const clear = useResourceStore((state) => state.clear);
+	const remove = useResourceStore((state) => state.remove);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: apiUrlCreator comes from context and changes per catalog; dropping it would leave a stale creator in the closure
 	const setResource: SetResource = useCallback(
 		async (name, file, path, force) => {
 			const fullResourcePath = new Path([path, name]);
@@ -94,13 +111,25 @@ const ResourceServiceProvider = ({
 		[apiUrlCreator, update, provider, id],
 	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: apiUrlCreator comes from context and changes per catalog; dropping it would leave a stale creator in the closure
 	const deleteResource: DeleteResource = useCallback(
 		async (src: string) => {
 			const url = apiUrlCreator.deleteArticleResource(src, id, provider);
 			await FetchService.fetch(url);
 		},
 		[apiUrlCreator, provider, id],
+	);
+
+	const restoreResource: RestoreResource = useCallback(
+		async (src: string) => {
+			const url = apiUrlCreator.restoreArticleResource(src, id, provider);
+			const res = await FetchService.fetch<{ restored: boolean }>(url);
+			if (!res.ok) return false;
+			const { restored } = await res.json();
+			// An element that tried to load while the file was in the trash remembers "not found".
+			if (restored) remove(src);
+			return restored;
+		},
+		[apiUrlCreator, provider, id, remove],
 	);
 
 	const getBuffer = useCallback(
@@ -110,17 +139,25 @@ const ResourceServiceProvider = ({
 		[get],
 	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: apiUrlCreator comes from context and changes per catalog; dropping it would leave a stale creator in the closure
 	const loadResource = useCallback(
-		(src: string): Promise<ResourceFetchResult> =>
-			loadInternalData({
+		(src: string, { haveParentPath = true, signal }: ResourceLoadOptions = {}): Promise<ResourceFetchResult> => {
+			if (!haveParentPath) return getNoParentResource(new Path(src), apiUrlCreator, signal);
+			if (isExternalLink(src).isUrl) return loadExternalData(src, signal);
+			return loadInternalData({
 				src,
 				apiUrlCreator,
 				catalogName,
 				id,
 				provider,
 				articleScope,
-			}),
+				signal,
+			});
+		},
+		[id, provider, articleScope, catalogName, apiUrlCreator],
+	);
+
+	const videoDownloadUrl = useCallback(
+		(src: string) => apiUrlCreator.getVideoFile(src, catalogName, id, provider, articleScope, true).toString(),
 		[id, provider, articleScope, catalogName, apiUrlCreator],
 	);
 
@@ -147,13 +184,28 @@ const ResourceServiceProvider = ({
 			provider,
 			getResource,
 			loadResource,
+			videoDownloadUrl,
 			setResource,
 			deleteResource,
+			restoreResource,
 			getBuffer,
 			clear,
 			update,
 		}),
-		[store, id, provider, getResource, loadResource, setResource, deleteResource, getBuffer, clear, update],
+		[
+			store,
+			id,
+			provider,
+			getResource,
+			loadResource,
+			videoDownloadUrl,
+			setResource,
+			deleteResource,
+			restoreResource,
+			getBuffer,
+			clear,
+			update,
+		],
 	);
 
 	return <ResourceServiceContext.Provider value={value}>{children}</ResourceServiceContext.Provider>;

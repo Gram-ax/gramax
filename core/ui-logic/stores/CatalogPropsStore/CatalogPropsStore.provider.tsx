@@ -1,5 +1,6 @@
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import { type CatalogPropsStore, createCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore";
+import assert from "assert";
 import { createContext, type ReactNode, useContext, useEffect, useRef } from "react";
 import { shallow } from "zustand/shallow";
 import { useStoreWithEqualityFn } from "zustand/traditional";
@@ -24,6 +25,13 @@ export const CatalogStoreProvider = ({ children, data }: CatalogStoreProviderPro
 	}, [data]);
 
 	return <CatalogStoreContext.Provider value={storeRef.current}>{children}</CatalogStoreContext.Provider>;
+};
+
+/** For handlers that must read the catalog as it is when they run, not as it was at render. */
+export const useCatalogPropsStoreApi = (): CatalogStoreApi => {
+	const catalogStoreContext = useContext(CatalogStoreContext);
+	assert(catalogStoreContext, "useCatalogPropsStoreApi must be used inside CatalogStoreProvider");
+	return catalogStoreContext;
 };
 
 export const useCatalogPropsStore = <T,>(

@@ -1,13 +1,22 @@
 import tablePropsStore from "@ext/markdown/elements/table/edit/logic/tablePropsStore";
 import useNodeViewPosition from "@ext/markdown/elements/table/edit/logic/useNodeViewPosition";
+import { isEmptyCell } from "@ext/markdown/elements/table/edit/logic/utils";
 import type { SortState } from "@ext/markdown/elements/table/edit/model/tableTypes";
 import FilterAndSortButton from "@ext/markdown/elements/table/render/components/FilterAndSortButton";
+import type { Editor } from "@tiptap/core";
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import { useCallback, useMemo } from "react";
 
-const FilterAndSortButtonWrapper = ({ tablePos, cellIndex }: { tablePos: number; cellIndex: number }) => {
+interface FilterAndSortButtonWrapperProps {
+	editor: Editor;
+	tablePos: number;
+	cellIndex: number;
+	isEmpty: boolean;
+}
+
+const FilterAndSortButtonWrapper = ({ editor, tablePos, cellIndex, isEmpty }: FilterAndSortButtonWrapperProps) => {
 	const { columnsValues, onFilterChange, active, canSort, onSortChange } =
-		tablePropsStore.useFilterAndSortProps(tablePos) || {};
+		tablePropsStore.useFilterAndSortProps(editor, tablePos) || {};
 	const handleFilterChange = useCallback(
 		(excluded: string[]) => onFilterChange?.(cellIndex, excluded),
 		[cellIndex, onFilterChange],
@@ -17,21 +26,25 @@ const FilterAndSortButtonWrapper = ({ tablePos, cellIndex }: { tablePos: number;
 		[cellIndex, onSortChange],
 	);
 
+	if (!columnsValues) return null;
+
+	// An empty header cell keeps no button: in a narrow column it would cover the cell and take the click meant for the cursor
+	const filtered = active.filter[cellIndex]?.length || active.sort[cellIndex];
+	if (isEmpty && !filtered) return null;
+
 	return (
-		columnsValues && (
-			<FilterAndSortButton
-				canSort={canSort}
-				columnValues={columnsValues[cellIndex]}
-				filteredValues={active.filter[cellIndex] || []}
-				handleFilterChange={handleFilterChange}
-				handleSortChange={handleSortChange}
-				sort={active.sort[cellIndex]}
-			/>
-		)
+		<FilterAndSortButton
+			canSort={canSort}
+			columnValues={columnsValues[cellIndex]}
+			filteredValues={active.filter[cellIndex] || []}
+			handleFilterChange={handleFilterChange}
+			handleSortChange={handleSortChange}
+			sort={active.sort[cellIndex]}
+		/>
 	);
 };
 
-const CellComponent = ({ editor, getPos, view }: NodeViewProps) => {
+const CellComponent = ({ getPos, view, node, editor }: NodeViewProps) => {
 	const cellPos = getPos();
 	const resolvedPos = useMemo(() => view.state.doc.resolve(cellPos), [view, cellPos]);
 
@@ -47,7 +60,12 @@ const CellComponent = ({ editor, getPos, view }: NodeViewProps) => {
 	return (
 		<NodeViewWrapper>
 			<NodeViewContent />
-			<FilterAndSortButtonWrapper cellIndex={cellIndex} tablePos={tablePos} />
+			<FilterAndSortButtonWrapper
+				cellIndex={cellIndex}
+				editor={editor}
+				isEmpty={isEmptyCell(node)}
+				tablePos={tablePos}
+			/>
 		</NodeViewWrapper>
 	);
 };

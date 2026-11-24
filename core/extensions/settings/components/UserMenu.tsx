@@ -2,15 +2,20 @@ import HomeLayoutControls from "@components/HomePage/HomeLayoutControls";
 import { leaveEditModeGuard } from "@components/HomePage/leaveEditModeGuard";
 import { GlassAvatarToggleButton } from "@components/UserAvatar";
 import { useRouter } from "@core/Api/useRouter";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import useDesktopEnterpriseSession from "@ext/enterprise/components/SingInOut/hooks/useDesktopEnterpriseSession";
 import { relocateToUrl } from "@ext/enterprise/components/SingInOut/hooks/useSignIn";
 import useSignOut from "@ext/enterprise/components/SingInOut/hooks/useSignOut";
 import { useEnterpriseSignIn } from "@ext/enterprise/components/SingInOut/SignInEnterprise";
+import {
+	NotificationsAvatarBadge,
+	NotificationsMenuItem,
+	NotificationsSignInHint,
+} from "@ext/enterprise/notifications/center/components/NotificationsMenu";
 import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import t from "@ext/localization/locale/translate";
 import { Level } from "@ext/settings/logic/settings";
@@ -37,7 +42,7 @@ import {
 import { GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
 import { Icon } from "@ui-kit/Icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { openAppSettings } from "./AppSettingsTrigger";
 import { ThemeMenuItem } from "./ThemeMenuItem";
 
@@ -52,9 +57,9 @@ const UserMenu = ({
 	showThemeToggle = false,
 	triggerVariant = "default",
 }: UserMenuProps) => {
-	const { isWeb, isTauri, isNext } = usePlatform();
+	const { isWeb, isTauri, isDocportal } = usePlatform();
 	const router = useRouter();
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const pageDataContext = PageDataContextService.value;
 	const { isCurrentEnterpriseSession, shouldOpenTauriGesModal } = useDesktopEnterpriseSession();
 	const { onLogoutClick } = useSignOut();
@@ -62,6 +67,8 @@ const UserMenu = ({
 	const gesUrl = pageDataContext?.conf?.activeGesUrl;
 	const isLogged = isCurrentEnterpriseSession;
 	const [dropdownOpen, setDropdownOpen] = useState(false);
+	const avatarRef = useRef<HTMLSpanElement>(null);
+	const signOutRequested = useRef(false);
 	// Sign-in entry is shown only where it actually applies (enterprise endpoint
 	// available, or a Tauri GES sign-in modal). Plain OSS/static have none.
 	const canSignIn = !!gesUrl || (isTauri && shouldOpenTauriGesModal);
@@ -81,9 +88,18 @@ const UserMenu = ({
 	};
 
 	// The portal has no editor workspace to leave: sign-out goes through its own `/api/auth/logout`.
-	const handleSignOut = isNext
+	const handleSignOut = isDocportal
 		? () => relocateToUrl(apiUrlCreator.getAuthUrl(router, true).toString())
-		: onLogoutClick;
+		: () => {
+				signOutRequested.current = true;
+			};
+
+	const onMenuCloseAutoFocus = () => {
+		if (!signOutRequested.current) return;
+		signOutRequested.current = false;
+		// Let the menu release its pointer lock before the confirmation dialog takes its own.
+		onLogoutClick();
+	};
 
 	const openSettings = () => openAppSettings(Level.app);
 	const onOpenChange = async (open: boolean) => {
@@ -102,35 +118,41 @@ const UserMenu = ({
 
 	return (
 		<DropdownMenu onOpenChange={onOpenChange} open={dropdownOpen}>
-			<Tooltip>
-				<TooltipContent>
-					<p>{isLogged ? (userInfo?.name ?? t("account")) : t("account")}</p>
-				</TooltipContent>
-				<TooltipTrigger asChild>
-					{triggerVariant === "glass" ? (
-						<DropdownMenuTrigger asChild>
-							{isLogged ? (
-								<GlassAvatarToggleButton active={dropdownOpen} aria-label={t("account")}>
-									{avatar}
-								</GlassAvatarToggleButton>
-							) : (
-								<GlassToolbarToggleButton active={dropdownOpen} aria-label={t("account")} focusable>
-									{avatar}
-								</GlassToolbarToggleButton>
-							)}
-						</DropdownMenuTrigger>
-					) : (
-						<DropdownMenuTriggerButton
-							aria-label={t("account")}
-							className="aspect-square p-0"
-							variant="ghost"
-						>
-							{avatar}
-						</DropdownMenuTriggerButton>
-					)}
-				</TooltipTrigger>
-			</Tooltip>
-			<DropdownMenuContent align="end" className="min-w-[240px] rounded-xl">
+			<NotificationsAvatarBadge ref={avatarRef}>
+				<Tooltip>
+					<TooltipContent>
+						<p>{isLogged ? (userInfo?.name ?? t("account")) : t("account")}</p>
+					</TooltipContent>
+					<TooltipTrigger asChild>
+						{triggerVariant === "glass" ? (
+							<DropdownMenuTrigger asChild>
+								{isLogged ? (
+									<GlassAvatarToggleButton active={dropdownOpen} aria-label={t("account")}>
+										{avatar}
+									</GlassAvatarToggleButton>
+								) : (
+									<GlassToolbarToggleButton active={dropdownOpen} aria-label={t("account")} focusable>
+										{avatar}
+									</GlassToolbarToggleButton>
+								)}
+							</DropdownMenuTrigger>
+						) : (
+							<DropdownMenuTriggerButton
+								aria-label={t("account")}
+								className="aspect-square p-0"
+								variant="ghost"
+							>
+								{avatar}
+							</DropdownMenuTriggerButton>
+						)}
+					</TooltipTrigger>
+				</Tooltip>
+			</NotificationsAvatarBadge>
+			<DropdownMenuContent
+				align="end"
+				className="min-w-[240px] rounded-xl"
+				onCloseAutoFocus={onMenuCloseAutoFocus}
+			>
 				<DropdownMenuGroup>
 					{isLogged ? (
 						<>
@@ -147,14 +169,16 @@ const UserMenu = ({
 					) : (
 						<>
 							<DropdownMenuLabel className="text-sm font-semibold">{t("account")}</DropdownMenuLabel>
+							{canSignIn && <NotificationsSignInHint />}
 						</>
 					)}
 					<DropdownMenuSeparator />
 
+					{isLogged && <NotificationsMenuItem anchor={avatarRef} />}
 					{showHomeLayoutControls && <HomeLayoutControls />}
 					{showThemeToggle && <ThemeMenuItem />}
 
-					{!isNext && (
+					{!isDocportal && (
 						<DropdownMenuItem className="rounded-lg" onSelect={openSettings}>
 							<Icon icon="settings" />
 							{t("app-settings.title")}

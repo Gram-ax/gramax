@@ -77,7 +77,12 @@ export const baseTest = test.extend<TestBaseFixture, WorkerBaseFixture>({
 				return;
 			}
 
-			await basePage.waitForLoad();
+			// The page is left as the previous test left it, and a loader it never finishes would eat the whole test
+			// timeout in this setup: one reload clears it, a page that still does not load fails on the full budget.
+			await basePage.waitForLoad(20_000).catch(async () => {
+				await sharedPage.reload();
+				await basePage.waitForLoad();
+			});
 			await use(null);
 		},
 		{ auto: true },

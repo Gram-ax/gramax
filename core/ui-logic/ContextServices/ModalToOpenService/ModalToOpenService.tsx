@@ -1,6 +1,9 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's oks */
 /** biome-ignore-all lint/complexity/noStaticOnlyClass: expected */
+
+import { EditorResourceScope } from "@core-ui/ContextServices/ResourceService/EditorResourceScope";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import type { Editor } from "@tiptap/core";
 import { type Dispatch, type ReactElement, type SetStateAction, Suspense, useState } from "react";
 import getModalComponentToRender from "./logic/getModalComponentToRender";
 import type ModalToOpen from "./model/ModalsToOpen";
@@ -35,7 +38,9 @@ export default abstract class ModalToOpenService {
 					const Component = getModalComponentToRender[entry.modalType];
 					return Component ? (
 						<Suspense fallback={<div>Loading...</div>} key={entry.id}>
-							<Component {...entry.args} />
+							<EditorResourceScope editor={entry.args.editor as Editor}>
+								<Component {...entry.args} />
+							</EditorResourceScope>
 						</Suspense>
 					) : null;
 				})}

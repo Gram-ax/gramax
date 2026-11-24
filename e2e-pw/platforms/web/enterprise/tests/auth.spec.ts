@@ -1,5 +1,5 @@
 import { SSO_LOGIN } from "@utils/budgets";
-import { expect, type Page } from "playwright/test";
+import { expect, type Page, type Request } from "playwright/test";
 import { enterpriseTest } from "../fixtures/enterprise.fixture";
 import type { EnterpriseRole } from "../pom/enterprise.pom";
 
@@ -18,6 +18,17 @@ const openLogin = async (page: Page) => {
 	await expect(page.getByRole("button", { name: "Sign in with SSO" })).toBeVisible({ timeout: SSO_LOGIN });
 	await page.getByRole("button", { name: "Sign in with SSO" }).click({ timeout: SSO_LOGIN });
 	await expect(page.getByRole("heading", { name: "Test sign in" })).toBeVisible();
+};
+
+/** The app asking GES who is signed in, with the session token it holds. */
+const isSignedInUserRequest = (request: Request) =>
+	request.url().includes("/enterprise/sso/get-user") &&
+	/^Bearer (?!null$)/.test(request.headers().authorization ?? "");
+
+/** Sends the same request again, with the same token, and reports what GES answered. */
+const replayer = async (page: Page, request: Request) => {
+	const headers = { authorization: (await request.allHeaders()).authorization };
+	return async () => (await page.request.get(request.url(), { headers, ignoreHTTPSErrors: true })).status();
 };
 
 enterpriseTest.describe("GES test authentication", () => {
@@ -58,12 +69,18 @@ enterpriseTest.describe("GES test authentication", () => {
 		await openLogin(page);
 		await page.getByRole("textbox", { name: "Username" }).fill(creds.workspaceOwner.username);
 		await page.getByLabel("Password").fill(creds.workspaceOwner.password);
+		const sessionRequest = page.waitForRequest(isSignedInUserRequest);
 		await page.getByRole("button", { name: "Sign in" }).click();
 		await page.waitForURL(startUrl);
+
+		const replaySession = await replayer(page, await sessionRequest);
+		expect(await replaySession(), "GES serves the session before sign-out").toBe(200);
 
 		await page.getByRole("button", { name: "Account" }).click();
 		await page.getByRole("menuitem", { name: "Sign out" }).click();
 		await page.getByRole("button", { name: "Exit" }).click();
 		await openLogin(page);
+
+		expect([401, 403], "GES refuses the session after sign-out").toContain(await replaySession());
 	});
 });

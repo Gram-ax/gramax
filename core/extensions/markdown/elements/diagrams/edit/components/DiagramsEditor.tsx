@@ -1,6 +1,7 @@
 import FileInput from "@components/Atoms/FileInput/FileInput";
 import { classNames } from "@components/libs/classNames";
 import UnsavedChangesModal from "@components/UnsavedChangesModal";
+import { WidthWrapperDisabledProvider } from "@components/WidthWrapper/WidthWrapper";
 import DiagramType from "@core/components/Diagram/DiagramType";
 import IsMobileService from "@core-ui/ContextServices/isMobileService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
@@ -15,8 +16,14 @@ import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError
 import DiagramRender from "@ext/markdown/elements/diagrams/component/DiagramRender";
 import getMermaidDiagram from "@ext/markdown/elements/diagrams/diagrams/mermaid/getMermaidDiagram";
 import getPlantUmlDiagram from "@ext/markdown/elements/diagrams/diagrams/plantUml/getPlantUmlDiagram";
+import isSaltSource from "@ext/markdown/elements/diagrams/diagrams/salt/isSaltSource";
+import leaveSalt from "@ext/markdown/elements/diagrams/diagrams/salt/leaveSalt";
+import { SaltMockup } from "@ext/markdown/elements/diagrams/diagrams/salt/SaltDiagram";
+import { getDiagramDescriptor } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
+import { reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
 import getNaturalSize from "@ext/markdown/elements/diagrams/logic/getNaturalSize";
 import type { Editor } from "@tiptap/core";
+import type { NodeSelection } from "@tiptap/pm/state";
 import { Button } from "@ui-kit/Button";
 import { Dialog, DialogBody, DialogContent, DialogTrigger } from "@ui-kit/Dialog";
 import { FormFooter, FormHeader } from "@ui-kit/Form";
@@ -28,6 +35,7 @@ const langs: { [type in DiagramType]: string } = {
 	Mermaid: "mermaid",
 	"Plant-uml": "plant-uml",
 	Bpmn: "bpmn",
+	Salt: "salt",
 };
 
 type DiagramNames = "OpenApi" | DiagramType;
@@ -41,6 +49,9 @@ interface DiagramsEditorProps {
 	onClose?: () => void;
 	className?: string;
 }
+
+const isPlantUmlSalt = (diagramName: DiagramNames, content: string) =>
+	diagramName === DiagramType["plant-uml"] && isSaltSource(content);
 
 const DIAGRAM_FUNCTIONS = {
 	[DiagramType.mermaid]: getMermaidDiagram,
@@ -80,6 +91,8 @@ const DiagramsEditor = (props: DiagramsEditorProps) => {
 	};
 
 	const saveContent = (newContent = "") => {
+		const node = (editor.state.selection as NodeSelection).node;
+		if (node?.attrs.language && !isSaltSource(newContent)) return leaveSalt(editor, node, newContent);
 		editor.commands.updateAttributes("diagrams", { content: newContent });
 	};
 
@@ -91,8 +104,9 @@ const DiagramsEditor = (props: DiagramsEditorProps) => {
 		onClose?.();
 		setIsOpen(false);
 
-		if (diagramName === "OpenApi") return;
-		const newSize = getNaturalSize(await DIAGRAM_FUNCTIONS?.[diagramName](contentEditState, diagramsServiceUrl));
+		const renderSvg = DIAGRAM_FUNCTIONS[diagramName];
+		if (!renderSvg || isPlantUmlSalt(diagramName, contentEditState)) return;
+		const newSize = getNaturalSize(await renderSvg(contentEditState, diagramsServiceUrl));
 		if (newSize) {
 			editor.commands.updateAttributes("diagrams", {
 				width: `${newSize.width}px`,
@@ -193,7 +207,9 @@ const DiagramsEditor = (props: DiagramsEditorProps) => {
 									<FileInput
 										className={classNames("top", { "top-short": error })}
 										height={monacoHeight}
-										language={langs[diagramName]}
+										language={
+											isPlantUmlSalt(diagramName, content) ? langs.Salt : langs[diagramName]
+										}
 										onChange={setContentEditState}
 										theme={{ dark: "new-vs-dark", light: "light" }}
 										value={contentState?.toString() || ""}
@@ -201,7 +217,14 @@ const DiagramsEditor = (props: DiagramsEditorProps) => {
 									{error && (
 										<div className={"bottom"} style={{ height: alertHeight }}>
 											<div ref={alertWrapperRef}>
-												<DiagramError diagramName={diagramName} error={error} />
+												<DiagramError
+													diagramName={
+														diagramName === "OpenApi"
+															? t("open-api")
+															: getDiagramDescriptor(diagramName).label()
+													}
+													error={error}
+												/>
 											</div>
 										</div>
 									)}
@@ -257,6 +280,7 @@ const FunctionDiagramRenderer: FC<OverloadRendererProps & { className: string }>
 	useGetResource(
 		async (buffer, resourceError) => {
 			if (resourceError) {
+				reportDiagramError(resourceError, { type: diagramName, phase: "editor-resource" });
 				setError(true);
 				return;
 			}
@@ -274,21 +298,27 @@ const FunctionDiagramRenderer: FC<OverloadRendererProps & { className: string }>
 		content,
 	);
 
+	// The preview pane is not the article: a wide diagram scrolls in the pane, it has no article width to go out to.
 	return (
-		<DiagramRender
-			className={className}
-			data={data}
-			diagramName={diagramName}
-			isFrozen={Boolean(error)}
-			ref={ref}
-			title={title}
-		/>
+		<WidthWrapperDisabledProvider>
+			<DiagramRender
+				className={className}
+				data={data}
+				diagramName={diagramName}
+				isFrozen={Boolean(error)}
+				ref={ref}
+				title={title}
+			/>
+		</WidthWrapperDisabledProvider>
 	);
 };
 
 const OverloadDiagramRenderer: FC<OverloadRendererProps> = memo((props) => {
 	const { diagramName, content = "", src } = props;
 	const className = "diagram-background-without-lightbox";
+
+	if (diagramName === DiagramType.salt || isPlantUmlSalt(diagramName, content))
+		return <SaltMockup fit source={content} />;
 
 	// The OpenAPI preview is not a drawing on a canvas. A diagram is dark strokes on white paper and keeps
 	// that sheet in both themes (--color-diagram-bg is #ffffff / #f6f8fa); the viewer is the same themed
@@ -325,7 +355,8 @@ export default styled(DiagramsEditor)`
 		background-color: var(--color-diagram-bg);
 		border-radius: var(--radius-large);
 	}
-	.diagram-background-without-lightbox.openapi-preview {
+	.diagram-background-without-lightbox.openapi-preview,
+	.diagram-background-without-lightbox.native-diagram-surface {
 		background-color: var(--color-article-bg);
 	}
 

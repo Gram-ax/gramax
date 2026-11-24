@@ -1,6 +1,8 @@
+import { getConfig } from "@app/config/AppConfig";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import type Context from "@core/Context/Context";
 import type PageDataContext from "@core/Context/PageDataContext";
+import installationId from "@core/Resource/installationId";
 import EnterpriseUser from "@ext/enterprise/EnterpriseUser";
 import getClientPermissions from "@ext/enterprise/utils/getClientPermissions";
 import { getWorkspaceEnterpriseConfig } from "@ext/enterprise/utils/getWorkspaceEnterpriseConfig";
@@ -16,9 +18,23 @@ type GetPageDataContext = (args: {
 	isArticle: boolean;
 	userInfo?: UserInfo;
 	isReadOnly?: boolean;
+	isCatalogReadOnly?: boolean;
 }) => Promise<PageDataContext>;
 
-const getPageDataContext: GetPageDataContext = async ({ ctx, app, isArticle, userInfo, isReadOnly }) => {
+const installationOf = async (app: Application): Promise<string | null> => {
+	const dataPath = getConfig().paths.data;
+	if (app.conf.isReadOnly || !dataPath) return null;
+	return installationId(dataPath).catch((): null => null);
+};
+
+const getPageDataContext: GetPageDataContext = async ({
+	ctx,
+	app,
+	isArticle,
+	userInfo,
+	isReadOnly,
+	isCatalogReadOnly,
+}) => {
 	const conf = app.conf;
 	const workspace = app.wm.maybeCurrent();
 	const workspaceConfig = await workspace?.config();
@@ -46,11 +62,13 @@ const getPageDataContext: GetPageDataContext = async ({ ctx, app, isArticle, use
 		// would mask — see useHydrateSettings/hydrateApp.
 		appSettings: app.settings.resolveApp({ includeDefaults: false }),
 		domain: ctx.domain,
+		installationId: await installationOf(app),
 		isArticle,
 		isLogged: ctx.user.isLogged,
 		user: {
 			info: userInfo || ctx.user.info || null,
 			sessionExpired: ctx.user instanceof EnterpriseUser && ctx.user.sessionExpired,
+			isGuest: ctx.user instanceof EnterpriseUser && ctx.user.isGuest,
 		},
 		language: {
 			content: ctx.contentLanguage || null,
@@ -64,6 +82,7 @@ const getPageDataContext: GetPageDataContext = async ({ ctx, app, isArticle, use
 		wordTemplates: (await app.wtm.from(workspace))?.getTemplates() ?? [],
 		conf: {
 			isReadOnly,
+			isCatalogReadOnly,
 			logo: conf.logo,
 			search: { resourcesEnabled: app.conf.search.resourceSearchEnabled },
 			metrics: conf.metrics,
@@ -83,7 +102,7 @@ const getPageDataContext: GetPageDataContext = async ({ ctx, app, isArticle, use
 			enterpriseCloud: await app.enterpriseCloudManager.getConfig(),
 		},
 		permissions: getClientPermissions(ctx.user),
-		features: getExecutingEnvironment() === "next" ? getEnabledFeatures().map((f) => f.name) : null,
+		features: getExecutingEnvironment() === "docportal" ? getEnabledFeatures().map((f) => f.name) : null,
 	};
 };
 

@@ -5,15 +5,13 @@ import type { JSONContent } from "@tiptap/core";
 import type { TableCell } from "./types";
 
 export const parseCell = async (
-	cell: Tag | JSONContent,
-	rowIndex: number,
+	cell: JSONContent,
+	isHeader: boolean,
 	tableRow: TableCell[],
 	context: pdfRenderContext,
 	options: NodeOptions,
 ): Promise<{ cellObject: TableCell; colWidth: number | string; colIndex: number }> => {
-	const name = "name" in cell ? cell.name : cell.type;
-	const isHeader = name === "th";
-	const attrs = "attributes" in cell ? cell.attributes : cell.attrs;
+	const attrs = cell.attrs;
 	const colSpan = attrs?.colspan || 1;
 	const rowSpan = attrs?.rowspan || 1;
 

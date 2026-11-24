@@ -196,6 +196,21 @@ describe("buildGroupChanges", () => {
 			});
 		});
 
+		it("adds setGroupWorkspaceOwner when an SSO group becomes owner", () => {
+			const result = buildGroupChanges({
+				...baseArgs,
+				source: GroupSource.SSO_GROUPS,
+				isWorkspaceOwner: true,
+				wasWorkspaceOwner: false,
+			});
+			expect(result).toContainEqual({
+				kind: "setGroupWorkspaceOwner",
+				groupId: "group-1",
+				source: GroupSource.SSO_GROUPS,
+				owner: true,
+			});
+		});
+
 		it("adds setGroupWorkspaceOwner when loses ownership", () => {
 			const result = buildGroupChanges({
 				...baseArgs,

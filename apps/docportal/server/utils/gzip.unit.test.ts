@@ -1,51 +1,38 @@
 /** @jest-environment node */
-import { gunzipSync, gzipSync } from "node:zlib";
 import gzip from "./gzip";
 
-(globalThis as unknown as { Bun: Pick<typeof Bun, "gzipSync"> }).Bun = {
-	gzipSync: ((data: ArrayBuffer) => new Uint8Array(gzipSync(new Uint8Array(data)))) as typeof Bun.gzipSync,
-};
+const acceptingGzip = () => new Request("http://portal/api", { headers: { "Accept-Encoding": "gzip, br" } });
 
-const gzipRequest = new Request("https://portal.example/api/search/getIndexingProgress", {
-	headers: { "Accept-Encoding": "gzip" },
-});
+describe("gzip", () => {
+	test("hands a stream over as it is: compressing would wait for a body that has no end", async () => {
+		const endless = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => {}) });
+		const stream = new Response(endless, { headers: { "Content-Type": "application/x-ndjson" } });
 
-const endlessNDJson = () => {
-	const encoder = new TextEncoder();
-	return new Response(
-		new ReadableStream<Uint8Array>({
-			pull: async (controller) => {
-				await new Promise((resolve) => setTimeout(resolve, 10));
-				controller.enqueue(encoder.encode(`${JSON.stringify({ type: "done" })}\n`));
-			},
-		}),
-		{ headers: { "Content-Type": "application/x-ndjson" } },
-	);
-};
-
-const withTimeout = <T>(promise: Promise<T>, ms: number) =>
-	Promise.race([promise, new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), ms))]);
-
-describe("DocPortal gzip", () => {
-	test("passes a stream that never ends through without waiting for its end", async () => {
-		const response = await withTimeout(gzip(gzipRequest, endlessNDJson()), 500);
-		expect(response).not.toBe("timeout");
-		if (response === "timeout") return;
-
-		const reader = response.body.getReader();
-		const chunk = await withTimeout(reader.read(), 500);
-		await reader.cancel();
-
-		expect(chunk).not.toBe("timeout");
-		if (chunk === "timeout") return;
-		expect(new TextDecoder().decode(chunk.value)).toBe('{"type":"done"}\n');
-		expect(response.headers.get("Content-Encoding")).toBeNull();
+		expect(await gzip(acceptingGzip(), stream)).toBe(stream);
 	});
 
-	test("compresses a plain response", async () => {
-		const response = await gzip(gzipRequest, new Response("hello", { headers: { "Content-Type": "text/plain" } }));
+	test("hands a video and a file served by ranges over as they are", async () => {
+		const video = new Response("bytes", { headers: { "Content-Type": "video/mp4" } });
+		const ranged = new Response("bytes", {
+			headers: { "Content-Type": "application/pdf", "Accept-Ranges": "bytes" },
+		});
 
-		expect(response.headers.get("Content-Encoding")).toBe("gzip");
-		expect(new TextDecoder().decode(gunzipSync(new Uint8Array(await response.arrayBuffer())))).toBe("hello");
+		expect(await gzip(acceptingGzip(), video)).toBe(video);
+		expect(await gzip(acceptingGzip(), ranged)).toBe(ranged);
+	});
+
+	test.each([204, 304])(
+		"gives a %i no body: a compressed empty one would break the client's parse",
+		async (status) => {
+			const empty = new Response(null, { status });
+
+			expect(await gzip(acceptingGzip(), empty)).toBe(empty);
+		},
+	);
+
+	test("leaves the response alone for a client that does not take gzip", async () => {
+		const response = new Response("{}", { headers: { "Content-Type": "application/json" } });
+
+		expect(await gzip(new Request("http://portal/api"), response)).toBe(response);
 	});
 });

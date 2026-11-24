@@ -3,13 +3,17 @@ import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
 import Path from "@core/FileProvider/Path/Path";
+import { type DiscardUndo, discardIntoTrash, discardTarget } from "@core/Resource/discardIntoTrash";
 import getPathnameAfterRemoval from "@core/utils/getPathnameAfterRemoval";
 import { Command } from "../../types/Command";
 
-const discard: Command<{ catalogName: string; filePaths: string[]; articlePath: Path }, string> = Command.create({
+const discard: Command<
+	{ catalogName: string; filePaths: string[]; articlePath: Path },
+	{ redirectPath: string; undo: DiscardUndo }
+> = Command.create({
 	path: "versionControl/discard",
 
-	kind: ResponseKind.plain,
+	kind: ResponseKind.json,
 
 	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
@@ -22,13 +26,16 @@ const discard: Command<{ catalogName: string; filePaths: string[]; articlePath: 
 
 		const redirectPath = articlePath.value ? await getPathnameAfterRemoval(catalog, articlePath) : "";
 
-		await catalog.repo.gvc.discard(filePaths.map((path) => new Path(path)));
+		const paths = filePaths.map((path) => new Path(path));
+		const undo = await discardIntoTrash(discardTarget(this._app, catalog), paths, () =>
+			catalog.repo.gvc.discard(paths),
+		);
 
 		logger.logTrace(
 			`Discarded in catalog: ${catalog.name}. Files: "${filePaths ? `${filePaths.join('", "')}"` : "."}`,
 		);
 
-		return redirectPath;
+		return { redirectPath, undo };
 	},
 
 	params(_, q, body) {

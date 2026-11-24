@@ -1,8 +1,8 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import {
 	type AgentChatHealthcheckReason,
 	type AgentChatTarget,
@@ -19,10 +19,10 @@ import { useCallback, useEffect } from "react";
 export const useRunAgentChatHealthcheck = () => {
 	const sourceDatas = SourceDataService.value;
 	const { enterprise, enterpriseCloud } = PageDataContextService.value.conf;
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const resolveTarget = useCallback((): AgentChatTarget | null => {
-		if (getExecutingEnvironment() === "next") return "docportal";
+		if (getExecutingEnvironment() === "docportal") return "docportal";
 		if (enterprise.gesUrl) return "enterprise";
 		if (enterpriseCloud.enabled && enterpriseCloud.url) return "enterprise-cloud";
 		return null;
@@ -108,7 +108,7 @@ export const useAgentChatHealthcheckRunner = (isOpen: boolean) => {
 	const { resolveTarget, runHealthcheck } = useRunAgentChatHealthcheck();
 
 	useEffect(() => {
-		if (getExecutingEnvironment() !== "next" || !enterprise.gesUrl || healthcheckStatus !== "idle") return;
+		if (getExecutingEnvironment() !== "docportal" || !enterprise.gesUrl || healthcheckStatus !== "idle") return;
 		void runHealthcheck("docportal");
 	}, [enterprise.gesUrl, healthcheckStatus, runHealthcheck]);
 

@@ -4,5 +4,5 @@ import { beforeItemSlotId } from "@ext/navigation/catalog/SidebarNavigation/util
 export const BeforeItemDropZone = ({ itemId }: { itemId: string }) => {
 	const { setNodeRef } = useDroppable({ id: beforeItemSlotId(itemId) });
 
-	return <div className="pointer-events-none absolute inset-x-0 -top-1 z-30 h-4" ref={setNodeRef} />;
+	return <div className="pointer-events-none absolute inset-x-0 top-0 z-30 h-2" ref={setNodeRef} />;
 };

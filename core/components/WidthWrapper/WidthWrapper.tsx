@@ -1,5 +1,6 @@
 import { useArticleWidthStyle } from "@components/Layouts/CatalogLayout/ArticleLayout/useArticleDimensions";
 import ShadowBox from "@components/WidthWrapper/ShadowBox";
+import StickyScrollbar from "@components/WidthWrapper/StickyScrollbar";
 import useShowMainLangContentPreview from "@core-ui/hooks/useShowMainLangContentPreview";
 import { cn } from "@core-ui/utils/cn";
 import { VERTICAL_TOP_OFFSET } from "@ext/markdown/elements/table/edit/components/Helpers/consts";
@@ -37,8 +38,18 @@ export interface WidthWrapperProps {
 const articleBleedClassName = cn(
 	"[.article-layout_&]:ml-[calc((max(var(--article-content-wrapper-width)_+_3em,_100%)_-_100%)_/_-2_-_var(--article-free-left-space,_0px))]",
 	"[.article-layout_&]:mr-[calc((max(var(--article-content-wrapper-width)_+_3em,_100%)_-_100%)_/_-2)]",
-	"[.article-layout_&]:before:content-[''] [.article-layout_&]:before:basis-[var(--article-free-left-space,_0px)] [.article-layout_&]:before:shrink-[10000]",
+	"[.article-layout_&]:before:content-[''] [.article-layout_&]:before:shrink-[10000]",
 );
+
+const TABLE_START_PROPERTY = "--table-start";
+
+// The bleed is a share of the article, which a spacer inside the bleed cannot express, so it is measured.
+// Below zero there is no bleed to take up the table's own padding, and the table is pulled left instead.
+const measureTableStart = (container: HTMLElement, tableWrapper: Element) => {
+	const bleed = -parseFloat(getComputedStyle(container).marginLeft) || 0;
+	const padding = parseFloat(getComputedStyle(tableWrapper).paddingLeft) || 0;
+	return bleed - padding;
+};
 
 const WidthWrapper = (props: WidthWrapperProps) => {
 	const articleWidthStyle = useArticleWidthStyle();
@@ -52,12 +63,15 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 	const [rightWidth, setRightWidth] = useState(0);
 	const [leftWidth, setLeftWidth] = useState(0);
 	const [height, setHeight] = useState(0);
+	const [overflowScrollWidth, setOverflowScrollWidth] = useState(0);
+	const [tableStart, setTableStart] = useState<number>(null);
 
 	const isShowMainLangContentPreview = useShowMainLangContentPreview();
 	const isDisabledByContext = useIsWidthWrapperDisabled();
 	const disableWrapper = disableWrapperProp || isDisabledByContext || isShowMainLangContentPreview;
 	const isTable = Boolean(props.tableRef);
 
+	const containerRef = useRef<HTMLDivElement>(null);
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
 	const measureFrameRef = useRef<number | null>(null);
 
@@ -69,11 +83,18 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 			const childRect = scroll.firstElementChild.getBoundingClientRect();
 			const height = scroll.clientHeight;
 
+			const start =
+				isTable && containerRef.current
+					? measureTableStart(containerRef.current, scroll.firstElementChild)
+					: null;
+
 			setLeftWidth(containerRect.left - childRect.left);
 			setRightWidth(childRect.right - containerRect.right);
 			setHeight(height);
+			setOverflowScrollWidth(scroll.scrollWidth > scroll.clientWidth ? scroll.scrollWidth : 0);
+			setTableStart(start);
 		}
-	}, []);
+	}, [isTable]);
 
 	const scheduleMeasure = useCallback(() => {
 		if (measureFrameRef.current !== null) return;
@@ -89,6 +110,8 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 
 		const observer = new ResizeObserver(scheduleMeasure);
 		observer.observe(scroll);
+		// The bleed follows the article, so a narrow table keeps its size while its start moves.
+		if (containerRef.current) observer.observe(containerRef.current);
 		if (scroll.firstElementChild) observer.observe(scroll.firstElementChild);
 		window.addEventListener("resize", scheduleMeasure);
 		scheduleMeasure();
@@ -107,11 +130,25 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 		<div
 			className={cn(
 				"width-wrapper-container",
-				"flex justify-center",
+				"flex",
+				// A table laid out by its content starts where the text does and grows into the bleed only when it has to.
+				isTable ? "justify-start" : "justify-center",
 				!disableWrapper && articleBleedClassName,
+				!disableWrapper &&
+					(isTable
+						? "[.article-layout_&]:before:basis-[var(--table-start,_var(--article-free-left-space,_0px))]"
+						: "[.article-layout_&]:before:basis-[var(--article-free-left-space,_0px)]"),
 				"print:justify-start print:!mx-0 print:before:!hidden",
 			)}
-			style={articleWidthStyle}
+			ref={containerRef}
+			style={
+				tableStart === null
+					? articleWidthStyle
+					: ({
+							...articleWidthStyle,
+							[TABLE_START_PROPERTY]: `${Math.max(0, tableStart)}px`,
+						} as CSSProperties)
+			}
 		>
 			<div
 				className={cn(
@@ -128,6 +165,7 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 						"--padding-top-bottom": PADDING_TOP_BOTTOM,
 						"--vertical-top-offset": VERTICAL_TOP_OFFSET,
 						"--cell-min-width": CELL_MIN_WIDTH,
+						marginLeft: tableStart < 0 && !disableWrapper ? `${tableStart}px` : undefined,
 					} as CSSProperties
 				}
 			>
@@ -136,17 +174,19 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 						"scrollableContent",
 						"overflow-x-auto overflow-y-hidden relative",
 						isTable && "[&>div[data-table-wrapper]]:pb-[var(--vertical-top-offset)]",
+						"[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+						overflowScrollWidth > 0 && "-mb-[var(--scroll-width)]",
 
 						// ColGroup sets --table-width when every column has an explicit width
-						"[&.scrollableContent_table]:w-[var(--table-width,max-content)]",
+						"[&.scrollableContent_table]:w-[var(--table-width,auto)]",
 						"[&.scrollableContent_table]:max-w-none",
-						"[&_table_th]:min-w-[var(--cell-min-width)]",
-						"[&_table_td]:min-w-[var(--cell-min-width)]",
+						"[&_table_:is(tbody,tfoot)_th:not([data-col-fixed])]:min-w-[var(--cell-min-width)]",
+						"[&_table_:is(tbody,tfoot)_td:not([data-col-fixed])]:min-w-[var(--cell-min-width)]",
 
 						"print:[&.scrollableContent_table]:w-full",
 						"print:[&.scrollableContent_table]:max-w-full",
-						"print:[&_table_th]:min-w-0",
-						"print:[&_table_td]:min-w-0",
+						"print:[&_table_:is(tbody,tfoot)_th:not([data-col-fixed])]:min-w-0",
+						"print:[&_table_:is(tbody,tfoot)_td:not([data-col-fixed])]:min-w-0",
 
 						"print:[&_table]:w-auto",
 						"print:[&_table_th]:page-break-inside-avoid",
@@ -158,6 +198,9 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 				>
 					{children}
 				</div>
+				{overflowScrollWidth > 0 && (
+					<StickyScrollbar scrollRef={scrollContainerRef} scrollWidth={overflowScrollWidth} />
+				)}
 				{additional}
 				<ShadowBox direction="left" height={height} width={leftWidth} {...shadowBoxLeftProps} />
 				<ShadowBox direction="right" height={height} width={rightWidth} />

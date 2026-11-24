@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 type SecretsListResponse = { secrets: Record<string, AgentSecret> };
 
-let cachedNames: string[] | null = getExecutingEnvironment() === "next" ? [] : null;
+let cachedNames: string[] | null = getExecutingEnvironment() === "docportal" ? [] : null;
 let _pendingFetch: Promise<string[] | null> | null = null;
 const listeners = new Set<(names: string[]) => void>();
 

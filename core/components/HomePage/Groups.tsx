@@ -2,37 +2,41 @@ import { useRouter } from "@core/Api/useRouter";
 import type { HomePageBreadcrumb, HomePageData, Section } from "@core/SitePresenter/SitePresenter";
 import homeSections from "@core/utils/homeSections";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
-import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { cn } from "@core-ui/utils/cn";
-import FavoriteCatalogLinkService from "@ext/article/Favorite/components/FavoriteCatalogLinkService";
-import t from "@ext/localization/locale/translate";
+import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import { type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { discardChangesConfirmation, emptySectionsConfirmation } from "./confirmations";
+import {
+	type Dispatch,
+	type SetStateAction,
+	Suspense,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
+import { confirmSaveEmptySections, emptySectionsConfirmation } from "./confirmations";
 import FolderDraftView from "./folders/FolderDraftView";
 import FolderPage from "./folders/FolderPage";
 import Group from "./Group";
 import { HomeGroupProvider } from "./HomeGroupContext";
 import HomeLayoutEditBar from "./HomeLayoutEditBar";
+import { useHomeLayoutBackend } from "./hooks/useHomeLayoutBackend";
 import { requestHomeReveal } from "./scroll/homeScrollMemory";
-import { useHomeScrollPosition } from "./scroll/useHomeScroll";
+import { requestWidgetReveal, scrollHomeToWidget } from "./scroll/scrollHomeToWidget";
+import { HomeScrollContext, useHomeScrollPosition } from "./scroll/useHomeScroll";
+import { SectionsDnd, useHomeEditorsLoaded } from "./sections/lazyEditors";
 import SectionGroups from "./sections/SectionGroups";
+import { useGeneratedGroups } from "./sections/useGeneratedGroups";
 import { selectHomeSections, useHomepageLayoutStore } from "./store/homepageLayoutStore";
 import { useHomepageLayoutShortcuts } from "./useHomepageLayoutShortcuts";
 import homeFolderBack from "./utils/homeFolderBack";
 import { buildLinkIndex, sectionToFolder } from "./utils/homeLayoutBuilders";
-import {
-	type HomeFolder,
-	type HomeLayoutEditScope,
-	type HomeSection,
-	type HomeSections,
-	UNCATEGORIZED_ID,
-} from "./utils/homeLayoutTypes";
-
-// the only homepage path into dnd-kit for sections — kept lazy so a read-only homepage never downloads it
-const SectionsDnd = lazy(() => import("./sections/SectionsDnd"));
+import { type HomeFolder, type HomeSection, UNCATEGORIZED_ID } from "./utils/homeLayoutTypes";
+import type { WidgetKind } from "./utils/widgetMutations";
+import { canAddHomeWidgets } from "./widgets/canAddHomeWidgets";
+import { sectionWidgets, validateHomeSections } from "./widgets/validateHomeSections";
 
 interface GroupsProps {
 	className?: string;
@@ -54,9 +58,11 @@ const SectionView = ({ section, setIsAnyCardLoading, group, editMode = false }: 
 	const removeFromFolder = useHomepageLayoutStore((state) => state.removeFromFolder);
 	const reorderFolderItems = useHomepageLayoutStore((state) => state.reorderFolderItems);
 	const [previewFolderId, setPreviewFolderId] = useState<string | null>(null);
+	const editorsLoaded = useHomeEditorsLoaded();
 
 	// the whole dnd layer memoizes on this index, so rebuilding it every render would defeat all of it
 	const linkByName = useMemo(() => buildLinkIndex(section), [section]);
+	const generatedGroups = useGeneratedGroups(linkByName);
 
 	useEffect(() => {
 		if (!group) return;
@@ -71,7 +77,7 @@ const SectionView = ({ section, setIsAnyCardLoading, group, editMode = false }: 
 	const linksOf = useCallback(
 		(homeSection: HomeSection) =>
 			homeSection.items
-				.flatMap((item) => (item.type === "catalog" ? [item.name] : item.items))
+				.flatMap((item) => (item.type === "catalog" ? [item.name] : item.type === "folder" ? item.items : []))
 				.map((n) => linkByName[n])
 				.filter((l): l is CatalogLink => Boolean(l)),
 		[linkByName],
@@ -81,6 +87,7 @@ const SectionView = ({ section, setIsAnyCardLoading, group, editMode = false }: 
 	const staticSections = (
 		<SectionGroups
 			dndSections={sections}
+			generatedGroups={generatedGroups}
 			linkByName={linkByName}
 			linksOf={linksOf}
 			setIsAnyCardLoading={setIsAnyCardLoading}
@@ -106,7 +113,7 @@ const SectionView = ({ section, setIsAnyCardLoading, group, editMode = false }: 
 	const scrollHref = preview
 		? (preview.folder.href ?? `draft:${preview.sectionId}/${preview.folder.id}`)
 		: section.href;
-	useHomeScrollPosition(scrollHref, preview ? "folder" : "home");
+	useHomeScrollPosition(scrollHref, preview ? "folder" : "home", section);
 
 	if (preview) {
 		return (
@@ -122,9 +129,12 @@ const SectionView = ({ section, setIsAnyCardLoading, group, editMode = false }: 
 		);
 	}
 
-	return editMode ? (
+	// out of edit mode too once loaded: swapping trees on every toggle would reload each widget iframe
+	return editMode || editorsLoaded ? (
 		<Suspense fallback={staticSections}>
 			<SectionsDnd
+				editMode={editMode}
+				generatedGroups={generatedGroups}
 				linkByName={linkByName}
 				linksOf={linksOf}
 				sections={sections}
@@ -142,7 +152,7 @@ const FolderView = ({ section, setIsAnyCardLoading, editMode, breadcrumb }: View
 	const sections = useHomepageLayoutStore(selectHomeSections);
 	const removeFromFolder = useHomepageLayoutStore((state) => state.removeFromFolder);
 	const reorderFolderItems = useHomepageLayoutStore((state) => state.reorderFolderItems);
-	useHomeScrollPosition(section.href, "folder");
+	useHomeScrollPosition(section.href, "folder", section);
 
 	const linkByName = useMemo(() => buildLinkIndex(section), [section]);
 	const foldersFromSections = useMemo(
@@ -200,11 +210,6 @@ const FolderView = ({ section, setIsAnyCardLoading, editMode, breadcrumb }: View
 	);
 };
 
-type HomepageLayoutSavePayload = {
-	scope: HomeLayoutEditScope;
-	sections: HomeSections;
-};
-
 const Groups = (props: GroupsProps) => {
 	const { className, hasPersonalOverride, rootSections, views } = props;
 	const [isAnyCardLoading, setIsAnyCardLoading] = useState(false);
@@ -215,22 +220,21 @@ const Groups = (props: GroupsProps) => {
 	const commitEdit = useHomepageLayoutStore((state) => state.commitEdit);
 	const cancelEdit = useHomepageLayoutStore((state) => state.cancelEdit);
 	const deleteGroup = useHomepageLayoutStore((state) => state.deleteGroup);
+	const selectWidget = useHomepageLayoutStore((state) => state.selectWidget);
+	const homeScroll = useContext(HomeScrollContext);
 	const addGroup = useHomepageLayoutStore((state) => state.addGroup);
 	const hasUnsavedChanges = useHomepageLayoutStore((state) => state.hasUnsavedChanges());
 	const setHomeHref = useHomepageLayoutStore((state) => state.setHomeHref);
 	const sections = useHomepageLayoutStore(selectHomeSections);
-	const favoriteCatalogLinks = FavoriteCatalogLinkService.value;
 	const editMode = editScope !== null;
 	const { section, breadcrumb, group } = views[activeView];
 
 	const isMainPage = breadcrumb.length === 0;
 	const ViewGroup = !isMainPage ? FolderView : SectionView;
-	const favoritesContext = useMemo(() => ({ setIsAnyCardLoading }), []);
-	const apiUrlCreator = ApiUrlCreatorService.value;
-	const isGesWorkspace = Boolean(PageDataContextService.value.conf.enterprise?.gesUrl);
+	const saveUrl = useHomeLayoutBackend(editScope);
 	const workspace = WorkspaceService.current();
-	const isCloudWorkspace = Boolean(workspace?.enterpriseCloud?.url);
 	const workspacePath = workspace?.path;
+	const isCloudWorkspace = Boolean(workspace?.enterpriseCloud?.url);
 
 	useEffect(() => {
 		setHomeHref(section.href);
@@ -247,62 +251,73 @@ const Groups = (props: GroupsProps) => {
 
 	useHomepageLayoutShortcuts(editMode);
 
-	const savePersonalSections = async (sections: HomeSections) => {
-		const url = apiUrlCreator.saveWorkspaceSections();
-		await FetchService.fetch(url, JSON.stringify({ scope: "personal", sections }));
-	};
-
-	const saveGlobalSections = async (sections: HomeSections) => {
-		if (isGesWorkspace)
-			await FetchService.fetch(apiUrlCreator.saveEnterpriseWorkspaceSections(), JSON.stringify(sections));
-		await FetchService.fetch(apiUrlCreator.saveWorkspaceSections(), JSON.stringify({ scope: "global", sections }));
-	};
-
-	const saveCloudSections = async (payload: HomepageLayoutSavePayload) => {
-		await FetchService.fetch(apiUrlCreator.saveEnterpriseCloudWorkspaceSections(), JSON.stringify(payload));
-	};
-
-	const handleHomepageLayoutSave = async (payload: HomepageLayoutSavePayload) => {
-		if (isCloudWorkspace) await saveCloudSections(payload);
-		else if (payload.scope === "personal") await savePersonalSections(payload.sections);
-		else await saveGlobalSections(payload.sections);
-	};
-
 	const emptySectionKeys = isMainPage
 		? sections
 				.filter((section) => section.id !== UNCATEGORIZED_ID && section.items.length === 0)
 				.map((section) => section.id)
 		: [];
 
-	const handleSave = async () => {
-		if (!editScope || isSaving) return;
-		if (!hasUnsavedChanges) {
-			commitEdit();
-			return;
-		}
+	const addWidget = useHomepageLayoutStore((state) => state.addWidget);
+	const canAddWidgets =
+		editScope !== null &&
+		canAddHomeWidgets({
+			isCloudWorkspace,
+			cloudWidgetStorageConfigured: workspace?.enterpriseCloud?.widgetStorageConfigured,
+		});
 
+	const handleAddWidget = (kind: WidgetKind) => {
+		requestWidgetReveal(addWidget(kind));
+	};
+
+	const handleSave = useCallback(async () => {
+		const session = useHomepageLayoutStore.getState().editSession;
+		if (!session || isSaving) return;
 		setIsSaving(true);
 		try {
-			await handleHomepageLayoutSave({
-				scope: editScope,
-				sections: sections.filter((section) => !emptySectionKeys.includes(section.id)),
-			});
-
+			const state = useHomepageLayoutStore.getState();
+			if (state.editSession !== session || !state.editScope) return;
+			if (!state.hasUnsavedChanges()) {
+				commitEdit();
+				return;
+			}
+			const sections = selectHomeSections(state);
+			const broken = validateHomeSections(sections, sectionWidgets(state.editSnapshot?.sections ?? []));
+			if (broken) {
+				if (homeScroll) scrollHomeToWidget(homeScroll.container, broken.widgetId);
+				selectWidget(broken.widgetId);
+				return;
+			}
+			const emptySectionKeys = isMainPage
+				? sections
+						.filter((section) => section.id !== UNCATEGORIZED_ID && section.items.length === 0)
+						.map((section) => section.id)
+				: [];
+			const response = await FetchService.fetch(
+				saveUrl,
+				JSON.stringify({
+					scope: state.editScope,
+					sections: sections.filter((section) => !emptySectionKeys.includes(section.id)),
+				}),
+			);
+			if (!response.ok) return;
+			if (useHomepageLayoutStore.getState().editSession !== session) return;
 			for (const key of emptySectionKeys) deleteGroup(key);
 			commitEdit();
+			// GES Cloud gives saved widgets new content versions; the editor must not keep the old ones.
+			if (state.editScope === "global" || isCloudWorkspace) await refreshPage();
 		} finally {
 			setIsSaving(false);
 		}
-	};
+	}, [isSaving, commitEdit, homeScroll, selectWidget, isMainPage, saveUrl, deleteGroup, isCloudWorkspace]);
+
+	const handleSaveOnExit = useCallback(async () => {
+		if (emptySectionKeys.length && !(await confirmSaveEmptySections())) return;
+		await handleSave();
+	}, [emptySectionKeys.length, handleSave]);
 
 	return (
 		<div className={cn("flex-1", className)} style={isAnyCardLoading || isSaving ? { pointerEvents: "none" } : {}}>
 			<div className="mx-auto flex flex-col gap-12 max-[40rem]:gap-8">
-				{!!favoriteCatalogLinks.length && isMainPage && (
-					<HomeGroupProvider value={favoritesContext}>
-						<Group catalogLinks={favoriteCatalogLinks} title={t("favorites")} />
-					</HomeGroupProvider>
-				)}
 				<ViewGroup
 					breadcrumb={breadcrumb}
 					editMode={editMode}
@@ -312,12 +327,14 @@ const Groups = (props: GroupsProps) => {
 				/>
 			</div>
 			<HomeLayoutEditBar
-				cancelConfirmation={hasUnsavedChanges ? discardChangesConfirmation() : undefined}
 				editScope={editScope}
+				hasUnsavedChanges={hasUnsavedChanges}
 				isSaving={isSaving}
 				onAddSection={isMainPage ? addGroup : undefined}
+				onAddWidget={isMainPage && canAddWidgets ? handleAddWidget : undefined}
 				onCancel={cancelEdit}
 				onSave={handleSave}
+				onSaveOnExit={handleSaveOnExit}
 				saveConfirmation={
 					hasUnsavedChanges && emptySectionKeys.length ? emptySectionsConfirmation() : undefined
 				}

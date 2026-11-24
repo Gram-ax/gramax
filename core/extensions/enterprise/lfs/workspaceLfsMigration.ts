@@ -24,16 +24,19 @@ export const LFS_MIGRATION_COMMIT_MESSAGE = "chore: sync LFS settings from works
  * A workspace that also asked for the auto-add cannot work that way: the mask the auto-add mints for
  * a pasted attachment would be gone on the next sync. So the target becomes the union, and since
  * nothing is then missing from it, the sync only ever adds.
+ *
+ * `pending` is what the auto-add would have minted but could not: an attachment pasted before the
+ * catalog's first publication, while it had no repository to write `.gitattributes` into.
  */
-const targetPatterns = async (workspace: Workspace, catalog: Catalog): Promise<string[]> => {
+const targetPatterns = async (workspace: Workspace, catalog: Catalog, pending: string[] = []): Promise<string[]> => {
 	const config = await workspace.config();
 	const patterns = config.git?.lfs?.patterns ?? [];
-	if (!patterns.length) return patterns;
 	if (!(await workspaceLfsPolicy(workspace)).auto) return patterns;
+	if (!patterns.length && !pending.length) return patterns;
 	if (!(catalog.repo instanceof WorkdirRepository)) return patterns;
 
 	const existing = (await catalog.repo.attributes(catalog.getRootCategoryPath())).findPatternsByAttr(LFS_FILTER_ATTR);
-	return [...new Set([...patterns, ...existing])];
+	return [...new Set([...patterns, ...existing, ...pending])];
 };
 
 export const getWorkspaceLfsDivergence = async (workspace: Workspace, catalog: Catalog) =>
@@ -42,5 +45,16 @@ export const getWorkspaceLfsDivergence = async (workspace: Workspace, catalog: C
 export const getWorkspaceLfsMigrationStats = async (workspace: Workspace, catalog: Catalog) =>
 	getLfsMigrationStats(workspace, catalog, await targetPatterns(workspace, catalog));
 
-export const applyWorkspaceLfsMigration = async (workspace: Workspace, catalog: Catalog, data: SourceData) =>
-	applyLfsMigration(workspace, catalog, data, await targetPatterns(workspace, catalog), LFS_MIGRATION_COMMIT_MESSAGE);
+export const applyWorkspaceLfsMigration = async (
+	workspace: Workspace,
+	catalog: Catalog,
+	data: SourceData,
+	pending: string[] = [],
+) =>
+	applyLfsMigration(
+		workspace,
+		catalog,
+		data,
+		await targetPatterns(workspace, catalog, pending),
+		LFS_MIGRATION_COMMIT_MESSAGE,
+	);

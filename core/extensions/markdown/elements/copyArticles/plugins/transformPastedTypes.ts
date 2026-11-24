@@ -4,7 +4,7 @@ import { Fragment, type Node, Slice } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
-const mapFragment = (fragment: Fragment, transform: (node: Node) => Node) => {
+export const mapFragment = (fragment: Fragment, transform: (node: Node) => Node) => {
 	const mapContent = (content: Fragment) => {
 		const children = [];
 

@@ -5,9 +5,10 @@ import {
 import { useRouter } from "@core/Api/useRouter";
 import type { Section } from "@core/SitePresenter/SitePresenter";
 import type Url from "@core-ui/ApiServices/Types/Url";
-import ApiUrlCreator from "@core-ui/ContextServices/ApiUrlCreator";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import { useDebounceValue } from "@core-ui/hooks/useDebounceValue";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
@@ -34,12 +35,16 @@ import {
 } from "@ext/serach/components/propertyFilter/usePropertyFilter";
 import type { Row } from "@ext/serach/components/rowTypes";
 import SearchQuery from "@ext/serach/components/SearchQueryContext";
+import { createFetchSearchSuggestions } from "@ext/serach/components/suggestions/fetchSearchSuggestions";
+import { type SearchSuggestions, useSearchSuggestions } from "@ext/serach/components/suggestions/useSearchSuggestions";
 import type { ResourceFilter } from "@ext/serach/Searcher";
 import type { RowSearchResult } from "@ext/serach/utils/SearchRowsModel";
 import { useCallback, useMemo } from "react";
 
 const DEBOUNCE_DELAY = 400;
 const CHAT_DEBOUNCE_DELAY = DEBOUNCE_DELAY * 2;
+// GES answers suggestions from memory in a few ms: they need only to skip the letters of fast typing.
+const SUGGESTIONS_DEBOUNCE_DELAY = 100;
 const NO_ROWS: RowSearchResult[] = [];
 
 export type SearchState = SearchNormalState | SearchAiState;
@@ -62,6 +67,8 @@ interface SearchStateBase {
 		setOpen: (open: boolean) => void;
 	};
 	status: SearchStatus;
+	/** Queries of colleagues under the field; empty outside the portal and in the chat. */
+	suggestions: SearchSuggestions;
 	currentArticleRefPath?: string;
 	clear: () => void;
 	scope: {
@@ -110,7 +117,7 @@ export const useSearchState = (args: UseSearchStateArgs): SearchState => {
 		clearOpenRequest,
 		lastReportedSearch,
 	} = SearchQuery.value;
-	const apiUrlCreator = ApiUrlCreator.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { properties: catalogProperties } = PropertyServiceProvider.value;
 	const { catalogName, catalogDefaultLanguage } = useCatalogPropsStore(
 		(state) => ({ catalogName: state.data?.name, catalogDefaultLanguage: state.data?.language }),
@@ -125,16 +132,15 @@ export const useSearchState = (args: UseSearchStateArgs): SearchState => {
 	const isReadOnly = pageDataContext?.conf?.isReadOnly;
 	const aiConfigured = pageDataContext?.conf?.ai?.enabled ?? false;
 	const resourcesEnabled = pageDataContext?.conf?.search?.resourcesEnabled ?? false;
-	const { isNext, isStatic, isWeb, isTauri } = usePlatform();
+	const { isDocportal, isStatic, isWeb, isTauri } = usePlatform();
 	const router = useRouter();
 
 	const mode = getSearchMode(section, isHomePage);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
 	const gateway = useMemo(() => createSearchGateway(apiUrlCreator), [apiUrlCreator]);
 	const onError = useCallback((error: unknown) => ErrorConfirmService.notify(error as DefaultError), []);
 
 	const ai = useSearchAi({
-		configured: (isNext || isStatic) && aiConfigured,
+		configured: (isDocportal || isStatic) && aiConfigured,
 		probe: isStatic,
 		checkAvailable: gateway.chatAvailable,
 	});
@@ -216,7 +222,22 @@ export const useSearchState = (args: UseSearchStateArgs): SearchState => {
 		reindexOnOpen: isWeb || isTauri,
 		catalogName: params.catalogName,
 		resourceFilter,
-		onComplete: reload,
+		onIndexUpdated: reload,
+	});
+
+	const gesUrl = pageDataContext?.conf?.enterprise?.gesUrl;
+	const fetchSuggestions = useMemo(
+		() => (gesUrl ? createFetchSearchSuggestions(apiUrlCreator) : null),
+		[gesUrl, apiUrlCreator],
+	);
+	const suggestionsEnabled = dialog.open && isDocportal && !ai.enabled;
+	const suggestionsQuery = useDebounceValue(suggestionsEnabled ? query : "", SUGGESTIONS_DEBOUNCE_DELAY);
+	const suggestions = useSearchSuggestions({
+		enabled: suggestionsEnabled,
+		query,
+		settled: suggestionsQuery.value,
+		fetchSuggestions,
+		onPick: setQuery,
 	});
 
 	const closeDialog = useCallback(() => dialog.setOpen(false), [dialog.setOpen]);
@@ -253,6 +274,7 @@ export const useSearchState = (args: UseSearchStateArgs): SearchState => {
 		indexing,
 		dialog: { open: dialog.open, setOpen: dialog.setOpen },
 		status: getSearchStatus(!query && !params.propertyFilter, settledData, settledError),
+		suggestions,
 		currentArticleRefPath,
 		clear,
 		scope: {

@@ -10,7 +10,7 @@ import { HistoryButton } from "./HistoryButton";
 import { MergeRequestButton } from "./MergeRequestButton";
 
 export const RightNavigationBottom = () => {
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const { isMobile } = useSidebar();
 	const canSeeNavigationBottom = useCanSeeNavigationBottom();
 	const isOffline = useIsOffline();
@@ -25,7 +25,7 @@ export const RightNavigationBottom = () => {
 		>
 			<MergeRequestButton />
 			{isStorageConnected && (
-				<GlassToolbar className="overflow-visible relative" variant={isNext ? "single" : "default"}>
+				<GlassToolbar className="overflow-visible relative" variant={isDocportal ? "single" : "default"}>
 					<BranchButton collapseWithRightNavigation disabled={isOffline} />
 					<HistoryButton />
 				</GlassToolbar>

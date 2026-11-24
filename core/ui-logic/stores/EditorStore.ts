@@ -34,10 +34,11 @@ export type EditorPasteHandler = (
 	catalogProps: ClientCatalogProps,
 ) => boolean;
 
-export type LastUsedDiagramType = "mermaid" | "plant-uml" | "bpmn" | "drawio" | "openapi";
+export type LastUsedDiagramType = "mermaid" | "plant-uml" | "bpmn" | "salt" | "drawio" | "openapi";
 
 interface EditorServiceState {
 	editor: Editor | null;
+	flushUpdate: (() => Promise<void>) | null;
 	lastUsedHighlightColor: HIGHLIGHT_COLOR_NAMES;
 	lastUsedHeadingLevel: HeadingLevel;
 	lastUsedListType: "bullet" | "ordered" | "task";
@@ -56,6 +57,7 @@ interface EditorServiceState {
 
 const editorStore = createStore<EditorServiceState>()(() => ({
 	editor: null,
+	flushUpdate: null,
 	lastUsedHighlightColor: null,
 	lastUsedHeadingLevel: null,
 	lastUsedListType: null,
@@ -80,6 +82,6 @@ export const getEditorStore = (): EditorServiceState => editorStore.getState();
 
 export const setEditorStore = (patch: Partial<EditorServiceState>) => editorStore.setState(patch);
 
-export const bindEditor = (editor: Editor) => {
-	editorStore.setState({ editor });
+export const bindEditor = (editor: Editor, flushUpdate?: () => Promise<void>) => {
+	editorStore.setState({ editor, flushUpdate: flushUpdate ?? null });
 };

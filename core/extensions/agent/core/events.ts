@@ -17,6 +17,8 @@ export type AgentEvent =
 			attachments?: ChatAttachment[];
 			quote?: AgentQuote;
 			useSkill?: string;
+			/** The file name of a workspace skill's article; absent for a skill of the open catalog. */
+			useSkillWorkspaceId?: string;
 			openCatalogName?: string;
 			openItemPath?: string;
 			contextDescription?: string;

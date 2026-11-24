@@ -101,4 +101,13 @@ describe("canAddToGallery", () => {
 		expect(canAddToGallery(doc, a.nodeSize)).toBe(true);
 		expect(canAddToGallery(doc, doc.content.size - 2)).toBe(false);
 	});
+
+	test("accepts a UI mockup and a Mermaid diagram", () => {
+		const mermaid = schema.nodes.diagrams.create({ diagramName: "Mermaid", content: "graph TD;" });
+		const salt = schema.nodes.diagrams.create({ diagramName: "Salt", content: "[OK]" });
+		const { doc } = stateOf([mermaid, salt]);
+
+		expect(canAddToGallery(doc, 0)).toBe(true);
+		expect(canAddToGallery(doc, mermaid.nodeSize)).toBe(true);
+	});
 });

@@ -2,8 +2,10 @@ import { useRouter } from "@core/Api/useRouter";
 import { useDeferApi } from "@core-ui/hooks/useApi";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import { getEditorStore } from "@core-ui/stores/EditorStore";
 import { revisionCatalogStore } from "@ext/git/actions/Revisions/logic/store/RevisionCatalogStore";
 import { disableLiveDiff, useLiveDiffAttached } from "@ext/git/core/Diff/logic/live/liveDiffStore";
+import { stopVideoUploadsForRevision } from "@ext/markdown/elements/video/edit/logic/videoUploads";
 import { useCallback, useEffect, useRef } from "react";
 
 const isRevisionCatalogPathname = (pathname: string) => pathname.includes("commit-") || pathname.includes("dif-");
@@ -34,8 +36,11 @@ export const useGotoRevision = () => {
 	const { call: gotoRevision } = useDeferApi<string, string>({
 		onDone: (pathname) => {
 			const samePage = toPagePath(pathname) === toPagePath(router.path);
-			if (isRevisionCatalogPathname(pathname)) void router.pushPath(pathname, { diff: "1" });
-			else if (attached) disableLiveDiff(router);
+			if (isRevisionCatalogPathname(pathname)) {
+				const editor = getEditorStore().editor;
+				if (!samePage && editor && !editor.isDestroyed) stopVideoUploadsForRevision(editor.view);
+				void router.pushPath(pathname, { diff: "1" });
+			} else if (attached) disableLiveDiff(router);
 			else void router.pushPath(pathname);
 
 			if (samePage || (attached && !isRevisionCatalogPathname(pathname))) finishOpening();

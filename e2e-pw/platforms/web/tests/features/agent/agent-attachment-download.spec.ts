@@ -16,9 +16,9 @@ type PastedFile = typeof PDF;
 const sendMessageWithAttachment = async (page: Page, file: PastedFile) => {
 	await expect(page.getByTestId("article-scroll-container")).toBeVisible();
 	await openAgentChat(page);
-	const chat = page.locator('[data-floating-panel-id="agent-chat"]');
-	const input = chat.getByRole("textbox");
-	await expect(input).toBeFocused();
+	const chat = page.getByRole("dialog", { name: "AI agent", exact: true });
+	const input = chat.getByRole("textbox", { name: "Write a message...", exact: true });
+	await input.click();
 
 	await input.evaluate((target, { name, type, base64 }) => {
 		const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -64,25 +64,28 @@ agentTest.describe("Agent chat attachment download", () => {
 		expect(file).toEqual({ name: PDF.name, base64: PDF.base64 });
 	});
 
-	agentTest("downloads a sent image from its tile", async ({ agentPage }) => {
+	agentTest("downloads a sent image from its tile and from its preview", async ({ agentPage }) => {
 		const chat = await sendMessageWithAttachment(agentPage, PNG);
-		await chat.getByRole("img", { name: PNG.name }).hover();
+		const image = chat.getByRole("img", { name: PNG.name });
 
-		const file = await readDownload(agentPage, () =>
-			chat.getByRole("button", { name: "Download attachment" }).click(),
-		);
+		await agentTest.step("downloads a sent image from its tile", async () => {
+			await image.hover();
 
-		expect(file).toEqual({ name: PNG.name, base64: PNG.base64 });
-	});
+			const file = await readDownload(agentPage, () =>
+				chat.getByRole("button", { name: "Download attachment" }).click(),
+			);
 
-	agentTest("downloads a sent image from its preview", async ({ agentPage }) => {
-		const chat = await sendMessageWithAttachment(agentPage, PNG);
-		await chat.getByRole("img", { name: PNG.name }).click();
+			expect.soft(file).toEqual({ name: PNG.name, base64: PNG.base64 });
+		});
 
-		const file = await readDownload(agentPage, () =>
-			agentPage.getByRole("button", { name: "Download", exact: true }).click(),
-		);
+		await agentTest.step("downloads a sent image from its preview", async () => {
+			await image.click();
 
-		expect(file).toEqual({ name: PNG.name, base64: PNG.base64 });
+			const file = await readDownload(agentPage, () =>
+				agentPage.getByRole("button", { name: "Download", exact: true }).click(),
+			);
+
+			expect(file).toEqual({ name: PNG.name, base64: PNG.base64 });
+		});
 	});
 });

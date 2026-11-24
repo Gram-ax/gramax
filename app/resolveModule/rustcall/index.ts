@@ -1,19 +1,9 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 
+export type RustCallOptions = { onProgress?: (progress: unknown) => void };
 // biome-ignore lint/suspicious/noExplicitAny: args vary per backend
-export type RustCallFn = <O>(command: string, args?: any) => Promise<O>;
-export type Namespace = "fs" | "git";
-
-export const parseCommand = (command: string): [Namespace, string] => {
-	const dot = command.indexOf(".");
-	if (dot <= 0)
-		throw new Error(`rustCall: command must be namespaced as "fs.<cmd>" or "git.<cmd>", got "${command}"`);
-	const namespace = command.slice(0, dot) as Namespace;
-	if (namespace !== "fs" && namespace !== "git") throw new Error(`rustCall: unknown namespace "${namespace}"`);
-	const cmd = command.slice(dot + 1);
-	if (!cmd) throw new Error(`rustCall: empty subcommand for namespace "${namespace}"`);
-	return [namespace, cmd];
-};
+export type RustCallFn = <O>(command: string, args?: any, opts?: RustCallOptions) => Promise<O>;
+export { type Namespace, parseCommand } from "./parseCommand";
 
 let init: Promise<void> | null = null;
 let call: RustCallFn = null;
@@ -49,14 +39,11 @@ export const initRustCall = async (): Promise<void> => {
 				break;
 			}
 
-			case "next": {
-				const { call: nextCall } = await import("./next");
-				call = nextCall;
+			case "docportal": {
+				const { call: docportalCall } = await import("./native");
+				call = docportalCall;
 				break;
 			}
-
-			case "test":
-				break;
 
 			default:
 				throw new Error(`unsupported env: ${env}`);
@@ -67,9 +54,9 @@ export const initRustCall = async (): Promise<void> => {
 };
 
 // biome-ignore lint/suspicious/noExplicitAny: args vary per backend
-const rustCall = async <O>(command: string, args?: any): Promise<O> => {
+const rustCall = async <O>(command: string, args?: any, opts?: RustCallOptions): Promise<O> => {
 	await initRustCall();
-	return call<O>(command, args);
+	return call<O>(command, args, opts);
 };
 
 export default rustCall;

@@ -68,6 +68,18 @@ impl<'a> WorkspaceScanner<'a> {
 			return None;
 		}
 
+		let (is_git_repo, is_bare_repo, has_gitmodules) = self.detect_git(&dir_path, &entry.name);
+		if self.opts.ignore_workdir && is_git_repo {
+			return Some(WorkspaceEntryDto {
+				rel_path: PathBuf::from(&entry.name),
+				docroot_rel: None,
+				catalog_props: serde_json::json!({}),
+				is_git_repo,
+				is_bare_repo,
+				has_gitmodules: false,
+			});
+		}
+
 		let workspace_yaml = dir_path.join(&self.opts.workspace_config_filename);
 		if self.fp.exists(&workspace_yaml).unwrap_or(false) {
 			info!(dir = %entry.name, reason = "has workspace.yaml", "nested workspace skipped");
@@ -77,7 +89,6 @@ impl<'a> WorkspaceScanner<'a> {
 		let docroot_abs = find_docroot(self.fp, &dir_path, self.opts);
 		let docroot_rel = docroot_abs.as_ref().and_then(|p| p.strip_prefix(&dir_path).ok()).map(|p| p.to_path_buf());
 		let catalog_props = read_docroot_props(self.fp, docroot_abs.as_deref());
-		let (is_git_repo, is_bare_repo, has_gitmodules) = self.detect_git(&dir_path, &entry.name);
 
 		Some(WorkspaceEntryDto {
 			rel_path: PathBuf::from(&entry.name),
@@ -125,5 +136,4 @@ impl<'a> WorkspaceScanner<'a> {
 			resolved.starts_with(dir_abs)
 		})
 	}
-
 }

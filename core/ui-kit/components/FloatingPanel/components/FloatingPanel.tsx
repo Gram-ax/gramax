@@ -1,6 +1,7 @@
 import { useRegisterPanel } from "../hooks/useRegisterPanel";
 import { useFloatingPanelStore } from "../store/useFloatingPanelStore";
 import type { PanelDefinition } from "../types/FloatingPanelTypes";
+import { PanelHeaderActions } from "./HeaderActions/PanelHeaderActions";
 import { StablePanelPortal } from "./StablePanelPortal";
 
 type FloatingPanelProps = PanelDefinition & {
@@ -22,7 +23,9 @@ export const FloatingPanel = ({
 
 	return (
 		<>
-			{headerActions && <StablePanelPortal target={header}>{headerActions}</StablePanelPortal>}
+			<StablePanelPortal target={header}>
+				<PanelHeaderActions id={id}>{headerActions}</PanelHeaderActions>
+			</StablePanelPortal>
 			<StablePanelPortal target={content}>{children}</StablePanelPortal>
 		</>
 	);

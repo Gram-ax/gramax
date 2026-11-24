@@ -9,11 +9,13 @@ export type AvailableCatalogsStatus = "idle" | "loading" | "ok" | "error";
 
 interface AvailableCatalogsStore {
 	status: AvailableCatalogsStatus;
-	/** `ApiUrlCreatorService.value` is a React context read: take it during render and pass it in, it fails here. */
+	/** `useApiUrlCreator()` is a React context read: take it during render and pass it in, it fails here. */
 	load: (apiUrlCreator: ApiUrlCreator) => Promise<void>;
 }
 
-const requestAvailableCatalogs = async (apiUrlCreator: ApiUrlCreator): Promise<RefreshAvailableCatalogsResult> => {
+export const refreshAvailableCatalogs = async (
+	apiUrlCreator: ApiUrlCreator,
+): Promise<RefreshAvailableCatalogsResult> => {
 	try {
 		const res = await FetchService.fetch<RefreshAvailableCatalogsResult>(
 			apiUrlCreator.refreshAvailableCatalogs(),
@@ -22,7 +24,7 @@ const requestAvailableCatalogs = async (apiUrlCreator: ApiUrlCreator): Promise<R
 			undefined,
 			false,
 		);
-		return res.ok ? await res.json() : { status: "error", changed: false };
+		return res.ok ? await res.json() : { status: "error" as const, changed: false };
 	} catch (error) {
 		addEvent("failed to refresh available catalogs", Level.Important, {
 			error: error instanceof Error ? error.message : String(error),
@@ -36,7 +38,7 @@ export const useAvailableCatalogsStore = create<AvailableCatalogsStore>((set, ge
 	load: async (apiUrlCreator) => {
 		if (get().status === "loading") return;
 		set({ status: "loading" });
-		const { status, changed } = await requestAvailableCatalogs(apiUrlCreator);
+		const { status, changed } = await refreshAvailableCatalogs(apiUrlCreator);
 		if (changed) await refreshPage();
 		set({ status });
 	},

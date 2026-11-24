@@ -1,6 +1,6 @@
 import t from "@ext/localization/locale/translate";
-import ElementGroups from "@ext/markdown/core/element/ElementGroups";
 import { claimDropCursor } from "@ext/markdown/elements/dropCursor/dropcursor";
+import { isGalleryItem } from "@ext/markdown/elements/gallery/edit/logic/addToGallery";
 import {
 	dropIntoGallery,
 	getDropSide,
@@ -12,6 +12,8 @@ import GalleryDropIndicator, {
 	type GalleryDropTarget,
 } from "@ext/markdown/elements/gallery/edit/plugins/GalleryDropIndicator";
 import { GALLERY_MAX_ITEMS } from "@ext/markdown/elements/gallery/model/gallery";
+import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
+import type { Editor } from "@tiptap/core";
 import { NodeSelection, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
@@ -25,7 +27,7 @@ const MISS: DropHit = { overGallery: false, target: null };
 const draggedItem = (view: EditorView) => {
 	const content = view.dragging?.slice.content;
 	const node = content?.childCount === 1 ? content.firstChild : null;
-	return node?.type.isInGroup(ElementGroups.galleryItem) ? node : null;
+	return isGalleryItem(node) ? node : null;
 };
 
 const draggedFrom = (view: EditorView) => {
@@ -66,7 +68,7 @@ const resolveDrop = (view: EditorView, event: DragEvent): DropHit => {
 		return { overGallery, target: { kind: "insert", galleryPos, index, side, rect, isReorder: fromThisGallery } };
 	}
 
-	if (node.type.isInGroup(ElementGroups.galleryItem) && isMergeZone(rect, event.clientY))
+	if (isGalleryItem(node) && isMergeZone(rect, event.clientY))
 		return { overGallery, target: { kind: "merge", targetPos: hit.inside, side, rect } };
 
 	return { overGallery, target: null };
@@ -79,6 +81,7 @@ class GalleryDragController {
 	});
 	private readonly _scroller: CarouselEdgeScroller;
 	private _lastEvent: DragEvent | null = null;
+	private _scrollRestoreFrame: number | null = null;
 
 	constructor(private readonly _view: EditorView) {
 		this._scroller = new CarouselEdgeScroller(_view.dom, () => this._showIndicator());
@@ -95,7 +98,20 @@ class GalleryDragController {
 		this._scroller.stop();
 	};
 
+	preserveScroll(article: HTMLElement | null) {
+		if (!article) return;
+		if (this._scrollRestoreFrame !== null) cancelAnimationFrame(this._scrollRestoreFrame);
+		const scrollTop = article.scrollTop;
+		// React mounts the gallery after the transaction; its empty frame can clamp the article's scroll offset.
+		this._scrollRestoreFrame = requestAnimationFrame(() => {
+			this._scrollRestoreFrame = null;
+			if (!this._view.isDestroyed && article.isConnected && article.scrollTop !== scrollTop)
+				article.scrollTop = scrollTop;
+		});
+	}
+
 	destroy() {
+		if (this._scrollRestoreFrame !== null) cancelAnimationFrame(this._scrollRestoreFrame);
 		this._view.dom.removeEventListener("dragover", this._dragover, true);
 		this._view.dom.removeEventListener("dragleave", this._dragleave, true);
 		document.removeEventListener("dragover", this._scrollCarousel, true);
@@ -127,7 +143,7 @@ class GalleryDragController {
 	};
 }
 
-const galleryDropPlugin = () => {
+const galleryDropPlugin = (editor: Editor) => {
 	let controller: GalleryDragController | null = null;
 
 	return new Plugin({
@@ -145,6 +161,7 @@ const galleryDropPlugin = () => {
 				// The schema does not cap gallery size, so the default drop would push the last item out.
 				if (!target) return overGallery;
 
+				controller?.preserveScroll(getEditorContext(editor).articleRef?.current ?? null);
 				view.focus();
 				const { tr } = view.state;
 				view.dispatch(

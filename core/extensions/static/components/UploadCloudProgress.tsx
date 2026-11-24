@@ -1,9 +1,10 @@
 import Icon from "@components/Atoms/Icon";
 import { Bar, Wrapper } from "@components/Atoms/ProgressBar";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
 import useUploadProgress from "@ext/static/components/useUploadProgress";
+import type { CloudUploadResult } from "@ext/static/logic/CloudUploadResult";
 import type { UploadStatus } from "@ext/static/logic/CloudUploadStatus";
 import { Button } from "@ui-kit/Button";
 import { useState } from "react";
@@ -23,17 +24,22 @@ const UploadCloudProgress = ({ progress }: Pick<UploadStatus, "progress">) => {
 	);
 };
 
-const UploadButton = ({ actionText, onUpload }: { actionText: string; onUpload: () => void; className?: string }) => {
+interface UploadButtonProps {
+	actionText: string;
+	onUpload: (result: CloudUploadResult) => void;
+}
+
+const UploadButton = ({ actionText, onUpload }: UploadButtonProps) => {
 	const [startUploading, setStartUploading] = useState(false);
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { status, progress } = useUploadProgress(startUploading);
 
 	const onClick = async () => {
 		setStartUploading(true);
-		const res = await FetchService.fetch(apiUrlCreator.uploadStatic());
+		const res = await FetchService.fetch<CloudUploadResult>(apiUrlCreator.uploadStatic());
 		setStartUploading(false);
-		if (res.ok) onUpload?.();
+		if (res.ok) onUpload(await res.json());
 	};
 
 	if (startUploading)

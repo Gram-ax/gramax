@@ -8,6 +8,7 @@ import type ConfluenceAttachment from "@ext/confluence/core/api/model/Confluence
 import type ConfluenceCloudSourceData from "@ext/confluence/core/cloud/model/ConfluenceCloudSourceData";
 import type { ConfluenceArticle } from "@ext/confluence/core/model/ConfluenceArticle";
 import type ConfluenceStorageData from "@ext/confluence/core/model/ConfluenceStorageData";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type { SourceUser } from "@ext/git/actions/Source/SourceAPI";
 import t from "@ext/localization/locale/translate";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
@@ -145,7 +146,12 @@ export default class ConfluenceCloudAPI implements ConfluenceAPI {
 
 	async downloadAttachment(downloadLink: string) {
 		const res = await this._api(downloadLink);
-		if (!res.ok) throw new Error(`${t("confluence.error.http-2")} ${res.status}`);
+		if (!res.ok) {
+			const values = { status: String(res.status) };
+			throw new DefaultError(t("confluence.error.http-2", values), null, {
+				messageTemplate: { key: "confluence.error.http-2", values },
+			});
+		}
 		return res.blob();
 	}
 

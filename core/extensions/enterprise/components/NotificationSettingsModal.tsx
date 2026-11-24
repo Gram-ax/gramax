@@ -1,18 +1,13 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
-import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import SourceDataService from "@core-ui/ContextServices/SourceDataService";
-import type { GroupsSettings } from "@ext/enterprise/components/admin/settings/groups/types/GroupsComponentTypes";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import { CancelButton } from "@ext/enterprise/components/admin/ui-kit/CancelButton";
 import NotificationUsersField from "@ext/enterprise/components/NotificationUsersField";
-import EnterpriseService from "@ext/enterprise/EnterpriseService";
 import type { ArticleNotificationSettings } from "@ext/enterprise/notifications/types";
 import { NotificationState } from "@ext/enterprise/notifications/types";
-import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
+import { useRecipientOptions } from "@ext/enterprise/notifications/useRecipientOptions";
 import t from "@ext/localization/locale/translate";
-import { Level, traced } from "@ext/loggers/opentelemetry";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
 	Dialog,
@@ -29,7 +24,7 @@ import { Label } from "@ui-kit/Label";
 import { MultiSelect } from "@ui-kit/MultiSelect";
 import { RadioGroup, RadioGroupItem } from "@ui-kit/RadioGroup";
 import type { SearchSelectOption } from "@ui-kit/SearchSelect";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -56,13 +51,8 @@ const formSchema = z.object({
 });
 
 const NotificationSettingsModal = ({ initialIsOpen = true, onClose, itemRefPath }: NotificationSettingsModalProps) => {
-	const gesUrl = PageDataContextService.value.conf.enterprise?.gesUrl;
-	const enterpriseSource = getEnterpriseSourceData(SourceDataService.value, gesUrl);
-	const token = enterpriseSource?.token;
-	const apiUrlCreator = ApiUrlCreatorService.value;
-
-	const [enterpriseService] = useState(() => new EnterpriseService(gesUrl));
-	const [allGroups, setAllGroups] = useState<GroupsSettings | null>(null);
+	const apiUrlCreator = useApiUrlCreator();
+	const { groups, loadGroupOptions, toGroupOptions } = useRecipientOptions();
 	const [notifications, setNotifications] = useState<ArticleNotificationSettings | null>(null);
 
 	const form = useForm<z.infer<typeof formSchema>>({
@@ -74,7 +64,6 @@ const NotificationSettingsModal = ({ initialIsOpen = true, onClose, itemRefPath 
 		},
 	});
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: apiUrlCreator is a reactive context service, refetch must follow it
 	useEffect(() => {
 		const fetchNotifications = async () => {
 			const response = await FetchService.fetch(apiUrlCreator.getNotifications(itemRefPath));
@@ -93,55 +82,9 @@ const NotificationSettingsModal = ({ initialIsOpen = true, onClose, itemRefPath 
 	}, [apiUrlCreator, itemRefPath, form]);
 
 	useEffect(() => {
-		if (!token || !gesUrl) return;
-
-		const loadGroups = async () => {
-			try {
-				const result = await traced("NotificationSettingsModal.loadGroups", { level: Level.Internal }, () =>
-					enterpriseService.getConfig("groups", token),
-				);
-				if (result.data) {
-					setAllGroups(result.data);
-
-					if (notifications?.groups && Array.isArray(notifications.groups)) {
-						const initialGroups = notifications.groups
-							.map((groupId) => {
-								const groupData = result.data[groupId];
-								if (groupData) {
-									return {
-										value: groupId,
-										label: groupData.name || groupId,
-									};
-								}
-								return null;
-							})
-							.filter(Boolean) as SearchSelectOption[];
-						form.setValue("groups", initialGroups);
-					}
-				}
-			} catch {}
-		};
-
-		void loadGroups();
-	}, [token, gesUrl, enterpriseService, notifications, form]);
-
-	const loadGroupOptions = useCallback(
-		async ({ searchQuery }: { searchQuery: string }) => {
-			if (!allGroups) return { options: [] };
-
-			const filteredGroups = Object.entries(allGroups).filter(([, groupData]) =>
-				groupData.name.toLowerCase().includes(searchQuery.toLowerCase()),
-			);
-
-			return {
-				options: filteredGroups.map(([id, groupData]) => ({
-					value: id,
-					label: groupData.name || id,
-				})),
-			};
-		},
-		[allGroups],
-	);
+		if (!groups || !Array.isArray(notifications?.groups)) return;
+		form.setValue("groups", toGroupOptions(notifications.groups));
+	}, [groups, notifications, form, toGroupOptions]);
 
 	const handleOpenChange = (open: boolean) => {
 		if (!open) {

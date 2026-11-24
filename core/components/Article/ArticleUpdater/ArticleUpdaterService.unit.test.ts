@@ -27,8 +27,8 @@ const apiUrlCreatorWith = (articlePath: string) =>
 beforeEach(() => {
 	fetchMock.mockReset();
 	// `update` returns early until a callback is bound, which would mask everything below.
-	ArticleUpdaterService.bindOnUpdate(
-		() => {},
+	ArticleUpdaterService.bindUpdate(
+		() => ({ isStale: () => false, apply: () => {} }),
 		() => true,
 	);
 });
@@ -43,7 +43,10 @@ test("an article is open — the page data is fetched and delivered", async () =
 	const data = { articleProps: { title: "Article", ref: ref("catalog/article.md") } };
 	fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data }) });
 	const onUpdate = jest.fn();
-	ArticleUpdaterService.bindOnUpdate(onUpdate, (shown) => shown.path === "catalog/article.md");
+	ArticleUpdaterService.bindUpdate(
+		() => ({ isStale: () => false, apply: onUpdate }),
+		(shown) => shown.path === "catalog/article.md",
+	);
 
 	await ArticleUpdaterService.update(apiUrlCreatorWith("catalog/article"));
 
@@ -56,7 +59,10 @@ test("the reader moved to another article while it was read — nothing is deliv
 	fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data }) });
 	const onUpdate = jest.fn();
 	const listener = jest.fn();
-	ArticleUpdaterService.bindOnUpdate(onUpdate, (shown) => shown.path === "catalog/on-screen.md");
+	ArticleUpdaterService.bindUpdate(
+		() => ({ isStale: () => false, apply: onUpdate }),
+		(shown) => shown.path === "catalog/on-screen.md",
+	);
 	const unsubscribe = ArticleUpdaterService.onUpdated(listener);
 
 	await ArticleUpdaterService.update(apiUrlCreatorWith("catalog/left"));

@@ -9,30 +9,24 @@ jest.mock("@ext/errorHandlers/client/ErrorConfirmService", () => ({
 	default: { notify: jest.fn() },
 }));
 jest.mock("@ui-kit/Toast", () => ({ toast: jest.fn() }));
-// Under jest the ics-ui-kit build lacks DialogFooterTemplate and CodeBlock cannot highlight; neither is what these tests check.
-jest.mock("@ui-kit/Dialog", () => {
-	const Block = ({ children }: { children?: unknown }) => <div>{children as never}</div>;
-	const Footer = (props: {
-		primaryButton: string;
-		primaryButtonProps: object;
-		secondaryButton: string;
-		secondaryButtonProps: object;
-	}) => (
-		<div>
-			<button type="button" {...props.secondaryButtonProps}>
-				{props.secondaryButton}
-			</button>
-			<button type="button" {...props.primaryButtonProps}>
-				{props.primaryButton}
-			</button>
-		</div>
-	);
-	return { DialogHeader: Block, DialogTitle: Block, DialogBody: Block, DialogFooterTemplate: Footer };
+// The real dialog needs a Radix `Dialog` root; what these tests check is what it is handed.
+jest.mock("@ext/errorHandlers/client/components/ErrorDialog", () => {
+	type Action = { text: string; onClick: () => void };
+	return {
+		ErrorDialog: (props: { title: string; children: unknown; primaryButton: Action; secondaryButton: Action }) => (
+			<div>
+				<h2>{props.title}</h2>
+				{props.children as never}
+				<button onClick={props.secondaryButton.onClick} type="button">
+					{props.secondaryButton.text}
+				</button>
+				<button onClick={props.primaryButton.onClick} type="button">
+					{props.primaryButton.text}
+				</button>
+			</div>
+		),
+	};
 });
-jest.mock("@ext/markdown/elements/codeBlockLowlight/render/component/CodeBlock", () => ({
-	__esModule: true,
-	default: ({ children }: { children?: unknown }) => <pre>{children as never}</pre>,
-}));
 
 import resolveFrontendModule from "@app/resolveModule/frontend";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
@@ -152,13 +146,14 @@ describe("The error when the PDF cannot be written", () => {
 		return { chooseAgain, onCancelClick };
 	};
 
-	test("follows the error standard: title, diagnosis naming the file as inline code, recipe, technical details, Close and Choose another location", async () => {
+	test("follows the error standard: title, diagnosis naming the file as inline code, recipe, Close and Choose another location", async () => {
 		await renderError();
 
 		expect(screen.getByText(t("export.pdf.saveError.title"))).toBeTruthy();
 		expect(screen.getByText("User guide.pdf").tagName).toBe("CODE");
 		expect(screen.getByText(t("export.pdf.saveError.recipe"))).toBeTruthy();
-		expect(screen.getByText(t("technical-details"))).toBeTruthy();
+		// The system's own words go under «Технические детали», which the dialog builds from the cause.
+		expect((notifyError.mock.calls[0][0] as DefaultError).cause.message).toBe("Permission denied (os error 13)");
 		expect(screen.getByRole("button", { name: t("close") })).toBeTruthy();
 		expect(screen.getByRole("button", { name: t("export.pdf.saveError.chooseAnotherLocation") })).toBeTruthy();
 	});

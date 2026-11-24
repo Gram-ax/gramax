@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: it's ok */
+
 import Caption from "@components/controls/Caption";
 import Path from "@core/FileProvider/Path/Path";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
@@ -13,6 +14,7 @@ import ImageToInlineButton from "@ext/markdown/elements/image/edit/components/Im
 import type { Crop, ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
 import ImageRenderer from "@ext/markdown/elements/image/render/components/ImageRenderer";
 import { getBlobFromBuffer } from "@ext/markdown/elements/image/render/logic/cropImage";
+import { isEmbeddedEditor } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type { Editor } from "@tiptap/core";
 import { type ReactElement, type RefObject, useCallback, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -58,8 +60,9 @@ const Image = (props: ImageDataProps): ReactElement => {
 	const resourceService = ResourceService.value;
 
 	const isEditable = editor.isEditable;
+	const isLocked = !isEditable && isEmbeddedEditor(editor);
 
-	const signatureRef = useRef<HTMLInputElement>(null);
+	const signatureRef = useRef<HTMLTextAreaElement>(null);
 	const [hasSignature, setHasSignature] = useState(isEditable && title?.length > 0);
 	const nodeViewProps = useNodeViewContext();
 	const isGif = new Path(src).extension === "gif";
@@ -79,6 +82,7 @@ const Image = (props: ImageDataProps): ReactElement => {
 	}, [signatureRef, updateAttributes, focusToSignature]);
 
 	const handleEdit = useCallback(() => {
+		if (isLocked) return;
 		const handleSave = (objects: ImageObject[], crop: Crop) => {
 			updateAttributes({ crop, objects });
 		};
@@ -106,11 +110,11 @@ const Image = (props: ImageDataProps): ReactElement => {
 				src={newSrc}
 			/>,
 		);
-	}, [updateAttributes, crop, objects, resourceService.data, src]);
+	}, [isLocked, updateAttributes, crop, objects, resourceService.data, src]);
 
 	const onLoseFocus = useCallback(
 		(e) => {
-			const target = e.target as HTMLInputElement;
+			const target = e.target as HTMLTextAreaElement;
 			if (target.value.length || hasSignature) return;
 
 			updateAttributes({ title: "" });
@@ -147,13 +151,13 @@ const Image = (props: ImageDataProps): ReactElement => {
 				id={id}
 				noEm
 				objects={objects}
-				openEditor={handleEdit}
+				openEditor={isLocked ? undefined : handleEdit}
 				realSrc={src}
 				scale={scale}
 				showResizer={showResizer}
 				src={src}
 				title={title}
-				updateAttributes={updateAttributes}
+				updateAttributes={isLocked ? undefined : updateAttributes}
 				width={width}
 			/>
 			<Caption

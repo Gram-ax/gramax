@@ -68,7 +68,7 @@ describe("GithubSourceAPI", () => {
 		const api = sourcesAPI.GitHub(sourceData, "https://auth.example.com", onError) as GithubSourceAPI;
 
 		await expect(api.isRepositoryExists({ group: "group", name: "repo" } as GitStorageData)).rejects.toThrow(
-			"Github request limit has been exceeded",
+			"GitHub request limit has been exceeded",
 		);
 		expect(onError).toHaveBeenCalledTimes(1);
 	});

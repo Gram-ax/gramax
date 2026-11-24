@@ -1,8 +1,10 @@
+import { TooltipIconButton } from "@components/Atoms/TooltipIconButton";
 import { buildDiffTreeItems, type DiffTreeItem } from "@ext/git/core/Diff/components/Changes/diffTreeItems";
 import { Overview } from "@ext/git/core/Diff/components/Changes/Overview";
 import { useDiffExtendedMode } from "@ext/git/core/Diff/components/store/DiffExtendedModeStore";
 import { isDiffEntryVisible } from "@ext/git/core/Diff/logic/utils/visibleDiffEntries";
 import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import { type RestoreItem, type RestoreState, rowsUnder } from "@ext/git/core/RestoreFromRevision/restoreState";
 import t from "@ext/localization/locale/translate";
 import CommentCount from "@ext/markdown/elements/comment/edit/components/CommentCount";
 import { useGetTotalCommentsByPathname } from "@ext/markdown/elements/comment/edit/logic/stores/CommentsStore";
@@ -10,6 +12,7 @@ import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui-kit/Tooltip";
 import {
 	Tree,
+	TreeActions,
 	TreeIcon,
 	TreeIndicator,
 	TreeIndicatorBar,
@@ -29,9 +32,15 @@ const STATUS_LABELS = {
 
 const REVISIONS_TREE_TITLE_OFFSET = 8;
 
+export type RevisionsRestore = {
+	getState: (entry: DiffFlattenTreeAnyItem, rowsBelow: DiffFlattenTreeAnyItem[]) => RestoreState;
+	onRestore: (items: RestoreItem[]) => void;
+};
+
 type RevisionsDiffTreeProps = {
 	entries: DiffFlattenTreeAnyItem[];
 	onOpen: (entry: DiffFlattenTreeAnyItem) => void;
+	restore?: RevisionsRestore;
 };
 
 type RevisionsDiffTreeRowProps = {
@@ -39,9 +48,49 @@ type RevisionsDiffTreeRowProps = {
 	depth: number;
 	isActive: boolean;
 	onOpen: (entry: DiffFlattenTreeAnyItem) => void;
+	restore?: RevisionsRestore;
+	rowsBelow?: DiffFlattenTreeAnyItem[];
 };
 
-const RevisionsDiffTreeRow = ({ item, depth, isActive, onOpen }: RevisionsDiffTreeRowProps) => {
+type RestoreActionProps = {
+	entry: DiffFlattenTreeAnyItem;
+	rowsBelow: DiffFlattenTreeAnyItem[];
+	restore: RevisionsRestore;
+};
+
+const RestoreAction = ({ entry, rowsBelow, restore }: RestoreActionProps) => {
+	const state = restore.getState(entry, rowsBelow);
+	if (state.kind === "hidden") return null;
+	const enabled = state.kind === "enabled";
+
+	return (
+		<TreeActions>
+			<TooltipIconButton
+				className="shrink-0 h-auto p-0"
+				data-qa="qa-restore-from-revision"
+				disabled={!enabled}
+				disabledReason={enabled ? undefined : t(`git.restore.disabled.${state.reason}`)}
+				icon="reply"
+				onClick={(event) => {
+					event.stopPropagation();
+					if (enabled) restore.onRestore(state.items);
+				}}
+				size="sm"
+				tooltip={t(enabled && state.items.length > 1 ? "git.restore.tooltip-section" : "git.restore.tooltip")}
+				variant="text"
+			/>
+		</TreeActions>
+	);
+};
+
+const RevisionsDiffTreeRow = ({
+	item,
+	depth,
+	isActive,
+	onOpen,
+	restore,
+	rowsBelow = [],
+}: RevisionsDiffTreeRowProps) => {
 	const isGroup = item.variant === "group";
 	const entry = item.entry;
 	const overview = entry.type === "node" ? null : entry.overview;
@@ -78,13 +127,14 @@ const RevisionsDiffTreeRow = ({ item, depth, isActive, onOpen }: RevisionsDiffTr
 					<TreeMeta>
 						<Overview {...overview} />
 					</TreeMeta>
+					{restore && <RestoreAction entry={entry} restore={restore} rowsBelow={rowsBelow} />}
 				</TreeTrailing>
 			)}
 		</TreeRow>
 	);
 };
 
-export const RevisionsDiffTree = ({ entries, onOpen }: RevisionsDiffTreeProps) => {
+export const RevisionsDiffTree = ({ entries, onOpen, restore }: RevisionsDiffTreeProps) => {
 	const [activePath, setActivePath] = useState<string>();
 	const extendedMode = useDiffExtendedMode();
 	const visibleEntries = useMemo(
@@ -92,6 +142,10 @@ export const RevisionsDiffTree = ({ entries, onOpen }: RevisionsDiffTreeProps) =
 		[entries, extendedMode],
 	);
 	const { items } = useMemo(() => buildDiffTreeItems(visibleEntries), [visibleEntries]);
+	const rowsBelowOf = useMemo(
+		() => new Map(visibleEntries.map((entry, index) => [entry, rowsUnder(visibleEntries, index)])),
+		[visibleEntries],
+	);
 
 	const handleOpen = (entry: DiffFlattenTreeAnyItem) => {
 		if (entry.type === "node") return;
@@ -102,7 +156,14 @@ export const RevisionsDiffTree = ({ entries, onOpen }: RevisionsDiffTreeProps) =
 	return (
 		<Tree className="px-2 py-1" items={items}>
 			{({ item, depth }) => (
-				<RevisionsDiffTreeRow depth={depth} isActive={item.id === activePath} item={item} onOpen={handleOpen} />
+				<RevisionsDiffTreeRow
+					depth={depth}
+					isActive={item.id === activePath}
+					item={item}
+					onOpen={handleOpen}
+					restore={restore}
+					rowsBelow={rowsBelowOf.get(item.entry) ?? []}
+				/>
 			)}
 		</Tree>
 	);

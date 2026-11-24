@@ -40,7 +40,7 @@ const Gallery = Node.create({
 
 	addProseMirrorPlugins() {
 		return [
-			galleryDropPlugin(),
+			galleryDropPlugin(this.editor),
 			galleryPastePlugin(),
 			new Plugin({
 				key: new PluginKey("normalizeGalleries"),

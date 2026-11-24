@@ -1,7 +1,6 @@
-import { SETTINGS_STORAGE_KEY } from "@ext/settings/logic/cachedSettingsStore";
-import { parseSettingsCookie } from "@ext/settings/logic/cookieStorage";
 import type Theme from "@ext/Theme/Theme";
 import { validateTheme } from "@ext/Theme/utils";
+import { readSettingsCookie } from "../logic/readSettingsCookie";
 
 /**
  * The theme the first byte of HTML has to carry. The `app-settings-cache` cookie is the user's own choice,
@@ -9,8 +8,6 @@ import { validateTheme } from "@ext/Theme/utils";
  * Without the cookie the page is rendered light and the client flips it to dark after hydration.
  */
 export const getSsrTheme = (cookieHeader: string | undefined, serverTheme: unknown): Theme => {
-	const settings = parseSettingsCookie(cookieHeader, SETTINGS_STORAGE_KEY) as
-		| { general?: { theme?: unknown } }
-		| undefined;
+	const settings = readSettingsCookie(cookieHeader) as { general?: { theme?: unknown } } | undefined;
 	return validateTheme(settings?.general?.theme ?? serverTheme);
 };

@@ -1,16 +1,11 @@
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
-import t from "@ext/localization/locale/translate";
+import { ReviewEmptyState } from "@ext/review/components/ReviewEmptyState";
 import { ReviewItemSearcher } from "@ext/review/components/ReviewItemSearcher";
 import { ReviewItemsList } from "@ext/review/components/ReviewItemsList";
+import { ReviewScopeTabs } from "@ext/review/components/ReviewScopeTabs";
 import { useReviewList } from "@ext/review/logic/hooks/useReviewList";
 import { useScopedItems } from "@ext/review/logic/hooks/useScopedItems";
 import { useReviewStore } from "@ext/review/logic/store/ReviewStore";
-import {
-	PanelEmptyState,
-	PanelEmptyStateDescription,
-	PanelEmptyStateIcon,
-	PanelEmptyStateTitle,
-} from "@ui-kit/FloatingPanel";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import type { RefObject } from "react";
 
@@ -23,7 +18,9 @@ export const ReviewList = ({ panelRef }: { panelRef: RefObject<HTMLDivElement> }
 
 	const scopedCatalogData = useScopedItems("catalog");
 	const scopedArticleData = useScopedItems("article");
-	const noComments = !isCatalogLoading && !isArticleLoading && !scopedArticleData?.count && !scopedCatalogData?.count;
+
+	const data = currentScope === "catalog" ? scopedCatalogData : scopedArticleData;
+	const isLoading = isCatalogLoading || isArticleLoading;
 
 	return (
 		<ComponentVariantProvider variant="glass">
@@ -33,21 +30,15 @@ export const ReviewList = ({ panelRef }: { panelRef: RefObject<HTMLDivElement> }
 					data-testid="editor-mode-menu"
 				>
 					<div className="flex flex-col overflow-hidden min-h-0 flex-1">
+						<ReviewScopeTabs
+							articleCount={scopedArticleData.count}
+							catalogCount={scopedCatalogData.count}
+						/>
 						<ReviewItemSearcher />
-						{!noComments && currentScope === "catalog" && (
-							<ReviewItemsList data={scopedCatalogData} isLoading={isCatalogLoading} />
-						)}
-						{!noComments && currentScope === "article" && (
-							<ReviewItemsList data={scopedArticleData} isLoading={isArticleLoading} />
-						)}
-						{noComments && (
-							<PanelEmptyState>
-								<PanelEmptyStateIcon icon="comment" />
-								<PanelEmptyStateTitle>{t("editor.modes.empty-state.title")}</PanelEmptyStateTitle>
-								<PanelEmptyStateDescription className="max-w-56">
-									{t("editor.modes.empty-state.description")}
-								</PanelEmptyStateDescription>
-							</PanelEmptyState>
+						{isLoading || data.count > 0 ? (
+							<ReviewItemsList data={data} isLoading={isLoading} />
+						) : (
+							<ReviewEmptyState catalogCount={scopedCatalogData.count} />
 						)}
 					</div>
 				</div>

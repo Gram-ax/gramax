@@ -31,6 +31,28 @@ fn commit_with_parents(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCred
 	Ok(())
 }
 
+/// A merge held open while its conflicts are resolved commits against the revision it merged, named
+/// by oid, because the branch it came from can move in the meantime.
+#[rstest]
+fn commit_with_an_oid_parent(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<TestCreds>) -> Result {
+	repo.new_branch("theirs")?;
+	let theirs = repo.repo().revparse_single("theirs")?.peel_to_commit()?.id();
+	repo.checkout("master", true)?;
+	repo.new_branch("moved-on")?;
+	repo.checkout("master", true)?;
+
+	let oid = repo.commit(CommitOptions {
+		message: "message".to_string(),
+		parent_refs: Some(vec!["master".to_string(), theirs.to_string()]),
+		files: None,
+	})?;
+
+	let commit = repo.repo().find_commit(oid)?;
+	assert_eq!(commit.parent_count(), 2);
+	assert_eq!(commit.parent_id(1)?, theirs);
+	Ok(())
+}
+
 #[rstest]
 fn commit_no_modified(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
 	fs::write(sandbox.path().join("file"), "content").unwrap();
@@ -324,5 +346,51 @@ fn commit_with_specific_files_leaves_out_an_ignored_file_no_parent_has(sandbox: 
 	let tree = repo.repo().find_commit(oid)?.tree()?;
 	assert!(tree.get_path(Path::new("file")).is_ok());
 	assert!(tree.get_path(Path::new("local.log")).is_err());
+	Ok(())
+}
+
+/// A sync leaves the conflict it took into an article unmerged until the article is answered. A file
+/// published past it must not stage the conflicted one with its markers: the next stash is built from
+/// the index, and a conflict it no longer sees comes back wrapped around the reader's later edits.
+#[rstest]
+fn committing_past_a_conflict_leaves_it_unmerged(sandbox: TempDir, #[with(&sandbox)] mut repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+	fs::write(path.join("conflicted"), "base\n")?;
+	fs::write(path.join("clean"), "one\n")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	fs::write(path.join("conflicted"), "mine\n")?;
+	repo.add("conflicted")?;
+	let oid = repo.stash(None)?.unwrap();
+	fs::write(path.join("conflicted"), "theirs\n")?;
+	repo.add("conflicted")?;
+	repo.commit_debug()?;
+	assert!(matches!(repo.stash_apply(oid)?, MergeResult::Conflicts(_)));
+
+	fs::write(path.join("clean"), "two\n")?;
+	repo.commit(CommitOptions {
+		message: "past the conflict".to_string(),
+		parent_refs: None,
+		files: Some(vec![PathBuf::from("clean")]),
+	})?;
+
+	let head = repo.repo().head()?.peel_to_tree()?;
+	let blob = |name: &str| -> Result<String> {
+		let entry = head.get_path(Path::new(name))?;
+		Ok(String::from_utf8(repo.repo().find_blob(entry.id())?.content().to_vec()).unwrap())
+	};
+	assert_eq!(blob("clean")?, "two\n");
+	assert_eq!(blob("conflicted")?, "theirs\n");
+	assert!(repo.repo().index()?.conflict_get(Path::new("conflicted")).is_ok());
+
+	// Answered and published, it is the commit's now: putting the old conflict back would show it again.
+	fs::write(path.join("conflicted"), "settled\n")?;
+	repo.commit(CommitOptions {
+		message: "the answer".to_string(),
+		parent_refs: None,
+		files: Some(vec![PathBuf::from("conflicted")]),
+	})?;
+	assert!(!repo.repo().index()?.has_conflicts());
 	Ok(())
 }

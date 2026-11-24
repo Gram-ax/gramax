@@ -82,6 +82,25 @@ describe("table data, sort/filter and aggregation", () => {
 		expect(aggregatedValues).toEqual(output.aggregatedValues);
 	});
 
+	// Bugsnag 6a4f5da6: a cell read from the file with an unknown method ("rs") threw
+	// "AGGREGATIONS_FUNCS[rs] is not a function" and broke the table render.
+	test("leaves a cell with an unknown aggregation method without a value", () => {
+		const { input, output } = testData.getTableDataWithAggregation;
+		const inputNode = JSON.parse(
+			JSON.stringify(input).replace('"aggregation":"sum"', '"aggregation":"rs"'),
+		) as Node;
+
+		prepareMockTableNode(inputNode);
+
+		const result = getTableData(inputNode);
+		if (!result?.aggregation?.enabled) throw new Error("Expected aggregation to be enabled");
+
+		const aggregatedValues = result.aggregation.cells.map((cell) =>
+			cell.method ? getAggregatedValue(cell.method, cell.data) : null,
+		);
+		expect(aggregatedValues).toEqual([output.aggregatedValues[0], null, output.aggregatedValues[2]]);
+	});
+
 	test("returns saved filter, sort and sorting order", () => {
 		const { input, output } = testData.getSaved;
 		const inputNode = input as never as Node;

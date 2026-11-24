@@ -1,9 +1,9 @@
-import type { DragEndEvent, DragMoveEvent, DragStartEvent } from "@dnd-kit/core";
+import type { DragMoveEvent, DragStartEvent } from "@dnd-kit/core";
 import { act, renderHook } from "@testing-library/react";
 import type { RefObject } from "react";
 import { navigationTreeStore } from "../../store/navigationTreeStore";
 import { beforeItemSlotId } from "../../utils/beforeItemSlot";
-import { AUTO_EXPAND_DELAY_MS, DROP_AFTER_ZONE_PX } from "../../utils/constants";
+import { AUTO_EXPAND_DELAY_MS, DROP_AFTER_ZONE_PX, SIDEBAR_MENU_SUB_INDENT } from "../../utils/constants";
 import { DropMode } from "../../utils/dropMode";
 import { firstSlotId, lastSlotId } from "../../utils/groupSlotId";
 import { useNavigationDnd } from "../useNavigationDnd";
@@ -43,11 +43,13 @@ const render = () => {
 	return result;
 };
 
-const dragMove = (result: ReturnType<typeof render>, active: string, over: ReturnType<typeof overRow> | null) =>
+const dragMove = (result: ReturnType<typeof render>, active: string, over: ReturnType<typeof overRow> | null) => {
+	if (navigationTreeStore.getState().draggedIds[0] !== active)
+		act(() => navigationTreeStore.getState().setDragging(active));
 	act(() => result.current.onDragMove({ active: { id: active }, over } as unknown as DragMoveEvent));
+};
 
-const dragEnd = (result: ReturnType<typeof render>, active: string) =>
-	act(() => result.current.onDragEnd({ active: { id: active } } as unknown as DragEndEvent));
+const dragEnd = (result: ReturnType<typeof render>) => act(() => result.current.onDragEnd());
 
 const store = () => navigationTreeStore.getState();
 
@@ -77,7 +79,7 @@ describe("onDragStart", () => {
 
 		act(() => result.current.onDragStart({ active: { id: "leaf" } } as unknown as DragStartEvent));
 
-		expect(store().draggingId).toBe("leaf");
+		expect(store().draggedIds).toEqual(["leaf"]);
 	});
 });
 
@@ -103,6 +105,7 @@ describe("onDragMove over an item", () => {
 		const result = render();
 		movePointerTo(ROW_TOP + 20);
 		const activatorEvent = Object.assign(new Event("pointerdown"), { clientY: ROW_TOP });
+		act(() => store().setDragging("leaf"));
 
 		act(() =>
 			result.current.onDragMove({
@@ -119,6 +122,7 @@ describe("onDragMove over an item", () => {
 	test("falls back to the drag event coordinate before the first pointer move", () => {
 		const result = render();
 		const activatorEvent = Object.assign(new Event("pointerdown"), { clientY: ROW_TOP });
+		act(() => store().setDragging("leaf"));
 
 		act(() =>
 			result.current.onDragMove({
@@ -376,9 +380,9 @@ describe("onDragEnd", () => {
 		movePointerTo(CONTAINER_BOTTOM + 10);
 		dragMove(result, "leaf", null);
 
-		dragEnd(result, "leaf");
+		dragEnd(result);
 
-		expect(onDrop).toHaveBeenCalledWith("leaf", "group", DropMode.After);
+		expect(onDrop).toHaveBeenCalledWith(["leaf"], "group", DropMode.After);
 	});
 
 	test("commits a `before` drop as-is", () => {
@@ -386,9 +390,9 @@ describe("onDragEnd", () => {
 		movePointerTo(ROW_TOP + 1);
 		dragMove(result, "leaf", overRow("folder"));
 
-		dragEnd(result, "leaf");
+		dragEnd(result);
 
-		expect(onDrop).toHaveBeenCalledWith("leaf", "folder", DropMode.Before);
+		expect(onDrop).toHaveBeenCalledWith(["leaf"], "folder", DropMode.Before);
 	});
 
 	test("commits an `after` drop as-is", () => {
@@ -396,9 +400,9 @@ describe("onDragEnd", () => {
 		movePointerTo(ROW_TOP + ROW_HEIGHT - DROP_AFTER_ZONE_PX);
 		dragMove(result, "leaf", overRow("folder"));
 
-		dragEnd(result, "leaf");
+		dragEnd(result);
 
-		expect(onDrop).toHaveBeenCalledWith("leaf", "folder", DropMode.After);
+		expect(onDrop).toHaveBeenCalledWith(["leaf"], "folder", DropMode.After);
 	});
 
 	test("commits an `into` drop as-is", () => {
@@ -406,27 +410,27 @@ describe("onDragEnd", () => {
 		movePointerTo(ROW_TOP + 5);
 		dragMove(result, "leaf", overRow("folder"));
 
-		dragEnd(result, "leaf");
+		dragEnd(result);
 
-		expect(onDrop).toHaveBeenCalledWith("leaf", "folder", DropMode.Into);
+		expect(onDrop).toHaveBeenCalledWith(["leaf"], "folder", DropMode.Into);
 	});
 
 	test("a first-child drop becomes an `into` on the group", () => {
 		const result = render();
 		dragMove(result, "leaf", overRow(firstSlotId("group")));
 
-		dragEnd(result, "leaf");
+		dragEnd(result);
 
-		expect(onDrop).toHaveBeenCalledWith("leaf", "group", DropMode.Into);
+		expect(onDrop).toHaveBeenCalledWith(["leaf"], "group", DropMode.Into);
 	});
 
 	test("a last-child drop becomes an `after` on the group's current last child", () => {
 		const result = render();
 		dragMove(result, "folder", overRow(lastSlotId("group")));
 
-		dragEnd(result, "folder");
+		dragEnd(result);
 
-		expect(onDrop).toHaveBeenCalledWith("folder", "leaf", DropMode.After);
+		expect(onDrop).toHaveBeenCalledWith(["folder"], "leaf", DropMode.After);
 	});
 
 	test("a last-child drop ignores the dragged item when picking the last child", () => {
@@ -434,9 +438,9 @@ describe("onDragEnd", () => {
 		// `leaf` is already the last child — anchoring after itself would be a no-op, so `folder` is used
 		dragMove(result, "leaf", overRow(lastSlotId("group")));
 
-		dragEnd(result, "leaf");
+		dragEnd(result);
 
-		expect(onDrop).toHaveBeenCalledWith("leaf", "folder", DropMode.After);
+		expect(onDrop).toHaveBeenCalledWith(["leaf"], "folder", DropMode.After);
 	});
 
 	test("a last-child drop into an empty group falls back to an `into`", () => {
@@ -444,15 +448,15 @@ describe("onDragEnd", () => {
 		const result = render();
 		dragMove(result, "x", overRow(lastSlotId("group")));
 
-		dragEnd(result, "x");
+		dragEnd(result);
 
-		expect(onDrop).toHaveBeenCalledWith("x", "group", DropMode.Into);
+		expect(onDrop).toHaveBeenCalledWith(["x"], "group", DropMode.Into);
 	});
 
 	test("ending without a target drops nothing", () => {
 		const result = render();
 
-		dragEnd(result, "leaf");
+		dragEnd(result);
 
 		expect(onDrop).not.toHaveBeenCalled();
 	});
@@ -463,10 +467,10 @@ describe("onDragEnd", () => {
 		act(() => result.current.onDragStart({ active: { id: "leaf" } } as unknown as DragStartEvent));
 		dragMove(result, "leaf", overRow("folder"));
 
-		dragEnd(result, "leaf");
+		dragEnd(result);
 		act(() => jest.advanceTimersByTime(AUTO_EXPAND_DELAY_MS));
 
-		expect(store().draggingId).toBeNull();
+		expect(store().draggedIds).toEqual([]);
 		expect(store().dragTarget).toBeNull();
 		expect(store().expanded.has("folder")).toBe(false);
 	});
@@ -483,8 +487,120 @@ describe("onDragCancel", () => {
 		act(() => jest.advanceTimersByTime(AUTO_EXPAND_DELAY_MS));
 
 		expect(onDrop).not.toHaveBeenCalled();
-		expect(store().draggingId).toBeNull();
+		expect(store().draggedIds).toEqual([]);
 		expect(store().dragTarget).toBeNull();
 		expect(store().expanded.has("folder")).toBe(false);
+	});
+});
+
+describe("dragging a multi-row selection", () => {
+	const select = (...ids: string[]) => act(() => navigationTreeStore.setState({ multiSelectedIds: new Set(ids) }));
+
+	test("a descendant of any dragged row is not a target", () => {
+		seedTree([link("s1", [link("s1/child")]), link("c"), link("x")]);
+		select("s1", "c");
+		const result = render();
+		movePointerTo(ROW_TOP + 5);
+
+		dragMove(result, "c", overRow("s1/child"));
+
+		expect(store().draggedIds).toEqual(["s1", "c"]);
+		expect(store().dragTarget).toBeNull();
+	});
+
+	test("a last-child drop anchors after the last child that is not dragged", () => {
+		seedTree([link("g", [link("w"), link("x"), link("a")]), link("b")]);
+		select("a", "b");
+		const result = render();
+		dragMove(result, "b", overRow(lastSlotId("g")));
+
+		dragEnd(result);
+
+		expect(onDrop).toHaveBeenCalledWith(["a", "b"], "x", DropMode.After);
+	});
+
+	test("drops every dragged row at once and leaves the selection to the save", () => {
+		seedTree([link("g", [link("a"), link("b"), link("x")])]);
+		select("a", "b");
+		const result = render();
+		movePointerTo(ROW_TOP + ROW_HEIGHT - DROP_AFTER_ZONE_PX);
+		dragMove(result, "a", overRow("x"));
+
+		dragEnd(result);
+
+		expect(onDrop).toHaveBeenCalledTimes(1);
+		expect(onDrop).toHaveBeenCalledWith(["a", "b"], "x", DropMode.After);
+		expect([...store().multiSelectedIds]).toEqual(["a", "b"]);
+	});
+
+	test("keeps the selection when the drag ends over no target", () => {
+		seedTree([link("s1", [link("s1/child")]), link("c"), link("x")]);
+		select("s1", "c");
+		const result = render();
+		movePointerTo(ROW_TOP + 5);
+		dragMove(result, "c", overRow("s1/child"));
+
+		dragEnd(result);
+
+		expect(onDrop).not.toHaveBeenCalled();
+		expect([...store().multiSelectedIds]).toEqual(["s1", "c"]);
+	});
+
+	test("keeps the selection when the drag is cancelled", () => {
+		seedTree([link("g", [link("a"), link("b"), link("x")])]);
+		select("a", "b");
+		const result = render();
+		movePointerTo(ROW_TOP + ROW_HEIGHT - DROP_AFTER_ZONE_PX);
+		dragMove(result, "a", overRow("x"));
+
+		act(() => result.current.onDragCancel());
+
+		expect(onDrop).not.toHaveBeenCalled();
+		expect([...store().multiSelectedIds]).toEqual(["a", "b"]);
+		expect(store().draggedIds).toEqual([]);
+	});
+});
+
+describe("dropping at the end of an ancestor via horizontal pointer offset", () => {
+	const movePointerToXY = (clientX: number, clientY: number) =>
+		act(() => {
+			const event = new Event("pointermove") as PointerEvent;
+			Object.assign(event, { clientX, clientY });
+			window.dispatchEvent(event);
+		});
+
+	const overIndentedRow = (id: string, left: number) => ({
+		id,
+		rect: { left, top: ROW_TOP, height: ROW_HEIGHT },
+	});
+
+	test("moving left on the bottom strip of a trailing descendant targets intermediate ancestors", () => {
+		seedTree([link("pepsi", [link("demo", [link("req"), link("meet", [link("m1"), link("m2")])])]), link("next")]);
+		const result = render();
+		const rectLeft = 58;
+		const bottomY = ROW_TOP + ROW_HEIGHT - DROP_AFTER_ZONE_PX;
+
+		movePointerToXY(rectLeft - 1, bottomY);
+		dragMove(result, "req", overIndentedRow("m2", rectLeft));
+		expect(store().dragTarget).toEqual({
+			anchorId: "meet",
+			parentId: "demo",
+			mode: DropMode.After,
+			lineAnchorId: "m2",
+			lineDepthDelta: 1,
+		});
+
+		movePointerToXY(rectLeft - SIDEBAR_MENU_SUB_INDENT - 1, bottomY);
+		dragMove(result, "req", overIndentedRow("m2", rectLeft));
+		expect(store().dragTarget).toEqual({
+			anchorId: "demo",
+			parentId: "pepsi",
+			mode: DropMode.After,
+			lineAnchorId: "m2",
+			lineDepthDelta: 2,
+		});
+
+		dragEnd(result);
+		expect(onDrop).toHaveBeenCalledWith(["req"], "demo", DropMode.After);
 	});
 });

@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { VIEWPORT_PADDING } from "../../../ui-kit/lib/floating";
 import { CatalogViewportLayout } from "./CatalogViewportLayout";
+import { RIGHT_NAVIGATION_EXPAND_WIDTH_PINNED } from "./RightNavigation/constants";
 
 jest.mock("@ui-kit/FloatingPanel", () => ({
 	FloatingPanelLayout: ({
@@ -34,15 +35,14 @@ jest.mock("@ui-kit/FloatingPanel", () => ({
 }));
 
 describe("CatalogViewportLayout", () => {
-	it("keeps the query and compensation widths stable when both navigations always fit", () => {
+	it("keeps the full-width breakpoint where both navigations fit beside the widest left navigation", () => {
 		const TestLayout = () => CatalogViewportLayout({ rightNavigation: null, children: "article" });
 		const markup = renderToStaticMarkup(createElement(TestLayout));
 		const viewport = new DOMParser().parseFromString(markup, "text/html").body.firstElementChild;
 		const queryContainer = viewport.firstElementChild;
-		const stableWidth = `[@container_catalog-layout_(min-width:_${1024 + LEFT_NAV_MAX_WIDTH}px)]:!w-full`;
+		// Tailwind cannot interpolate, so the source repeats this sum as a literal.
+		const stableWidth = `[@container_catalog-layout_(min-width:_${RIGHT_NAVIGATION_EXPAND_WIDTH_PINNED + LEFT_NAV_MAX_WIDTH}px)]:!w-full`;
 
-		expect(viewport.classList).toContain("[container-name:catalog-layout]");
-		expect(viewport.classList).toContain("[container-type:inline-size]");
 		expect(queryContainer.classList).toContain(stableWidth);
 		expect(queryContainer.firstElementChild.classList).toContain(stableWidth);
 	});
@@ -87,44 +87,6 @@ describe("CatalogViewportLayout", () => {
 
 		expect(document.querySelector("nav")?.textContent).toBe("Right navigation");
 		expect(queryContainer?.hasAttribute("data-left-sidebar-pinned")).toBe(false);
-		expect(queryContainer?.classList).toContain("[container-name:catalog-viewport]");
-		expect(queryContainer?.classList).toContain("[container-type:inline-size]");
-		expect(queryContainer?.classList).toContain(
-			"[html[data-left-sidebar-pinned=true]_&]:w-[calc(100%_-_var(--left-nav-width))]",
-		);
-	});
-
-	it("does not hide the page while CSS resolves the initial layout", () => {
-		const TestLayout = () =>
-			CatalogViewportLayout({
-				children: "article",
-				rightNavigation: null,
-			});
-		const markup = renderToStaticMarkup(createElement(TestLayout));
-		const layout = new DOMParser().parseFromString(markup, "text/html").body.firstElementChild;
-
-		expect(layout?.classList.contains("invisible")).toBe(false);
-		const content = layout?.querySelector(".catalog-viewport-content");
-		expect(content?.classList).toContain("[&_.article-layout]:pl-0");
-		expect(content?.classList).toContain("[&_.article-layout]:pr-0");
-		expect(content?.classList).toContain(
-			"lg:[html[data-left-sidebar-pinned=true]_&]:[&_.article-layout]:pl-[var(--left-nav-width)]",
-		);
-	});
-
-	it("reserves right navigation through a container query before hydration", () => {
-		const TestLayout = () =>
-			CatalogViewportLayout({
-				children: "article",
-				rightNavigation: null,
-			});
-		const markup = renderToStaticMarkup(createElement(TestLayout));
-		const document = new DOMParser().parseFromString(markup, "text/html");
-		const content = document.querySelector(".catalog-viewport-content");
-
-		expect(content?.classList).toContain(
-			"[@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:[&_.article-layout]:pr-[var(--catalog-right-navigation-width)]",
-		);
 	});
 
 	it("reserves the right-navigation content width and its viewport padding", () => {
@@ -139,9 +101,6 @@ describe("CatalogViewportLayout", () => {
 		expect(
 			(document.body.firstElementChild as HTMLElement).style.getPropertyValue("--catalog-right-navigation-width"),
 		).toBe("256px");
-		expect(document.querySelector(".catalog-viewport-content")?.classList).toContain(
-			"[@container_catalog-viewport_(min-width:_1284px)]:[html[data-left-sidebar-pinned=false]_&]:[&_.article-layout]:px-[var(--catalog-right-navigation-width)]",
-		);
 	});
 
 	it("keeps one viewport padding between the dock zone and navigation controls", () => {

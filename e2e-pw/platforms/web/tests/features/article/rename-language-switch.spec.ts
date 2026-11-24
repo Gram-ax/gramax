@@ -20,10 +20,9 @@ editorTest.use({
 	},
 });
 
-// FIXME: on current develop a title rename in a multilingual catalog never carries the address to
-// the new name — the file becomes `fresh-article.md` while the url stays `…/untitled`. Verified on
-// clean develop without this branch: the defect is its own and unrelated to the `logicPath` update.
-// The spec stays as is — it goes green when multilingual rename is fixed, and shows it broken until.
+// A title rename in a multilingual catalog never carries the address to the new name: the file becomes
+// `fresh-article.md` while the url stays `…/untitled`. Skipped until that is fixed; the fix takes the fixme off.
+// https://app.gram.ax/gitlab.ics-it.ru/dr/gramax-board/master/-/uncategorized/multilingual-rename-url
 editorTest.fixme(
 	"switching the language after a rename follows the new file name",
 	async ({ editor, basePage, sharedPage }) => {
@@ -35,7 +34,7 @@ editorTest.fixme(
 		await expect(sharedPage).toHaveURL(/fresh-article/);
 		await basePage.waitForLoad();
 
-		await sharedPage.locator('[data-qa="switch-content-language"]').click();
+		await sharedPage.getByRole("button", { name: "Русский", exact: true }).click();
 		await sharedPage.getByTestId("dropdown-content").getByText("English").click();
 		await basePage.waitForLoad();
 

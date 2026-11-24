@@ -60,8 +60,8 @@ test("keeps the collapse trigger beside the title without nesting buttons", () =
 	expect(item?.parentElement?.tagName).toBe("A");
 	expect(item?.children).toHaveLength(1);
 	expect(row?.tagName).toBe("DIV");
-	expect(Array.from(row?.children ?? []).map((child) => child.tagName)).toEqual(["SPAN", "SPAN"]);
+	expect(Array.from(row?.children ?? []).map((child) => child.tagName)).toEqual(["SPAN", "SPAN", "SPAN"]);
 	expect(trigger).not.toBeNull();
-	expect(row?.firstElementChild?.contains(trigger ?? null)).toBe(true);
+	expect(row?.children[1]?.contains(trigger ?? null)).toBe(true);
 	expect(item?.querySelector("button button")).toBeNull();
 });

@@ -12,6 +12,7 @@ import type {
 	DiffConfig,
 	DiffTree2TreeInfo,
 	GcOptions,
+	LfsObjectFile,
 	MergeMessageFormatOptions,
 	MergeOptions,
 	RefInfo,
@@ -22,6 +23,7 @@ import type {
 import type GitStash from "@ext/git/core/model/GitStash";
 import type GitVersionData from "@ext/git/core/model/GitVersionData";
 import WebStashCache from "@ext/git/core/WebStashCache/WebStashCache";
+import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import type FileProvider from "../../../../logic/FileProvider/model/FileProvider";
 import Path from "../../../../logic/FileProvider/Path/Path";
 import type SourceData from "../../../storage/logic/SourceDataProvider/model/SourceData";
@@ -31,12 +33,12 @@ import { GitCommands } from "../GitCommands/GitCommands";
 import GitWatcher from "../GitWatcher/GitWatcher";
 import type { GitStatus } from "../GitWatcher/model/GitStatus";
 import type GitSourceData from "../model/GitSourceData.schema";
-import { GitVersion } from "../model/GitVersion";
+import { GitVersion, type GitVersionRange } from "../model/GitVersion";
 
-export type GitVersionControlEvents = Event<"files-changed", { items: GitStatus[] }> &
+export type GitVersionControlEvents = Event<"files-changed", { items: GitStatus[]; versions?: GitVersionRange }> &
 	// Destructive history/working-tree change (discard, branch delete) — distinct from "files-changed"
 	// (which also fires on ordinary local edits) so peer-refresh only triggers on real git mutations.
-	Event<"reset", { reason: "discard" | "delete-branch" }>;
+	Event<"reset", { reason: "discard" | "restore"; paths: Path[] } | { reason: "delete-branch" }>;
 export type GitVersionDataSet = {
 	data: GitVersionData[];
 	reachedFirstCommit: boolean;
@@ -62,9 +64,10 @@ export default class GitVersionControl {
 		this._relativeToParentPath = relativeToParentPath;
 		this._gitRepository = new GitCommands(this._fp, this._path);
 		this._gitWatcher = new GitWatcher(this);
-		this._gitWatcher.watch(async (items) => {
+		this._gitWatcher.watch(async ({ diff, versions }) => {
 			await this.events.emit("files-changed", {
-				items: items.files.map((f) => ({ path: f.path, status: f.status })),
+				items: diff.files.map((f) => ({ path: f.path, status: f.status })),
+				versions,
 			});
 		});
 	}
@@ -238,7 +241,43 @@ export default class GitVersionControl {
 		const items: GitStatus[] = filePaths.map((path) => ({ path, status: FileStatus.modified }));
 		this.resetCachedStatus();
 		await this._events.emit("files-changed", { items });
-		await this._events.emit("reset", { reason: "discard" });
+		await this._events.emit("reset", { paths: filePaths, reason: "discard" });
+	}
+
+	async readFile(filePath: Path, scope: TreeReadScope): Promise<ArrayBuffer> {
+		return this._gitRepository.readFile(filePath, scope);
+	}
+
+	async fileExists(filePath: Path, scope: TreeReadScope): Promise<boolean> {
+		return this._gitRepository.fileExists(filePath, scope);
+	}
+
+	/**
+	 * Lays files taken from an older commit over the work tree, the way a person would by hand: through the
+	 * file provider, so the index and the publish panel see them. A failed write puts the paths already
+	 * touched back to HEAD — they were clean before, so HEAD is exactly what they held.
+	 */
+	async restoreFiles(writes: Map<string, Buffer>, deletes: Path[]): Promise<void> {
+		const touched: Path[] = [];
+		try {
+			for (const [path, content] of writes) {
+				touched.push(new Path(path));
+				await this._fp.write(this._path.join(new Path(path)), content);
+			}
+			for (const path of deletes) {
+				touched.push(path);
+				await this._fp.delete(this._path.join(path));
+			}
+		} catch (error) {
+			await this.discard(touched).catch((rollback) =>
+				addEvent("restore-rollback-failed", Level.Important, { error: String(rollback) }),
+			);
+			throw error;
+		}
+		const items: GitStatus[] = touched.map((path) => ({ path, status: FileStatus.modified }));
+		this.resetCachedStatus();
+		await this._events.emit("files-changed", { items });
+		await this._events.emit("reset", { paths: touched, reason: "restore" });
 	}
 
 	async checkChanges(oldVersion: GitVersion, newVersion: GitVersion): Promise<void> {
@@ -261,6 +300,7 @@ export default class GitVersionControl {
 
 	async setHead(refname: string) {
 		await this._gitRepository.setHead(refname);
+		this.update();
 	}
 
 	async checkoutToBranch(data: GitSourceData, branch: GitBranch | string, force?: boolean) {
@@ -280,8 +320,12 @@ export default class GitVersionControl {
 		return this._gitRepository.formatMergeMessage(data, opts);
 	}
 
-	async getChanges(type: "index" | "workdir" = "workdir"): Promise<GitStatus[]> {
-		const res = await this._gitRepository.status(type);
+	async getChanges(
+		type: "index" | "workdir" = "workdir",
+		withStats = false,
+		withArticleConflicts = type === "index",
+	): Promise<GitStatus[]> {
+		const res = await this._gitRepository.status(type, withStats, withArticleConflicts);
 		if (type === "index") {
 			this._cachedStatus.index = res;
 		} else {
@@ -312,12 +356,17 @@ export default class GitVersionControl {
 		return await this._gitRepository.pullLfsObjects(data, paths, checkout, 0, scope);
 	}
 
+	async lfsObjectFile(data: GitSourceData, path: Path, scope?: TreeReadScope): Promise<LfsObjectFile | null> {
+		return await this._gitRepository.lfsObjectFile(data, path, 0, scope);
+	}
+
 	async getVersionControlByPath(path: Path): Promise<{ gitVersionControl: GitVersionControl; relativePath: Path }> {
 		return { gitVersionControl: this, relativePath: path };
 	}
 
 	async reset(opts: ResetOptions): Promise<void> {
-		return this._gitRepository.reset(opts);
+		await this._gitRepository.reset(opts);
+		this.update();
 	}
 
 	async restore(staged: boolean, filePaths: Path[]): Promise<void> {
@@ -346,10 +395,6 @@ export default class GitVersionControl {
 
 	getCommitRange(pathspecs?: string[]): Promise<CommitRangeInfo | null> {
 		return this._gitRepository.getCommitRange(pathspecs);
-	}
-
-	haveConflictsWithBranch(branch: GitBranch | string, data: GitSourceData): Promise<boolean> {
-		return this._gitRepository.haveConflictsWithBranch(branch, data);
 	}
 
 	hasMergeConflictsWithRemoteBranch(branch: GitBranch | string, data: GitSourceData): Promise<string[]> {

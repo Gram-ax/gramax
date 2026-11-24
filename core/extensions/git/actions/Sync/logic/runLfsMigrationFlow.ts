@@ -1,4 +1,5 @@
 import type { ApplyWorkspaceLfsMigrationResult } from "@app/commands/versionControl/lfs/applyWorkspaceLfsMigration";
+import type { CheckWorkspaceLfsDivergenceResult } from "@app/commands/versionControl/lfs/checkWorkspaceLfsDivergence";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
@@ -33,7 +34,7 @@ const openLfsMigrationDialog = (
 	});
 
 const runLfsMigrationFlow = async (apiUrlCreator: ApiUrlCreator): Promise<void> => {
-	const res = await FetchService.fetch<WorkspaceLfsDivergence>(
+	const res = await FetchService.fetch<CheckWorkspaceLfsDivergenceResult>(
 		apiUrlCreator.checkWorkspaceLfsDivergence(),
 		undefined,
 		MimeTypes.text,
@@ -48,7 +49,7 @@ const runLfsMigrationFlow = async (apiUrlCreator: ApiUrlCreator): Promise<void> 
 	const diverged = divergence.added.length > 0 || divergence.removed.length > 0;
 	if (!diverged && !divergence.legacyStaged) return;
 
-	if (diverged) {
+	if (diverged && !divergence.autoMigrate) {
 		// The dialog owns the apply fetch itself — it resolves only after the migration has been
 		// applied (or the user dismissed it). Apply pulls first, so it can come back with conflicts
 		// instead of a migration; those go to the regular resolver, the modal slot is already free.
@@ -56,14 +57,14 @@ const runLfsMigrationFlow = async (apiUrlCreator: ApiUrlCreator): Promise<void> 
 		return;
 	}
 
-	// legacyStaged without divergence — silently absorbed, no modal. The user didn't ask for
-	// this, so a transient backend error must not raise the global error dialog either.
+	// Cloud applies the same migration as the dialog, including error notifications. A legacy
+	// staged file without divergence is still absorbed silently on every platform.
 	const applyRes = await FetchService.fetch<ApplyWorkspaceLfsMigrationResult>(
 		apiUrlCreator.applyWorkspaceLfsMigration(),
 		undefined,
 		MimeTypes.text,
 		Method.POST,
-		false,
+		diverged,
 	);
 	if (applyRes.ok) tryOpenMergeConflict({ mergeData: (await applyRes.json()).mergeData });
 };

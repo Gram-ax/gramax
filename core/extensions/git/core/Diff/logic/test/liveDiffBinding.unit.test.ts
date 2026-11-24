@@ -3,15 +3,14 @@ import { act, render, waitFor } from "@testing-library/react";
 
 const mockRouter = { path: "/cat/a", query: {}, pushQuery: jest.fn(), setPreventNextPushRefresh: jest.fn() };
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => mockRouter }));
-jest.mock("@core-ui/ContextServices/ApiUrlCreator", () => ({
-	__esModule: true,
-	default: {
-		value: {
-			getArticleDiffUrl: jest.fn(() => "article-diff"),
-			getVersionControlDiffItemContentUrl: jest.fn(() => "item"),
-		},
-	},
-}));
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
+	const creator = {
+		getArticleDiffUrl: jest.fn(() => "article-diff"),
+		getVersionControlDiffItemContentUrl: jest.fn(() => "item"),
+	};
+	const getCreator = () => creator;
+	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
+});
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (selector: (state: unknown) => unknown) => selector({ data: { name: "cat" } }),
 }));

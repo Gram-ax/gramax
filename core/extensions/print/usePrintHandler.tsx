@@ -1,5 +1,5 @@
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import PrintView from "@ext/print/components/PrintView";
 import type { CliOnProgress, PdfExportProgress, PdfPrintParams } from "@ext/print/types";
@@ -13,9 +13,10 @@ const wrapCliOnProgress = (cliOnProgress?: CliOnProgress) => (p: PdfExportProgre
 
 const usePrintHandler = (isFirstLoad: boolean) => {
 	const catalogProps = useCatalogPropsStore((state) => state.data);
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 
 	useEffect(() => {
+		const apiUrlCreator = getApiUrlCreator();
 		if (!isFirstLoad) return;
 		const printCatalog = (
 			onProgress?: CliOnProgress,
@@ -36,8 +37,8 @@ const usePrintHandler = (isFirstLoad: boolean) => {
 				/>
 			));
 		};
-		(window as any).gramaxPrintCatalog = printCatalog;
-	}, [isFirstLoad]);
+		Object.assign(window, { gramaxPrintCatalog: printCatalog });
+	}, [isFirstLoad, getApiUrlCreator, catalogProps]);
 };
 
 export default usePrintHandler;

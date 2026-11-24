@@ -19,6 +19,10 @@ export class ModulithSearcher implements Searcher {
 		return await this._service.updateIndex({ force, catalogName });
 	}
 
+	indexVersion(): Promise<number> {
+		return this._service.indexVersion();
+	}
+
 	async search({
 		query,
 		articleRefPaths,

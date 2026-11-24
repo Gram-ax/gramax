@@ -13,6 +13,9 @@ export type AuthOption = {
 	value: AuthMethod[];
 };
 
+export type GitGroup = { id: number; fullPath: string };
+export type SavedGitGroup = { id: number; fullPath?: string };
+
 export type WorkspaceSettings = {
 	name: string;
 	access?: Access;
@@ -43,6 +46,7 @@ export type WorkspaceSettings = {
 			repos: string[] | null;
 		};
 		lfs?: WorkspaceLfsConfig;
+		defaultGroup?: SavedGitGroup | null;
 	};
 };
 

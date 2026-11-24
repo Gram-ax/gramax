@@ -9,9 +9,9 @@ import { useEnabledToolsState } from "./useWorkspaceToolsStore";
 export const reloadsFor = (isReadOnlyApp: boolean, canEditTools: boolean): boolean => !isReadOnlyApp || canEditTools;
 
 export const useCanReload = (): boolean => {
-	const { isNext } = usePlatform();
+	const { isDocportal } = usePlatform();
 	const workspacePath = WorkspaceService.current()?.path;
 	const toolsCatalog = useEnabledToolsState()?.catalogName;
 	const canEdit = PermissionService.useCheckPermission(editWorkspaceToolsPermission, workspacePath);
-	return reloadsFor(isNext, !!toolsCatalog && canEdit);
+	return reloadsFor(isDocportal, !!toolsCatalog && canEdit);
 };

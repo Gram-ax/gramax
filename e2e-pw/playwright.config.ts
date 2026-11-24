@@ -8,6 +8,8 @@ const isDev = !!process.env.PLAYWRIGHT_DEV;
 const webPort = Number(process.env.GX_E2E_WEB_PORT) || 6001;
 // Same for the built site the `static` project drives — `static:start` reads the same variable.
 const staticPort = Number(process.env.GX_E2E_STATIC_PORT) || 6002;
+// And for the portal — `docportal:start` reads the same variable.
+const docportalPort = Number(process.env.GX_E2E_DOCPORTAL_PORT) || 6004;
 
 /**
  * The stash cases that exist for their numbers rather than for a verdict: a sweep across catalog
@@ -39,7 +41,14 @@ export default defineConfig({
 		// Тот же потолок для toPass: без него цикл без своего бюджета крутится до таймаута теста.
 		// Операции заведомо дольше берут именованный бюджет из utils/budgets.ts на месте.
 		toPass: { timeout: isCI ? 15_000 : 7000 },
+		toHaveScreenshot: { animations: "disabled", caret: "hide", scale: "css", stylePath: "./utils/snapshot.css" },
 	},
+
+	// Baselines are taken in the CI image (`bun run web:snapshots`); on another OS the fonts differ and
+	// a comparison there means nothing, so a local run skips it.
+	ignoreSnapshots: !isCI,
+	// One baseline per snapshot, no platform suffix: it is the CI image's.
+	snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}{ext}",
 
 	// `checkout-stash*` drives a real checkout+stash-apply against a shared, budget-constrained CI
 	// node; retries already absorb the occasional slow one, but failing the whole 470-test job on a
@@ -80,7 +89,7 @@ export default defineConfig({
 		// Обе границы — из develop, по той же причине, что и expect выше. Долгие операции здесь
 		// не живут: у них именованные бюджеты в `utils/budgets.ts`, а эти числа отвечают только на
 		// «сколько ждём, пока станет можно» и «сколько идёт доставка документа».
-		actionTimeout: isCI ? 15_000 : 1200,
+		actionTimeout: isCI ? 15_000 : 10_000,
 		navigationTimeout: isCI ? 15_000 : 30_000,
 	},
 
@@ -91,7 +100,7 @@ export default defineConfig({
 			testDir: "./platforms/web/tests",
 			// The stash suite lives under this testDir but is its own project — it pushes to real
 			// repositories for every case and is far too slow to sit in the MR pipeline.
-			testIgnore: "**/features/git/stash/**",
+			testIgnore: ["**/features/git/stash/**", "**/perf/memory/**"],
 			use: {
 				...devices["Desktop Chrome"],
 				// AppBusy belongs to the loaded application and cannot cover document transport, so
@@ -146,6 +155,9 @@ export default defineConfig({
 			// the Caddy of `scripts/ges-cloud-e2e.sh` answers for all of them on this machine.
 			name: "ges-cloud",
 			testDir: "./platforms/web/ges-cloud/tests",
+			// Each worker has a prepared organization of its own, and the tests of a file share its settings, members and
+			// editor seats: files go side by side, the tests of one file one after another.
+			fullyParallel: false,
 			// Signing up a new user creates the organization's groups, token and tools project on the external GitLab.
 			timeout: 120_000,
 			use: {
@@ -235,6 +247,33 @@ export default defineConfig({
 		},
 
 		{
+			// Memory per step of a session and an open-close cycle for leaks (perf/memory). Read for its
+			// numbers and started by hand: one worker, because two sessions side by side measure each other.
+			name: "web-memory",
+			testDir: "./platforms/web/tests/perf/memory",
+			fullyParallel: false,
+			use: {
+				...devices["Desktop Chrome"],
+				// Playwright's headless shell refuses `measureUserAgentSpecificMemory`, the only per-worker
+				// breakdown; installed Chrome has it. Unset, the run still measures everything else.
+				channel: process.env.GX_E2E_MEMORY_CHANNEL || undefined,
+				bypassCSP: true,
+				baseURL: webBaseURL,
+				actionTimeout: 15_000,
+				navigationTimeout: 30_000,
+				launchOptions: {
+					args: [
+						"--disable-dev-shm-usage",
+						"--no-sandbox",
+						"--js-flags=--expose-gc",
+						"--enable-precise-memory-info",
+						"--enable-blink-features=ForceEagerMeasureMemory",
+					],
+				},
+			},
+		},
+
+		{
 			name: "static",
 			testDir: "./platforms/static/tests",
 			use: {
@@ -248,41 +287,25 @@ export default defineConfig({
 			},
 		},
 		{
-			name: "next-prepare",
-			testDir: "./platforms/docportal/prepare",
-			use: {
-				...devices["Desktop Chrome"],
-				baseURL: "http://localhost:6003",
-				bypassCSP: true,
-				screenshot: "on-first-failure",
-			},
-		},
-		{
-			name: "next",
-			testDir: "./platforms/docportal/tests",
-			// The enterprise specs need the local GES stand; they run as next-enterprise through enterprise-e2e.sh.
-			testIgnore: "**/tests/enterprise/**",
-			dependencies: ["next-prepare"],
-			use: {
-				...devices["Desktop Chrome"],
-				baseURL: "http://localhost:6003",
-				bypassCSP: true,
-				screenshot: "on-first-failure",
-				launchOptions: {
-					args: ["--disable-dev-shm-usage", "--no-sandbox", "--disable-setuid-sandbox"],
-				},
-			},
-		},
-		{
-			name: "next-enterprise",
+			// The DocPortal on the GES stand. Each spec starts its own server (`enterprise/docportalServer.ts`), so
+			// there is no baseURL; the stand is the CI job `docportal-enterprise-e2e-pw` or `enterprise-e2e.sh`.
+			name: "docportal-enterprise",
 			testDir: "./platforms/docportal/tests/enterprise",
 			use: {
 				...devices["Desktop Chrome"],
-				baseURL: "http://localhost:6003",
 				bypassCSP: true,
 				screenshot: "on-first-failure",
+				// Locally GES answers over https behind Caddy with a CA of its own.
+				ignoreHTTPSErrors: true,
 				launchOptions: {
-					args: ["--disable-gpu", "--disable-dev-shm-usage", "--no-sandbox", "--disable-setuid-sandbox"],
+					args: [
+						"--ignore-certificate-errors",
+						"--allow-insecure-localhost",
+						"--disable-gpu",
+						"--disable-dev-shm-usage",
+						"--no-sandbox",
+						"--disable-setuid-sandbox",
+					],
 				},
 			},
 		},
@@ -291,7 +314,7 @@ export default defineConfig({
 			testDir: "./platforms/docportal/prepare",
 			use: {
 				...devices["Desktop Chrome"],
-				baseURL: "http://127.0.0.1:6004",
+				baseURL: `http://127.0.0.1:${docportalPort}`,
 				bypassCSP: true,
 				screenshot: "on-first-failure",
 			},
@@ -299,12 +322,12 @@ export default defineConfig({
 		{
 			name: "docportal",
 			testDir: "./platforms/docportal/tests",
-			// The enterprise specs need the local GES stand; they run as next-enterprise through enterprise-e2e.sh.
+			// The enterprise specs need the GES stand; they are the docportal-enterprise project.
 			testIgnore: "**/tests/enterprise/**",
 			dependencies: ["docportal-prepare"],
 			use: {
 				...devices["Desktop Chrome"],
-				baseURL: "http://127.0.0.1:6004",
+				baseURL: `http://127.0.0.1:${docportalPort}`,
 				bypassCSP: true,
 				screenshot: "on-first-failure",
 				launchOptions: {

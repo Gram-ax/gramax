@@ -2,61 +2,74 @@
 import type GitErrorProps from "@ext/git/core/GitCommands/errors/model/GitErrorProps";
 import DefaultError from "../../../../errorHandlers/logic/DefaultError";
 import ErrorType from "../../../../errorHandlers/model/ErrorTypes";
-import gitErrorLocalization from "./GitErrorLocalization";
-import { LibGit2Error } from "./LibGit2Error";
 import type { Caller } from "./model/Caller";
 import type GitErrorCode from "./model/GitErrorCode";
 import type GitErrorContextProps from "./model/GitErrorContextProps";
 
+/** A `LibGit2Error` in-process, plain json after crossing the api, or nothing when we raise it ourselves. */
+type WrappedFailure = {
+	name?: string;
+	message?: string;
+	stack?: string;
+	data?: Record<string, string>;
+};
+
+/**
+ * Not localized: in `docportal` it is raised on the server, so `describeGitError` words it
+ * on the frontend. `message` is an English technical record for logs and `sendBug`.
+ */
 export default class GitError extends DefaultError {
-	private _caller: Caller;
 	declare protected _props: GitErrorProps;
+
 	constructor(
-		private _errorCode: GitErrorCode,
-		private _defaultError: any,
-		props: Partial<GitErrorContextProps> & { [key: string]: any },
+		errorCode: GitErrorCode,
+		defaultError: WrappedFailure,
+		props: Partial<GitErrorContextProps> & Record<string, unknown>,
 		caller?: Caller,
 		isWarninig?: boolean,
 		title?: string,
 	) {
-		const currentCaller = GitError._getCaller(caller, _defaultError);
-		const currentProps = { ...props, caller: currentCaller, errorCode: _errorCode, errorData: _defaultError?.data };
-		const {
-			message,
-			title: gitErrorTitle,
-			showMessage,
-		} = GitError._getMessage(_errorCode, _defaultError, currentCaller, currentProps);
-		super(message, _defaultError, currentProps, isWarninig, title ?? gitErrorTitle);
-		this.props.html = true;
-		this._caller = currentCaller;
-
-		if (showMessage) {
-			this.props.showCause = true;
-			this.cause = {
-				stack: GitError._getCause(this._defaultError),
-				name: this.name,
-				message: this._defaultError.message,
-			};
-		}
+		super(
+			GitError._technicalMessage(errorCode, caller, defaultError),
+			GitError._buildCause(defaultError, errorCode, { ...props, caller }),
+			{ ...props, caller, errorCode, errorData: defaultError?.data },
+			isWarninig,
+			title,
+		);
 	}
 
-	setProps(props: { [key: string]: any }): void {
-		this._props = { ...this.props, ...props };
-		const {
-			message,
-			title: gitErrorTitle,
-			showMessage,
-		} = GitError._getMessage(this._errorCode, this._defaultError, this._caller, this._props);
-		this.message = message;
-		this.title = props.title ?? gitErrorTitle;
-		if (showMessage) {
-			this.props.showCause = true;
-			this.cause = {
-				stack: GitError._getCause(this._defaultError),
-				name: this.name,
-				message: this._defaultError.message,
-			};
-		}
+	private static _technicalMessage(errorCode: GitErrorCode, caller: Caller, defaultError: WrappedFailure): string {
+		const where = caller ? `${errorCode} (${caller})` : errorCode;
+		return defaultError?.message ? `${where}: ${defaultError.message}` : where;
+	}
+
+	/**
+	 * With no underlying failure, the cause is the raise-site stack plus the git context; it is
+	 * captured here because `this.stack` does not exist until `super` has run.
+	 */
+	private static _buildCause(
+		defaultError: WrappedFailure,
+		errorCode: GitErrorCode,
+		context: Record<string, unknown>,
+	): Error {
+		if (defaultError)
+			return {
+				stack: GitError._getCause(defaultError),
+				name: defaultError.name ?? errorCode,
+				message: defaultError.message,
+			} as Error;
+
+		return {
+			stack: `${GitError._raiseSite()}\n\nContext: ${JSON.stringify(context, null, 2)}`,
+			// `ErrorDetails` renders `Fn:` from name and `Message:` from message; no caller drops `Fn:`.
+			name: context.caller as string,
+			message: errorCode,
+		} as Error;
+	}
+
+	/** Drops only the `Error` header line; frames are kept unfiltered. */
+	private static _raiseSite(): string {
+		return new Error().stack?.split("\n").slice(1).join("\n") || "<no stacktrace>";
 	}
 
 	get props(): GitErrorProps {
@@ -67,31 +80,8 @@ export default class GitError extends DefaultError {
 		return ErrorType.Git;
 	}
 
-	private static _getMessage(errorCode: GitErrorCode, defaultError: any, caller: Caller, props: GitErrorProps) {
-		if (defaultError?.message) console.error("Error message:\n", defaultError?.message);
-		if (defaultError?.data) console.error("Error data:\n", defaultError?.data);
-		return gitErrorLocalization[errorCode]({
-			caller,
-			error: {
-				data: defaultError?.data,
-				message: defaultError?.name
-					? `${defaultError?.name}: ${GitError._getText(defaultError)}`
-					: GitError._getText(defaultError),
-				props,
-			},
-		});
-	}
-
-	private static _getText(defaultError: any): string {
-		return defaultError instanceof LibGit2Error ? defaultError.reason : defaultError?.message;
-	}
-
-	private static _getCause(defaultError: any) {
-		const stacktrace = defaultError?.stack || "<no stacktrace>";
-		return `Fn: ${defaultError?.name}\nMessage: ${defaultError?.message}\n\n${stacktrace}`;
-	}
-
-	private static _getCaller(caller: Caller, defaultError: any): Caller {
-		return caller ?? defaultError?.caller?.slice(4); // Remove "git." if caller came from error
+	/** No `Fn:`/`Message:` header: `ErrorDetails` writes it, so raw `LibGit2Error`s read the same. */
+	private static _getCause(defaultError: WrappedFailure) {
+		return defaultError?.stack || "<no stacktrace>";
 	}
 }

@@ -2,6 +2,7 @@ import ContextProviders from "@components/ContextProviders";
 import type { PageProps } from "@components/Pages/models/Pages";
 import useSessionExpirationToast from "@ext/enterprise/components/SingInOut/hooks/useSessionExpirationToast";
 import { NotificationsInit } from "@ext/enterprise/notifications/NotificationsInit";
+import AppError from "@ext/errorHandlers/client/components/AppError";
 import ErrorBoundary from "@ext/errorHandlers/client/components/ErrorBoundary";
 import { useApplyTheme } from "@ext/Theme/utils";
 import { usePluginEvent } from "@plugins/api/events";
@@ -9,7 +10,6 @@ import { Toaster } from "@ui-kit/Toast";
 import { useCallback, useEffect } from "react";
 import { Router } from "wouter";
 import { DocportalPage } from "../../../../core/components/Pages/components/DocportalPage";
-import AppError from "../../../web/src/components/Atoms/AppError";
 import useLocation from "../../../web/src/logic/Api/useLocation";
 import { getBasePath, prependBasePath, stripBasePath } from "../logic/basePath";
 import { usePortalPageData } from "../logic/usePortalPageData";
@@ -57,16 +57,16 @@ export const App = ({ initialData }: AppProps) => {
 	return (
 		<>
 			<Toaster />
-			<ContextProviders pageProps={pageData} platform="next" refreshPage={refresh}>
-				<>
-					{/* The GES notification socket: without it the feed shows what came only after a reload. */}
-					<NotificationsInit pageProps={pageData} />
-					<ErrorBoundary context={pageData.context} resetKey={path}>
-						<Router base={basePath} hook={() => [path, setLocation]}>
+			<ContextProviders pageProps={pageData} platform="docportal" refreshPage={refresh}>
+				<ErrorBoundary context={pageData.context} resetKey={path}>
+					<>
+						{/* The GES notification socket: without it the feed shows what came only after a reload. */}
+						<NotificationsInit pageProps={pageData} />
+						<Router base={basePath} hook={() => [rawPath, setLocation]}>
 							<DocportalPage data={pageData} />
 						</Router>
-					</ErrorBoundary>
-				</>
+					</>
+				</ErrorBoundary>
 			</ContextProviders>
 		</>
 	);

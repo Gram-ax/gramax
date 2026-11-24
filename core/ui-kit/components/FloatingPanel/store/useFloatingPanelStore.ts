@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { INITIAL_Z_INDEX, PANEL_DEFAULT_HEIGHT, PANEL_DEFAULT_WIDTH, SIDE_ZONE_DEFAULT_WIDTH } from "../constants";
+import {
+	INITIAL_Z_INDEX,
+	PANEL_DEFAULT_HEIGHT,
+	PANEL_DEFAULT_WIDTH,
+	SIDE_ZONE_DEFAULT_WIDTH,
+	SIDE_ZONE_MIN_WIDTH,
+} from "../constants";
 import type {
 	DockZoneBounds,
 	PanelAnimationOrigin,
@@ -67,6 +73,8 @@ const fitSizeIntoViewport = (size: Size, viewport: Viewport): Size => ({
 	width: Math.min(size.width, viewport.width),
 	height: Math.min(size.height, viewport.height),
 });
+
+const normalizeSideZoneWidth = (width: number) => Math.max(width, SIDE_ZONE_MIN_WIDTH);
 
 const clampPanelIntoViewport = (panel: PanelState, viewport: Viewport): PanelState => {
 	const preferredPosition = panel.preferredPosition ?? panel.position ?? { x: 0, y: 0 };
@@ -211,7 +219,7 @@ export const useFloatingPanelStore = create<FloatingPanelState>()(
 				}),
 			setSideZoneWidth: (side, width) =>
 				set((state) => ({
-					sideZoneWidths: { ...state.sideZoneWidths, [side]: width },
+					sideZoneWidths: { ...state.sideZoneWidths, [side]: normalizeSideZoneWidth(width) },
 				})),
 			setRightDockZoneAvailability: (isAvailable, viewport) =>
 				set((state) => {
@@ -315,7 +323,7 @@ export const useFloatingPanelStore = create<FloatingPanelState>()(
 				return {
 					...current,
 					sideZoneWidths: {
-						right: stored.sideZoneWidths?.right ?? current.sideZoneWidths.right,
+						right: normalizeSideZoneWidth(stored.sideZoneWidths?.right ?? current.sideZoneWidths.right),
 					},
 					detachedPanels: orderPanelsByZIndex(
 						Object.fromEntries(

@@ -1,8 +1,8 @@
 import renderMediaToPng from "@components/Atoms/Image/modalImage/renderMediaToPng";
 import Path from "@core/FileProvider/Path/Path";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import downloadResource from "@core-ui/downloadResource";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { canCopyImageToClipboard, tryCopyImageToClipboard } from "@core-ui/utils/clipboard";
 import { cn } from "@core-ui/utils/cn";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
@@ -67,7 +67,7 @@ const Header = (props: HeaderProps): ReactElement => {
 		isClosing,
 	} = props;
 	const rs = ResourceService.value;
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 
 	const canDownloadResource = downloadSrc && (!rs.id || resourceId);
 	const download =

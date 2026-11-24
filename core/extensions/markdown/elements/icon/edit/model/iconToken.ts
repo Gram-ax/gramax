@@ -6,7 +6,7 @@ const iconToken = (context?: PrivateParserContext): ParseSpec => {
 		node: "icon",
 
 		getAttrs: async (tok) => {
-			if (!context) return { code: tok.attrs.code, color: tok.attrs.color };
+			if (!context?.getCatalog()) return { code: tok.attrs.code, color: tok.attrs.color };
 			const svg = await context.getCatalog().customProviders.iconProvider.getIconByCode(tok.attrs.code);
 			return { code: tok.attrs.code, svg, color: tok.attrs.color };
 		},

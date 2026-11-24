@@ -50,16 +50,22 @@
         --build-arg GIT_PROXY_SERVICE_URL=$GIT_PROXY_SERVICE_URL \
         --build-arg DIAGRAM_RENDERER_SERVICE_URL=$DIAGRAM_RENDERER_SERVICE_URL \
         --build-arg BUGSNAG_API_KEY=$BUGSNAG_API_KEY \
-        --build-arg COOKIE_SECRET=${COOKIE_SECRET} \
         --build-arg SHARE_ACCESS_TOKEN=${SHARE_ACCESS_TOKEN} \
         --build-arg UPLOAD_SOURCE_MAPS_TO_BUGSNAG=${UPLOAD_SOURCE_MAPS_TO_BUGSNAG} \
         --build-arg NEXUS_DOCKERHUB=${NEXUS_DOCKERHUB} \
         --build-arg NEXUS_APT_MIRROR=${NEXUS_APT_MIRROR} \
+        --build-arg NEXUS_REPOSITORY=${NEXUS_REPOSITORY} \
         --build-arg CLOUD_SERVICE_URL=${CLOUD_SERVICE_URL} \
         --build-arg CLOUD_UPLOAD_TOKEN=${CLOUD_UPLOAD_TOKEN} \
         --build-arg APP_VERSION=${APP_VERSION} .
 
     - ./.ci/trivy/trivy-image-scan.sh $CI_REGISTRY_IMAGE/$IMAGE_NAME:$TAG
+
+    # An image that builds and scans clean can still fail to start; `SMOKE_TEST` names the script that runs it.
+    - |
+      if [ -n "${SMOKE_TEST:-}" ]; then
+        "$SMOKE_TEST" "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$TAG"
+      fi
 
     - |
       for TAG in $TAGS; do
@@ -117,6 +123,7 @@
       $(if [ "$IMAGE_NAME" = "ai" ]; then echo "--build-arg AI_HTTPS_PROXY=${AI_HTTPS_PROXY}"; fi)
       --build-arg NEXUS_DOCKERHUB=${NEXUS_DOCKERHUB}
       --build-arg NEXUS_APT_MIRROR=${NEXUS_APT_MIRROR}
+      --build-arg NEXUS_REPOSITORY=${NEXUS_REPOSITORY}
       --build-arg NEXUS_MCR=${NEXUS_MCR} .
 
     - |
@@ -171,8 +178,8 @@ bootstrap-dind-bun:
   before_script:
     - |
       ALPINE_BRANCH="v$(cut -d. -f1,2 /etc/alpine-release)"
-      echo "https://mirror.yandex.ru/mirrors/alpine/${ALPINE_BRANCH}/main"      >  /etc/apk/repositories
-      echo "https://mirror.yandex.ru/mirrors/alpine/${ALPINE_BRANCH}/community" >> /etc/apk/repositories
+      echo "${NEXUS_REPOSITORY}/raw-alpine/${ALPINE_BRANCH}/main"      >  /etc/apk/repositories
+      echo "${NEXUS_REPOSITORY}/raw-alpine/${ALPINE_BRANCH}/community" >> /etc/apk/repositories
       apk add --no-cache git curl bash libstdc++ libgcc gcompat
       . ./.ci/scripts/install-bun.sh
     - !reference [.template.docker.base, before_script]
@@ -230,8 +237,9 @@ build-docportal:
     TRIVY_MAX_SEVERITY: 'CRITICAL'
     GIT_DEPTH: 2000
     UPLOAD_SOURCE_MAPS_TO_BUGSNAG: 'true'
+    SMOKE_TEST: ./.ci/scripts/smoke-docportal-image.sh
     IMAGE_NAME: 'docportal'
-    DOCKERFILE_PATH: './apps/next/next.Dockerfile'
+    DOCKERFILE_PATH: './apps/docportal/Dockerfile'
     KUBERNETES_MEMORY_REQUEST: '1Gi'
     KUBERNETES_CPU_REQUEST: '1'
     KUBERNETES_CPU_LIMIT: '2'
@@ -243,50 +251,48 @@ build-docportal-mr:
   rules:
     - if: $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^(develop|master|release\/.*)$/
       when: never
+    # An MR into develop that touches the DocPortal or what its Docker build installs
+    # from (dependency manifests, install scripts) builds its image on its own. Code
+    # elsewhere follows the DocPortal e2e's map: develop's pipeline builds it.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop" && $DRAFT_MR != "true"'
+      changes:
+        - apps/docportal/**/*
+        - package.json
+        - bun.lock
+        - Cargo.toml
+        - Cargo.lock
+        - install-deps.sh
+        - .ci/scripts/git-mirror-fallback.sh
+        - .ci/scripts/cargo-nexus-crates.sh
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
       when: manual
       allow_failure: true
   variables:
     # Only develop and release pipelines set it; without it the image counts commits in a folder with no .git at start.
     PRODUCTION: 'true'
+    # An MR build must not put its maps into the Bugsnag project of a real release.
     UPLOAD_SOURCE_MAPS_TO_BUGSNAG: 'false'
+    # Nor its image into the registry clients pull from: the project registry is enough for an MR.
+    PUSH_ENTERPRISE: 'false'
   before_script:
     - !reference [.template.docker.build, before_script]
     - export TAG="mr-$CI_MERGE_REQUEST_IID"
     - unset KMS_AWS_KEY_ARN
-
-build-docportal-new:
-  extends: .template.docker.build
-  variables:
-    NO_TRIVY: '1'
-    GIT_DEPTH: 2000
-    UPLOAD_SOURCE_MAPS_TO_BUGSNAG: 'true'
-    IMAGE_NAME: 'docportal-new'
-    DOCKERFILE_PATH: './apps/docportal/Dockerfile'
-    KUBERNETES_MEMORY_REQUEST: '1Gi'
-    KUBERNETES_CPU_REQUEST: '1'
-    KUBERNETES_CPU_LIMIT: '2'
-
-build-partners:
-  extends: .template.docker.build
-  rules: !reference [.rules, build, if-prod]
-  variables:
-    GIT_DEPTH: 2000
-    PUSH_ENTERPRISE: 'false'
-    IMAGE_NAME: 'partners'
-    BASE_PATH: '/docs'
-    UPLOAD_SOURCE_MAPS_TO_BUGSNAG: 'false'
-    DOCKERFILE_PATH: './apps/next/next.Dockerfile'
 
 build-services:
   extends: .template.docker.build.service
   parallel:
     matrix:
       - SERVICE_NAME:
-          - auth
           - git-proxy
           - diagram-renderer
           - cloud
+  rules:
+    - !reference [.rules, default-pipeline-guards]
+    - if: '$SERVICE_NAME == "cloud" && $CI_COMMIT_BRANCH == "release/2026.11"'
+      when: manual
+      allow_failure: true
+    - !reference [.rules, build, service]
 
 build-service-enterprise:
   extends: .template.docker.build.service
@@ -325,6 +331,11 @@ build-service-enterprise-mr:
     - export TAG="mr-$CI_MERGE_REQUEST_IID"
     - unset KMS_AWS_KEY_ARN
 
+build-service-enterprise-cloud-mr:
+  extends: build-service-enterprise-mr
+  variables:
+    SERVICE_NAME: enterprise-cloud
+
 publish-cli:
   tags:
     - kubernetes01-gramax
@@ -335,19 +346,34 @@ publish-cli:
   before_script:
     - !reference [.template.github-ssh-key, before_script]
     - echo "//registry.npmjs.org/:_authToken=${NPM_PUBLISH_TOKEN}" > ~/.npmrc
+  variables:
+    NODE_OPTIONS: "--max-old-space-size=4096" 
   script:
     - npm whoami
     - ./install-deps.sh --ci --node
+    # A partial publish may have advanced only one package. Start above both published versions.
+    - VERSION=$(npm show gramax-cli version --registry=https://registry.npmjs.org/)
+    - |
+      NPM_VERSION_ERROR=$(mktemp)
+      if ! NATIVE_VERSION=$(npm show gramax-core-native version --registry=https://registry.npmjs.org/ 2>"$NPM_VERSION_ERROR"); then
+        if ! grep -q 'code E404' "$NPM_VERSION_ERROR"; then
+          cat "$NPM_VERSION_ERROR" >&2
+          rm -f "$NPM_VERSION_ERROR"
+          exit 1
+        fi
+        # The first native publish has no registry version yet.
+        NATIVE_VERSION="$VERSION"
+      fi
+      rm -f "$NPM_VERSION_ERROR"
+    - VERSION=$(printf '%s\n' "$VERSION" "$NATIVE_VERSION" | sort -V | tail -1)
+    - GRAMAX_NPM_VERSION=$(bunx --no-install semver "$VERSION" --increment patch)
+    - export GRAMAX_NPM_VERSION
     - bun run --cwd ./apps/cli build
     - cd ./apps/cli/dist
-    # The higher of the two: a run that failed between the two publishes below has already taken the next version.
-    - npm version $(printf '%s\n' "$(npm show gramax-cli version)" "$(npm show gramax-core-native version 2>/dev/null || true)" | sort -V | tail -1) --no-git-tag-version
-    - npm version patch --no-git-tag-version
-    - VERSION=$(node -p "require('./package.json').version")
     # gramax-core-native goes first, built on this job's platform: the CLI published next pins exactly this version.
-    - cp "$CI_PROJECT_DIR/LICENSE" "$CI_PROJECT_DIR/apps/next/crates/next-gramax-core/"
-    - (cd "$CI_PROJECT_DIR/apps/next/crates/next-gramax-core" && npm pkg set version="$VERSION" 'os[]=linux' 'cpu[]=x64' 'libc[]=glibc' && npm publish)
-    - npm pkg set optionalDependencies.gramax-core-native="$VERSION"
+    - cp "$CI_PROJECT_DIR/LICENSE" "$CI_PROJECT_DIR/apps/docportal/crates/gramax-core-native/"
+    - (cd "$CI_PROJECT_DIR/apps/docportal/crates/gramax-core-native" && npm pkg set version="$GRAMAX_NPM_VERSION" 'os[]=linux' 'cpu[]=x64' 'libc[]=glibc' && npm publish)
+    - npm pkg set optionalDependencies.gramax-core-native="$GRAMAX_NPM_VERSION"
     - npm publish
 
 publish-sdk:
@@ -386,7 +412,7 @@ build-docportal-opensource:
   extends: .template.docker.build.opensource
   variables:
     GIT_DEPTH: 2000
-    DOCKERFILE_PATH: 'apps/next/next.Dockerfile'
+    DOCKERFILE_PATH: 'apps/docportal/Dockerfile'
     DOCKERHUB_IMAGE: 'gramax/docportal'
 
 build-git-proxy-opensource:

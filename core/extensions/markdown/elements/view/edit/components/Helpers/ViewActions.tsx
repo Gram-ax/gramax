@@ -1,12 +1,13 @@
 import Icon from "@components/Atoms/Icon";
 import t from "@ext/localization/locale/translate";
 import AddFilter from "@ext/markdown/elements/view/edit/components/Helpers/AddFilter";
+import GanttDates from "@ext/markdown/elements/view/edit/components/Helpers/GanttDates";
 import Menu from "@ext/markdown/elements/view/edit/components/Helpers/Orderby/Menu";
 import ViewButton from "@ext/markdown/elements/view/edit/components/Helpers/ViewButton";
 import type { ViewSettings } from "@ext/markdown/elements/view/models/ViewSettings";
 import { getInputComponent } from "@ext/properties/components/Helpers/CustomInputRenderer";
 import { isHasValue } from "@ext/properties/models";
-import { Display } from "@ext/properties/models/display";
+import { Display, getGroupbyMode } from "@ext/properties/models/display";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@ui-kit/Dropdown";
 import { useCallback } from "react";
 
@@ -62,20 +63,24 @@ const ViewActions = ({ settings, updateDisplay, updateAttributes }: ViewActionsP
 				attributeName="groupby"
 				availableValues={false}
 				icon="list-tree"
-				mode={display === Display.Kanban ? "single" : "multiple"}
+				mode={getGroupbyMode(display)}
 				properties={groupby}
 				tooltipText={t("properties.view.group-by")}
 				updateAttributes={updateAttributes}
 			/>
-			<AddFilter
-				allowSystemProperties={false}
-				attributeName="select"
-				availableValues={false}
-				icon="list-checks"
-				properties={select}
-				tooltipText={t("properties.view.select")}
-				updateAttributes={updateAttributes}
-			/>
+			{display === Display.Gantt ? (
+				<GanttDates select={select} updateAttributes={updateAttributes} />
+			) : (
+				<AddFilter
+					allowSystemProperties={false}
+					attributeName="select"
+					availableValues={false}
+					icon="list-checks"
+					properties={select}
+					tooltipText={t("properties.view.select")}
+					updateAttributes={updateAttributes}
+				/>
+			)}
 			<ViewButton icon="eye" tooltipText={t("properties.view.displays.name")}>
 				<DropdownMenuRadioGroup indicatorIconPosition="end" onValueChange={updateDisplay} value={display}>
 					<DropdownMenuRadioItem value={Display.List}>
@@ -89,6 +94,10 @@ const ViewActions = ({ settings, updateDisplay, updateAttributes }: ViewActionsP
 					<DropdownMenuRadioItem value={Display.Table}>
 						<Icon code="table" />
 						{t("properties.view.displays.table")}
+					</DropdownMenuRadioItem>
+					<DropdownMenuRadioItem value={Display.Gantt}>
+						<Icon code="chart-gantt" />
+						{t("properties.view.displays.gantt")}
 					</DropdownMenuRadioItem>
 				</DropdownMenuRadioGroup>
 			</ViewButton>

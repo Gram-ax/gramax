@@ -5,8 +5,10 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { AutoLfsProps } from "@core/GitLfs/logic/autoLfsAttachments";
 import { customLfsExclude, LFS_FILTER_ATTR, resolveLfsExclude } from "@core/GitLfs/logic/autoLfsAttachments";
+import { collectCatalogAutoLfsPatterns } from "@core/GitLfs/logic/collectCatalogAutoLfsPatterns";
 import { applyLfsMigration } from "@core/GitLfs/logic/lfsMigration";
 import { workspaceLfsPolicy, workspaceSuppressesAutoLfs } from "@core/GitLfs/logic/workspaceManagedLfs";
+import toMergeData from "@ext/git/actions/MergeConflictHandler/logic/toMergeData";
 import MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
@@ -14,7 +16,6 @@ import type { RepositoryMergeConflictState } from "@ext/git/core/Repository/stat
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
 import { span } from "@ext/loggers/opentelemetry";
 import isCatalogReadOnly from "@ext/workspace/utils/isCatalogReadOnly";
-import { collectCatalogAutoLfsPatterns } from "./getAttachmentsMigrationStats";
 
 export type EnableAutoLfsAttachmentsResult = {
 	migrated: boolean;
@@ -72,17 +73,16 @@ const enableAutoLfsAttachments: Command<
 		// As in `applyLfsMigration`: pull first so the service commit sits on top of the remote head.
 		await catalog.repo.storage.fetch(data, false, false);
 		if ((await catalog.repo.storage.getSyncCount()).pull) {
-			const { mergeData: mergeFiles } = await catalog.repo.sync({ data });
-			if (mergeFiles.length) {
+			const { conflicts } = await catalog.repo.sync({ data });
+			if (conflicts.paths.length) {
 				const state = await catalog.repo.getState();
 				return {
 					migrated: false,
-					mergeData: {
-						ok: false,
-						mergeFiles,
-						reverseMerge: (state.inner as RepositoryMergeConflictState).data?.reverseMerge,
-						caller: MergeConflictCaller.Sync,
-					},
+					mergeData: toMergeData(
+						conflicts,
+						MergeConflictCaller.Sync,
+						(state.inner as RepositoryMergeConflictState).data?.reverseMerge,
+					),
 				};
 			}
 		}

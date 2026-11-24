@@ -4,9 +4,10 @@ use super::dto::FsEventKind;
 /// Coalesce Removed(X) + Created(Y) pairs within one debounce batch into Renamed{from:X,to:Y}.
 /// Linux/Windows notify backends often don't emit RenameMode::Both, so we infer here.
 /// Pairs by basename when possible (e.g. move across directories), otherwise by encounter order.
-pub fn coalesce_renames(events: Vec<FsEvent>) -> Vec<FsEvent> {
+/// Returns the events and the number of pairs joined.
+pub fn coalesce_renames(events: Vec<FsEvent>) -> (Vec<FsEvent>, usize) {
 	if events.len() < 2 {
-		return events;
+		return (events, 0);
 	}
 
 	let mut removed: Vec<usize> = Vec::new();
@@ -20,7 +21,7 @@ pub fn coalesce_renames(events: Vec<FsEvent>) -> Vec<FsEvent> {
 	}
 
 	if removed.is_empty() || created.is_empty() {
-		return events;
+		return (events, 0);
 	}
 
 	let basename = |p: &str| p.rsplit('/').next().unwrap_or(p).to_string();
@@ -31,8 +32,12 @@ pub fn coalesce_renames(events: Vec<FsEvent>) -> Vec<FsEvent> {
 
 	for &ri in &removed {
 		let from_base = basename(&events[ri].rel_path);
-		let by_name = created.iter().find(|&&ci| !consumed_created.contains(&ci) && basename(&events[ci].rel_path) == from_base);
-		let chosen = by_name.copied().or_else(|| created.iter().find(|&&ci| !consumed_created.contains(&ci)).copied());
+		let by_name = created
+			.iter()
+			.find(|&&ci| !consumed_created.contains(&ci) && basename(&events[ci].rel_path) == from_base);
+		let chosen = by_name
+			.copied()
+			.or_else(|| created.iter().find(|&&ci| !consumed_created.contains(&ci)).copied());
 		if let Some(ci) = chosen {
 			consumed_created.insert(ci);
 			pairs.push((ri, ci));
@@ -40,11 +45,10 @@ pub fn coalesce_renames(events: Vec<FsEvent>) -> Vec<FsEvent> {
 	}
 
 	if pairs.is_empty() {
-		return events;
+		return (events, 0);
 	}
 
-	let renamed_at: std::collections::HashMap<usize, String> =
-		pairs.iter().map(|(ri, ci)| (*ci, events[*ri].rel_path.clone())).collect();
+	let renamed_at: std::collections::HashMap<usize, String> = pairs.iter().map(|(ri, ci)| (*ci, events[*ri].rel_path.clone())).collect();
 	let skip: std::collections::HashSet<usize> = pairs.iter().map(|(ri, _)| *ri).collect();
 
 	let mut out = Vec::with_capacity(events.len() - pairs.len());
@@ -53,12 +57,15 @@ pub fn coalesce_renames(events: Vec<FsEvent>) -> Vec<FsEvent> {
 			continue;
 		}
 		if let Some(from) = renamed_at.get(&i) {
-			out.push(FsEvent { rel_path: e.rel_path, kind: FsEventKind::Renamed { from: from.clone() } });
+			out.push(FsEvent {
+				rel_path: e.rel_path,
+				kind: FsEventKind::Renamed { from: from.clone() },
+			});
 			continue;
 		}
 		out.push(e);
 	}
-	out
+	(out, pairs.len())
 }
 
 #[cfg(test)]
@@ -68,10 +75,17 @@ mod tests {
 	#[test]
 	fn coalesces_remove_create_pair_into_rename() {
 		let events = vec![
-			FsEvent { rel_path: "old.md".into(), kind: FsEventKind::Removed },
-			FsEvent { rel_path: "new.md".into(), kind: FsEventKind::Created },
+			FsEvent {
+				rel_path: "old.md".into(),
+				kind: FsEventKind::Removed,
+			},
+			FsEvent {
+				rel_path: "new.md".into(),
+				kind: FsEventKind::Created,
+			},
 		];
-		let out = coalesce_renames(events);
+		let (out, joined) = coalesce_renames(events);
+		assert_eq!(joined, 1);
 		assert_eq!(out.len(), 1);
 		match &out[0].kind {
 			FsEventKind::Renamed { from } => {
@@ -84,25 +98,48 @@ mod tests {
 
 	#[test]
 	fn leaves_solo_remove_untouched() {
-		let events = vec![FsEvent { rel_path: "x.md".into(), kind: FsEventKind::Removed }];
-		assert!(matches!(coalesce_renames(events)[0].kind, FsEventKind::Removed));
+		let events = vec![FsEvent {
+			rel_path: "x.md".into(),
+			kind: FsEventKind::Removed,
+		}];
+		let (out, joined) = coalesce_renames(events);
+		assert_eq!(joined, 0);
+		assert!(matches!(out[0].kind, FsEventKind::Removed));
 	}
 
 	#[test]
 	fn leaves_modify_only_untouched() {
-		let events = vec![FsEvent { rel_path: "x.md".into(), kind: FsEventKind::Modified }];
-		assert!(matches!(coalesce_renames(events)[0].kind, FsEventKind::Modified));
+		let events = vec![FsEvent {
+			rel_path: "x.md".into(),
+			kind: FsEventKind::Modified,
+		}];
+		let (out, joined) = coalesce_renames(events);
+		assert_eq!(joined, 0);
+		assert!(matches!(out[0].kind, FsEventKind::Modified));
 	}
 
 	#[test]
 	fn coalesces_multiple_pairs_in_one_batch() {
 		let events = vec![
-			FsEvent { rel_path: "a-old.md".into(), kind: FsEventKind::Removed },
-			FsEvent { rel_path: "b-old.md".into(), kind: FsEventKind::Removed },
-			FsEvent { rel_path: "a-new.md".into(), kind: FsEventKind::Created },
-			FsEvent { rel_path: "b-new.md".into(), kind: FsEventKind::Created },
+			FsEvent {
+				rel_path: "a-old.md".into(),
+				kind: FsEventKind::Removed,
+			},
+			FsEvent {
+				rel_path: "b-old.md".into(),
+				kind: FsEventKind::Removed,
+			},
+			FsEvent {
+				rel_path: "a-new.md".into(),
+				kind: FsEventKind::Created,
+			},
+			FsEvent {
+				rel_path: "b-new.md".into(),
+				kind: FsEventKind::Created,
+			},
 		];
-		let out = coalesce_renames(events);
+		let (out, joined) = coalesce_renames(events);
+		assert_eq!(joined, 2);
 		assert_eq!(out.len(), 2);
 		assert!(out.iter().all(|e| matches!(e.kind, FsEventKind::Renamed { .. })));
 	}
@@ -110,10 +147,17 @@ mod tests {
 	#[test]
 	fn coalesces_cross_dir_move_by_basename() {
 		let events = vec![
-			FsEvent { rel_path: "a/x.md".into(), kind: FsEventKind::Removed },
-			FsEvent { rel_path: "b/x.md".into(), kind: FsEventKind::Created },
+			FsEvent {
+				rel_path: "a/x.md".into(),
+				kind: FsEventKind::Removed,
+			},
+			FsEvent {
+				rel_path: "b/x.md".into(),
+				kind: FsEventKind::Created,
+			},
 		];
-		let out = coalesce_renames(events);
+		let (out, joined) = coalesce_renames(events);
+		assert_eq!(joined, 1);
 		assert_eq!(out.len(), 1);
 		match &out[0].kind {
 			FsEventKind::Renamed { from } => {
@@ -127,11 +171,21 @@ mod tests {
 	#[test]
 	fn preserves_other_events_around_pair() {
 		let events = vec![
-			FsEvent { rel_path: "m.md".into(), kind: FsEventKind::Modified },
-			FsEvent { rel_path: "old.md".into(), kind: FsEventKind::Removed },
-			FsEvent { rel_path: "new.md".into(), kind: FsEventKind::Created },
+			FsEvent {
+				rel_path: "m.md".into(),
+				kind: FsEventKind::Modified,
+			},
+			FsEvent {
+				rel_path: "old.md".into(),
+				kind: FsEventKind::Removed,
+			},
+			FsEvent {
+				rel_path: "new.md".into(),
+				kind: FsEventKind::Created,
+			},
 		];
-		let out = coalesce_renames(events);
+		let (out, joined) = coalesce_renames(events);
+		assert_eq!(joined, 1);
 		assert_eq!(out.len(), 2);
 		assert!(matches!(out[0].kind, FsEventKind::Modified));
 		assert!(matches!(out[1].kind, FsEventKind::Renamed { .. }));

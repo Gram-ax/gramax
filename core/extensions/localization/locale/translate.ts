@@ -1,5 +1,5 @@
+import { getContext } from "@core/Context/getContext";
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
-import { getContext } from "../../../../apps/next/logic/Context/getContext";
 import UiLanguage, { type ContentLanguage, resolveLanguage } from "../core/model/Language";
 import en from "./locale.en";
 import ru from "./locale.ru";
@@ -47,10 +47,18 @@ export const getCurrentLanguage = (): UiLanguage => {
 
 const resolveTranslationMap = (language: UiLanguage) => locales[language] ?? defaultLocale;
 
-const t = (key: TranslationKey, forceLanguage?: UiLanguage) => {
-	if (!key) return;
-	const language = forceLanguage ?? getCurrentLanguage();
+export type TemplateValues = Record<string, string | number>;
 
+/** Not global: a shared global regex carries `lastIndex` state between calls. */
+export const placeholderPattern = /\{\{([\w-]+)\}\}/;
+
+const globalPlaceholderPattern = new RegExp(placeholderPattern.source, "g");
+
+/** An unknown placeholder is left as is, so a missing value stays visible. */
+const applyValues = (text: string, values: TemplateValues) =>
+	text.replace(globalPlaceholderPattern, (match, name) => (name in values ? String(values[name]) : match));
+
+const resolve = (key: TranslationKey, language: UiLanguage) => {
 	const locale = resolveTranslationMap(language);
 
 	if (key.includes(".")) {
@@ -64,6 +72,19 @@ const t = (key: TranslationKey, forceLanguage?: UiLanguage) => {
 	}
 
 	return locale[key] ?? key;
+};
+
+/**
+ * The second argument is placeholder values or a language to force; `UiLanguage` is a string enum.
+ * Element placeholders go through `translateTemplate`: the server and CLI import this module, not React.
+ */
+const t = (key: TranslationKey, valuesOrLanguage?: TemplateValues | UiLanguage, language?: UiLanguage) => {
+	if (!key) return;
+	if (typeof valuesOrLanguage === "string") return resolve(key, valuesOrLanguage);
+
+	const text = resolve(key, language ?? getCurrentLanguage());
+	if (!valuesOrLanguage || typeof text !== "string") return text;
+	return applyValues(text, valuesOrLanguage);
 };
 
 export const pluralize = (
@@ -80,7 +101,10 @@ export const pluralize = (
 	const lastDigit = count % 10;
 	const lastTwoDigits = count % 100;
 
-	if (!addCount) return forms[lastDigit === 1 ? "one" : lastDigit >= 2 && lastDigit <= 4 ? "few" : "many"];
+	if (!addCount) {
+		if (lastTwoDigits >= 11 && lastTwoDigits <= 19) return forms.many;
+		return forms[lastDigit === 1 ? "one" : lastDigit >= 2 && lastDigit <= 4 ? "few" : "many"];
+	}
 
 	if (count === 0 && forms.zero) {
 		return forms.zero;

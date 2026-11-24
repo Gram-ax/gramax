@@ -7,18 +7,18 @@ const render = (overrides: Partial<UseSearchIndexingArgs> = {}) => {
 	const stream = createNdjsonStream();
 	gateway.indexingProgress.mockResolvedValue(stream.reader);
 
-	const onComplete = jest.fn();
+	const onIndexUpdated = jest.fn();
 	const initialProps: UseSearchIndexingArgs = {
 		gateway,
 		enabled: true,
 		reindexOnOpen: false,
 		resourceFilter: "with",
-		onComplete,
+		onIndexUpdated,
 		...overrides,
 	};
 
 	const result = renderHook((args: UseSearchIndexingArgs) => useSearchIndexing(args), { initialProps });
-	return { ...result, gateway, stream, onComplete, initialProps };
+	return { ...result, gateway, stream, onIndexUpdated, initialProps };
 };
 
 describe("useSearchIndexing", () => {
@@ -34,6 +34,56 @@ describe("useSearchIndexing", () => {
 
 			await waitFor(() => expect(gateway.resetIndex).toHaveBeenCalledWith("docs"));
 			await waitFor(() => expect(gateway.indexingProgress).toHaveBeenCalledTimes(1));
+		});
+
+		it("searches again once the reindex on open changed the index", async () => {
+			const { rerender, gateway, onIndexUpdated, initialProps } = render({ enabled: false, reindexOnOpen: true });
+			gateway.resetIndex.mockResolvedValue({ changed: true, version: 3 });
+
+			rerender({ ...initialProps, enabled: true });
+
+			await waitFor(() => expect(onIndexUpdated).toHaveBeenCalledTimes(1));
+		});
+
+		it("does not search again when the reindex on open changed nothing", async () => {
+			const { gateway, onIndexUpdated } = render({ reindexOnOpen: true, catalogName: "docs" });
+
+			await waitFor(() => expect(gateway.resetIndex).toHaveBeenCalledWith("docs"));
+			await act(async () => {});
+
+			expect(onIndexUpdated).not.toHaveBeenCalled();
+		});
+
+		it("searches once when both the reindex on open and the stream report the same change", async () => {
+			const { rerender, gateway, stream, onIndexUpdated, initialProps } = render({
+				enabled: false,
+				reindexOnOpen: true,
+			});
+			gateway.resetIndex.mockResolvedValue({ changed: true, version: 3 });
+
+			rerender({ ...initialProps, enabled: true });
+			await waitFor(() => expect(onIndexUpdated).toHaveBeenCalledTimes(1));
+			await act(() => stream.push({ type: "updated", version: 3 }));
+
+			expect(onIndexUpdated).toHaveBeenCalledTimes(1);
+		});
+
+		it("does not search again when the dialog closed before the reindex on open was over", async () => {
+			const { rerender, gateway, onIndexUpdated, initialProps } = render({ enabled: false, reindexOnOpen: true });
+			let finishReindex: () => void;
+			gateway.resetIndex.mockImplementation(
+				() =>
+					new Promise((resolve) => {
+						finishReindex = () => resolve({ changed: true, version: 3 });
+					}),
+			);
+
+			rerender({ ...initialProps, enabled: true });
+			await waitFor(() => expect(gateway.resetIndex).toHaveBeenCalled());
+			rerender({ ...initialProps, enabled: false });
+			await act(async () => finishReindex());
+
+			expect(onIndexUpdated).not.toHaveBeenCalled();
 		});
 
 		it("only streams where the index is remote", async () => {
@@ -54,35 +104,37 @@ describe("useSearchIndexing", () => {
 			expect(result.current).toEqual({ inProgress: true, progress: 0.4 });
 		});
 
-		it("completes and reports it once done arrives", async () => {
-			const { result, stream, gateway, onComplete } = render();
+		it("completes once done arrives", async () => {
+			const { result, stream, gateway } = render();
 			await waitFor(() => expect(gateway.indexingProgress).toHaveBeenCalled());
 			await act(() => stream.push({ type: "progress", progress: 0.4 }));
 
 			await act(() => stream.push({ type: "done" }));
 
 			expect(result.current).toEqual({ inProgress: false, progress: 1 });
-			expect(onComplete).toHaveBeenCalledTimes(1);
 		});
 
-		it("reports a completed run once, however many done items follow it", async () => {
-			const { stream, gateway, onComplete } = render();
+		it("searches again once per index version the stream announces", async () => {
+			const { result, stream, gateway, onIndexUpdated } = render();
 			await waitFor(() => expect(gateway.indexingProgress).toHaveBeenCalled());
-			await act(() => stream.push({ type: "progress", progress: 0.4 }));
+
+			await act(() => stream.push({ type: "updated", version: 1 }));
 			await act(() => stream.push({ type: "done" }));
+			await act(() => stream.push({ type: "updated", version: 1 }));
+			await act(() => stream.push({ type: "updated", version: 2 }));
 
-			for (let beat = 0; beat < 5; beat++) await act(() => stream.push({ type: "done" }));
-
-			expect(onComplete).toHaveBeenCalledTimes(1);
+			expect(onIndexUpdated).toHaveBeenCalledTimes(2);
+			expect(result.current).toEqual({ inProgress: false, progress: 1 });
 		});
 
-		it("reports nothing for a stream that only ever beats done", async () => {
-			const { stream, gateway, onComplete } = render();
+		it("does not search again on progress or done alone", async () => {
+			const { stream, gateway, onIndexUpdated } = render();
 			await waitFor(() => expect(gateway.indexingProgress).toHaveBeenCalled());
 
+			await act(() => stream.push({ type: "progress", progress: 0.4 }));
 			for (let beat = 0; beat < 5; beat++) await act(() => stream.push({ type: "done" }));
 
-			expect(onComplete).not.toHaveBeenCalled();
+			expect(onIndexUpdated).not.toHaveBeenCalled();
 		});
 	});
 

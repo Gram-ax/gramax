@@ -5,8 +5,13 @@ const FS_EVENT_PAUSE_COMMANDS = new Set([
 	"versionControl/branch/mergeInto",
 	"versionControl/branch/reset",
 	"versionControl/discard",
+	"versionControl/undoDiscard",
+	"versionControl/restore",
 	"versionControl/mergeConflict/abort",
 	"versionControl/mergeConflict/resolve",
+	"article/resolveAllConflicts",
+	"versionControl/mergeConflict/resolveArticleDispute",
+	"versionControl/mergeConflict/resolveFileConflict",
 ]);
 
 const FS_EVENT_SKIP_REPOSITORY_STATES = new Set(["checkout", "syncing", "unreadable"]);

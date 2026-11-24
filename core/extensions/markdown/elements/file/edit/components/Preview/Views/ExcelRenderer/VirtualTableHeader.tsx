@@ -5,8 +5,6 @@ import type { CSSProperties } from "react";
 
 const getCommonPinningStyles = (column: Column<unknown>): CSSProperties => {
 	return {
-		left: `${column.getStart("left")}px`,
-		right: `${column.getAfter("right")}px`,
 		position: "sticky",
 		width: column.getSize(),
 		zIndex: 1,
@@ -53,7 +51,7 @@ export const VirtualTableHeader = <T,>({ table }: { table: Table<T> }) => {
 
 						return (
 							<TableHead
-								className="bg-primary-bg"
+								className="border-r bg-primary-bg"
 								colSpan={header.colSpan}
 								key={header.id}
 								style={{

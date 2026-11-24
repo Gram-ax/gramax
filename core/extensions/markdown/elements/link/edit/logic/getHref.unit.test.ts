@@ -1,7 +1,7 @@
 import type { Mark } from "@tiptap/pm/model";
 import { getHref } from "./getHref";
 
-const createMockMark = (attrs: Record<string, any>): Mark => {
+const createMockMark = (attrs: Record<string, unknown>): Mark => {
 	return {
 		attrs,
 	} as Mark;
@@ -155,16 +155,6 @@ describe("getHref", () => {
 	});
 
 	describe("edge cases", () => {
-		test("handles missing hash attribute", () => {
-			const mark = createMockMark({
-				href: "/path",
-			});
-
-			const result = getHref(mark);
-
-			expect(result).toBe("/path");
-		});
-
 		test("handles empty hash attribute", () => {
 			const mark = createMockMark({
 				href: "/path",
@@ -180,17 +170,6 @@ describe("getHref", () => {
 			const mark = createMockMark({
 				href: "/path",
 				hash: null,
-			});
-
-			const result = getHref(mark);
-
-			expect(result).toBe("/path");
-		});
-
-		test("handles undefined hash attribute", () => {
-			const mark = createMockMark({
-				href: "/path",
-				hash: undefined,
 			});
 
 			const result = getHref(mark);

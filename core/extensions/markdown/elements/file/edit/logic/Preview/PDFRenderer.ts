@@ -29,15 +29,15 @@ export class PDFRenderer {
 	private _isNavigating = false;
 
 	constructor(
-		private readonly file: File,
-		private readonly refs: PDFRendererRefs,
+		private readonly _file: File,
+		private readonly _refs: PDFRendererRefs,
 	) {}
 
 	async loadDocument() {
 		this._pdfjsLib = await resolveFrontendModule("getPdfjs")();
 		if (this._destroyed) return;
 
-		const arrayBuffer = await this.file.arrayBuffer();
+		const arrayBuffer = await this._file.arrayBuffer();
 		if (this._destroyed) return;
 		this._pdfLoadingTask = this._pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer), verbosity: 0 });
 		if (this._destroyed) await this._pdfLoadingTask.destroy();
@@ -46,13 +46,24 @@ export class PDFRenderer {
 		return this._pdf.numPages;
 	}
 
+	get destroyed() {
+		return this._destroyed;
+	}
+
+	// The loading task cancels the pages' unfinished renders itself. What is left is freeing the canvas
+	// pixels at close rather than at the next GC and keeping a closed preview from rendering.
 	async destroy() {
+		if (this._destroyed) return;
 		this._destroyed = true;
+		this._observer?.disconnect();
+		this._observer = null;
+		this._releaseCanvases();
 		if (!this._pdfLoadingTask || this._pdfLoadingTask.destroyed) return;
 		await this._pdfLoadingTask.destroy();
 	}
 
 	async render() {
+		if (this._destroyed) return;
 		if (!this._pdf) throw new Error("Document not loaded");
 
 		await this._calculatePageDimensions();
@@ -64,13 +75,22 @@ export class PDFRenderer {
 			await this._renderPage(pageNum, window.devicePixelRatio || 1);
 		}
 
+		if (this._destroyed) return;
 		this._setupLazyLoading();
+	}
+
+	private _releaseCanvases() {
+		this._refs.pageRefs.forEach((pageRef) => {
+			pageRef.canvas.width = 0;
+			pageRef.canvas.height = 0;
+			pageRef.rendered = false;
+		});
 	}
 
 	private _pageDimensions: { width: number; height: number }[] = [];
 
 	private async _calculatePageDimensions() {
-		const containerWidth = this.refs.container.offsetWidth || 800;
+		const containerWidth = this._refs.container.offsetWidth || 800;
 
 		for (let pageNum = 1; pageNum <= this._pdf.numPages; pageNum++) {
 			const page = await this._pdf.getPage(pageNum);
@@ -86,7 +106,7 @@ export class PDFRenderer {
 	}
 
 	private _applyPageDimensions() {
-		this.refs.pageRefs.forEach((pageRef, index) => {
+		this._refs.pageRefs.forEach((pageRef, index) => {
 			const dimensions = this._pageDimensions[index];
 			if (!dimensions) return;
 
@@ -102,7 +122,8 @@ export class PDFRenderer {
 	}
 
 	private async _renderPage(pageNum: number, devicePixelRatio: number): Promise<void> {
-		const pageRef = this.refs.pageRefs?.[pageNum - 1];
+		if (this._destroyed) return;
+		const pageRef = this._refs.pageRefs?.[pageNum - 1];
 		if (!pageRef) return;
 
 		if (pageRef.rendered) return;
@@ -127,7 +148,7 @@ export class PDFRenderer {
 		pageRef: PDFRendererRefs["pageRefs"][number],
 	): Promise<void> {
 		const page = await this._pdf.getPage(pageNum);
-		const containerWidth = this.refs.container.offsetWidth || 800;
+		const containerWidth = this._refs.container.offsetWidth || 800;
 		const viewport = page.getViewport({ scale: 1 });
 		const scale = (containerWidth - 40) / viewport.width;
 
@@ -143,7 +164,7 @@ export class PDFRenderer {
 	private _setupLazyLoading() {
 		this._observer = new IntersectionObserver(
 			(entries) => {
-				if (this._isNavigating) return;
+				if (this._isNavigating || this._destroyed) return;
 
 				entries.forEach((entry) => {
 					if (!entry.isIntersecting) return;
@@ -152,7 +173,7 @@ export class PDFRenderer {
 					if (!pageNum) return;
 
 					const dpr = window.devicePixelRatio || 1;
-					this._renderBatch(pageNum, Math.min(pageNum + 3, this._pdf.numPages), dpr);
+					void this._renderBatch(pageNum, Math.min(pageNum + 3, this._pdf.numPages), dpr);
 				});
 			},
 			{
@@ -162,7 +183,7 @@ export class PDFRenderer {
 			},
 		);
 
-		this.refs.pageRefs.forEach((pageRef) => {
+		this._refs.pageRefs.forEach((pageRef) => {
 			this._observer.observe(pageRef.canvas);
 		});
 	}
@@ -171,7 +192,7 @@ export class PDFRenderer {
 		const promises = [];
 
 		for (let page = startPage; page <= endPage; page++) {
-			const pageRef = this.refs.pageRefs[page - 1];
+			const pageRef = this._refs.pageRefs[page - 1];
 			if (!pageRef || pageRef.rendered) continue;
 			promises.push(this._renderPage(page, dpr));
 		}
@@ -322,7 +343,7 @@ export class PDFRenderer {
 	}
 
 	private async _navigateToPage(pageIndex: number) {
-		const pageWrapper = this.refs.pageRefs[pageIndex];
+		const pageWrapper = this._refs.pageRefs[pageIndex];
 		if (!pageWrapper) return;
 
 		this._isNavigating = true;

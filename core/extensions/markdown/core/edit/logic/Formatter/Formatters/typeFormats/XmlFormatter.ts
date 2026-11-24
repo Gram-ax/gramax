@@ -44,6 +44,7 @@ const XmlFormatter: FormatterType = {
 	supportedElements: [
 		"fragment",
 		"tabs",
+		"scenario",
 		"gallery",
 		"HTML",
 		"view",
@@ -51,6 +52,7 @@ const XmlFormatter: FormatterType = {
 		"mermaid",
 		"plant-uml",
 		"bpmn",
+		"salt",
 		"openApi",
 		"video",
 		"icon",

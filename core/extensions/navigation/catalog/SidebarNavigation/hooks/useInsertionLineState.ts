@@ -1,6 +1,12 @@
 import { useCallback, useMemo } from "react";
-import { isUnnestableArticle, useNavigationTreeStore } from "../store/navigationTreeStore";
+import { isUnnestableArticle, type ParentMap, useNavigationTreeStore } from "../store/navigationTreeStore";
+import { ancestorsOf } from "../utils/treeWalk";
 import { useCreateArticle } from "./useCreateArticle";
+
+const ancestorAtDepth = (id: string, level: number, depth: number, parentMap: ParentMap): string => {
+	const chain = [id, ...ancestorsOf(id, parentMap)];
+	return chain[Math.min(Math.max(level - depth, 0), chain.length - 1)];
+};
 
 export function useInsertionLineState(id: string, level: number, isFolder: boolean, open: boolean) {
 	const { childrenMap, parentMap, setHover, isAnchor, noRootArticles, isUnnestable } = useNavigationTreeStore(
@@ -49,18 +55,8 @@ export function useInsertionLineState(id: string, level: number, isFolder: boole
 				curLevel--;
 			}
 			maxDepth = level + 1;
-			getParentId = (targetDepth) => {
-				if (targetDepth > level) return id;
-				let cur = id;
-				let depth = level;
-				while (depth > targetDepth) {
-					const pid = parentMap[cur];
-					if (!pid) break;
-					cur = pid;
-					depth--;
-				}
-				return parentMap[cur] ?? null;
-			};
+			getParentId = (targetDepth) =>
+				targetDepth > level ? id : (parentMap[ancestorAtDepth(id, level, targetDepth, parentMap)] ?? null);
 		}
 
 		if (noRootArticles) minDepth = Math.max(minDepth, 2);
@@ -81,15 +77,7 @@ export function useInsertionLineState(id: string, level: number, isFolder: boole
 	const getAfterId = useCallback(
 		(targetDepth: number): string | undefined => {
 			if (isOpenFolder) return undefined;
-			let cur = id;
-			let depth = level;
-			while (depth > targetDepth) {
-				const pid = parentMap[cur];
-				if (!pid) break;
-				cur = pid;
-				depth--;
-			}
-			return cur;
+			return ancestorAtDepth(id, level, targetDepth, parentMap);
 		},
 		[id, level, isOpenFolder, parentMap],
 	);

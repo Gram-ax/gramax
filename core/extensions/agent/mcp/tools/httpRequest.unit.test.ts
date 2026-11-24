@@ -9,7 +9,7 @@ import { runHttpRequest } from "./httpRequest";
 
 jest.mock("@app/resolveModule/env", () => ({
 	...jest.requireActual("@app/resolveModule/env"),
-	getExecutingEnvironment: jest.fn(() => "next"),
+	getExecutingEnvironment: jest.fn(() => "docportal"),
 }));
 
 const getExecutingEnvironment: jest.Mock = jest.requireMock("@app/resolveModule/env").getExecutingEnvironment;
@@ -53,7 +53,7 @@ describe("http_request failure", () => {
 	});
 
 	test("keeps a plain error outside the web app", async () => {
-		getExecutingEnvironment.mockReturnValue("next");
+		getExecutingEnvironment.mockReturnValue("docportal");
 		jest.spyOn(global, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
 
 		const result = await request();

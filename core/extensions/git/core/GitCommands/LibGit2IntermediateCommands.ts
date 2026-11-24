@@ -1,6 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: expected */
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import rustCall from "@app/resolveModule/rustcall";
+import * as running from "@app/resolveModule/rustcall/running";
+import type { LfsPointer } from "@core/GitLfs/logic/isLikelyLfsPointer";
 import AuthorInfoCodec from "@core-ui/utils/authorInfoCodec";
 import type GitBranchData from "@ext/git/core/GitBranch/model/GitBranchData";
 import type {
@@ -11,17 +13,17 @@ import type {
 	FileStat,
 	GcOptions,
 	GetCommitInfoOpts,
+	LfsObjectFile,
 	MergeMessageFormatOptions,
 	MergeOptions,
 	RemoteProgress,
 	StorageStats,
 	TreeReadScope,
 } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import type { FrozenConflictSide, IncomingCommit } from "@ext/git/core/GitConflict/model/ArticleConflict";
 import type { CreateMergeRequest, MergeRequest } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import type { Signature } from "@ext/git/core/model/Signature";
 import type { VersionControlInfo } from "@ext/VersionControl/model/VersionControlInfo";
-
-export const progress = {};
 
 type Oid = string;
 
@@ -92,11 +94,31 @@ export type UpstreamCountFileChanges = {
 	hasChanges: boolean;
 };
 
-export type MergeConflictInfo = {
-	ours?: string;
-	theirs?: string;
-	ancestor?: string;
+export type StatusInfoEntry = {
+	path: string;
+	status: string;
+	added: number;
+	deleted: number;
+	unresolvedCount?: number;
 };
+
+export type TreeFileStat = { path: string; size: number };
+
+export type SemanticMergeConflictInfo = {
+	base: FrozenConflictSide | null;
+	mine: FrozenConflictSide | null;
+	incoming: FrozenConflictSide | null;
+	incomingCommit: IncomingCommit;
+	incomingChange?: IncomingCommit | null;
+};
+
+export type LegacyMergeConflictInfo = {
+	ancestor?: string | null;
+	ours: string | null;
+	theirs: string | null;
+};
+
+export type MergeConflictInfo = SemanticMergeConflictInfo | LegacyMergeConflictInfo;
 
 export type MergeResult = MergeConflictInfo[];
 
@@ -137,30 +159,22 @@ export const clone = async (
 	},
 	onProgress?: (progress: RemoteProgress) => void,
 ) => {
-	progress[args.opts.cancelToken] = onProgress;
-	try {
-		await rustCall<any>("git.clone", args);
-	} finally {
-		delete progress[args.opts.cancelToken];
-	}
+	await rustCall<any>("git.clone", args, { onProgress });
 };
 
 export const recover = async (
 	args: Args & { creds: Creds; cancelToken: number },
 	onProgress: (progress: RemoteProgress) => void,
 ) => {
-	progress[args.cancelToken] = onProgress;
-
-	try {
-		await rustCall<void>("git.recover", args);
-	} finally {
-		delete progress[args.cancelToken];
-	}
+	await rustCall<void>("git.recover", args, { onProgress });
 };
 
 export const cancel = (id: number) => rustCall<boolean>("git.cancel", { id });
 
-export const getAllCancelTokens = () => rustCall<number[]>("git.get_all_cancel_tokens", {});
+export const listRunning = () => running.listRunning();
+
+export const attachRunning = (operation: running.RunningOperation, onProgress: (progress: RemoteProgress) => void) =>
+	running.attachRunning(operation, { onProgress });
 
 export const init = (args: CredsArgs) => rustCall<Oid>("git.init_new", args);
 
@@ -195,7 +209,7 @@ export const createOrUpdateMergeRequest = async (args: CredsArgs & { mergeReques
 		})) as any;
 	}
 
-	if (getExecutingEnvironment() === "next") args.mergeRequest = JSON.stringify(args.mergeRequest) as any;
+	if (getExecutingEnvironment() === "docportal") args.mergeRequest = JSON.stringify(args.mergeRequest) as any;
 
 	await rustCall<void>("git.create_or_update_merge_request", args);
 };
@@ -205,8 +219,13 @@ export const getDraftMergeRequest = async (args: Args) => {
 	return data ? intoMergeRequest(data) : undefined;
 };
 
-export const status = (args: Args & { index: boolean }) =>
-	rustCall<[{ path: string; status: string }]>("git.status", args);
+export const status = (args: Args & { index: boolean; withStats?: boolean; withArticleConflicts?: boolean }) =>
+	rustCall<StatusInfoEntry[]>("git.status", {
+		repoPath: args.repoPath,
+		index: args.index,
+		withStats: args.withStats ?? false,
+		withArticleConflicts: args.withArticleConflicts ?? false,
+	});
 
 export const statusFile = (args: Args & { filePath: string }) => rustCall<string>("git.status_file", args);
 
@@ -220,7 +239,19 @@ export const merge = (args: CredsArgs & { opts: MergeOptions }) => {
 export const hasMergeConflicts = (args: CredsArgs & { branch: string }) =>
 	rustCall<string[]>("git.has_merge_conflicts", args);
 
-export const push = (args: CredsArgs) => rustCall<void>("git.push", args);
+/**
+ * A fresh cancel token for an operation the caller does not cancel itself. Rust treats `0` as
+ * `NeverCancel` and keys progress events by the token, so concurrent operations need distinct nonzero
+ * ids; they stay within `u32`, because `usize` is 32-bit in the wasm build.
+ */
+export const createCancelToken = (): number => Math.floor(Math.random() * 0xfffffffe) + 1;
+
+export const push = async (
+	args: CredsArgs & { opts: RemoteOptions },
+	onProgress?: (progress: RemoteProgress) => void,
+) => {
+	await rustCall<void>("git.push", args, { onProgress });
+};
 
 export const add = (args: Args & { patterns: string[]; force: boolean }) => rustCall<void>("git.add", args);
 
@@ -293,6 +324,13 @@ export const fileStat = (args: Args & { path: string; scope: TreeReadScope }) =>
 export const readDirStats = (args: Args & { path: string; scope: TreeReadScope }) =>
 	rustCall<DirStat[]>("git.git_read_dir_stats", args);
 
+export const listFiles = (args: Args & { path: string; scope: TreeReadScope }) =>
+	rustCall<TreeFileStat[]>("git.git_list_files", {
+		repoPath: args.repoPath,
+		scope: args.scope,
+		path: args.path,
+	});
+
 export const fileExists = (args: Args & { path: string; scope: TreeReadScope }) =>
 	rustCall<boolean>("git.git_file_exists", args);
 
@@ -301,6 +339,8 @@ export const setHead = (args: Args & { refname: string }) => rustCall<void>("git
 export const isInit = (args: Args) => rustCall<boolean>("git.is_init", args);
 
 export const isBare = (args: Args) => rustCall<boolean>("git.is_bare", args);
+
+export const setBare = (args: Args & { bare: boolean }) => rustCall<boolean>("git.set_bare", args);
 
 export const getRefsByGlobs = (args: Args & { patterns: string[] }) =>
 	rustCall<RefInfo[]>("git.find_refs_by_globs", args);
@@ -329,6 +369,16 @@ export const resetRepo = () => rustCall<void>("git.reset_repo", { unused: null }
 export const pullLfsObjects = (
 	args: CredsArgs & { scope: TreeReadScope; paths: string[]; checkout: boolean; cancelToken: number },
 ) => rustCall<void>("git.pull_lfs_objects", args);
+
+export const lfsObjectFile = (args: CredsArgs & { scope: TreeReadScope; path: string; cancelToken: number }) =>
+	rustCall<LfsObjectFile | null>("git.lfs_object_file", args);
+
+// arg order matters: the next backend spreads this object positionally into the napi binding
+export const lfsPointer = (args: Args & { scope: TreeReadScope; path: string }) =>
+	rustCall<LfsPointer | null>("git.lfs_pointer", args);
+
+export const setEagerLfsPullSkippedExtensions = (extensions: string[]) =>
+	rustCall<void>("git.set_eager_lfs_pull_skipped_extensions", { extensions });
 
 export const resetFileLock = (args: Args) => rustCall<void>("git.reset_file_lock", args);
 

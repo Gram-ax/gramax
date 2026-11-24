@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
+import { type Dependency, DependencySet } from "@core/ContentCache/Dependency";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
@@ -14,6 +15,8 @@ import type MarkdownParser from "../Parser";
 import type ParserContext from "./ParserContext";
 
 export default class TestContext implements ParserContext {
+	private readonly _dependencies = new DependencySet();
+
 	constructor(
 		private _itemRef: ItemRef,
 		private _catalog: ReadonlyCatalog,
@@ -110,5 +113,23 @@ export default class TestContext implements ParserContext {
 		const article = this.getArticle();
 		if (article) this._catalog.articleScopes.addDependent(name, article);
 		this._embedding?.deref()?.dependOnScope(name);
+	}
+
+	dependOn(dependency: Dependency) {
+		this._dependencies.dependOn(dependency);
+		this._embedding?.deref()?.dependOn(dependency);
+	}
+
+	markIncomplete() {
+		this._dependencies.markIncomplete();
+		this._embedding?.deref()?.markIncomplete();
+	}
+
+	dependencies() {
+		return this._dependencies.snapshot();
+	}
+
+	parsesFromScratch() {
+		return false;
 	}
 }

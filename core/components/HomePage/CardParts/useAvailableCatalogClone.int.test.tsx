@@ -35,7 +35,7 @@ jest.mock("@core/Api/useRouter", () => ({
 	useRouter: () => ({ pushPath: jest.fn() }),
 }));
 jest.mock("@core-ui/hooks/usePlatform", () => ({
-	usePlatform: () => ({ isWeb: false, isTauri: false, isNext: true }),
+	usePlatform: () => ({ isWeb: false, isTauri: false, isDocportal: true }),
 }));
 
 const sourceData = {
@@ -77,7 +77,7 @@ const homeCard = async () =>
 
 const openPage = async (path: string) => (await commands.page.getPageData.do({ ctx, path })).data as ArticlePageData;
 
-// Jest runs as "next": catalogs are read-only and linked by name, as on docportal.
+// Jest runs as "docportal": catalogs are read-only and linked by name, as on docportal.
 describe("Loading an available catalog on the portal", () => {
 	beforeAll(async () => {
 		root = mkdtempSync(join(tmpdir(), "gx-available-clone-"));
@@ -99,17 +99,17 @@ describe("Loading an available catalog on the portal", () => {
 		delete global.app;
 	});
 
-	test("opens the loaded catalog where its home page card leads", async () => {
+	test("loads the catalog in place and its home page card links to it", async () => {
 		const { result } = renderHook(() => useAvailableCatalogClone(link), { wrapper: Providers });
 		act(() => result.current.start());
 		await sendToServer(mockSendRequest.mock.lastCall[0]);
-		const redirect = loading().props.redirectOnClone;
+		expect(loading().props.redirectOnClone).toBeUndefined();
 
 		await waitFor(() => expect(loading().props.isCloning).toBeFalsy(), { timeout: 20_000 });
 
-		expect(redirect).toBe("/remoteRep");
-		expect((await homeCard()).pathname).toBe(redirect);
-		const page = await openPage(redirect);
+		const { pathname } = await homeCard();
+		expect(pathname).toBe("/remoteRep");
+		const page = await openPage(pathname);
 		expect(page.pageError).toBeUndefined();
 		expect(page.catalogProps).toMatchObject({ notFound: false, name: link.name });
 	}, 30_000);

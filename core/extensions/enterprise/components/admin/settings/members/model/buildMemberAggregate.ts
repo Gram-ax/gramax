@@ -162,6 +162,7 @@ export const buildMemberAggregate = async (args: BuildMemberAggregateArgs): Prom
 			source,
 			isWorkspaceOwner: isGroupWorkspaceOwner(workspace, id, source),
 			isSystem: defaultGroupKeys.includes(id),
+			isArchived: source === GroupSource.GX_GROUPS && groupsSettings?.[id]?.archived === true,
 		};
 		groups.set(id, created);
 		return created;

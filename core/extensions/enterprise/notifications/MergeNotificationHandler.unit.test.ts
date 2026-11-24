@@ -74,7 +74,7 @@ describe("MergeNotificationHandler", () => {
 		expect(JSON.parse(init.body)).toMatchObject({
 			resourceId: "g/a",
 			recipients: { users: ["reader@test.com"] },
-			notification: { catalogName: "Catalog A", articlePath: "/g/a/master/-/article" },
+			notification: { catalogName: "Catalog A", articlePath: "/g/a/master/-/article", filePath: "article.md" },
 		});
 	});
 });

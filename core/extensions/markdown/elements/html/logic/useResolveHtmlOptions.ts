@@ -1,5 +1,5 @@
-import { useSetting } from "@ext/settings/logic/hooks";
 import type Theme from "@ext/Theme/Theme";
+import { useTheme } from "@ext/Theme/useTheme";
 import { useMemo } from "react";
 
 export type HtmlOptions = {
@@ -7,6 +7,6 @@ export type HtmlOptions = {
 };
 
 export const useResolveHtmlOptions = (): HtmlOptions => {
-	const [theme] = useSetting("general.theme");
+	const theme = useTheme();
 	return useMemo(() => ({ theme }), [theme]);
 };

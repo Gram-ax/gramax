@@ -1,6 +1,6 @@
 import type CustomArticleName from "@core/SitePresenter/customArticles/model/CustomArticle";
 import UseSWRService from "@core-ui/ApiServices/UseSWRService";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import Renderer from "@ext/markdown/core/render/components/Renderer";
 import getComponents from "../extensions/markdown/core/render/components/getComponents/getComponents";
 import Header from "../extensions/markdown/elements/heading/render/components/Header";
@@ -13,7 +13,7 @@ export type CustomArticleProps = {
 };
 
 const CustomArticle = ({ name, setLayout = true, copyLinkIcon = true }: CustomArticleProps) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const { data } = UseSWRService.getData<{ title: string; content: string }>(apiUrlCreator.getCustomArticle(name));
 
 	const article = (

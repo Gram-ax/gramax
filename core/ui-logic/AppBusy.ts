@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 // Counter only — no `document`, no `window`: this module is imported by the server render too
-// (apps/next, apps/cli). The diagnostic snapshot lives in AppBusyDebug.
+// (apps/docportal, apps/cli). The diagnostic snapshot lives in AppBusyDebug.
 // A forgotten release is caught by the e2e busyInvariant fixture, not by a watchdog in production.
 
 export interface BusyHold {
@@ -15,7 +15,15 @@ export interface BusyHold {
  * features independently picking the same word — where one feature's leak would be attributed to
  * the other. Adding a kind is a deliberate edit here.
  */
-export type BusyKind = "save" | "sync" | "navigation" | "clone" | "editor-init" | "scroll-restore" | "source-auth";
+export type BusyKind =
+	| "save"
+	| "sync"
+	| "navigation"
+	| "clone"
+	| "editor-init"
+	| "scroll-restore"
+	| "source-auth"
+	| "repository-name-check";
 
 type KindState = { count: number; created: number };
 
@@ -89,7 +97,17 @@ export const snapshot = (): AppBusySnapshot => ({
 	totalCreated,
 });
 
-const AppBusy = { hold, run };
+const settled = (kind: BusyKind): Promise<void> =>
+	new Promise((resolve) => {
+		if (!isBusy(kind)) return resolve();
+		const unsubscribe = subscribe(() => {
+			if (isBusy(kind)) return;
+			unsubscribe();
+			resolve();
+		});
+	});
+
+const AppBusy = { hold, run, settled };
 export default AppBusy;
 
 // The subscription is global, so getSnapshot runs on any counter change — but React compares

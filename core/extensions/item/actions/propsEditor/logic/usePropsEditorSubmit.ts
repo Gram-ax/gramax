@@ -3,11 +3,12 @@ import Path from "@core/FileProvider/Path/Path";
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
+import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { getEditorStore } from "@core-ui/stores/EditorStore";
+import type { PropsEditorFormValues } from "@ext/item/actions/propsEditor/logic/propsEditorFormSchema";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
-import type { QuizSettings } from "@ext/quiz/models/types";
+import { useApplyQuizSettings } from "@ext/quiz/hooks/useApplyQuizSettings";
 import { type Dispatch, type SetStateAction, useCallback } from "react";
 
 export interface PropsEditorTarget {
@@ -23,21 +24,12 @@ interface UsePropsEditorSubmitParams extends PropsEditorTarget {
 	onSaved: () => void;
 }
 
-export interface PropsEditorData {
-	title: string;
-	description: string;
-	fileName: string;
-	quiz?: QuizSettings;
-	expanded?: boolean;
-	searchPhrases?: string[];
-	aliases?: string[];
-}
-
 export const usePropsEditorSubmit = (params: UsePropsEditorSubmitParams) => {
 	const { item, isCurrentItem, itemLink, setItemLink, isCategory, onExpandedChange, onSaved } = params;
 
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const getApiUrlCreator = useGetApiUrlCreator();
 	const articleLogicPath = useArticlePropsStore((state) => state.data.logicPath);
+	const applyQuizSettings = useApplyQuizSettings();
 	const router = useRouter();
 
 	const updateNavigation = useCallback(
@@ -56,7 +48,8 @@ export const usePropsEditorSubmit = (params: UsePropsEditorSubmitParams) => {
 	);
 
 	return useCallback(
-		async (data: PropsEditorData) => {
+		async (data: PropsEditorFormValues) => {
+			const apiUrlCreator = getApiUrlCreator();
 			const existingAliases = new Map<string, string | { path: string; moved?: string }>(
 				(item.aliases ?? []).map((a) => [typeof a === "string" ? a : a.path, a]),
 			);
@@ -78,6 +71,7 @@ export const usePropsEditorSubmit = (params: UsePropsEditorSubmitParams) => {
 			);
 
 			if (!response.ok) return;
+			if (isCurrentItem) applyQuizSettings(data.quiz);
 
 			const { pathname } = await response.json();
 			void updateNavigation(pathname);
@@ -97,6 +91,17 @@ export const usePropsEditorSubmit = (params: UsePropsEditorSubmitParams) => {
 
 			onSaved();
 		},
-		[item, isCurrentItem, itemLink, setItemLink, isCategory, onExpandedChange, onSaved, updateNavigation],
+		[
+			item,
+			isCurrentItem,
+			itemLink,
+			setItemLink,
+			isCategory,
+			onExpandedChange,
+			onSaved,
+			updateNavigation,
+			applyQuizSettings,
+			getApiUrlCreator,
+		],
 	);
 };

@@ -1,6 +1,7 @@
 import Date from "@components/Atoms/Date";
 import useWatch from "@core-ui/hooks/useWatch";
 import DateUtils from "@core-ui/utils/dateUtils";
+import { useAdminNavigation } from "@ext/enterprise/components/admin/contexts/AdminNavigationContext";
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import {
 	type QuizTableFilters,
@@ -13,12 +14,17 @@ import {
 	type RequestData,
 } from "@ext/enterprise/components/admin/ui-kit/table/LazyInfinityTable/LazyInfinityTable";
 import { TABLE_EDIT_COLUMN_CODE } from "@ext/enterprise/components/admin/ui-kit/table/TableComponent";
+import { Page } from "@ext/enterprise/types/Page";
 import t from "@ext/localization/locale/translate";
 import { IconButton } from "@ui-kit/Button";
 import { type ColumnDef, getCoreRowModel, getFilteredRowModel, useReactTable } from "@ui-kit/DataTable";
 import { TextOverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { QuizTest } from "../types/QuizComponentTypes";
+
+const RESULT_COLUMN_ID = "result";
+
+const isSurvey = (test: QuizTest) => test.test_mode === "survey";
 
 const columns: ColumnDef<QuizTest>[] = [
 	{
@@ -42,9 +48,11 @@ const columns: ColumnDef<QuizTest>[] = [
 		),
 	},
 	{
+		id: RESULT_COLUMN_ID,
 		accessorKey: "result",
 		header: () => t("enterprise.admin.result"),
 		cell: ({ row }) => {
+			if (isSurvey(row.original)) return null;
 			const isNullQuestion = row.original.successful === null;
 			return (
 				<div className="flex items-center gap-2">
@@ -94,13 +102,27 @@ const columns: ColumnDef<QuizTest>[] = [
 
 const PAGE_SIZE = 50;
 
+const useReportColumns = (tests: QuizTest[]) => {
+	const onlySurveys = tests.length > 0 && tests.every(isSurvey);
+	return useMemo(
+		() => (onlySurveys ? columns.filter((column) => column.id !== RESULT_COLUMN_ID) : columns),
+		[onlySurveys],
+	);
+};
+
 export const QuizTestsTable = ({ isHealthy }: { isHealthy: boolean }) => {
 	const { getQuizUsersAnswers } = useSettings();
 	const [isOpen, setIsOpen] = useState(false);
 	const [tests, setTests] = useState<QuizTest[]>([]);
-	const [filters, setFilters] = useState<QuizTableFilters>({ users: [], tests: [], result: ["passed", "failed"] });
+	const { pageParams } = useAdminNavigation(Page.QUIZ);
+	const [filters, setFilters] = useState<QuizTableFilters>(() => ({
+		users: [],
+		tests: pageParams?.tests ?? [],
+		result: ["passed", "failed"],
+	}));
 	const cursorRef = useRef<RequestCursor>(null);
 	const hasMoreRef = useRef(true);
+	const reportColumns = useReportColumns(tests);
 
 	const loadOptions = useCallback(async (): Promise<RequestData<QuizTest>> => {
 		if (!isHealthy) return { data: [], has_more: false, next_cursor: null };
@@ -112,7 +134,7 @@ export const QuizTestsTable = ({ isHealthy }: { isHealthy: boolean }) => {
 
 	const table = useReactTable<QuizTest>({
 		data: tests,
-		columns,
+		columns: reportColumns,
 		enableMultiRowSelection: false,
 		getFilteredRowModel: getFilteredRowModel(),
 		getCoreRowModel: getCoreRowModel(),
@@ -145,7 +167,7 @@ export const QuizTestsTable = ({ isHealthy }: { isHealthy: boolean }) => {
 				<TableControls disabled={!isHealthy} filters={filters} setFilters={setFilters} />
 				<div className="flex-1 min-h-0 max-h-full">
 					<LazyInfinityTable<QuizTest>
-						columns={columns}
+						columns={reportColumns}
 						deps={[filters, isHealthy]}
 						hasMore={hasMoreRef.current}
 						loadOptions={loadOptions}

@@ -1,5 +1,6 @@
 /** biome-ignore-all lint/style/noParameterAssign: it's ok */
 /** biome-ignore-all lint/suspicious/noDoubleEquals: it's ok */
+import type { DependencySink } from "@core/ContentCache/Dependency";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import dagre from "@dynamicImports/dagre";
@@ -60,6 +61,7 @@ export default class DbDiagram {
 	constructor(
 		private _tableManager: TableDB,
 		private _fp: FileProvider,
+		private _sink?: DependencySink,
 	) {
 		this._tablesSvg = [];
 		this._linksSvg = [];
@@ -372,14 +374,14 @@ export default class DbDiagram {
 			rootPath.subDirectory(ref.path.parentDirectoryPath),
 			rootPath,
 		);
-		const diagram = await this._tableManager.readDiagram(ref);
+		const diagram = await this._tableManager.readDiagram(ref, this._sink);
 		if (!diagram) throw new SilentError(t("diagram.error.cannot-get-data"));
 
 		const tableRef = {
 			path: resourceManager.getAbsolutePath(new Path(diagram.schema)),
 			storageId: ref.storageId,
 		};
-		const schema = await this._tableManager.getTables(tableRef);
+		const schema = await this._tableManager.getTables(tableRef, this._sink);
 		const tables: { x: number; y: number; table: Table; links: Link[]; fields: Field[] }[] = [];
 		const excludeTags: string[] = [],
 			titleTags: string[] = [],

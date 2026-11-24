@@ -1,6 +1,7 @@
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import { parseGitAttributes, serializeGitAttributes } from "@core/GitLfs/logic/gitAttributesParsing";
+import matchGitAttributesPattern from "@core/GitLfs/logic/matchGitAttributesPattern";
 import type { ToSpan } from "@ext/loggers/opentelemetry";
 
 type GitAttributesMap = Map<string, { attributes: string[]; disabled: boolean }>;
@@ -39,6 +40,19 @@ export default class GitAttributes implements ToSpan {
 		return Array.from(this._attrs.entries())
 			.filter(([, v]) => !v.disabled && v.attributes.includes(attr))
 			.map(([k]) => k);
+	}
+
+	/** As git reads it: the last matching line wins, `-filter` and `!filter` unset the filter (`""`). */
+	filterFor(relPath: string): string | null {
+		let filter: string | null = null;
+		for (const [pattern, { attributes, disabled }] of this._attrs) {
+			if (disabled || !matchGitAttributesPattern(pattern, relPath)) continue;
+			for (const attr of attributes) {
+				if (attr.startsWith("filter=")) filter = attr.slice("filter=".length);
+				else if (attr === "-filter" || attr === "!filter") filter = "";
+			}
+		}
+		return filter;
 	}
 
 	setAttr(pattern: string, attr: string): this {

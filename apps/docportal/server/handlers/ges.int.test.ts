@@ -235,7 +235,7 @@ describe("DocPortal metrics", () => {
 		sandbox.dispose();
 	});
 
-	test("are served in the Prometheus format under the names apps/next uses", async () => {
+	test("are served in the Prometheus format under the names the portal has always used", async () => {
 		const response = await requestOf(app, commands, metrics)("/api/metrics");
 
 		expect(response.status).toBe(200);

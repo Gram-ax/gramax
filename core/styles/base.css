@@ -1,7 +1,6 @@
 /** biome-ignore-all lint/complexity/noImportantStyles: the global reset must override styles from host pages */
 html,
 body,
-div#__next,
 div#root {
 	margin: 0 !important;
 	padding: 0 !important;

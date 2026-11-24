@@ -1,4 +1,3 @@
-import type { TocItem } from "@gramax/core/extensions/navigation/article/logic/createTocItems";
 import type { ArticleProps } from "@gramax/core/logic/FileStructue/Article/Article";
 import { expect, type Locator } from "@playwright/test";
 import { Dropdown } from "@shared-pom/dropdown";
@@ -12,7 +11,6 @@ export type ArticleContentDto = {
 	md: string;
 	html?: string;
 	editTree?: JSONContent;
-	toc?: TocItem[];
 };
 
 export default class CatalogPage extends BasePage {
@@ -33,7 +31,6 @@ export default class CatalogPage extends BasePage {
 				md: await article.getContent(),
 				html: app.parser.getHtml(parsedContent.renderTree, parsedContent.parsedContext, window.location.origin),
 				editTree: parsedContent.editTree,
-				toc: parsedContent.tocItems,
 			};
 		}, markdownOnly);
 	}
@@ -48,6 +45,14 @@ export default class CatalogPage extends BasePage {
 			if (!article) throw new Error(`article not mounted yet: ${window.location.pathname}`);
 			return article.props;
 		}, undefined);
+	}
+
+	/** A workspace file as it is on disk, by its path from the workspace root (`<catalog>/<article>.md`). */
+	async readFile(path: string): Promise<string> {
+		return await this.evaluateOnApp(async (path) => {
+			const { wm } = await window.app!;
+			return await wm.current().getFileProvider().read(window.debug.intoPath(path));
+		}, path);
 	}
 
 	async getCatalogActions(): Promise<Dropdown> {

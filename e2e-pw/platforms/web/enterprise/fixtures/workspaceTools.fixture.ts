@@ -21,6 +21,13 @@ export const CATALOG_FRAGMENT = {
 };
 export const CATALOG_LOOP = { id: "cat-loop", title: "Looping fragment" };
 export const CATALOG_TEMPLATE = { id: "cat-note", title: "Catalog note", text: "Catalog note template" };
+/** Named as the workspace skill `ws-skill-style` on purpose: the two are told apart by where they live, not by title. */
+export const CATALOG_SKILL = {
+	id: "cat-style",
+	title: "House style",
+	description: "Use for the texts of this catalog only.",
+	instruction: "Catalog rule: every article ends with a list of related articles.",
+};
 
 export const workspaceFragment = (id: string) => `<fragment id="${id}" type="workspace" branch="master" />`;
 
@@ -45,6 +52,15 @@ const articlesCatalog = (bodies: ArticleBodies) => ({
 		},
 		templates: {
 			[`${CATALOG_TEMPLATE.id}.md`]: page(CATALOG_TEMPLATE.title, 1, CATALOG_TEMPLATE.text),
+		},
+		agent: {
+			skills: {
+				[`${CATALOG_SKILL.id}.md`]: page(
+					CATALOG_SKILL.title,
+					1,
+					`${CATALOG_SKILL.description}\n\n${CATALOG_SKILL.instruction}`,
+				),
+			},
 		},
 	},
 });

@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: it's ok */
 import validateEmail from "@core/utils/validateEmail";
-import ApiUrlCreatorService from "@core-ui/ContextServices/ApiUrlCreator";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,7 +18,7 @@ export function relocateToUrl(url: string) {
 }
 
 export const useSignIn = ({ authUrl }: { authUrl: string }) => {
-	const apiUrlCreator = ApiUrlCreatorService.value;
+	const apiUrlCreator = useApiUrlCreator();
 	const [isLoading, setIsLoading] = useState(false);
 	const [isPasswordSent, setIsPasswordSent] = useState(false);
 	const [sendButtonCooldown, setSendButtonCooldown] = useState(0);

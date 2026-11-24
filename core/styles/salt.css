@@ -1,0 +1,948 @@
+/* UI mockups from ```salt blocks: Gramax ui-kit tokens, so the dark theme comes for free and print stays light. */
+
+.salt-canvas {
+	--salt-edge: hsl(var(--primary-border));
+	--salt-canvas: hsl(var(--secondary-bg-hover));
+	--salt-accent: hsl(var(--primary-accent));
+	--salt-on-accent: hsl(var(--primary-bg));
+	--salt-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	--salt-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	/* Straight on the page, no backdrop: the elements of the mockup are what the reader looks at. */
+	display: flex;
+	margin: 0.5em 0;
+	contain: paint;
+	/* A mockup wider than the column scrolls, as a table does; a page shrinks it instead (useSaltFit). */
+	overflow-x: auto;
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
+}
+
+/* In the scroll container of wide tables the canvas is as wide as the mockup, and that container scrolls. */
+.width-wrapper .salt-canvas {
+	width: max-content;
+	min-width: 100%;
+	overflow: visible;
+}
+
+/* Beside the text, the card stands off it as a picture does, not by the room `.salt` keeps for its shadow
+   (0.8em × 0.875), and the frame starts level with the paragraph beside it, above the float's own margin. */
+[data-float] .salt-canvas {
+	margin: -0.5em -0.7em 0;
+}
+
+/* A gallery cell is a bounded preview. Keep the mockup's own layout and let the reader scroll it. */
+[data-gallery-items] .width-wrapper-container,
+[data-gallery-items] .width-wrapper,
+[data-gallery-items] .scrollableContent {
+	width: 100%;
+	min-width: 0;
+	max-width: none;
+	height: 100%;
+}
+
+[data-gallery-items] .width-wrapper-container,
+.article-layout [data-gallery-items] .width-wrapper-container {
+	margin: 0;
+}
+
+[data-gallery-items] .width-wrapper-container::before,
+[data-gallery-items] .width-wrapper .shadow-box,
+[data-gallery-items] .width-wrapper .sticky-scrollbar {
+	display: none;
+}
+
+[data-gallery-items] .scrollableContent {
+	overflow: visible;
+}
+
+[data-gallery-items] .width-wrapper .salt-canvas {
+	width: 100%;
+	min-width: 0;
+	height: 100%;
+	margin: 0;
+	overflow: auto;
+}
+
+/* Centered by its margins: an overflowing mockup then starts at the left edge, and all of it can be scrolled to. */
+.salt-frame {
+	flex: none;
+	margin-inline: auto;
+}
+
+.salt-failed pre {
+	white-space: pre-wrap;
+}
+
+.salt {
+	/* Room for the card shadow: the root clips its own paint. */
+	padding: 0.8em;
+	font-size: 0.875em;
+	line-height: 1.45;
+	color: var(--gx-diagram-node-text);
+	text-align: left;
+}
+
+/* Text wraps to the column; only what cannot wrap -- a row of buttons, a wide table -- is shrunk as a whole. */
+/*
+ * Laid out as in a full column, whatever the canvas: text wraps at the column, what cannot wrap keeps its width.
+ * A narrower canvas -- a list, the resize handle, a page -- shrinks the mockup as a whole instead of rewrapping it.
+ */
+.salt-frame > .salt {
+	width: fit-content;
+	min-width: min-content;
+	max-width: 52em;
+	transform-origin: top left;
+}
+
+.salt b,
+.salt strong {
+	font-weight: 600;
+}
+
+.salt p,
+.salt ul,
+.salt ol {
+	margin: 0;
+}
+
+/* layout */
+
+.salt .salt-grid {
+	display: grid;
+	gap: 0.6em 1em;
+	align-items: baseline;
+	justify-content: start;
+	justify-items: stretch;
+}
+
+.salt .salt-cell.box {
+	align-self: start;
+}
+
+.salt .salt-grid.border {
+	padding: 1em 1.15em;
+	background: var(--gx-diagram-node-fill);
+	border: 1px solid var(--gx-diagram-node-border);
+	border-radius: 0.7em;
+	box-shadow:
+		0 1px 2px hsl(var(--primary-fg) / 0.05),
+		0 6px 16px -6px hsl(var(--primary-fg) / 0.08);
+}
+
+.salt .salt-grid.all {
+	gap: 1px;
+	overflow: hidden;
+	background: var(--gx-diagram-node-border);
+	border: 1px solid var(--gx-diagram-node-border);
+	border-radius: 0.55em;
+}
+
+/* A cell of a lined table fills its row: next to a taller neighbor the line color behind it would show through. */
+.salt .salt-grid.all > .salt-cell {
+	align-self: stretch;
+	padding: 0.4em 0.85em;
+	background: var(--gx-diagram-node-fill);
+}
+
+.salt .salt-grid.cols,
+.salt .salt-grid.rows {
+	gap: 0;
+	background: var(--gx-diagram-node-border);
+}
+
+.salt .salt-grid.cols {
+	column-gap: 1px;
+}
+
+.salt .salt-grid.rows {
+	row-gap: 1px;
+}
+
+.salt .salt-grid.cols > .salt-cell,
+.salt .salt-grid.rows > .salt-cell {
+	align-self: stretch;
+	padding: 0.3em 0.85em;
+	background: var(--gx-diagram-node-fill);
+}
+
+.salt hr,
+.salt .salt-separator {
+	grid-column: 1 / -1;
+	width: 100%;
+	height: 0;
+	margin: 0.15em 0;
+	background: none;
+	border: 0;
+	border-top: 1px solid var(--gx-diagram-node-border);
+}
+
+.salt .salt-separator.double {
+	border-top: 3px double var(--gx-diagram-node-border);
+}
+
+.salt .salt-separator.dotted {
+	border-top-style: dotted;
+}
+
+.salt .salt-separator.dashed {
+	border-top-style: dashed;
+}
+
+.salt .salt-group {
+	padding: 0.55em 1em 1em;
+	margin: 0;
+	background: var(--gx-diagram-node-fill);
+	border: 1px solid var(--gx-diagram-node-border);
+	border-radius: 0.7em;
+}
+
+.salt .salt-group > legend {
+	padding: 0 0.4em;
+	font-size: 0.86em;
+	font-weight: 500;
+	color: var(--gx-diagram-muted-text);
+}
+
+/* widgets */
+
+.salt .salt-check,
+.salt .salt-radio {
+	position: relative;
+	box-sizing: border-box;
+	display: inline-block;
+	width: 1.15em;
+	height: 1.15em;
+	margin-right: 0.45em;
+	vertical-align: -0.2em;
+	background: var(--gx-diagram-node-fill);
+	border: 1px solid var(--salt-edge);
+	border-radius: 0.3em;
+}
+
+.salt .salt-check.on {
+	background: var(--salt-accent);
+	border-color: var(--salt-accent);
+}
+
+.salt .salt-check.on::after {
+	position: absolute;
+	inset: 1px;
+	content: "";
+	background: var(--salt-on-accent);
+	-webkit-mask: var(--salt-check) center / contain no-repeat;
+	mask: var(--salt-check) center / contain no-repeat;
+}
+
+.salt .salt-radio {
+	border-radius: 50%;
+}
+
+.salt .salt-radio.on {
+	border-color: var(--salt-accent);
+}
+
+.salt .salt-radio.on::after {
+	position: absolute;
+	inset: 0.2em;
+	content: "";
+	background: var(--salt-accent);
+	border-radius: 50%;
+}
+
+.salt .salt-button,
+.salt button {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	height: 2em;
+	padding: 0 0.85em;
+	font: inherit;
+	font-weight: 500;
+	color: inherit;
+	white-space: nowrap;
+	background: var(--gx-diagram-node-fill);
+	border: 1px solid var(--salt-edge);
+	border-radius: 0.43em;
+}
+
+.salt .salt-button.primary {
+	color: var(--salt-on-accent);
+	background: var(--salt-accent);
+	border-color: var(--salt-accent);
+}
+
+.salt .salt-button.disabled {
+	opacity: 0.45;
+}
+
+.salt .salt-menu-title {
+	font-size: 0.86em;
+	color: var(--gx-diagram-muted-text);
+}
+
+.salt .salt-input,
+.salt input,
+.salt select,
+.salt textarea {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	min-height: 2em;
+	padding: 0 0.7em;
+	font: inherit;
+	color: inherit;
+	white-space: nowrap;
+	background: var(--gx-diagram-node-fill);
+	border: 1px solid var(--salt-edge);
+	border-radius: 0.43em;
+}
+
+/* An empty field has no line, and the row's baseline would fall to its bottom edge: give it an invisible one. */
+.salt .salt-input:empty::before {
+	content: "\200b";
+}
+
+.salt textarea {
+	padding: 0.3em 0.7em;
+	white-space: pre-wrap;
+}
+
+.salt .salt-drop {
+	display: inline-flex;
+	flex-direction: column;
+	gap: 0.3em;
+}
+
+.salt .salt-drop > .salt-input {
+	gap: 1.15em;
+	justify-content: space-between;
+}
+
+.salt .salt-drop > .salt-input::after {
+	flex: none;
+	width: 1em;
+	height: 1em;
+	content: "";
+	background: var(--gx-diagram-muted-text);
+	-webkit-mask: var(--salt-chevron) center / contain no-repeat;
+	mask: var(--salt-chevron) center / contain no-repeat;
+}
+
+.salt .salt-list,
+.salt .salt-menu-list {
+	display: flex;
+	flex-direction: column;
+	padding: 0.3em;
+	background: var(--gx-diagram-node-fill);
+	border: 1px solid var(--gx-diagram-node-border);
+	border-radius: 0.55em;
+	box-shadow: 0 8px 20px -8px hsl(var(--primary-fg) / 0.18);
+}
+
+.salt .salt-list > span,
+.salt .salt-menu-list > span {
+	padding: 0.2em 0.55em;
+	border-radius: 0.3em;
+}
+
+.salt .salt-list > span:first-child {
+	background: var(--salt-canvas);
+}
+
+/* tabs, menu, tree */
+
+.salt .salt-tabs {
+	display: flex;
+	gap: 0.3em;
+	border-bottom: 1px solid var(--gx-diagram-node-border);
+}
+
+.salt .salt-tab {
+	padding: 0.3em 0.7em 0.45em;
+	color: var(--gx-diagram-muted-text);
+}
+
+.salt .salt-tab b {
+	font-weight: inherit;
+}
+
+.salt .salt-tab.on {
+	font-weight: 500;
+	color: var(--gx-diagram-node-text);
+	box-shadow: inset 0 -2px 0 var(--salt-accent);
+}
+
+.salt .salt-menu {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3em;
+	align-items: flex-start;
+}
+
+.salt .salt-menu-bar {
+	display: flex;
+	gap: 0.15em;
+	align-self: stretch;
+	padding-bottom: 0.45em;
+	border-bottom: 1px solid var(--gx-diagram-node-border);
+}
+
+.salt .salt-menu-item {
+	padding: 0.15em 0.7em;
+	border-radius: 0.43em;
+}
+
+.salt .salt-menu-item.on {
+	background: var(--salt-canvas);
+}
+
+.salt .salt-tree {
+	display: flex;
+	flex-direction: column;
+}
+
+.salt .salt-tree-row {
+	display: flex;
+	gap: 1em;
+	line-height: 1.85;
+}
+
+.salt .salt-tree-mark {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	margin-right: 0.45em;
+	vertical-align: -0.15em;
+}
+
+.salt .salt-tree-mark.open {
+	background: var(--gx-diagram-muted-text);
+	-webkit-mask: var(--salt-chevron) center / contain no-repeat;
+	mask: var(--salt-chevron) center / contain no-repeat;
+}
+
+/* HTML and Creole in cells */
+
+.salt mark {
+	display: inline-flex;
+	align-items: center;
+	height: 1.45em;
+	padding: 0 0.6em;
+	font-size: 0.86em;
+	font-weight: 500;
+	color: hsl(var(--status-warning-fg));
+	background: hsl(var(--status-warning-primary-bg));
+	border-radius: 999px;
+}
+
+.salt mark.error {
+	color: hsl(var(--status-error-fg));
+	background: hsl(var(--status-error-primary-bg));
+}
+
+.salt mark.success {
+	color: hsl(var(--status-success-fg));
+	background: hsl(var(--status-success-primary-bg));
+}
+
+.salt mark.muted {
+	color: var(--gx-diagram-muted-text);
+	background: var(--salt-canvas);
+}
+
+.salt small {
+	font-size: 0.86em;
+	color: var(--gx-diagram-muted-text);
+}
+
+.salt kbd {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.6em;
+	height: 1.6em;
+	padding: 0 0.45em;
+	font:
+		500 0.82em / 1 "Roboto Mono",
+		Menlo,
+		ui-monospace,
+		monospace;
+	color: inherit;
+	letter-spacing: normal;
+	background: var(--gx-diagram-node-fill);
+	border: 1px solid var(--salt-edge);
+	border-bottom-width: 2px;
+	border-radius: 0.35em;
+}
+
+.salt code {
+	padding: 0.05em 0.35em;
+	font-family: "Roboto Mono", Menlo, ui-monospace, monospace;
+	font-size: 0.86em;
+	background: var(--salt-canvas);
+	border-radius: 0.3em;
+}
+
+.salt a {
+	color: hsl(var(--status-info-fg));
+	text-underline-offset: 2px;
+}
+
+.salt img {
+	display: inline-block;
+	max-width: 100%;
+	margin: 0;
+	vertical-align: middle;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.salt li {
+	margin: 0;
+}
+
+.salt progress,
+.salt meter {
+	width: 6.85em;
+	height: 0.45em;
+	vertical-align: middle;
+	accent-color: var(--salt-accent);
+}
+
+.salt progress {
+	overflow: hidden;
+	-webkit-appearance: none;
+	appearance: none;
+	background: var(--gx-diagram-node-border);
+	border: 0;
+	border-radius: 999px;
+}
+
+.salt progress::-webkit-progress-bar {
+	background: var(--gx-diagram-node-border);
+	border-radius: 999px;
+}
+
+.salt progress::-webkit-progress-value {
+	background: var(--salt-accent);
+	border-radius: 999px;
+}
+
+.salt progress::-moz-progress-bar {
+	background: var(--salt-accent);
+	border-radius: 999px;
+}
+
+.salt .salt-icon {
+	color: var(--gx-diagram-muted-text);
+}
+
+.salt .error:not(mark),
+.salt .salt-c-error {
+	color: hsl(var(--status-error-fg));
+}
+
+.salt .warning:not(mark),
+.salt .salt-c-warning {
+	color: hsl(var(--status-warning-fg));
+}
+
+.salt .success:not(mark),
+.salt .salt-c-success {
+	color: hsl(var(--status-success-fg));
+}
+
+.salt .salt-c-info {
+	color: hsl(var(--status-info-fg));
+}
+
+.salt .muted:not(mark),
+.salt .salt-c-muted {
+	color: var(--gx-diagram-muted-text);
+}
+
+.salt .salt-b-error {
+	background: hsl(var(--status-error-primary-bg));
+}
+
+.salt .salt-b-warning {
+	background: hsl(var(--status-warning-primary-bg));
+}
+
+.salt .salt-b-success {
+	background: hsl(var(--status-success-primary-bg));
+}
+
+.salt .salt-b-info {
+	background: hsl(var(--status-info-primary-bg));
+}
+
+.salt .salt-b-muted {
+	background: var(--salt-canvas);
+}
+
+.salt [class*="salt-b-"] {
+	padding: 0 0.2em;
+	border-radius: 0.2em;
+}
+
+/* A label keeps its markup, the button decides its weight and color. */
+.salt .salt-button.primary b,
+.salt .salt-button.disabled .salt-c-muted {
+	font-weight: inherit;
+	color: inherit;
+}
+
+/*
+ * flow: the screens of a PlantUML diagram one under another, branches side by side in equal columns. Lines are one
+ * pixel; a label sits on its line as a tag; a question is an outlined tag where the line forks. Lines, labels, steps
+ * and notes are the diagram kit's (`diagrams/kit`, `--gx-diagram-*` on the frame), as in every diagram Gramax draws.
+ */
+
+.salt-flow {
+	--salt-flow-line: var(--gx-diagram-edge-line);
+	--salt-flow-w: var(--gx-diagram-edge-width);
+	--salt-flow-gap: 2em;
+	/* In pixels, as the lines: an `em` here would shrink inside a label's smaller font. */
+	--salt-flow-arc: var(--gx-diagram-edge-arc);
+	--salt-flow-head: var(--gx-diagram-head-length);
+	/* The padding a screen keeps round its card (`.salt`): a line meets the card, not the padding. */
+	--salt-flow-pad: 0.7em;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: max-content;
+	color: var(--gx-diagram-node-text);
+	text-align: left;
+	/* Its lines are drawn under it (useSaltFlowLines), over nothing outside it. */
+	isolation: isolate;
+}
+
+/* A page shrinks the flow from its corner, as it does a mockup (useSaltFit). */
+.salt-frame > .salt-flow {
+	transform-origin: top left;
+}
+
+/* Room beside the column for the links back (useSaltFlowLinks). */
+.salt-flow[data-links] {
+	padding-inline: 4.5em;
+}
+
+.salt-flow-screen {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.salt-flow-screen > .salt {
+	width: fit-content;
+	min-width: min-content;
+	max-width: 40em;
+}
+
+/* A title stands at the start of its band, as over every diagram. */
+.salt-flow-heading {
+	align-self: flex-start;
+	padding-block: calc((var(--gx-diagram-title-band) - var(--gx-diagram-text-title-line-height)) / 2);
+	font-family: var(--gx-diagram-font-family);
+	font-size: var(--gx-diagram-text-title-size);
+	font-weight: var(--gx-diagram-text-title-weight);
+	line-height: var(--gx-diagram-text-title-line-height);
+	color: var(--gx-diagram-node-text);
+}
+
+.salt-flow-title {
+	font-family: var(--gx-diagram-font-family);
+	font-size: var(--gx-diagram-text-group-size);
+	font-weight: var(--gx-diagram-text-group-weight);
+	line-height: var(--gx-diagram-text-group-line-height);
+	color: var(--gx-diagram-node-text);
+}
+
+.salt-flow-title + .salt {
+	margin-top: -0.6em;
+}
+
+.salt-flow-step {
+	box-sizing: content-box;
+	max-width: var(--gx-diagram-wrap-node);
+	padding: var(--gx-diagram-node-padding-y) var(--gx-diagram-node-padding-x);
+	font-family: var(--gx-diagram-font-family);
+	font-size: var(--gx-diagram-text-node-size);
+	font-weight: var(--gx-diagram-text-node-weight);
+	line-height: var(--gx-diagram-text-node-line-height);
+	color: var(--gx-diagram-node-text);
+	text-align: center;
+	background: var(--gx-diagram-node-fill);
+	border: var(--salt-flow-w) solid var(--gx-diagram-node-border);
+	border-radius: var(--gx-diagram-node-radius);
+}
+
+.salt-flow-edge {
+	position: relative;
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: center;
+	height: 2.25em;
+}
+
+.salt-flow-edge.labelled {
+	height: auto;
+	min-height: 3.5em;
+}
+
+.salt-flow-edge.to-question,
+.salt-flow-edge.to-fork {
+	height: 1.25em;
+}
+
+/* A label needs the length of a step, also on the way to a question. */
+.salt-flow-edge.to-question.labelled {
+	height: auto;
+	min-height: 3.5em;
+}
+
+.salt-flow-edge.from-screen {
+	margin-top: calc(-1 * var(--salt-flow-pad));
+}
+
+.salt-flow-edge.to-screen {
+	margin-bottom: calc(0.2em - var(--salt-flow-pad));
+}
+
+.salt-flow-edge.to-title,
+.salt-flow-edge.to-step {
+	margin-bottom: 0.2em;
+}
+
+.salt-flow-line {
+	flex: 1 0 0.6em;
+	width: var(--salt-flow-w);
+}
+
+.salt-flow-head {
+	display: block;
+	width: var(--gx-diagram-head-width);
+	height: var(--salt-flow-head);
+}
+
+/*
+ * A label stands in its line, between two equal pieces of it: halfway from where the line starts to where the
+ * arrowhead begins. A long one wraps; the step grows to hold it.
+ */
+.salt-flow-label {
+	box-sizing: content-box;
+	max-width: var(--gx-diagram-wrap-label);
+	padding: var(--gx-diagram-label-padding-y) var(--gx-diagram-label-padding-x);
+	font-family: var(--gx-diagram-font-family);
+	font-size: var(--gx-diagram-text-label-size);
+	font-weight: var(--gx-diagram-text-label-weight);
+	line-height: var(--gx-diagram-text-label-line-height);
+	color: var(--gx-diagram-node-text);
+	text-align: center;
+	overflow-wrap: break-word;
+	background: var(--gx-diagram-label-fill);
+	border-radius: var(--gx-diagram-label-radius);
+}
+
+/* Line enough above and below a label that it never touches what the line joins. */
+.salt-flow-edge.labelled > .salt-flow-line {
+	flex-basis: 1em;
+}
+
+/* The label of a link back, drawn over the link's line beside the column (useSaltFlowLinks). */
+.salt-flow > .salt-flow-label {
+	position: absolute;
+	width: max-content;
+	transform: translate(-50%, -50%);
+}
+
+/* A note to a screen or a step: beside it, as PlantUML puts it, not moving it off the column nor lengthening it. */
+.salt-flow-noted {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	column-gap: 0.75em;
+}
+
+.salt-flow-notes {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4em;
+	height: 0;
+	padding-top: var(--salt-flow-pad);
+	overflow: visible;
+}
+
+.salt-flow-notes.left {
+	align-items: flex-end;
+}
+
+.salt-flow-note {
+	box-sizing: content-box;
+	max-width: var(--gx-diagram-wrap-label);
+	padding: var(--gx-diagram-note-padding-y) var(--gx-diagram-note-padding-x);
+	font-family: var(--gx-diagram-font-family);
+	font-size: var(--gx-diagram-text-label-size);
+	font-weight: var(--gx-diagram-text-label-weight);
+	line-height: var(--gx-diagram-text-label-line-height);
+	color: var(--gx-diagram-node-text);
+	background: var(--gx-diagram-note-fill);
+	border: var(--salt-flow-w) solid var(--gx-diagram-note-border);
+	border-radius: var(--gx-diagram-note-radius);
+}
+
+/* A note is a comment: its bottom corner towards the screen it is about is sharp. */
+.salt-flow-notes.left .salt-flow-note {
+	border-bottom-right-radius: 0;
+}
+
+.salt-flow-notes.right .salt-flow-note {
+	border-bottom-left-radius: 0;
+}
+
+.salt-flow-body {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.salt-flow-body > .salt {
+	width: fit-content;
+	min-width: min-content;
+	max-width: 40em;
+}
+
+.salt-flow-question {
+	box-sizing: content-box;
+	max-width: var(--gx-diagram-wrap-label);
+	padding: var(--gx-diagram-question-padding-y) var(--gx-diagram-question-padding-x);
+	font-family: var(--gx-diagram-font-family);
+	font-size: var(--gx-diagram-text-label-size);
+	font-weight: var(--gx-diagram-text-label-weight);
+	line-height: var(--gx-diagram-text-label-line-height);
+	color: var(--gx-diagram-node-text);
+	background: var(--gx-diagram-node-fill);
+	border: var(--salt-flow-w) solid var(--gx-diagram-node-border);
+	/* A pill, as the kit's question card: corners as round as half its height. */
+	border-radius: 999px;
+}
+
+.salt-flow-branch {
+	display: grid;
+	column-gap: var(--salt-flow-gap);
+	align-self: stretch;
+}
+
+.salt-flow-arm {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+/* The curve of the fork comes on top of the straight part, which stays as long as a step's; the label sits on that part. */
+.salt-flow-arm:not(.middle) > .salt-flow-edge.arm > .salt-flow-line:first-child {
+	margin-top: var(--salt-flow-arc);
+}
+
+.salt-flow-arm:not(.middle) > .salt-flow-edge.arm {
+	height: calc(2.25em + var(--salt-flow-arc));
+}
+
+.salt-flow-arm:not(.middle) > .salt-flow-edge.arm.labelled {
+	height: auto;
+	min-height: calc(3.5em + var(--salt-flow-arc));
+}
+
+.salt-flow-edge.tail {
+	flex: 1;
+	min-height: 1.25em;
+}
+
+.salt-flow-edge.tail.labelled {
+	min-height: 3.5em;
+}
+
+.salt-flow-arm:not(.middle) > .salt-flow-edge.tail > .salt-flow-line:last-child {
+	margin-bottom: var(--salt-flow-arc);
+}
+
+.salt-flow-gap {
+	height: 1.5em;
+}
+
+.salt-flow-links {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: -1;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	pointer-events: none;
+}
+
+/*
+ * A page without scripts gets no drawn lines (useSaltFlowLines marks a flow it drew with `data-lines`): the layout
+ * draws them itself, straight, with a plain chevron, and a bar across a branch where its ways fork and meet.
+ */
+.salt-flow:not([data-lines]) .salt-flow-line {
+	background: var(--salt-flow-line);
+}
+
+/* The room a drawn fork leaves for its curve: as long, but painted. */
+.salt-flow:not([data-lines]) .salt-flow-arm:not(.middle) > .salt-flow-edge.arm > .salt-flow-line:first-child {
+	padding-top: var(--salt-flow-arc);
+	margin-top: 0;
+}
+
+.salt-flow:not([data-lines]) .salt-flow-arm:not(.middle) > .salt-flow-edge.tail > .salt-flow-line:last-child {
+	padding-bottom: var(--salt-flow-arc);
+	margin-bottom: 0;
+}
+
+.salt-flow:not([data-lines]) .salt-flow-head {
+	background: var(--salt-flow-line);
+	clip-path: polygon(
+		0 0,
+		1.4px 0,
+		calc(50% - var(--salt-flow-w) / 2) calc(100% - 2px),
+		calc(50% - var(--salt-flow-w) / 2) 0,
+		calc(50% + var(--salt-flow-w) / 2) 0,
+		calc(50% + var(--salt-flow-w) / 2) calc(100% - 2px),
+		calc(100% - 1.4px) 0,
+		100% 0,
+		50% 100%
+	);
+}
+
+.salt-flow:not([data-lines]) .salt-flow-arm:is(.fork-l, .fork-r)::before,
+.salt-flow:not([data-lines]) .salt-flow-arm:is(.meet-l, .meet-r)::after {
+	position: absolute;
+	right: calc(-0.5 * var(--salt-flow-gap));
+	left: calc(-0.5 * var(--salt-flow-gap));
+	height: var(--salt-flow-w);
+	content: "";
+	background: var(--salt-flow-line);
+}
+
+.salt-flow:not([data-lines]) .salt-flow-arm::before {
+	top: 0;
+}
+
+.salt-flow:not([data-lines]) .salt-flow-arm::after {
+	bottom: 0;
+}
+
+.salt-flow:not([data-lines]) .salt-flow-arm.fork-l:not(.fork-r)::before,
+.salt-flow:not([data-lines]) .salt-flow-arm.meet-l:not(.meet-r)::after {
+	right: 50%;
+}
+
+.salt-flow:not([data-lines]) .salt-flow-arm.fork-r:not(.fork-l)::before,
+.salt-flow:not([data-lines]) .salt-flow-arm.meet-r:not(.meet-l)::after {
+	left: 50%;
+}
